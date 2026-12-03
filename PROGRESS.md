@@ -16,6 +16,6 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Programación de alarmas, receptores, pantalla completa | 🟡 | Compila; **no probado en dispositivo/emulador** |
 | Reprogramación tras reinicio/cambio de hora | 🟡 | Igual |
 | APK debug | ✅ | `app/build/outputs/apk/debug/app-debug.apk` |
-| APK release (minify) | ver CHANGELOG | Firmada con clave debug sólo para pruebas |
+| APK release (minify + shrink) | ✅ | `app/build/outputs/apk/release/app-release.apk` (2,2 MB), firmada con clave debug sólo para pruebas; no arrancada en dispositivo |
 | Repositorio GitHub | ⛔ | Token de GitHub no válido en la sesión |
 | Verificación de marca «AllThis» | ⏳ | Necesaria antes de publicar |

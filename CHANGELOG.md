@@ -8,4 +8,5 @@
 - Recordatorios/tareas, notas, calendario mes + agenda, búsqueda global, panel «Necesita tu atención».
 - Ajustes: tema, personalizar Inicio, módulos, permisos con guía para Xiaomi/MIUI, diagnóstico local.
 - Datos de ejemplo marcados `isDemo` y eliminables.
+- Corrige error fatal de lint: se elimina el inicializador por defecto de WorkManager (la app usa Configuration.Provider).
 - 34 pruebas automáticas (unitarias, Room en memoria con Robolectric, capturas Roborazzi).
