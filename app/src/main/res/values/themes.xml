@@ -1,0 +1,12 @@
+<resources>
+    <color name="allthis_background">#FFF8F6F1</color>
+    <color name="allthis_sage">#FF5E8F62</color>
+    <style name="Theme.AllThis" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/allthis_background</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+    </style>
+    <style name="Theme.AllThis.Splash" parent="Theme.AllThis" />
+</resources>

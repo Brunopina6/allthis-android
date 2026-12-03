@@ -1,0 +1,356 @@
+package com.allthis.feature.settings
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.allthis.core.alarms.Alarms
+import com.allthis.core.common.modules.ModuleCatalog
+import com.allthis.core.common.modules.ModuleStatus
+import com.allthis.core.common.time.DateText
+import com.allthis.core.data.prefs.HomeSection
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisMark
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.FormSection
+import com.allthis.core.designsystem.component.IconBadge
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.component.pressable
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.notifications.AllThisNotifications
+
+@Composable
+private fun SettingsScaffold(title: String, onBack: (() -> Unit)?, icon: ImageVector? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+    LazyColumn(
+        Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+    ) {
+        item { ScreenTopBar(title, onBack, icon = icon) }
+        content()
+    }
+}
+
+@Composable
+private fun NavRow(icon: ImageVector, title: String, subtitle: String, container: Color, accent: Color, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        IconBadge(icon, container, accent, size = 42.dp)
+        Spacer(Modifier.width(14.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        }
+        Icon(AllThisIcons.Arrow, null, tint = AllThisColors.InkMuted)
+    }
+}
+
+data class SettingsActions(
+    val openCustomize: () -> Unit = {},
+    val openModules: () -> Unit = {},
+    val openPermissions: () -> Unit = {},
+    val openDiagnostics: () -> Unit = {},
+)
+
+@Composable
+fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName: String, vm: SettingsViewModel = viewModel { SettingsViewModel() }) {
+    val p by vm.prefs.collectAsStateWithLifecycle()
+    val msg by vm.message.collectAsStateWithLifecycle()
+    SettingsScaffold("Perfil y ajustes", onBack, AllThisIcons.Profile) {
+        item {
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AllThisMark(size = 48.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column {
+                        Text("AllThis", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+                        Text("Menos en tu mente, más en tu vida.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                        Text("Versión $versionName · datos solo en este dispositivo", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
+                    }
+                }
+            }
+        }
+        item {
+            FormSection("Organización") {
+                NavRow(AllThisIcons.Tune, "Personalizar inicio", "Ordena, oculta tarjetas y accesos", AllThisColors.SageContainer, AllThisColors.SageDark, actions.openCustomize)
+                HorizontalDivider(color = AllThisColors.Outline)
+                NavRow(AllThisIcons.Star, "Módulos", "Activa solo lo que necesitas", AllThisColors.LavenderContainer, AllThisColors.Lavender, actions.openModules)
+                HorizontalDivider(color = AllThisColors.Outline)
+                NavRow(AllThisIcons.Lock, "Centro de permisos", "Qué usa AllThis y para qué", AllThisColors.BlueContainer, AllThisColors.Blue, actions.openPermissions)
+            }
+        }
+        item {
+            FormSection("Apariencia y movimiento") {
+                SwitchRow("Animaciones", p.animationsEnabled, vm::setAnimations, subtitle = "Líquido, brillos y transiciones. Desactívalas para reducir el movimiento")
+                SwitchRow("Burbujas en las cápsulas", p.bubblesEnabled, vm::setBubbles, enabled = p.animationsEnabled)
+                SwitchRow("Respuesta háptica", p.hapticsEnabled, vm::setHaptics)
+                SwitchRow("Mostrar segundos en las cuentas atrás", p.showSeconds, vm::setSeconds)
+            }
+        }
+        item {
+            FormSection("Avisos") {
+                Text("Duración de «Posponer»", style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.size(8.dp))
+                ChoiceChips(listOf(5, 10, 15, 30, 60), p.snoozeMinutes, { "$it min" }, vm::setSnooze)
+                Spacer(Modifier.size(8.dp))
+                SwitchRow("Ocultar contenido en pantalla bloqueada", p.hideSensitiveOnLockScreen, vm::setHideSensitive, subtitle = "Las notificaciones muestran solo «AllThis» hasta desbloquear")
+            }
+        }
+        item {
+            FormSection("Datos") {
+                Text("Los datos de ejemplo se marcan como tales y nunca se mezclan con los tuyos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                Row {
+                    SubtleButton("Añadir ejemplos", vm::loadDemo, icon = AllThisIcons.Add)
+                    SubtleButton("Eliminar ejemplos", vm::removeDemo, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+                }
+                NavRow(AllThisIcons.Diagnostics, "Diagnóstico", "Estado de nodos, alarmas y registros técnicos", AllThisColors.PeachContainer, AllThisColors.Peach, actions.openDiagnostics)
+                msg?.let { Text(it, color = AllThisColors.SageDark, style = MaterialTheme.typography.bodyMedium) }
+            }
+        }
+        item {
+            FormSection("Privacidad") {
+                Text(
+                    "AllThis funciona sin conexión, sin publicidad y sin rastreadores. Tus datos se guardan en este teléfono. " +
+                        "Ninguna información se envía a servidores externos. La copia de seguridad cifrada en Google Drive llegará en la fase 3.",
+                    style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun CustomizeHomeScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { SettingsViewModel() }) {
+    val p by vm.prefs.collectAsStateWithLifecycle()
+    SettingsScaffold("Personalizar inicio", onBack, AllThisIcons.Tune) {
+        item {
+            FormSection("Tarjetas de la pantalla principal") {
+                p.homeOrder.forEachIndexed { i, s ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            SwitchRow(s.label, s !in p.hiddenSections, { v -> vm.setSectionHidden(s, !v) })
+                        }
+                        ArrowButtons(i > 0, i < p.homeOrder.lastIndex, { vm.moveSection(s, -1) }, { vm.moveSection(s, 1) })
+                    }
+                }
+                Text("«Cuentas atrás destacadas» muestra los acontecimientos que fijes.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            }
+        }
+        item {
+            val tiles = ModuleCatalog.all.filter { it.showOnHome && it.id !in p.disabledModules }
+                .sortedBy { m -> p.tileOrder.indexOf(m.id).let { if (it < 0) Int.MAX_VALUE else it } }
+            val ids = tiles.map { it.id }
+            FormSection("Orden de los accesos a módulos") {
+                tiles.forEachIndexed { i, m ->
+                    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(m.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        if (m.status == ModuleStatus.PLANNED) Pill("Pronto", container = AllThisColors.SurfaceSubtle)
+                        ArrowButtons(i > 0, i < tiles.lastIndex, { vm.moveTile(ids, m.id, -1) }, { vm.moveTile(ids, m.id, 1) })
+                    }
+                }
+                Text("Para ocultar un acceso, desactiva su módulo en «Módulos».", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ArrowButtons(up: Boolean, down: Boolean, onUp: () -> Unit, onDown: () -> Unit) {
+    Row {
+        Box(Modifier.size(36.dp).clip(CircleShape).pressable(enabled = up, onClick = onUp), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.KeyboardArrowUp, "Subir", tint = if (up) AllThisColors.Ink else AllThisColors.Outline) }
+        Box(Modifier.size(36.dp).clip(CircleShape).pressable(enabled = down, onClick = onDown), contentAlignment = Alignment.Center) { Icon(Icons.Outlined.KeyboardArrowDown, "Bajar", tint = if (down) AllThisColors.Ink else AllThisColors.Outline) }
+    }
+}
+
+@Composable
+fun ModulesScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { SettingsViewModel() }) {
+    val p by vm.prefs.collectAsStateWithLifecycle()
+    SettingsScaffold("Módulos", onBack, AllThisIcons.Star) {
+        item {
+            Text("Desactivar un módulo lo oculta, pero nunca borra su información.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+        }
+        items(ModuleCatalog.all, key = { it.id }) { m ->
+            AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                SwitchRow(
+                    m.name, m.id !in p.disabledModules, { v -> vm.setModule(m.id, v) },
+                    subtitle = "${m.status.label} · fase ${m.phase} · ${m.diagnosticId}" + if (!m.canDisable) " · esencial" else "",
+                    enabled = m.canDisable,
+                )
+            }
+        }
+    }
+}
+
+/** Re-evalúa al volver de los ajustes del sistema. */
+@Composable
+private fun rememberResumeTick(): Int {
+    var tick by remember { mutableIntStateOf(0) }
+    val owner = LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val obs = LifecycleEventObserver { _, e -> if (e == Lifecycle.Event.ON_RESUME) tick++ }
+        owner.lifecycle.addObserver(obs)
+        onDispose { owner.lifecycle.removeObserver(obs) }
+    }
+    return tick
+}
+
+private data class PermissionInfo(val title: String, val purpose: String, val granted: Boolean, val action: (() -> Unit)?)
+
+@Composable
+fun PermissionsScreen(onBack: () -> Unit) {
+    val context = LocalContext.current
+    val tick = rememberResumeTick()
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    val items = remember(tick) { permissionInfos(context) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } }
+    SettingsScaffold("Centro de permisos", onBack, AllThisIcons.Lock) {
+        item { Text("AllThis pide cada permiso solo cuando activas la función que lo necesita. Denegar uno no impide usar el resto.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+        items(items) { pi ->
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(pi.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                    Pill(if (pi.granted) "Concedido" else "Pendiente", container = if (pi.granted) AllThisColors.SageContainer else AllThisColors.PeachContainer, content = if (pi.granted) AllThisColors.SageDeep else AllThisColors.Peach)
+                }
+                Text(pi.purpose, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+                if (!pi.granted && pi.action != null) SubtleButton("Conceder", pi.action, icon = AllThisIcons.Arrow)
+            }
+        }
+        item {
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Xiaomi, Redmi y otros fabricantes", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Algunas capas (MIUI/HyperOS, EMUI, One UI…) restringen apps en segundo plano. Si un aviso no llega, en Ajustes del sistema → Apps → AllThis: " +
+                        "activa «Inicio automático» y en «Ahorro de batería» elige «Sin restricciones». No desactives protecciones que no sean necesarias.",
+                    style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
+                )
+                SubtleButton("Abrir ajustes de la app", {
+                    runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
+                }, icon = AllThisIcons.Settings)
+            }
+        }
+    }
+}
+
+private fun permissionInfos(context: Context, requestNotif: () -> Unit): List<PermissionInfo> {
+    val start = { i: Intent? -> { i?.let { runCatching { context.startActivity(it.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) } }; Unit } }
+    val pm = context.getSystemService(PowerManager::class.java)
+    return listOf(
+        PermissionInfo(
+            "Notificaciones", "Para avisarte de tus acontecimientos, tareas y recordatorios.",
+            AllThisNotifications.canPost(context),
+            if (Build.VERSION.SDK_INT >= 33) requestNotif else start(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)),
+        ),
+        PermissionInfo(
+            "Alarmas y recordatorios exactos", "Para que los avisos suenen a la hora exacta. Sin él Android puede retrasarlos unos minutos.",
+            Alarms.canScheduleExact(context), start(Alarms.exactAlarmSettingsIntent(context)),
+        ),
+        PermissionInfo(
+            "Alarma a pantalla completa", "Para mostrar la alarma sobre la pantalla bloqueada (Android 14+ lo limita).",
+            Alarms.canUseFullScreen(context), start(Alarms.fullScreenSettingsIntent(context)),
+        ),
+        PermissionInfo(
+            "Sin restricciones de batería (opcional)", "Mejora la puntualidad en móviles con ahorro de batería agresivo. No es obligatorio.",
+            pm.isIgnoringBatteryOptimizations(context.packageName), start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)),
+        ),
+    )
+}
+
+@Composable
+fun DiagnosticsScreen(onBack: () -> Unit, versionName: String, vm: SettingsViewModel = viewModel { SettingsViewModel() }) {
+    val context = LocalContext.current
+    val snap by vm.snapshot.collectAsStateWithLifecycle()
+    val logs by vm.logs.collectAsStateWithLifecycle()
+    val p by vm.prefs.collectAsStateWithLifecycle()
+    val tick = rememberResumeTick()
+    LaunchedEffect(tick) { vm.refreshDiagnostics() }
+    val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    SettingsScaffold("Diagnóstico", onBack, AllThisIcons.Diagnostics) {
+        item {
+            FormSection("Sistema") {
+                Text("Versión: $versionName · BD v${snap.dbVersion} · Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})", style = mono)
+                Text("Dispositivo: ${Build.MANUFACTURER} ${Build.MODEL}", style = mono)
+                Text("Alarmas exactas: ${if (Alarms.canScheduleExact(context)) "sí" else "NO"} · Notificaciones: ${if (AllThisNotifications.canPost(context)) "sí" else "NO"}", style = mono)
+                Text("Eventos: ${snap.events} (activos ${snap.activeEvents}) · Tareas: ${snap.tasks} · Notas: ${snap.notes}", style = mono)
+            }
+        }
+        item {
+            FormSection("Nodos") {
+                ModuleCatalog.all.forEach { m ->
+                    val enabled = m.id !in p.disabledModules
+                    Text("${m.diagnosticId.padEnd(9)} ${m.gradleModule.padEnd(20)} ${m.status.name.padEnd(11)} ${if (enabled) "ON" else "OFF"}", style = mono)
+                }
+            }
+        }
+        item {
+            FormSection("Próximos avisos programados (${snap.planned.size})") {
+                if (snap.planned.isEmpty()) Text("Ninguno", style = mono)
+                snap.planned.take(15).forEach { t ->
+                    val d = DateText.local(t.triggerAt)
+                    Text("evento #${t.eventId} aviso #${t.alertId} ciclo ${t.cycleIndex} → ${d.toLocalDate()} ${DateText.time(d)} ${t.mode}", style = mono)
+                }
+                SubtleButton("Reprogramar todas las alarmas", vm::rescheduleAll, icon = AllThisIcons.Repeat)
+            }
+        }
+        item {
+            FormSection("Registro técnico (sin datos personales)") {
+                if (logs.isEmpty()) Text("Vacío", style = mono)
+                logs.take(40).forEach { l ->
+                    val d = DateText.local(l.at)
+                    Text("${d.toLocalDate()} ${DateText.time(d)} ${l.level.padEnd(5)} ${l.node} ${l.message}", style = mono, color = if (l.level == "ERROR") AllThisColors.Danger else AllThisColors.Ink)
+                }
+            }
+        }
+    }
+}

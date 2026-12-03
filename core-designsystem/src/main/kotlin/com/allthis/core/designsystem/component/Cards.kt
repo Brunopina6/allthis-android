@@ -1,0 +1,182 @@
+package com.allthis.core.designsystem.component
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.LocalVisualPrefs
+import com.allthis.core.designsystem.theme.Radii
+
+/** Sombra suave y cálida usada por tarjetas y teselas. */
+fun Modifier.softShadow(elevation: Dp = 10.dp, shape: Shape = RoundedCornerShape(Radii.lg)): Modifier =
+    this.shadow(
+        elevation = elevation,
+        shape = shape,
+        ambientColor = Color(0xFF6B6250).copy(alpha = 0.10f),
+        spotColor = Color(0xFF6B6250).copy(alpha = 0.16f),
+    )
+
+/** Clic con escala y háptica configurable. */
+@Composable
+fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val prefs = LocalVisualPrefs.current
+    val haptics = LocalHapticFeedback.current
+    val scale by animateFloatAsState(if (pressed && prefs.animationsEnabled) 0.97f else 1f, spring(stiffness = 700f), label = "press")
+    return this
+        .scale(scale)
+        .clickable(interactionSource = interaction, indication = null, enabled = enabled) {
+            if (prefs.hapticsEnabled) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        }
+}
+
+@Composable
+fun AllThisCard(
+    modifier: Modifier = Modifier,
+    contentPadding: PaddingValues = PaddingValues(18.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val shape = RoundedCornerShape(Radii.xl)
+    Column(
+        modifier
+            .softShadow(8.dp, shape)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, AllThisColors.Outline.copy(alpha = 0.6f), shape)
+            .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
+            .padding(contentPadding),
+        content = content,
+    )
+}
+
+@Composable
+fun SectionHeader(
+    icon: ImageVector,
+    title: String,
+    modifier: Modifier = Modifier,
+    subtitle: String? = null,
+    trailing: @Composable (() -> Unit)? = null,
+) {
+    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = AllThisColors.SageDark, modifier = Modifier.size(30.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        trailing?.invoke()
+    }
+}
+
+/** Píldora de contexto (p. ej. «Vie, 24 de ene» o «En 4 días»). */
+@Composable
+fun Pill(
+    text: String,
+    modifier: Modifier = Modifier,
+    container: Color = AllThisColors.SurfaceSubtle,
+    content: Color = AllThisColors.InkSoft,
+    icon: ImageVector? = null,
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(Radii.pill)).background(container).padding(horizontal = 12.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        if (icon != null) Icon(icon, null, tint = content, modifier = Modifier.size(16.dp))
+        Text(text, style = MaterialTheme.typography.labelLarge, color = content, maxLines = 1)
+    }
+}
+
+/** Tesela de acceso a módulo con fondo pastel (rejilla del menú principal). */
+@Composable
+fun ModuleTile(
+    label: String,
+    icon: ImageVector,
+    container: Color,
+    accent: Color,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    onClick: () -> Unit,
+) {
+    val shape = RoundedCornerShape(Radii.lg)
+    Box(
+        modifier
+            .softShadow(5.dp, shape)
+            .clip(shape)
+            .background(container)
+            .border(1.dp, Color.White.copy(alpha = 0.7f), shape)
+            .pressable(onClick = onClick)
+            .padding(vertical = 16.dp, horizontal = 6.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Icon(icon, null, tint = accent, modifier = Modifier.size(34.dp))
+            Text(label, style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        if (badge != null) {
+            Text(
+                badge,
+                style = MaterialTheme.typography.labelSmall,
+                color = AllThisColors.InkSoft,
+                modifier = Modifier.align(Alignment.TopEnd).clip(RoundedCornerShape(Radii.pill)).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
+            )
+        }
+    }
+}
+
+/** Icono dentro de un contenedor pastel redondeado (listas de eventos). */
+@Composable
+fun IconBadge(icon: ImageVector, container: Color, tint: Color, modifier: Modifier = Modifier, size: Dp = 46.dp) {
+    Box(
+        modifier.size(size).clip(RoundedCornerShape(Radii.md)).background(container),
+        contentAlignment = Alignment.Center,
+    ) { Icon(icon, null, tint = tint, modifier = Modifier.size(size * 0.55f)) }
+}
+
+@Composable
+fun EmptyState(icon: ImageVector, title: String, message: String, modifier: Modifier = Modifier, action: (@Composable () -> Unit)? = null) {
+    Column(modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        IconBadge(icon, AllThisColors.SageContainer, AllThisColors.SageDark, size = 64.dp)
+        Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = MaterialTheme.colorScheme.onSurface)
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        action?.invoke()
+    }
+}

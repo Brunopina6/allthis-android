@@ -1,0 +1,292 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.allthis.app.navigation
+
+import android.content.Intent
+import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import androidx.navigation.navArgument
+import com.allthis.core.common.modules.ModuleIds
+import com.allthis.core.designsystem.component.IconBadge
+import com.allthis.core.designsystem.component.pressable
+import com.allthis.core.designsystem.component.softShadow
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.feature.calendar.CalendarScreen
+import com.allthis.feature.countdown.CountdownDetailScreen
+import com.allthis.feature.countdown.CountdownEditorScreen
+import com.allthis.feature.countdown.CountdownListScreen
+import com.allthis.feature.dashboard.DashboardActions
+import com.allthis.feature.dashboard.DashboardScreen
+import com.allthis.feature.dashboard.SearchScreen
+import com.allthis.feature.notes.NoteEditorScreen
+import com.allthis.feature.notes.NotesListScreen
+import com.allthis.feature.reminders.RemindersScreen
+import com.allthis.feature.settings.CustomizeHomeScreen
+import com.allthis.feature.settings.DiagnosticsScreen
+import com.allthis.feature.settings.ModulesScreen
+import com.allthis.feature.settings.PermissionsScreen
+import com.allthis.feature.settings.SettingsActions
+import com.allthis.feature.settings.SettingsScreen
+
+/** Rutas de navegación. Cada nodo de funcionalidad solo recibe callbacks: no conoce a los demás. */
+object Routes {
+    const val HOME = "home"
+    const val CALENDAR = "calendar"
+    const val COUNTDOWNS = "countdowns"
+    const val PROFILE = "profile"
+    const val EVENT = "event/{id}"
+    const val EVENT_EDIT = "event/edit/{id}"
+    const val TASKS = "tasks?create={create}"
+    const val NOTES = "notes"
+    const val NOTE = "note/{id}"
+    const val SEARCH = "search"
+    const val CUSTOMIZE = "customize"
+    const val MODULES = "modules"
+    const val PERMISSIONS = "permissions"
+    const val DIAGNOSTICS = "diagnostics"
+    fun event(id: Long) = "event/$id"
+    fun eventEdit(id: Long) = "event/edit/$id"
+    fun tasks(create: Boolean = false) = "tasks?create=$create"
+    fun note(id: Long) = "note/$id"
+}
+
+sealed interface DeepLink {
+    data class Event(val id: Long) : DeepLink
+    data object Tasks : DeepLink
+
+    companion object {
+        fun from(intent: Intent?): DeepLink? {
+            intent ?: return null
+            val ev = intent.getLongExtra("com.allthis.OPEN_EVENT", -1)
+            if (ev > 0) return Event(ev)
+            if (intent.getBooleanExtra("com.allthis.OPEN_TASKS", false)) return Tasks
+            return null
+        }
+    }
+}
+
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector = icon)
+
+private val tabs = listOf(
+    Tab(Routes.HOME, "Inicio", AllThisIcons.Home, AllThisIcons.HomeFilled),
+    Tab(Routes.CALENDAR, "Calendario", AllThisIcons.Calendar),
+    Tab(Routes.COUNTDOWNS, "Cuentas", AllThisIcons.Countdown),
+    Tab(Routes.PROFILE, "Perfil", AllThisIcons.Profile),
+)
+
+@Composable
+fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val route = entry?.destination?.route
+    var quickAdd by remember { mutableStateOf(false) }
+
+    LaunchedEffect(deepLink) {
+        when (deepLink) {
+            is DeepLink.Event -> nav.navigate(Routes.event(deepLink.id)) { launchSingleTop = true }
+            DeepLink.Tasks -> nav.navigate(Routes.tasks()) { launchSingleTop = true }
+            null -> Unit
+        }
+        if (deepLink != null) onDeepLinkHandled()
+    }
+
+    val back: () -> Unit = { if (!nav.popBackStack()) Unit }
+    val openModule: (String) -> Unit = { id ->
+        when (id) {
+            ModuleIds.COUNTDOWN -> nav.navigate(Routes.COUNTDOWNS)
+            ModuleIds.REMINDERS -> nav.navigate(Routes.tasks())
+            ModuleIds.NOTES -> nav.navigate(Routes.NOTES)
+            ModuleIds.CALENDAR -> nav.navigateTab(Routes.CALENDAR)
+        }
+    }
+
+    Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
+        NavHost(
+            nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
+            enterTransition = { fadeIn(tween(220)) + slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) { it / 12 } },
+            exitTransition = { fadeOut(tween(160)) },
+            popEnterTransition = { fadeIn(tween(220)) },
+            popExitTransition = { fadeOut(tween(160)) + slideOutOfContainer(AnimatedContentTransitionScope.SlideDirection.End, tween(260)) { it / 12 } },
+        ) {
+            composable(Routes.HOME) {
+                DashboardScreen(
+                    DashboardActions(
+                        openEvent = { nav.navigate(Routes.event(it)) },
+                        openCountdowns = { nav.navigateTab(Routes.COUNTDOWNS) },
+                        createEvent = { nav.navigate(Routes.eventEdit(0)) },
+                        openTasks = { nav.navigate(Routes.tasks()) },
+                        createTask = { nav.navigate(Routes.tasks(create = true)) },
+                        openModule = openModule,
+                        openSearch = { nav.navigate(Routes.SEARCH) },
+                        openCalendar = { nav.navigateTab(Routes.CALENDAR) },
+                        openSettings = { nav.navigateTab(Routes.PROFILE) },
+                        openCustomize = { nav.navigate(Routes.CUSTOMIZE) },
+                        openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
+                    ),
+                )
+            }
+            composable(Routes.CALENDAR) { CalendarScreen(onOpenEvent = { nav.navigate(Routes.event(it)) }, onOpenTasks = { nav.navigate(Routes.tasks()) }) }
+            composable(Routes.COUNTDOWNS) {
+                Box(Modifier.fillMaxSize().navigationBarsPadding()) {
+                    CountdownListScreen(onOpen = { nav.navigate(Routes.event(it)) }, onCreate = { nav.navigate(Routes.eventEdit(0)) }, onBack = null)
+                }
+            }
+            composable(Routes.PROFILE) {
+                SettingsScreen(
+                    onBack = null,
+                    actions = SettingsActions(
+                        openCustomize = { nav.navigate(Routes.CUSTOMIZE) },
+                        openModules = { nav.navigate(Routes.MODULES) },
+                        openPermissions = { nav.navigate(Routes.PERMISSIONS) },
+                        openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
+                    ),
+                    versionName = versionName,
+                )
+            }
+            composable(Routes.EVENT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                val id = e.arguments?.getLong("id") ?: 0L
+                CountdownDetailScreen(id, onBack = back, onEdit = { nav.navigate(Routes.eventEdit(it)) })
+            }
+            composable(Routes.EVENT_EDIT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                val id = e.arguments?.getLong("id") ?: 0L
+                CountdownEditorScreen(id, onBack = back, onSaved = { saved ->
+                    nav.popBackStack()
+                    if (id == 0L) nav.navigate(Routes.event(saved))
+                })
+            }
+            composable(Routes.TASKS, listOf(navArgument("create") { type = NavType.BoolType; defaultValue = false })) { e ->
+                RemindersScreen(onBack = back, startCreating = e.arguments?.getBoolean("create") == true)
+            }
+            composable(Routes.NOTES) { NotesListScreen(onBack = back, onOpen = { nav.navigate(Routes.note(it)) }) }
+            composable(Routes.NOTE, listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                NoteEditorScreen(e.arguments?.getLong("id") ?: 0L, onBack = back)
+            }
+            composable(Routes.SEARCH) {
+                SearchScreen(onBack = back, onOpenEvent = { nav.navigate(Routes.event(it)) }, onOpenTasks = { nav.navigate(Routes.tasks()) }, onOpenNote = { nav.navigate(Routes.note(it)) })
+            }
+            composable(Routes.CUSTOMIZE) { CustomizeHomeScreen(onBack = back) }
+            composable(Routes.MODULES) { ModulesScreen(onBack = back) }
+            composable(Routes.PERMISSIONS) { PermissionsScreen(onBack = back) }
+            composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back, versionName = versionName) }
+        }
+        if (route in tabs.map { it.route }) {
+            BottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
+        }
+    }
+    if (quickAdd) {
+        ModalBottomSheet(onDismissRequest = { quickAdd = false }, containerColor = AllThisColors.Background) {
+            QuickAddSheet { target -> quickAdd = false; nav.navigate(target) }
+        }
+    }
+}
+
+private fun NavHostController.navigateTab(route: String) = navigate(route) {
+    popUpTo(Routes.HOME) { saveState = true }
+    launchSingleTop = true
+    restoreState = true
+}
+
+@Composable
+private fun BottomBar(current: String?, modifier: Modifier, onTab: (String) -> Unit, onAdd: () -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        Box(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(top = 14.dp).softShadow(16.dp, RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).clip(RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)).background(AllThisColors.Surface)) {
+                HorizontalDivider(color = AllThisColors.Outline.copy(alpha = 0.5f))
+                Row(Modifier.fillMaxWidth().navigationBarsPadding().height(72.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    tabs.take(2).forEach { TabItem(it, current == it.route, Modifier.weight(1f)) { onTab(it.route) } }
+                    Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Spacer(Modifier.height(36.dp))
+                        Text("Añadir", style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft)
+                    }
+                    tabs.drop(2).forEach { TabItem(it, current == it.route, Modifier.weight(1f)) { onTab(it.route) } }
+                }
+            }
+            Box(
+                Modifier.align(Alignment.TopCenter).offset(y = 0.dp).size(62.dp).softShadow(14.dp, CircleShape).clip(CircleShape)
+                    .background(Brush.verticalGradient(listOf(Color(0xFF6E9E70), AllThisColors.SageDark))).pressable(onClick = onAdd),
+                contentAlignment = Alignment.Center,
+            ) { Icon(AllThisIcons.Add, "Añadir", tint = Color.White, modifier = Modifier.size(34.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun TabItem(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.clip(RoundedCornerShape(16.dp)).pressable(onClick = onClick).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(
+            Modifier.width(64.dp).height(32.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) AllThisColors.SageContainer else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (selected) tab.selectedIcon else tab.icon, null, tint = if (selected) AllThisColors.SageDark else AllThisColors.InkSoft, modifier = Modifier.size(26.dp)) }
+        Spacer(Modifier.height(2.dp))
+        Text(tab.label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium), color = if (selected) AllThisColors.SageDeep else AllThisColors.InkSoft)
+    }
+}
+
+@Composable
+private fun QuickAddSheet(onSelect: (String) -> Unit) {
+    data class Option(val label: String, val sub: String, val icon: ImageVector, val container: Color, val accent: Color, val route: String)
+    val options = listOf(
+        Option("Cuenta atrás", "Un acontecimiento con cápsula", AllThisIcons.Countdown, AllThisColors.TealContainer, AllThisColors.Teal, Routes.eventEdit(0)),
+        Option("Tarea o recordatorio", "Con hora y aviso opcional", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Routes.tasks(create = true)),
+        Option("Nota", "Ideas, listas o cualquier cosa", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Routes.note(0)),
+    )
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("¿Qué quieres añadir?", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 8.dp))
+        options.forEach { o ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).pressable { onSelect(o.route) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(o.icon, o.container, o.accent, size = 48.dp)
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(o.label, style = MaterialTheme.typography.titleMedium)
+                    Text(o.sub, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                }
+                Icon(AllThisIcons.Arrow, null, tint = AllThisColors.InkMuted)
+            }
+        }
+    }
+}

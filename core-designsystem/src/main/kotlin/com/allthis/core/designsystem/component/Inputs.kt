@@ -1,0 +1,186 @@
+package com.allthis.core.designsystem.component
+
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.Radii
+import kotlinx.coroutines.delay
+
+/**
+ * Hora actual que se actualiza cada [intervalMs] SOLO mientras la pantalla está visible
+ * (se suspende en segundo plano para ahorrar batería).
+ */
+@Composable
+fun rememberNow(intervalMs: Long = 60_000L): State<Long> {
+    val state = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val owner = LocalLifecycleOwner.current
+    LaunchedEffect(intervalMs, owner) {
+        owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) {
+                val now = System.currentTimeMillis()
+                state.longValue = now
+                delay(intervalMs - (now % intervalMs) + 5)
+            }
+        }
+    }
+    return state
+}
+
+@Composable
+fun AllThisTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    modifier: Modifier = Modifier,
+    singleLine: Boolean = true,
+    minLines: Int = 1,
+    placeholder: String? = null,
+    leading: ImageVector? = null,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        placeholder = placeholder?.let { { Text(it, color = AllThisColors.InkMuted) } },
+        leadingIcon = leading?.let { { Icon(it, null, tint = AllThisColors.InkSoft) } },
+        singleLine = singleLine,
+        minLines = minLines,
+        shape = RoundedCornerShape(Radii.md),
+        modifier = modifier.fillMaxWidth(),
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = AllThisColors.Sage,
+            unfocusedBorderColor = AllThisColors.Outline,
+            focusedContainerColor = AllThisColors.Surface,
+            unfocusedContainerColor = AllThisColors.Surface,
+            focusedLabelColor = AllThisColors.SageDark,
+            cursorColor = AllThisColors.SageDark,
+        ),
+    )
+}
+
+@Composable
+fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
+    Button(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier.height(54.dp),
+        shape = RoundedCornerShape(Radii.lg),
+        colors = ButtonDefaults.buttonColors(containerColor = AllThisColors.SageDark, contentColor = Color.White),
+        contentPadding = PaddingValues(horizontal = 22.dp),
+    ) {
+        if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
+    }
+}
+
+@Composable
+fun SubtleButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, color: Color = AllThisColors.SageDark, icon: ImageVector? = null) {
+    TextButton(onClick = onClick, modifier = modifier) {
+        if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)) }
+        Text(text, color = color, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/** Fila de ajuste con interruptor. */
+@Composable
+fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modifier: Modifier = Modifier, subtitle: String? = null, enabled: Boolean = true) {
+    Row(modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = if (enabled) AllThisColors.Ink else AllThisColors.InkMuted)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        }
+        Switch(
+            checked = checked, onCheckedChange = onChange, enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = AllThisColors.Sage, checkedThumbColor = Color.White, uncheckedBorderColor = AllThisColors.OutlineStrong),
+        )
+    }
+}
+
+/** Fila de selección tipo «chip» con varias opciones. */
+@Composable
+fun <T> ChoiceChips(options: List<T>, selected: T, label: (T) -> String, onSelect: (T) -> Unit, modifier: Modifier = Modifier) {
+    androidx.compose.foundation.layout.FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            val sel = o == selected
+            Box(
+                Modifier.clip(RoundedCornerShape(Radii.pill))
+                    .background(if (sel) AllThisColors.SageContainer else AllThisColors.Surface)
+                    .border(1.dp, if (sel) AllThisColors.Sage else AllThisColors.Outline, RoundedCornerShape(Radii.pill))
+                    .pressable { onSelect(o) }
+                    .padding(horizontal = 14.dp, vertical = 8.dp),
+            ) { Text(label(o), style = MaterialTheme.typography.labelLarge, color = if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft) }
+        }
+    }
+}
+
+@Composable
+fun ColorDot(color: Color, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(38.dp).clip(CircleShape).background(color)
+            .border(if (selected) 3.dp else 1.dp, if (selected) AllThisColors.SageDeep else Color.White, CircleShape)
+            .pressable(onClick = onClick),
+        contentAlignment = Alignment.Center,
+    ) { if (selected) Icon(com.allthis.core.designsystem.icon.AllThisIcons.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+}
+
+@Composable
+fun FormSection(title: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth()) {
+        Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkMuted, modifier = Modifier.padding(start = 4.dp, bottom = 8.dp))
+        AllThisCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)) { content() }
+    }
+}
+
+@Composable
+fun ScreenTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, icon: ImageVector? = null, actions: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (onBack != null) {
+            Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick = onBack), contentAlignment = Alignment.Center) {
+                Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Volver", tint = AllThisColors.Ink)
+            }
+        } else Spacer(Modifier.width(8.dp))
+        if (icon != null) { Icon(icon, null, tint = AllThisColors.SageDark, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)) }
+        Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+        actions()
+    }
+}

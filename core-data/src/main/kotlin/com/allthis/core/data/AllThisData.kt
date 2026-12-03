@@ -1,0 +1,44 @@
+package com.allthis.core.data
+
+import android.content.Context
+import com.allthis.core.data.prefs.PreferencesRepository
+import com.allthis.core.data.repository.DiagnosticsRepository
+import com.allthis.core.data.repository.EventRepository
+import com.allthis.core.data.repository.NoteRepository
+import com.allthis.core.data.repository.SearchRepository
+import com.allthis.core.data.repository.TaskRepository
+import com.allthis.core.database.AllThisDatabase
+
+/**
+ * Contenedor de dependencias de datos (DI manual, ligera y sin reflexión).
+ * Se inicializa una vez en Application.onCreate. El planificador se resuelve de forma perezosa.
+ */
+class AllThisData private constructor(
+    context: Context,
+    val database: AllThisDatabase,
+    private val schedulerProvider: () -> ReminderScheduler,
+    val clock: Clock,
+) {
+    val diagnostics = DiagnosticsRepository(database.diagnosticDao(), clock)
+    val events = EventRepository(database.eventDao(), schedulerProvider, clock, diagnostics)
+    val tasks = TaskRepository(database.taskDao(), schedulerProvider, clock, diagnostics)
+    val notes = NoteRepository(database.noteDao(), clock)
+    val search = SearchRepository(events, tasks, notes)
+    val prefs = PreferencesRepository(context.applicationContext)
+    val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock)
+    val scheduler: ReminderScheduler get() = schedulerProvider()
+
+    companion object {
+        @Volatile private var instance: AllThisData? = null
+
+        fun init(context: Context, schedulerProvider: () -> ReminderScheduler, database: AllThisDatabase? = null, clock: Clock = SystemClock): AllThisData =
+            synchronized(this) {
+                instance ?: AllThisData(context.applicationContext, database ?: AllThisDatabase.create(context), schedulerProvider, clock).also { instance = it }
+            }
+
+        val get: AllThisData get() = checkNotNull(instance) { "AllThisData no inicializado" }
+
+        /** Solo pruebas. */
+        fun reset() { instance = null }
+    }
+}

@@ -1,0 +1,102 @@
+package com.allthis.core.data.prefs
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.allThisPrefs: DataStore<Preferences> by preferencesDataStore("allthis_prefs")
+
+/** Secciones reordenables / ocultables de la pantalla principal. */
+enum class HomeSection(val label: String) {
+    TODAY("Hoy"),
+    UPCOMING("Próximos eventos"),
+    COUNTDOWNS("Cuentas atrás destacadas"),
+    MODULES("Accesos a módulos"),
+}
+
+data class UserPrefs(
+    val animationsEnabled: Boolean = true,
+    val bubblesEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val showSeconds: Boolean = false,
+    val themeMode: String = "LIGHT",
+    val snoozeMinutes: Int = 10,
+    val disabledModules: Set<String> = emptySet(),
+    val homeOrder: List<HomeSection> = HomeSection.entries.toList(),
+    val hiddenSections: Set<HomeSection> = emptySet(),
+    val tileOrder: List<String> = emptyList(),
+    val hideSensitiveOnLockScreen: Boolean = true,
+    val onboardingDone: Boolean = false,
+)
+
+class PreferencesRepository(private val context: Context) {
+    private object K {
+        val animations = booleanPreferencesKey("animations")
+        val bubbles = booleanPreferencesKey("bubbles")
+        val haptics = booleanPreferencesKey("haptics")
+        val seconds = booleanPreferencesKey("seconds")
+        val theme = stringPreferencesKey("theme")
+        val snooze = intPreferencesKey("snooze_minutes")
+        val disabled = stringSetPreferencesKey("disabled_modules")
+        val homeOrder = stringPreferencesKey("home_order")
+        val hidden = stringSetPreferencesKey("hidden_sections")
+        val tileOrder = stringPreferencesKey("tile_order")
+        val sensitive = booleanPreferencesKey("hide_sensitive")
+        val onboarding = booleanPreferencesKey("onboarding_done")
+    }
+
+    val prefs: Flow<UserPrefs> = context.allThisPrefs.data.map { p ->
+        UserPrefs(
+            animationsEnabled = p[K.animations] ?: true,
+            bubblesEnabled = p[K.bubbles] ?: true,
+            hapticsEnabled = p[K.haptics] ?: true,
+            showSeconds = p[K.seconds] ?: false,
+            themeMode = p[K.theme] ?: "LIGHT",
+            snoozeMinutes = p[K.snooze] ?: 10,
+            disabledModules = p[K.disabled] ?: emptySet(),
+            homeOrder = parseOrder(p[K.homeOrder]),
+            hiddenSections = (p[K.hidden] ?: emptySet()).mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet(),
+            tileOrder = p[K.tileOrder]?.split(',')?.filter { it.isNotBlank() } ?: emptyList(),
+            hideSensitiveOnLockScreen = p[K.sensitive] ?: true,
+            onboardingDone = p[K.onboarding] ?: false,
+        )
+    }
+
+    private fun parseOrder(raw: String?): List<HomeSection> {
+        val parsed = raw?.split(',')?.mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() } ?: emptyList()
+        return parsed + HomeSection.entries.filter { it !in parsed }
+    }
+
+    suspend fun current(): UserPrefs = prefs.first()
+
+    suspend fun setAnimations(v: Boolean) = context.allThisPrefs.edit { it[K.animations] = v }
+    suspend fun setBubbles(v: Boolean) = context.allThisPrefs.edit { it[K.bubbles] = v }
+    suspend fun setHaptics(v: Boolean) = context.allThisPrefs.edit { it[K.haptics] = v }
+    suspend fun setShowSeconds(v: Boolean) = context.allThisPrefs.edit { it[K.seconds] = v }
+    suspend fun setThemeMode(v: String) = context.allThisPrefs.edit { it[K.theme] = v }
+    suspend fun setSnoozeMinutes(v: Int) = context.allThisPrefs.edit { it[K.snooze] = v.coerceIn(1, 240) }
+    suspend fun setHideSensitive(v: Boolean) = context.allThisPrefs.edit { it[K.sensitive] = v }
+    suspend fun setOnboardingDone() = context.allThisPrefs.edit { it[K.onboarding] = true }
+
+    /** Desactivar un módulo NO borra sus datos: solo lo oculta. */
+    suspend fun setModuleEnabled(id: String, enabled: Boolean) = context.allThisPrefs.edit {
+        val cur = it[K.disabled] ?: emptySet()
+        it[K.disabled] = if (enabled) cur - id else cur + id
+    }
+
+    suspend fun setHomeOrder(order: List<HomeSection>) = context.allThisPrefs.edit { it[K.homeOrder] = order.joinToString(",") { s -> s.name } }
+    suspend fun setSectionHidden(section: HomeSection, hidden: Boolean) = context.allThisPrefs.edit {
+        val cur = it[K.hidden] ?: emptySet()
+        it[K.hidden] = if (hidden) cur + section.name else cur - section.name
+    }
+    suspend fun setTileOrder(order: List<String>) = context.allThisPrefs.edit { it[K.tileOrder] = order.joinToString(",") }
+}

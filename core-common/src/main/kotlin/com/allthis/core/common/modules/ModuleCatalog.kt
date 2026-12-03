@@ -1,0 +1,61 @@
+package com.allthis.core.common.modules
+
+enum class ModuleStatus(val label: String) {
+    IMPLEMENTED("Implementado"),
+    PARTIAL("Parcial"),
+    PLANNED("Planificado"),
+}
+
+/**
+ * Descriptor de un nodo funcional de AllThis.
+ * [diagnosticId] identifica el nodo en registros y en la pantalla de diagnóstico.
+ */
+data class ModuleDescriptor(
+    val id: String,
+    val diagnosticId: String,
+    val name: String,
+    val gradleModule: String,
+    val phase: Int,
+    val status: ModuleStatus,
+    val showOnHome: Boolean,
+    val canDisable: Boolean = true,
+    val dependsOn: List<String> = emptyList(),
+)
+
+object ModuleIds {
+    const val COUNTDOWN = "countdown"
+    const val REMINDERS = "reminders"
+    const val NOTES = "notes"
+    const val CALENDAR = "calendar"
+    const val INBOX = "inbox"
+    const val DOCUMENTS = "documents"
+    const val FINANCES = "finances"
+    const val FAMILY = "family"
+    const val AI = "ai"
+    const val SEARCH = "search"
+    const val SETTINGS = "settings"
+    const val ALARMS = "alarms"
+}
+
+/** Registro estático de nodos. El estado habilitado/deshabilitado vive en preferencias (core-data). */
+object ModuleCatalog {
+    val all: List<ModuleDescriptor> = listOf(
+        ModuleDescriptor(ModuleIds.COUNTDOWN, "NODE-CNT", "Cuenta atrás", ":feature-countdown", 1, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
+        ModuleDescriptor(ModuleIds.REMINDERS, "NODE-REM", "Recordatorios", ":feature-reminders", 1, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
+        ModuleDescriptor(ModuleIds.NOTES, "NODE-NOT", "Notas", ":feature-notes", 2, ModuleStatus.PARTIAL, true),
+        ModuleDescriptor(ModuleIds.CALENDAR, "NODE-CAL", "Calendario", ":feature-calendar", 2, ModuleStatus.PARTIAL, true),
+        ModuleDescriptor(ModuleIds.SEARCH, "NODE-SRC", "Buscador universal", ":core-data", 2, ModuleStatus.PARTIAL, false, canDisable = false),
+        ModuleDescriptor(ModuleIds.ALARMS, "NODE-ALM", "Alarmas y avisos", ":core-alarms", 1, ModuleStatus.IMPLEMENTED, false, canDisable = false),
+        ModuleDescriptor(ModuleIds.SETTINGS, "NODE-SET", "Ajustes y diagnóstico", ":feature-settings", 1, ModuleStatus.IMPLEMENTED, false, canDisable = false),
+        ModuleDescriptor(ModuleIds.INBOX, "NODE-INB", "Bandeja / Vaciar mi mente", ":feature-inbox", 2, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.DOCUMENTS, "NODE-DOC", "Archivos", ":feature-documents", 2, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.FINANCES, "NODE-FIN", "Finanzas", ":feature-finances", 4, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.FAMILY, "NODE-FAM", "Familia", ":feature-family", 6, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":core-ai", 7, ModuleStatus.PLANNED, true),
+    )
+
+    fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }
+
+    /** Un nodo solo puede abrirse si tiene implementación real (nada de pantallas vacías). */
+    fun isUsable(id: String): Boolean = byId(id)?.status != ModuleStatus.PLANNED
+}

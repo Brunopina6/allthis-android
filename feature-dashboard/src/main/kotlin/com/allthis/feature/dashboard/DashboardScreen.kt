@@ -1,0 +1,454 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.allthis.feature.dashboard
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.allthis.core.common.modules.ModuleDescriptor
+import com.allthis.core.common.modules.ModuleIds
+import com.allthis.core.common.modules.ModuleStatus
+import com.allthis.core.common.time.CountdownMath
+import com.allthis.core.common.time.DateText
+import com.allthis.core.data.model.CountdownEvent
+import com.allthis.core.data.model.TaskItem
+import com.allthis.core.data.model.TaskKind
+import com.allthis.core.data.prefs.HomeSection
+import com.allthis.core.designsystem.capsule.HorizontalCapsule
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisWordmark
+import com.allthis.core.designsystem.component.IconBadge
+import com.allthis.core.designsystem.component.ModuleTile
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.SectionHeader
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.pressable
+import com.allthis.core.designsystem.component.rememberNow
+import com.allthis.core.designsystem.component.softShadow
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.icon.EventIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.EventPalettes
+import java.time.LocalDate
+import java.time.ZoneId
+
+data class DashboardActions(
+    val openEvent: (Long) -> Unit = {},
+    val openCountdowns: () -> Unit = {},
+    val createEvent: () -> Unit = {},
+    val openTasks: () -> Unit = {},
+    val createTask: () -> Unit = {},
+    val openModule: (String) -> Unit = {},
+    val openSearch: () -> Unit = {},
+    val openCalendar: () -> Unit = {},
+    val openSettings: () -> Unit = {},
+    val openCustomize: () -> Unit = {},
+    val openDiagnostics: () -> Unit = {},
+)
+
+@Composable
+fun DashboardScreen(actions: DashboardActions, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
+    val state by vm.state.collectAsStateWithLifecycle()
+    val now by rememberNow(60_000)
+    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo)
+}
+
+@Composable
+fun DashboardContent(
+    state: DashboardState,
+    now: Long,
+    actions: DashboardActions,
+    onToggleTask: (Long, Boolean) -> Unit,
+    onLoadDemo: () -> Unit,
+) {
+    val zone = ZoneId.systemDefault()
+    val today = DateText.local(now, zone).toLocalDate()
+    var showAttention by remember { mutableStateOf(false) }
+    var plannedModule by remember { mutableStateOf<ModuleDescriptor?>(null) }
+    val attention = remember(state, now) { attentionItems(state, now, today, zone) }
+
+    Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
+        BackgroundSwoosh()
+        LazyColumn(
+            Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            item { Header(attention.isNotEmpty(), { showAttention = true }, actions) }
+            item { SearchBar(actions.openSearch) }
+            if (state.isEmpty) item { WelcomeCard(actions.createEvent, onLoadDemo) }
+            state.prefs.homeOrder.filter { it !in state.prefs.hiddenSections }.forEach { section ->
+                when (section) {
+                    HomeSection.TODAY -> item(key = "today") { TodayCard(state.tasks, today, zone, onToggleTask, actions) }
+                    HomeSection.UPCOMING -> if (state.activeEvents.isNotEmpty() || !state.isEmpty) item(key = "upcoming") { UpcomingCard(state.activeEvents, now, today, zone, actions) }
+                    HomeSection.COUNTDOWNS -> state.activeEvents.filter { it.pinned }.take(2).forEach { e ->
+                        item(key = "hero-${e.id}") { HeroCountdown(e, now) { actions.openEvent(e.id) } }
+                    }
+                    HomeSection.MODULES -> item(key = "modules") {
+                        ModuleGrid(state.tiles) { m -> if (m.status == ModuleStatus.PLANNED) plannedModule = m else actions.openModule(m.id) }
+                    }
+                }
+            }
+        }
+    }
+    if (showAttention) {
+        ModalBottomSheet(onDismissRequest = { showAttention = false }, containerColor = AllThisColors.Background) {
+            AttentionSheet(attention) { item -> showAttention = false; item.open(actions) }
+        }
+    }
+    plannedModule?.let { m ->
+        ModalBottomSheet(onDismissRequest = { plannedModule = null }, containerColor = AllThisColors.Background) {
+            Column(Modifier.padding(24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(m.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+                Text(
+                    "Este módulo está planificado para la fase ${m.phase} del desarrollo de AllThis y todavía no está disponible. " +
+                        "No mostramos pantallas simuladas: aparecerá aquí en cuanto funcione de verdad.",
+                    style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft,
+                )
+                SubtleButton("Ocultar este acceso del inicio", { plannedModule = null; actions.openCustomize() }, icon = AllThisIcons.VisibilityOff)
+            }
+        }
+    }
+}
+
+@Composable
+private fun BackgroundSwoosh() {
+    Canvas(Modifier.fillMaxWidth().height(240.dp)) {
+        val p = Path().apply {
+            moveTo(size.width * 0.55f, size.height)
+            cubicTo(size.width * 0.62f, size.height * 0.55f, size.width * 0.72f, size.height * 0.2f, size.width * 0.82f, 0f)
+            lineTo(size.width, 0f); lineTo(size.width, size.height * 0.15f)
+            cubicTo(size.width * 0.86f, size.height * 0.35f, size.width * 0.74f, size.height * 0.6f, size.width * 0.62f, size.height)
+            close()
+        }
+        drawPath(p, Brush.linearGradient(listOf(Color(0x14C9B89A), Color(0x05C9B89A)), start = Offset(size.width, 0f), end = Offset(size.width * 0.5f, size.height)))
+    }
+}
+
+@Composable
+private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions) {
+    var menu by remember { mutableStateOf(false) }
+    Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        AllThisWordmark(Modifier.weight(1f))
+        Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick = onBell), contentAlignment = Alignment.Center) {
+            Icon(AllThisIcons.Bell, "Necesita tu atención", tint = AllThisColors.Ink, modifier = Modifier.size(28.dp))
+            if (hasAttention) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp).clip(CircleShape).background(AllThisColors.BadgeDot).border(1.5.dp, Color.White, CircleShape))
+        }
+        Box {
+            Box(Modifier.size(44.dp).clip(CircleShape).pressable { menu = true }, contentAlignment = Alignment.Center) {
+                Icon(AllThisIcons.More, "Más opciones", tint = AllThisColors.Ink)
+            }
+            DropdownMenu(menu, { menu = false }, containerColor = AllThisColors.Surface) {
+                DropdownMenuItem({ Text("Personalizar inicio") }, { menu = false; actions.openCustomize() }, leadingIcon = { Icon(AllThisIcons.Tune, null) })
+                DropdownMenuItem({ Text("Ajustes") }, { menu = false; actions.openSettings() }, leadingIcon = { Icon(AllThisIcons.Settings, null) })
+                DropdownMenuItem({ Text("Diagnóstico") }, { menu = false; actions.openDiagnostics() }, leadingIcon = { Icon(AllThisIcons.Diagnostics, null) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(onClick: () -> Unit) {
+    val shape = RoundedCornerShape(18.dp)
+    Row(
+        Modifier.fillMaxWidth().softShadow(4.dp, shape).clip(shape).background(AllThisColors.Surface)
+            .border(1.dp, AllThisColors.Outline, shape).pressable(onClick = onClick).padding(horizontal = 16.dp, vertical = 15.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(AllThisIcons.Search, null, tint = AllThisColors.InkSoft, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Text("Buscar en AllThis…", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkMuted)
+    }
+}
+
+@Composable
+private fun WelcomeCard(onCreate: () -> Unit, onDemo: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth()) {
+        Text("Bienvenido a AllThis", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+        Spacer(Modifier.height(4.dp))
+        Text("Menos en tu mente, más en tu vida. Empieza creando una cuenta atrás o una tarea.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft)
+        Spacer(Modifier.height(14.dp))
+        PrimaryButton("Crear mi primera cuenta atrás", onCreate, Modifier.fillMaxWidth(), icon = AllThisIcons.Add)
+        SubtleButton("Ver la app con datos de ejemplo (eliminables)", onDemo, Modifier.align(Alignment.CenterHorizontally))
+    }
+}
+
+// ---------------- Hoy ----------------
+
+@Composable
+private fun TodayCard(tasks: List<TaskItem>, today: LocalDate, zone: ZoneId, onToggle: (Long, Boolean) -> Unit, actions: DashboardActions) {
+    val todays = tasks.filter { t -> t.dueAt?.let { DateText.local(it, zone).toLocalDate() == today } == true }
+    val overdue = tasks.filter { t -> !t.done && t.dueAt?.let { DateText.local(it, zone).toLocalDate().isBefore(today) } == true }
+    val taskRows = (overdue + todays.filter { it.kind == TaskKind.TASK }).sortedWith(compareBy({ it.done }, { it.dueAt }))
+    val reminders = todays.filter { it.kind == TaskKind.REMINDER }.sortedBy { it.dueAt }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionHeader(AllThisIcons.Today, "Hoy", subtitle = "Tareas y recordatorios de hoy") {
+            Pill(DateText.shortDay(today), icon = AllThisIcons.CalendarToday)
+        }
+        Spacer(Modifier.height(12.dp))
+        if (taskRows.isEmpty() && reminders.isEmpty()) {
+            Text("Nada pendiente para hoy. ¡Disfruta!", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft, modifier = Modifier.padding(vertical = 6.dp))
+        }
+        taskRows.forEach { t -> TaskRow(t, today, zone, onToggle) }
+        if (taskRows.isNotEmpty() && reminders.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 8.dp, horizontal = 8.dp), color = AllThisColors.Outline)
+        reminders.forEach { r ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onClick = actions.openTasks).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(AllThisIcons.Bell, null, tint = AllThisColors.Bell, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(14.dp))
+                Text(r.title, style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (r.done) TextDecoration.LineThrough else null), color = if (r.done) AllThisColors.InkMuted else AllThisColors.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                r.dueAt?.takeIf { r.hasTime }?.let { Text(DateText.time(DateText.local(it, zone)), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 4.dp), horizontalArrangement = Arrangement.End) {
+            SubtleButton("Añadir", actions.createTask, icon = AllThisIcons.Add)
+            SubtleButton("Ver todo", actions.openTasks, icon = AllThisIcons.Arrow)
+        }
+    }
+}
+
+@Composable
+private fun TaskRow(t: TaskItem, today: LocalDate, zone: ZoneId, onToggle: (Long, Boolean) -> Unit) {
+    val bg by animateColorAsState(if (t.done) AllThisColors.SageContainer else Color.Transparent, label = "taskbg")
+    val due = t.dueAt?.let { DateText.local(it, zone) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg).pressable { onToggle(t.id, !t.done) }.padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CheckBox(t.done)
+        Spacer(Modifier.width(14.dp))
+        Text(
+            t.title,
+            style = MaterialTheme.typography.bodyLarge.copy(textDecoration = if (t.done) TextDecoration.LineThrough else null),
+            color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink,
+            modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+        when {
+            due != null && due.toLocalDate().isBefore(today) -> Text("Vencida", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Danger)
+            due != null && t.hasTime -> Text(DateText.time(due), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+        }
+    }
+}
+
+@Composable
+fun CheckBox(checked: Boolean) {
+    val shape = RoundedCornerShape(6.dp)
+    Box(
+        Modifier.size(24.dp).clip(shape).background(if (checked) AllThisColors.Sage else Color.White)
+            .border(1.6.dp, if (checked) AllThisColors.Sage else AllThisColors.OutlineStrong, shape),
+        contentAlignment = Alignment.Center,
+    ) { if (checked) Icon(AllThisIcons.Check, null, tint = Color.White, modifier = Modifier.size(18.dp)) }
+}
+
+// ---------------- Próximos eventos ----------------
+
+@Composable
+private fun UpcomingCard(events: List<CountdownEvent>, now: Long, today: LocalDate, zone: ZoneId, actions: DashboardActions) {
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionHeader(AllThisIcons.Events, "Próximos eventos") {
+            Row(Modifier.clip(RoundedCornerShape(10.dp)).pressable(onClick = actions.openCalendar).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Ver calendario", style = MaterialTheme.typography.labelLarge, color = AllThisColors.SageDark)
+                Spacer(Modifier.width(4.dp))
+                Icon(AllThisIcons.Arrow, null, tint = AllThisColors.SageDark, modifier = Modifier.size(18.dp))
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        val list = events.sortedBy { it.targetAt }.take(4)
+        if (list.isEmpty()) {
+            Text("Sin acontecimientos próximos.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft, modifier = Modifier.padding(vertical = 6.dp))
+            SubtleButton("Crear cuenta atrás", actions.createEvent, icon = AllThisIcons.Add)
+        }
+        list.forEachIndexed { i, e ->
+            if (i > 0) HorizontalDivider(Modifier.padding(start = 70.dp), color = AllThisColors.Outline)
+            UpcomingRow(e, now, today, zone) { actions.openEvent(e.id) }
+        }
+    }
+}
+
+@Composable
+private fun UpcomingRow(e: CountdownEvent, now: Long, today: LocalDate, zone: ZoneId, onClick: () -> Unit) {
+    val palette = EventPalettes.byKey(e.colorKey)
+    val occ = DateText.local(e.targetAt, zone)
+    val progress = e.progress(now)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(44.dp).clip(RoundedCornerShape(2.dp)).background(palette.accent))
+        Spacer(Modifier.width(10.dp))
+        IconBadge(EventIcons.byKey(e.iconKey), palette.container, palette.accent)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(e.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, color = AllThisColors.Ink)
+            Text(DateText.shortDay(occ.toLocalDate()), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+        }
+        Spacer(Modifier.width(8.dp))
+        Column(Modifier.width(130.dp)) {
+            val rel = DateText.relativeDays(occ.toLocalDate(), today).removePrefix("En ")
+            Text(rel, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+            Spacer(Modifier.height(4.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                HorizontalCapsule(progress, palette, Modifier.weight(1f).height(13.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("${CountdownMath.percent(progress)}%", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Ink)
+            }
+        }
+    }
+}
+
+// ---------------- Cuenta atrás destacada ----------------
+
+@Composable
+private fun HeroCountdown(e: CountdownEvent, now: Long, onClick: () -> Unit) {
+    val palette = EventPalettes.byKey(e.colorKey)
+    val progress = e.progress(now)
+    val r = CountdownMath.remaining(e.targetAt, now)
+    val shape = RoundedCornerShape(24.dp)
+    Column(
+        Modifier.fillMaxWidth().softShadow(10.dp, shape).clip(shape)
+            .background(Brush.linearGradient(listOf(palette.container, Color.White, palette.liquidTop.copy(alpha = 0.35f))))
+            .border(1.dp, Color.White, shape).pressable(onClick = onClick).padding(20.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(EventIcons.byKey(e.iconKey), null, tint = palette.accent, modifier = Modifier.size(26.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(e.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Icon(AllThisIcons.Pin, "Fijado", tint = AllThisColors.InkMuted, modifier = Modifier.size(16.dp))
+        }
+        Text(DateText.longDate(DateText.local(e.targetAt, e.zone).toLocalDate()), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(start = 36.dp))
+        Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.Bottom) {
+            if (r.reached) Text("¡Hoy es el día!", style = MaterialTheme.typography.headlineLarge, color = AllThisColors.SageDeep)
+            else {
+                Text(if (r.days > 0) "${r.days}" else "${r.hours}", style = MaterialTheme.typography.displayLarge, color = AllThisColors.Ink)
+                Spacer(Modifier.width(10.dp))
+                Text(if (r.days > 0) "${DateText.plural(r.days, "día", "días")} restantes" else "horas restantes", style = MaterialTheme.typography.titleLarge, color = AllThisColors.InkSoft, modifier = Modifier.padding(bottom = 10.dp))
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            HorizontalCapsule(progress, palette, Modifier.weight(1f).height(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text("${CountdownMath.percent(progress)}%", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+        }
+    }
+}
+
+// ---------------- Módulos ----------------
+
+private data class TileStyle(val icon: ImageVector, val container: Color, val accent: Color)
+
+private fun tileStyle(id: String): TileStyle = when (id) {
+    ModuleIds.COUNTDOWN -> TileStyle(AllThisIcons.Countdown, AllThisColors.TealContainer, AllThisColors.Teal)
+    ModuleIds.NOTES -> TileStyle(AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow)
+    ModuleIds.REMINDERS -> TileStyle(AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender)
+    ModuleIds.CALENDAR -> TileStyle(AllThisIcons.Events, AllThisColors.PinkContainer, AllThisColors.Pink)
+    ModuleIds.FINANCES -> TileStyle(AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage)
+    ModuleIds.DOCUMENTS -> TileStyle(AllThisIcons.Files, AllThisColors.BlueContainer, AllThisColors.Blue)
+    ModuleIds.FAMILY -> TileStyle(AllThisIcons.Family, AllThisColors.YellowContainer, AllThisColors.Yellow)
+    ModuleIds.AI -> TileStyle(AllThisIcons.AI, AllThisColors.LavenderContainer, AllThisColors.Lavender)
+    ModuleIds.INBOX -> TileStyle(AllThisIcons.Inbox, AllThisColors.PeachContainer, AllThisColors.Peach)
+    else -> TileStyle(AllThisIcons.Star, AllThisColors.SurfaceSubtle, AllThisColors.InkSoft)
+}
+
+private fun tileLabel(m: ModuleDescriptor) = when (m.id) {
+    ModuleIds.CALENDAR -> "Eventos"
+    ModuleIds.INBOX -> "Vaciar mente"
+    ModuleIds.AI -> "IA"
+    ModuleIds.DOCUMENTS -> "Archivos"
+    else -> m.name
+}
+
+@Composable
+private fun ModuleGrid(tiles: List<ModuleDescriptor>, onClick: (ModuleDescriptor) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        tiles.chunked(4).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { m ->
+                    val s = tileStyle(m.id)
+                    ModuleTile(
+                        tileLabel(m), s.icon, s.container, s.accent, Modifier.weight(1f),
+                        badge = if (m.status == ModuleStatus.PLANNED) "Pronto" else null,
+                    ) { onClick(m) }
+                }
+                repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+// ---------------- Necesita tu atención ----------------
+
+data class AttentionItem(val title: String, val subtitle: String, val eventId: Long? = null, val isTask: Boolean = false) {
+    fun open(a: DashboardActions) = if (eventId != null) a.openEvent(eventId) else a.openTasks()
+}
+
+internal fun attentionItems(s: DashboardState, now: Long, today: LocalDate, zone: ZoneId): List<AttentionItem> {
+    val out = mutableListOf<AttentionItem>()
+    s.activeEvents.filter { now >= it.targetAt }.forEach { out += AttentionItem(it.title, "Ha llegado el momento", eventId = it.id) }
+    s.activeEvents.filter { it.targetAt > now && DateText.local(it.targetAt, zone).toLocalDate() <= today.plusDays(1) }
+        .forEach { out += AttentionItem(it.title, DateText.relativeDays(DateText.local(it.targetAt, zone).toLocalDate(), today), eventId = it.id) }
+    s.tasks.filter { !it.done && it.dueAt != null && DateText.local(it.dueAt!!, zone).toLocalDate().isBefore(today) }
+        .forEach { out += AttentionItem(it.title, "Tarea vencida", isTask = true) }
+    return out
+}
+
+@Composable
+private fun AttentionSheet(items: List<AttentionItem>, onOpen: (AttentionItem) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+        Text("Necesita tu atención", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+        Spacer(Modifier.height(12.dp))
+        if (items.isEmpty()) Text("Todo en orden. No hay nada urgente.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft)
+        items.forEach { it ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { onOpen(it) }.padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(if (it.isTask) AllThisIcons.Reminders else AllThisIcons.Countdown, if (it.isTask) AllThisColors.PinkContainer else AllThisColors.SageContainer, if (it.isTask) AllThisColors.Pink else AllThisColors.SageDark, size = 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(it.title, style = MaterialTheme.typography.titleMedium)
+                    Text(it.subtitle, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                }
+                Icon(AllThisIcons.Arrow, null, tint = AllThisColors.InkMuted)
+            }
+        }
+    }
+}

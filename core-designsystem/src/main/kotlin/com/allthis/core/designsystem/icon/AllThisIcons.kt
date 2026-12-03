@@ -1,0 +1,86 @@
+package com.allthis.core.designsystem.icon
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.EventNote
+import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.ui.graphics.vector.ImageVector
+
+/** Iconografía centralizada: línea redondeada coherente con el diseño oficial. */
+object AllThisIcons {
+    val Add = Icons.Rounded.Add
+    val HomeFilled = Icons.Rounded.Home
+    val Home = Icons.Outlined.Home
+    val Calendar = Icons.Outlined.CalendarMonth
+    val CalendarToday = Icons.Outlined.CalendarToday
+    val Stats = Icons.Outlined.BarChart
+    val Profile = Icons.Outlined.Person
+    val Bell = Icons.Outlined.Notifications
+    val BellActive = Icons.Outlined.NotificationsActive
+    val More = Icons.Outlined.MoreVert
+    val Search = Icons.Outlined.Search
+    val Today = Icons.AutoMirrored.Outlined.EventNote
+    val Arrow = Icons.AutoMirrored.Outlined.ArrowForward
+    val Notes = Icons.Outlined.EditNote
+    val Note = Icons.AutoMirrored.Outlined.StickyNote2
+    val Reminders = Icons.Outlined.NotificationsNone
+    val Events = Icons.Outlined.Event
+    val Countdown = Icons.Outlined.HourglassEmpty
+    val Finances = Icons.Outlined.Savings
+    val Files = Icons.Outlined.Folder
+    val Family = Icons.Outlined.Groups
+    val AI = Icons.Outlined.AutoAwesome
+    val Inbox = Icons.Outlined.Inbox
+    val Settings = Icons.Outlined.Settings
+    val Diagnostics = Icons.Outlined.MonitorHeart
+    val Delete = Icons.Outlined.DeleteOutline
+    val Edit = Icons.Outlined.Edit
+    val Pin = Icons.Outlined.PushPin
+    val Close = Icons.Outlined.Close
+    val Check = Icons.Outlined.Check
+    val Snooze = Icons.Outlined.Snooze
+    val Alarm = Icons.Outlined.Alarm
+    val Repeat = Icons.Outlined.Repeat
+    val Photo = Icons.Outlined.AddPhotoAlternate
+    val Info = Icons.Outlined.Info
+    val Star = Icons.Outlined.StarOutline
+    val StarFilled = Icons.Outlined.Star
+    val Lock = Icons.Outlined.Lock
+    val Tune = Icons.Outlined.Tune
+    val Visibility = Icons.Outlined.Visibility
+    val VisibilityOff = Icons.Outlined.VisibilityOff
+    val Back = Icons.AutoMirrored.Outlined.ArrowForward
+}
+
+/** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */
+object EventIcons {
+    data class Entry(val key: String, val label: String, val icon: ImageVector)
+
+    val all: List<Entry> = listOf(
+        Entry("event", "Evento", Icons.Outlined.Event),
+        Entry("flight", "Viaje", Icons.Outlined.FlightTakeoff),
+        Entry("cake", "Cumpleaños", Icons.Outlined.Cake),
+        Entry("family", "Familia", Icons.Outlined.Groups),
+        Entry("home", "Casa", Icons.Outlined.Home),
+        Entry("heart", "Aniversario", Icons.Outlined.FavoriteBorder),
+        Entry("work", "Trabajo", Icons.Outlined.WorkOutline),
+        Entry("school", "Estudios", Icons.Outlined.School),
+        Entry("beach", "Vacaciones", Icons.Outlined.BeachAccess),
+        Entry("party", "Celebración", Icons.Outlined.Celebration),
+        Entry("health", "Salud", Icons.Outlined.MedicalServices),
+        Entry("car", "Vehículo", Icons.Outlined.DirectionsCar),
+        Entry("document", "Documento", Icons.Outlined.Badge),
+        Entry("money", "Dinero", Icons.Outlined.Savings),
+        Entry("pet", "Mascota", Icons.Outlined.Pets),
+        Entry("music", "Concierto", Icons.Outlined.MusicNote),
+        Entry("sport", "Deporte", Icons.Outlined.FitnessCenter),
+        Entry("food", "Comida", Icons.Outlined.Restaurant),
+        Entry("gift", "Regalo", Icons.Outlined.CardGiftcard),
+        Entry("star", "Especial", Icons.Outlined.StarOutline),
+    )
+
+    fun byKey(key: String?): ImageVector = all.firstOrNull { it.key == key }?.icon ?: Icons.Outlined.Event
+}
