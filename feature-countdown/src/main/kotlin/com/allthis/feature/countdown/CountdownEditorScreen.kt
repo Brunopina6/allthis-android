@@ -26,6 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,7 +117,7 @@ fun CountdownEditorScreen(
         ) notifPermission.launch(Manifest.permission.POST_NOTIFICATIONS) else vm.save(onSaved)
     }
 
-    Column(Modifier.fillMaxSize().background(AllThisColors.Background).imePadding()) {
+    Column(Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding().imePadding()) {
         ScreenTopBar(if (s.id == 0L) "Nueva cuenta atrás" else "Editar", onBack)
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
@@ -207,7 +209,7 @@ fun CountdownEditorScreen(
             s.error?.let { Text(it, color = AllThisColors.Danger, style = MaterialTheme.typography.bodyMedium) }
             Spacer(Modifier.height(8.dp))
         }
-        Box(Modifier.fillMaxWidth().background(AllThisColors.Background).padding(16.dp)) {
+        Box(Modifier.fillMaxWidth().background(AllThisColors.Background).navigationBarsPadding().padding(16.dp)) {
             PrimaryButton(if (s.saving) "Guardando…" else "Guardar", ::trySave, Modifier.fillMaxWidth(), enabled = !s.saving && s.loaded, icon = AllThisIcons.Check)
         }
     }

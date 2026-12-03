@@ -227,7 +227,7 @@ private fun TodayCard(tasks: List<TaskItem>, today: LocalDate, zone: ZoneId, onT
     val taskRows = (overdue + todays.filter { it.kind == TaskKind.TASK }).sortedWith(compareBy({ it.done }, { it.dueAt }))
     val reminders = todays.filter { it.kind == TaskKind.REMINDER }.sortedBy { it.dueAt }
     AllThisCard(Modifier.fillMaxWidth()) {
-        SectionHeader(AllThisIcons.Today, "Hoy", subtitle = "Tareas y recordatorios de hoy") {
+        SectionHeader(AllThisIcons.Today, "Hoy", subtitle = "Tareas y recordatorios") {
             Pill(DateText.shortDay(today), icon = AllThisIcons.CalendarToday)
         }
         Spacer(Modifier.height(12.dp))
@@ -291,7 +291,7 @@ private fun UpcomingCard(events: List<CountdownEvent>, now: Long, today: LocalDa
     AllThisCard(Modifier.fillMaxWidth()) {
         SectionHeader(AllThisIcons.Events, "Próximos eventos") {
             Row(Modifier.clip(RoundedCornerShape(10.dp)).pressable(onClick = actions.openCalendar).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Ver calendario", style = MaterialTheme.typography.labelLarge, color = AllThisColors.SageDark)
+                Text("Ver todo", style = MaterialTheme.typography.labelLarge, color = AllThisColors.SageDark)
                 Spacer(Modifier.width(4.dp))
                 Icon(AllThisIcons.Arrow, null, tint = AllThisColors.SageDark, modifier = Modifier.size(18.dp))
             }
@@ -324,7 +324,7 @@ private fun UpcomingRow(e: CountdownEvent, now: Long, today: LocalDate, zone: Zo
             Text(DateText.shortDay(occ.toLocalDate()), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         }
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.width(130.dp)) {
+        Column(Modifier.width(118.dp)) {
             val rel = DateText.relativeDays(occ.toLocalDate(), today).removePrefix("En ")
             Text(rel, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
             Spacer(Modifier.height(4.dp))
@@ -393,7 +393,9 @@ private fun tileStyle(id: String): TileStyle = when (id) {
 
 private fun tileLabel(m: ModuleDescriptor) = when (m.id) {
     ModuleIds.CALENDAR -> "Eventos"
-    ModuleIds.INBOX -> "Vaciar mente"
+    ModuleIds.INBOX -> "Mi mente"
+    ModuleIds.COUNTDOWN -> "Cuentas"
+    ModuleIds.REMINDERS -> "Recordar"
     ModuleIds.AI -> "IA"
     ModuleIds.DOCUMENTS -> "Archivos"
     else -> m.name

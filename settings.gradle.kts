@@ -2,6 +2,7 @@ pluginManagement {
     includeBuild("build-logic")
     repositories {
         google()
+        maven("https://repo1.maven.org/maven2")
         mavenCentral()
         gradlePluginPortal()
     }
@@ -9,7 +10,10 @@ pluginManagement {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
+        // Caché local para artefactos grandes de Robolectric descargados manualmente.
+        mavenLocal { content { includeGroup("org.robolectric") } }
         google()
+        maven("https://repo1.maven.org/maven2")
         mavenCentral()
     }
 }

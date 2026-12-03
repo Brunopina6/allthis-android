@@ -1,0 +1,11 @@
+# Changelog
+
+## 0.1.0-fase1 – 2026-12-03
+- Proyecto multi-módulo creado (Kotlin 2.2.21, AGP 8.13.2, compileSdk 36, minSdk 26).
+- Sistema de diseño blanco cálido / verde salvia / pastel con cápsulas animadas.
+- Cuentas atrás: lista (Mis eventos / Próximos / Completados), detalle con cápsula grande, editor completo (fecha/hora, recurrencia, avisos predefinidos y personalizados, modo aviso/alarma, sonido, vibración, icono, color, foto).
+- Alarmas exactas con reprogramación en arranque, cambio de hora/zona y actualización; mantenimiento cada 12 h.
+- Recordatorios/tareas, notas, calendario mes + agenda, búsqueda global, panel «Necesita tu atención».
+- Ajustes: tema, personalizar Inicio, módulos, permisos con guía para Xiaomi/MIUI, diagnóstico local.
+- Datos de ejemplo marcados `isDemo` y eliminables.
+- 34 pruebas automáticas (unitarias, Room en memoria con Robolectric, capturas Roborazzi).

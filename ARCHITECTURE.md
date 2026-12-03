@@ -1,0 +1,32 @@
+# Arquitectura
+
+Arquitectura modular por nodos (Gradle multi-módulo), una sola Activity con Jetpack Compose y Navigation Compose.
+
+```
+app ──► feature-* ──► core-data ──► core-database
+ │          │            │  └─► core-common (JVM puro)
+ │          └──► core-designsystem
+ └──► core-alarms ──► core-notifications, core-data
+```
+
+## Reglas
+- Los `feature-*` **no dependen entre sí**: se comunican sólo por callbacks de navegación definidos en `app/navigation/AllThisApp.kt`.
+- `core-common` es Kotlin/JVM puro (matemática de tiempo, recurrencia, política de ciclos, catálogo de módulos) y se prueba sin Android.
+- `core-data` define la interfaz `ReminderScheduler`; `core-alarms` la implementa (`AndroidReminderScheduler`). Así no hay dependencia circular.
+- DI manual: `AllThisData.init(context, schedulerProvider)` en `AllThisApplication`. Expone repositorios (eventos, tareas, notas, búsqueda, diagnóstico, preferencias).
+- Plugins de convención en `build-logic/convention`: `allthis.android.library`, `allthis.android.compose`, `allthis.android.feature`.
+
+## Flujo de datos
+Room (Flow) → Repositorio → ViewModel (`StateFlow`) → Compose. El progreso de las cápsulas se calcula en tiempo de dibujo con `rememberNow()` a partir de epoch millis persistidos: `(ahora − inicio) / (objetivo − inicio)`, acotado a 0–1. Nunca se muestra 100 % antes del objetivo.
+
+## Recurrencia y ciclos
+- Cada ocurrencia = ancla `LocalDateTime` + índice de ciclo (no se encadenan, evita deriva). Día inexistente → último día del mes; 29-feb vuelve a 29-feb en bisiestos; DST con `java.time`.
+- `CyclePolicy`: detener la alarma tras el objetivo avanza el ciclo (recurrente) o completa (único). Si nadie actúa, ocurre igual tras 24 h de gracia. Posponer nunca avanza. Cada ciclo queda registrado en `event_cycles`.
+
+## Alarmas
+- PendingIntent con identidad estable por URI (`allthis://alert/{id}`, `snooze`, `task`, `rollover`).
+- `firedCycle` por aviso evita disparos duplicados.
+- Modo ALARMA → `setAlarmClock`; aviso exacto → `setExactAndAllowWhileIdle`; sin permiso exacto → `setAndAllowWhileIdle`.
+- Alarma de rollover en objetivo + gracia.
+- Reprogramación en BOOT, TIME_SET, TIMEZONE_CHANGED, MY_PACKAGE_REPLACED y cambio de permiso de alarma exacta; `MaintenanceWorker` cada 12 h como red de seguridad.
+- Notificación de alarma: FLAG_INSISTENT + pantalla completa (`AlarmActivity`). Canales creados bajo demanda por combinación sonido/vibración.

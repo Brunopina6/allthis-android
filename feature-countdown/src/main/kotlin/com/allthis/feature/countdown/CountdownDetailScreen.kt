@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -114,7 +115,7 @@ fun CountdownDetailContent(
     val r = CountdownMath.remaining(e.targetAt, now)
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to palette.container, 0.45f to AllThisColors.Background))) {
         if (reached) CelebrationBurst(trigger = "${e.id}-${e.cycleIndex}")
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 40.dp)) {
             ScreenTopBar("", onBack) {
                 Box(Modifier.size(44.dp).clip(RoundedCornerShape(999.dp)).pressable { onPin(!e.pinned) }, contentAlignment = Alignment.Center) {
                     Icon(AllThisIcons.Pin, if (e.pinned) "Desfijar" else "Fijar", tint = if (e.pinned) AllThisColors.SageDark else AllThisColors.InkMuted)

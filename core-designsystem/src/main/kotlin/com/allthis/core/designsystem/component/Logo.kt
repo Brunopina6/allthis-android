@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -36,17 +37,12 @@ fun AllThisMark(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = 
         val body = Size(w - stroke, w - top - stroke / 2)
         val origin = Offset(stroke / 2, top)
         val r = CornerRadius(w * 0.2f)
-        // cuerpo
-        drawRoundRect(color = color.copy(alpha = 0.10f), topLeft = origin, size = body, cornerRadius = r)
-        // cabecera rellena
-        val headerH = body.height * 0.27f
-        drawRoundRect(
-            brush = Brush.verticalGradient(listOf(color.copy(alpha = 0.95f), color)),
-            topLeft = origin, size = Size(body.width, headerH + r.x), cornerRadius = r,
-        )
-        drawRect(color = Color.White.copy(alpha = 0f), topLeft = Offset(origin.x, origin.y + headerH), size = Size(body.width, r.x))
-        // tapa de la parte inferior de la cabecera para que quede recta
-        drawRect(color = color.copy(alpha = 0.10f), topLeft = Offset(origin.x + stroke / 2, origin.y + headerH), size = Size(body.width - stroke, r.x))
+        // cuerpo y cabecera (banda superior fina, como el diseño aprobado)
+        drawRoundRect(color = color.copy(alpha = 0.08f), topLeft = origin, size = body, cornerRadius = r)
+        val headerH = body.height * 0.24f
+        clipRect(origin.x, origin.y, origin.x + body.width, origin.y + headerH) {
+            drawRoundRect(color = color, topLeft = origin, size = body, cornerRadius = r)
+        }
         drawRoundRect(color = color, topLeft = origin, size = body, cornerRadius = r, style = Stroke(stroke))
         // anillas
         val ringW = stroke * 1.05f
