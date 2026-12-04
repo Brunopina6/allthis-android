@@ -90,6 +90,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Cápsula de cuenta atrás sobre escala de 365 días (2, 3 años si falta más) | ✅ | CountdownMathTest, EventRepositoryTest, captura 03 |
 | Textos cortados en Inicio y modos del Calendario (vistos en un Redmi con 0.4.0) | ✅ | capturas 01 y 04; **sin volver a probar en el Redmi** |
 | Gasolineras con precios oficiales | 🟡 | Lector probado con un fichero **ficticio** del formato documentado; **la API del Ministerio respondió 503 desde este entorno: sin verificar con una descarga real** |
+| Orden por precio y colores verde/amarillo/rojo | ✅ | MobilityTest + captura 43; **sin probar con datos reales en el Redmi** |
 | Mapa y filtros por distancia y precio | 🟡 | MobilityTest + captura 43; el mapa (osmdroid) no se ha visto en dispositivo |
 | Puntos de recarga, potencia y precio por kWh | 🟡 | MobilityTest + captura 44; Overpass no respondió desde este entorno |
 | Calculadora de combustible y recarga | ✅ | MobilityTest + captura 45 |

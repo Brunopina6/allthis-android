@@ -137,7 +137,29 @@ object MineturParser {
     }
 }
 
-enum class StationSort(val label: String) { DISTANCE("Más cerca"), PRICE("Más barata"), BALANCED("Equilibrado") }
+enum class StationSort(val label: String) { PRICE("Más barata"), DISTANCE("Más cerca"), BALANCED("Equilibrado") }
+
+/** Nivel de precio de una gasolinera frente a las demás del resultado: verde barata, amarillo media, rojo cara. */
+enum class PriceLevel { CHEAP, MEDIUM, EXPENSIVE }
+
+object PriceLevels {
+    /**
+     * Reparte los precios en tercios por posición (no por rango, para que un precio extremo no deje a casi todas en
+     * el mismo color). Precios iguales reciben siempre el mismo nivel; si todos cuestan lo mismo, todas son baratas.
+     */
+    fun of(prices: List<Long>): Map<Long, PriceLevel> {
+        val distinct = prices.toSortedSet().toList()
+        if (distinct.size <= 1) return distinct.associateWith { PriceLevel.CHEAP }
+        val sorted = prices.sorted()
+        val n = sorted.size
+        return distinct.associateWith { p ->
+            // Posición media de ese precio en la lista ordenada (0 = más barata, 1 = más cara).
+            val first = sorted.indexOf(p); val last = sorted.lastIndexOf(p)
+            val pos = (first + last) / 2.0 / (n - 1)
+            when { pos < 1.0 / 3 -> PriceLevel.CHEAP; pos < 2.0 / 3 -> PriceLevel.MEDIUM; else -> PriceLevel.EXPENSIVE }
+        }
+    }
+}
 
 data class StationQuery(
     val center: LatLon,

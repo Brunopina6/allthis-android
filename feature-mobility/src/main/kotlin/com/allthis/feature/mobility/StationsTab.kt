@@ -54,6 +54,8 @@ import com.allthis.core.maps.SPAIN_CENTER
 import com.allthis.core.mobility.FuelProduct
 import com.allthis.core.mobility.FuelSearch
 import com.allthis.core.mobility.Geo
+import com.allthis.core.mobility.PriceLevel
+import com.allthis.core.mobility.PriceLevels
 import com.allthis.core.mobility.StationResult
 import com.allthis.core.mobility.StationSort
 import java.text.SimpleDateFormat
@@ -65,15 +67,11 @@ private val MAIN_PRODUCTS = listOf(FuelProduct.G95E5, FuelProduct.G98E5, FuelPro
 
 internal fun whenText(ms: Long) = SimpleDateFormat("d MMM, HH:mm", Locale.forLanguageTag("es-ES")).format(Date(ms))
 
-/** Color del precio respecto al rango visible: verde barato, ámbar medio, rosa caro. */
-internal fun priceColor(price: Long, min: Long, max: Long): Pair<Color, Color> {
-    if (max <= min) return AllThisColors.SageContainer to AllThisColors.SageDeep
-    val t = (price - min).toFloat() / (max - min)
-    return when {
-        t < 0.34f -> AllThisColors.SageContainer to AllThisColors.SageDeep
-        t < 0.67f -> AllThisColors.YellowContainer to AllThisColors.Yellow
-        else -> AllThisColors.PinkContainer to AllThisColors.Pink
-    }
+/** Colores de cada nivel de precio: verde barata, amarillo media, rojo cara (fondo, texto). */
+internal fun levelColors(level: PriceLevel?): Pair<Color, Color> = when (level) {
+    PriceLevel.EXPENSIVE -> Color(0xFFFBE3E2) to AllThisColors.Danger
+    PriceLevel.MEDIUM -> AllThisColors.YellowContainer to AllThisColors.Yellow
+    else -> AllThisColors.SageContainer to AllThisColors.SageDeep
 }
 
 @Composable
@@ -90,6 +88,9 @@ internal fun StationsTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
     val favIds = favorites.filter { it.kind == "FUEL" }.map { it.externalId }.toSet()
     LaunchedEffect(origin != null) { if (origin != null && vm.fuel.value == null) vm.loadFuel() }
     val stats = FuelSearch.stats(results)
+    val levels = remember(results) { PriceLevels.of(results.map { it.priceMilli }) }
+    // Al entrar sin punto de partida (sin domicilio), se busca desde tu ubicación (pide permiso si falta).
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(400); if (vm.origin.value == null) locate() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { OriginBar(vm, locate, openPlaces) }
@@ -143,17 +144,20 @@ internal fun StationsTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
             Text("Amplía y toca el mapa para buscar desde ese punto.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
         }
         if (stats != null) item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Pill("Mín ${priceText(stats.first)}", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
-                Pill("Media ${priceText(stats.second)}")
-                Pill("Máx ${priceText(stats.third)}", container = AllThisColors.PinkContainer, content = AllThisColors.Pink)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    levelColors(PriceLevel.CHEAP).let { (bg, fg) -> Pill("Mín ${priceText(stats.first)}", container = bg, content = fg) }
+                    levelColors(PriceLevel.MEDIUM).let { (bg, fg) -> Pill("Media ${priceText(stats.second)}", container = bg, content = fg) }
+                    levelColors(PriceLevel.EXPENSIVE).let { (bg, fg) -> Pill("Máx ${priceText(stats.third)}", container = bg, content = fg) }
+                }
+                Text("Verde: las más baratas · Amarillo: precio medio · Rojo: las más caras", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
         }
         if (showMap && origin != null) item {
             val o = origin!!
             OsmMap(
                 center = o.position, zoom = when { filters.radiusKm <= 2 -> 14.0; filters.radiusKm <= 5 -> 13.0; filters.radiusKm <= 10 -> 12.0; filters.radiusKm <= 25 -> 11.0; else -> 10.0 },
-                markers = results.map { r -> MapMarker(r.station.id, r.station.position, r.station.displayName, stats?.let { priceColor(r.priceMilli, it.first, it.third).second } ?: AllThisColors.Sage) },
+                markers = results.map { r -> MapMarker(r.station.id, r.station.position, r.station.displayName, levelColors(levels[r.priceMilli]).second) },
                 circles = listOf(MapCircle(o.position, filters.radiusKm * 1000, AllThisColors.Blue)),
                 me = o.position,
                 onMarker = { id -> results.firstOrNull { it.station.id == id }?.let { r -> runCatching { context.startActivity(mapsIntent(r.station.position.lat, r.station.position.lon, r.station.displayName)) } } },
@@ -165,7 +169,7 @@ internal fun StationsTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
         if (origin != null && fuel != null && !loading && results.isEmpty() && fuel!!.snapshot.stations.isNotEmpty()) item {
             EmptyState(AllThisIcons.Fuel, "Sin resultados", "No hay gasolineras con ${filters.product.label} en ${filters.radiusKm} km con estos filtros.")
         }
-        items(results, key = { it.station.id }) { r -> StationRow(r, stats, r.station.id in favIds, vm) { runCatching { context.startActivity(mapsIntent(r.station.position.lat, r.station.position.lon, r.station.displayName)) } } }
+        items(results, key = { it.station.id }) { r -> StationRow(r, levels[r.priceMilli], r.station.id in favIds, vm) { runCatching { context.startActivity(mapsIntent(r.station.position.lat, r.station.position.lon, r.station.displayName)) } } }
         if (results.isNotEmpty()) item {
             Text("Fuente: Geoportal de Gasolineras (Ministerio para la Transición Ecológica y el Reto Demográfico). Comprueba el precio en el surtidor.",
                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
@@ -174,9 +178,9 @@ internal fun StationsTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
 }
 
 @Composable
-private fun StationRow(r: StationResult, stats: Triple<Long, Long, Long>?, fav: Boolean, vm: MobilityViewModel, open: () -> Unit) {
+private fun StationRow(r: StationResult, level: PriceLevel?, fav: Boolean, vm: MobilityViewModel, open: () -> Unit) {
     val s = r.station
-    val (bg, fg) = stats?.let { priceColor(r.priceMilli, it.first, it.third) } ?: (AllThisColors.SageContainer to AllThisColors.SageDeep)
+    val (bg, fg) = levelColors(level)
     AllThisCard(Modifier.fillMaxWidth().semantics { contentDescription = "Gasolinera ${s.displayName}" }, contentPadding = PaddingValues(14.dp), onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.clip(RoundedCornerShape(14.dp)).background(bg).padding(horizontal = 10.dp, vertical = 8.dp), contentAlignment = Alignment.Center) {

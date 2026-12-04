@@ -170,4 +170,19 @@ class MobilityTest {
         assertFalse(PlaceReminderRule.shouldFire("LEAVE", false, 0, 10_000))
         assertEquals("1,5 km", Geo.formatDistance(1500.0)); assertEquals("350 m", Geo.formatDistance(347.0))
     }
+
+    @Test fun `niveles de precio verde amarillo rojo por tercios`() {
+        val lv = PriceLevels.of(listOf(1449L, 1459L, 1489L, 1499L, 1529L, 1559L))
+        assertEquals(PriceLevel.CHEAP, lv[1449]); assertEquals(PriceLevel.CHEAP, lv[1459])
+        assertEquals(PriceLevel.MEDIUM, lv[1489]); assertEquals(PriceLevel.MEDIUM, lv[1499])
+        assertEquals(PriceLevel.EXPENSIVE, lv[1529]); assertEquals(PriceLevel.EXPENSIVE, lv[1559])
+        // Un precio extremo no deja a todas en el mismo color.
+        val outlier = PriceLevels.of(listOf(1449L, 1450L, 1451L, 1452L, 1453L, 2999L))
+        assertEquals(PriceLevel.EXPENSIVE, outlier[2999]); assertEquals(PriceLevel.CHEAP, outlier[1449])
+        assertEquals(PriceLevel.CHEAP, PriceLevels.of(listOf(1500L, 1500L))[1500])
+    }
+
+    @Test fun `por defecto se ordena de mas barata a mas cara`() {
+        assertEquals(StationSort.PRICE, StationSort.entries.first())
+    }
 }

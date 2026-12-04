@@ -33,7 +33,7 @@ data class Origin(val kind: OriginKind, val position: LatLon)
 data class StationFilters(
     val product: FuelProduct = FuelProduct.G95E5,
     val radiusKm: Int = 10,
-    val sort: StationSort = StationSort.BALANCED,
+    val sort: StationSort = StationSort.PRICE,
     val openNow: Boolean = false,
     val brand: String? = null,
     val onlyFavorites: Boolean = false,
