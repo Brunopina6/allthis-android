@@ -327,6 +327,13 @@ private fun permissionInfos(context: Context, requestNotif: () -> Unit): List<Pe
             start(Intent(Settings.ACTION_SECURITY_SETTINGS)),
         ),
         PermissionInfo(
+            "Acceso a notificaciones (opcional)",
+            "Solo para la detección automática de gastos con los avisos de tu banco. Primero actívala en Finanzas → Detección automática, " +
+                "donde eliges qué apps se leen. Sin tu consentimiento AllThis ni siquiera aparece en esta lista de Android.",
+            androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName),
+            start(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)),
+        ),
+        PermissionInfo(
             "Sin restricciones de batería (opcional)", "Mejora la puntualidad en móviles con ahorro de batería agresivo. No es obligatorio.",
             pm.isIgnoringBatteryOptimizations(context.packageName), start(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)),
         ),

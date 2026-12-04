@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (72)
+## Automáticas (112)
 | Suite | Nº | Qué cubre |
 |---|---|---|
 | `core-common` CountdownMathTest | 8 | progreso acotado, nunca 100 % antes del objetivo, etapas, restante |
@@ -14,9 +14,18 @@
 | `core-backup` BackupEngineTest | 6 | ver BACKUP_RESTORE.md |
 | `core-database` MigrationTest | +2 | v2→v3 y v1→v3 |
 | `app` Phase3ScreenshotTest | 4 | copias, seguridad, bóveda, bloqueo sin bloqueo de pantalla |
+| `core-finance` MoneyAndNotificationsTest | 8 | importes en formato español, avisos Kutxabank/Wallet/genéricos, OTP descartados, clasificación, duplicados |
+| `core-finance` CalculationsTest | 8 | estadísticas y frases, presupuestos, préstamo francés, amortización anticipada, suscripciones recurrentes, horas extra |
+| `core-finance` OcrParsersTest | 4 | tickets (total, líneas, peso), precios, nóminas |
+| `core-bank` BankNotificationServiceTest | 4 | consentimiento y apps elegidas, activar/desactivar el componente, OTP descartado sin guardar texto, aviso repetido una vez |
+| `core-database` MigrationTest | +2 | v3→v4 y v1→v4 |
+| `core-data` Phase4DataTest | 8 | ingesta y duplicados, reclasificación aprendida, alertas de presupuesto, ticket enlazado, suscripción protegida, buscador y módulos bloqueados, ejemplos eliminables, duplicados no cuentan |
+| `core-backup` BackupEngineTest | +1 | finanzas y trabajo cifrados, restaurados en otro teléfono |
+| `app` Phase4ScreenshotTest | 5 | Finanzas (8 capturas), detección bancaria, Trabajo (4), buscador con nómina y finanzas bloqueadas, Inicio con finanzas protegidas |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash
+./gradlew test   # todas
 ./gradlew :core-common:test :core-data:testDebugUnitTest :core-database:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Proborazzi.test.record=true
 ```
@@ -38,3 +47,7 @@
 14. Copia automática con carpeta en tarjeta SD; rotación de copias.
 15. `adb shell bmgr backupnow com.allthis.app`, desinstalar, reinstalar → oferta de restauración en Inicio con la contraseña.
 16. Exportar copia a Google Drive y restaurarla en otro teléfono.
+17. Detección de gastos: conceder «Acceso a notificaciones», marcar Kutxabank / Google Wallet, hacer una compra real y comprobar que el gasto aparece una sola vez (y como posible duplicado si avisan ambos). **Los formatos de estos avisos no se han verificado con avisos reales.**
+18. Escanear un ticket real de supermercado y una nómina real: revisar los datos leídos antes de guardar.
+19. Proteger Finanzas y Trabajo: comprobar Inicio, buscador y notificaciones de presupuesto/suscripción con el móvil bloqueado.
+20. Alertas de presupuesto al 50/80/100 % y recordatorios de suscripciones en el teléfono.

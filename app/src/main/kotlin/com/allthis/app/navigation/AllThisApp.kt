@@ -54,6 +54,12 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.allthis.core.common.modules.ModuleIds
+import com.allthis.feature.finance.FinanceActions
+import com.allthis.feature.finance.FinanceScreen
+import com.allthis.feature.finance.FinanceTarget
+import com.allthis.feature.work.WorkActions
+import com.allthis.feature.work.WorkScreen
+import com.allthis.feature.work.WorkTarget
 import com.allthis.core.designsystem.component.IconBadge
 import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.component.softShadow
@@ -111,6 +117,10 @@ object Routes {
     const val BACKUP = "backup?restore={restore}"
     const val SECURITY = "security"
     const val VAULT = "vault"
+    const val FINANCE = "finance?kind={kind}&id={id}"
+    const val WORK = "work?kind={kind}&id={id}"
+    fun finance(kind: String? = null, id: Long = 0) = if (kind == null) "finance?id=0" else "finance?kind=$kind&id=$id"
+    fun work(kind: String? = null, id: Long = 0) = if (kind == null) "work?id=0" else "work?kind=$kind&id=$id"
     fun backup(restoreLocal: Boolean = false) = "backup?restore=$restoreLocal"
     fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
     fun document(id: Long) = "document/$id"
@@ -123,6 +133,7 @@ object Routes {
 sealed interface DeepLink {
     data class Event(val id: Long) : DeepLink
     data object Tasks : DeepLink
+    data class Module(val id: String) : DeepLink
 
     companion object {
         fun from(intent: Intent?): DeepLink? {
@@ -130,6 +141,7 @@ sealed interface DeepLink {
             val ev = intent.getLongExtra("com.allthis.OPEN_EVENT", -1)
             if (ev > 0) return Event(ev)
             if (intent.getBooleanExtra("com.allthis.OPEN_TASKS", false)) return Tasks
+            intent.getStringExtra("com.allthis.OPEN_MODULE")?.let { return Module(it) }
             return null
         }
     }
@@ -166,6 +178,11 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
         when (deepLink) {
             is DeepLink.Event -> nav.navigate(Routes.event(deepLink.id)) { launchSingleTop = true }
             DeepLink.Tasks -> nav.navigate(Routes.tasks()) { launchSingleTop = true }
+            is DeepLink.Module -> when (deepLink.id) {
+                ModuleIds.FINANCES -> nav.navigate(Routes.finance()) { launchSingleTop = true }
+                ModuleIds.WORK -> nav.navigate(Routes.work()) { launchSingleTop = true }
+                else -> Unit
+            }
             null -> Unit
         }
         if (deepLink != null) onDeepLinkHandled()
@@ -180,6 +197,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.CALENDAR -> nav.navigateTab(Routes.CALENDAR)
             ModuleIds.INBOX -> nav.navigate(Routes.INBOX)
             ModuleIds.DOCUMENTS -> nav.navigate(Routes.documents())
+            ModuleIds.FINANCES -> nav.navigate(Routes.finance())
+            ModuleIds.WORK -> nav.navigate(Routes.work())
         }
     }
 
@@ -258,6 +277,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openNote = { nav.navigate(Routes.note(it)) },
                         openDocument = { nav.navigate(Routes.document(it)) },
                         openInbox = { nav.navigate(Routes.INBOX) },
+                        openFinance = { kind, id -> nav.navigate(Routes.finance(kind ?: "transaction", id)) },
+                        openWork = { kind, id -> nav.navigate(Routes.work(kind ?: "payslip", id)) },
                     ),
                 )
             }
@@ -280,6 +301,18 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             }
             composable(Routes.DOCUMENT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 Guard(ModuleIds.DOCUMENTS) { DocumentDetailScreen(e.arguments?.getLong("id") ?: 0L, onBack = back) }
+            }
+            composable(Routes.FINANCE, listOf(navArgument("kind") { type = NavType.StringType; nullable = true; defaultValue = null }, navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { e ->
+                Guard(ModuleIds.FINANCES) {
+                    val kind = e.arguments?.getString("kind")
+                    FinanceScreen(FinanceActions(onBack = back, openDocument = { nav.navigate(Routes.document(it)) }), target = kind?.let { FinanceTarget(it, e.arguments?.getLong("id") ?: 0L) })
+                }
+            }
+            composable(Routes.WORK, listOf(navArgument("kind") { type = NavType.StringType; nullable = true; defaultValue = null }, navArgument("id") { type = NavType.LongType; defaultValue = 0L })) { e ->
+                Guard(ModuleIds.WORK) {
+                    val kind = e.arguments?.getString("kind")
+                    WorkScreen(WorkActions(onBack = back, openDocument = { nav.navigate(Routes.document(it)) }), target = kind?.let { WorkTarget(it, e.arguments?.getLong("id") ?: 0L) })
+                }
             }
             composable(Routes.VAULT) { VaultScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }) }
             composable(Routes.BACKUP, listOf(navArgument("restore") { type = NavType.BoolType; defaultValue = false })) { e ->
@@ -353,6 +386,7 @@ private fun QuickAddSheet(onSelect: (String) -> Unit) {
         Option("Tarea o recordatorio", "Con hora y aviso opcional", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Routes.tasks(create = true)),
         Option("Nota", "Ideas, listas o cualquier cosa", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Routes.note(0)),
         Option("Vaciar mi mente", "Escribe o dicta todo lo pendiente", AllThisIcons.Mind, AllThisColors.PinkContainer, AllThisColors.Pink, Routes.INBOX),
+        Option("Gasto o ingreso", "Anótalo en tus finanzas", AllThisIcons.Wallet, AllThisColors.SageContainer, AllThisColors.SageDark, Routes.finance("new", 0)),
         Option("Escanear documento", "Contratos, tickets, facturas… a PDF", AllThisIcons.Scan, AllThisColors.BlueContainer, AllThisColors.Blue, Routes.documents("scan")),
         Option("Leer código QR", "Ver su contenido antes de abrir nada", AllThisIcons.Qr, AllThisColors.PeachContainer, AllThisColors.Peach, Routes.documents("qr")),
     )

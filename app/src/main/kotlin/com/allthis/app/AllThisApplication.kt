@@ -24,10 +24,16 @@ class AllThisApplication : Application(), Configuration.Provider {
         val scheduler by lazy { Alarms.createScheduler(this) }
         val data = AllThisData.init(this, schedulerProvider = { scheduler })
         data.ocrScheduler = OcrWorker.scheduler(this)
+        // Avisos de presupuesto (con texto genérico si Finanzas está protegido).
+        com.allthis.core.bank.BudgetNotifier.install(this, data)
         // Restauración interrumpida (p. ej. el teléfono se apagó): se completa o se descarta antes de usar los datos.
         runCatching { Backups.engine(data).recoverInterrupted() }
         // Copias descifradas de la bóveda que pudieran haber quedado de una sesión anterior.
         runCatching { data.files.clearPlainCache() }
+        // Documentos de la bóveda guardados con versiones anteriores: se cifran también título, etiquetas y nombre de archivo.
+        appScope.launch { runCatching { data.documents.protectLegacyVaultMetadata() } }
+        // Categorías de gasto predefinidas (idempotente; no toca las del usuario).
+        appScope.launch { runCatching { data.finance.ensureCategories() } }
         AppLockController.install()
         appScope.launch { data.security.prefs.collect { AppLockController.prefs = it } }
         appScope.launch { runCatching { AutoBackup.schedule(this@AllThisApplication, BackupSettingsRepository(this@AllThisApplication).current()) } }

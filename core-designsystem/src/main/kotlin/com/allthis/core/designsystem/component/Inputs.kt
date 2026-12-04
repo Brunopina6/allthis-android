@@ -79,10 +79,12 @@ fun AllThisTextField(
     password: Boolean = false,
     supporting: String? = null,
     isError: Boolean = false,
+    /** Teclado numérico para importes y cantidades. */
+    number: Boolean = false,
 ) {
     OutlinedTextField(
         visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
-        keyboardOptions = if (password) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false) else androidx.compose.foundation.text.KeyboardOptions.Default,
+        keyboardOptions = if (password) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Password, autoCorrectEnabled = false) else if (number) androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Decimal) else androidx.compose.foundation.text.KeyboardOptions.Default,
         supportingText = supporting?.let { { Text(it) } },
         isError = isError,
         value = value,

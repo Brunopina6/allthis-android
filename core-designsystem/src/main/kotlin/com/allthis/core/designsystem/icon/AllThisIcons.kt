@@ -1,7 +1,10 @@
 package com.allthis.core.designsystem.icon
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -67,7 +70,9 @@ object AllThisIcons {
     val Tune = Icons.Outlined.Tune
     val Visibility = Icons.Outlined.Visibility
     val VisibilityOff = Icons.Outlined.VisibilityOff
-    val Back = Icons.AutoMirrored.Outlined.ArrowForward
+    val Back = Icons.AutoMirrored.Outlined.ArrowBack
+    val ChevronLeft = Icons.AutoMirrored.Outlined.KeyboardArrowLeft
+    val ChevronRight = Icons.AutoMirrored.Outlined.KeyboardArrowRight
     val Scan = Icons.Outlined.DocumentScanner
     val Qr = Icons.Outlined.QrCodeScanner
     val Share = Icons.Outlined.Share
@@ -91,6 +96,23 @@ object AllThisIcons {
     val Month = Icons.Outlined.CalendarViewMonth
     val History = Icons.Outlined.History
     val Expiry = Icons.Outlined.EventBusy
+    // Fase 4: finanzas y trabajo
+    val Work = Icons.Outlined.Work
+    val Receipt = Icons.Outlined.ReceiptLong
+    val Card = Icons.Outlined.CreditCard
+    val Wallet = Icons.Outlined.AccountBalanceWallet
+    val Bank = Icons.Outlined.AccountBalance
+    val Budget = Icons.Outlined.DonutLarge
+    val Trend = Icons.Outlined.TrendingUp
+    val Cart = Icons.Outlined.ShoppingCart
+    val Subscriptions = Icons.Outlined.Autorenew
+    val Loan = Icons.Outlined.RealEstateAgent
+    val Payslip = Icons.Outlined.RequestQuote
+    val Overtime = Icons.Outlined.MoreTime
+    val Absence = Icons.Outlined.EventBusy
+    val Shift = Icons.Outlined.Schedule
+    val Compare = Icons.Outlined.CompareArrows
+    val Duplicate = Icons.Outlined.ContentCopy
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

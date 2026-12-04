@@ -30,6 +30,7 @@ object ModuleIds {
     const val INBOX = "inbox"
     const val DOCUMENTS = "documents"
     const val FINANCES = "finances"
+    const val WORK = "work"
     const val FAMILY = "family"
     const val AI = "ai"
     const val SEARCH = "search"
@@ -50,7 +51,9 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.SETTINGS, "NODE-SET", "Ajustes y diagnóstico", ":feature-settings", 1, ModuleStatus.IMPLEMENTED, false, canDisable = false),
         ModuleDescriptor(ModuleIds.INBOX, "NODE-INB", "Bandeja / Vaciar mi mente", ":feature-inbox", 2, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.DOCUMENTS, "NODE-DOC", "Documentos, escáner y QR", ":feature-documents", 2, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
-        ModuleDescriptor(ModuleIds.FINANCES, "NODE-FIN", "Finanzas", ":feature-finances", 4, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.FINANCES, "NODE-FIN", "Finanzas", ":feature-finance", 4, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
+        ModuleDescriptor("bank", "NODE-BNK", "Gastos desde avisos del banco", ":core-bank", 4, ModuleStatus.IMPLEMENTED, false, dependsOn = listOf(ModuleIds.FINANCES)),
+        ModuleDescriptor(ModuleIds.WORK, "NODE-WRK", "Trabajo, turnos y nóminas", ":feature-work", 4, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
         ModuleDescriptor(ModuleIds.FAMILY, "NODE-FAM", "Familia", ":feature-family", 6, ModuleStatus.PLANNED, true),
         ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":core-ai", 7, ModuleStatus.PLANNED, true),
     )

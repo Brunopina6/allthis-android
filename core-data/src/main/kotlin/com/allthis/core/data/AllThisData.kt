@@ -45,13 +45,20 @@ class AllThisData private constructor(
     @Volatile var ocrScheduler: OcrScheduler = OcrScheduler { }
     val documents = DocumentRepository(database.documentDao(), database.fileDao(), files, tasks, clock, diagnostics, { ocrScheduler }) { vault }
     val inbox = InboxRepository(database.inboxDao(), tasks, notes, documents, clock, diagnostics)
+    /** Avisos de presupuesto: la app los conecta con el sistema de notificaciones. */
+    @Volatile var financeAlerts: com.allthis.core.data.repository.FinanceAlerts = com.allthis.core.data.repository.FinanceAlerts { _, _, _, _, _ -> }
+    val finance = com.allthis.core.data.repository.FinanceRepository(database.financeDao(), tasks, clock, diagnostics, { access }, { financeAlerts })
+    val work = com.allthis.core.data.repository.WorkRepository(database.workDao(), documents, clock, diagnostics) { vault }
     val search = SearchRepository(database.searchDao(), clock)
-    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox)
+    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
     /** Ajustes de seguridad del dispositivo: nunca se incluyen en las copias. */
     val security = SecurityPrefsRepository(context.applicationContext)
+    /** Qué módulos protegidos están bloqueados ahora (Inicio, buscador, avisos). */
+    val access = com.allthis.core.data.security.ModuleAccess(security)
     val appContext: Context get() = context
+    val demo4 = Phase4Demo(finance, work, database.financeDao(), database.workDao(), tasks)
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
 

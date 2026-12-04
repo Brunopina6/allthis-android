@@ -54,6 +54,10 @@ object DeviceAuth {
     suspend fun unlock(activity: FragmentActivity, key: String, title: String, subtitle: String? = null): AuthResult =
         authenticate(activity, title, subtitle).also { if (it == AuthResult.Success) UnlockSession.unlock(key) }
 
+    /** Una sola autenticación desbloquea varios módulos (p. ej. desde el buscador). */
+    suspend fun unlockAll(activity: FragmentActivity, keys: Collection<String>, title: String, subtitle: String? = null): AuthResult =
+        authenticate(activity, title, subtitle).also { if (it == AuthResult.Success) keys.forEach(UnlockSession::unlock) }
+
     private suspend fun prompt(activity: FragmentActivity, title: String, subtitle: String?): AuthResult {
         return suspendCancellableCoroutine { cont ->
             val prompt = BiometricPrompt(activity, ContextCompat.getMainExecutor(activity), object : BiometricPrompt.AuthenticationCallback() {

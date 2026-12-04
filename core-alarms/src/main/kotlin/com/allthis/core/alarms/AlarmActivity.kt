@@ -64,7 +64,9 @@ class AlarmActivity : ComponentActivity() {
             var event by remember { mutableStateOf<CountdownEvent?>(null) }
             var snoozeMinutes by remember { mutableStateOf(10) }
             LaunchedEffect(eventId) {
-                event = AllThisData.get.events.get(eventId)
+                val e = AllThisData.get.events.get(eventId)
+                // La alarma puede verse con el teléfono bloqueado: si el módulo está protegido, no se muestra el título.
+                event = if (e != null && AlarmHandler.eventsProtected(AllThisData.get)) e.copy(title = "Evento protegido") else e
                 snoozeMinutes = AllThisData.get.prefs.current().snoozeMinutes
             }
             AllThisTheme {

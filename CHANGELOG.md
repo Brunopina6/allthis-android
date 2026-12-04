@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0-fase4 – 2026-12-04
+- **Revisión de seguridad:** Inicio, buscador (también sugerencias) y notificaciones ya no muestran información de módulos protegidos; tarjeta «Contenido protegido oculto» y desbloqueo conjunto. Bóveda: título, etiquetas, enlace y nombre de archivo cifrados (y migración de los antiguos). `SecretStore` nunca sustituye una clave que no puede abrir. PBKDF2 a 600 000 iteraciones. Copias formato 2 sin datos sensibles en claro. SQLCipher evaluado (fase 8). Investigadas las condiciones de Google Drive API y documentado OAuth.
+- Base de datos v4 (migración 3→4 no destructiva) con 16 tablas de finanzas y trabajo, incluidas en las copias.
+- Nuevo `core-finance` (JVM): analizadores de avisos bancarios (Kutxabank, KutxabankPay, Google Wallet, genérico), filtro de códigos, clasificación por comercio, duplicados, estadísticas, presupuestos, préstamos, tickets, precios, nóminas y horas extra.
+- Nuevo `core-bank`: detección automática de gastos con consentimiento, por apps elegidas; alertas de presupuesto.
+- Nuevo `feature-finance`: resumen con gráficos, movimientos, revisión de duplicados, presupuestos con cápsulas animadas, tickets con OCR, historial y comparación de precios, suscripciones, préstamos e hipotecas con simulador.
+- Nuevo `feature-work`: calendario laboral y turnos, horas extra, nóminas con OCR, ausencias con motivos y justificantes (sensibles protegidas).
+- Integración: buscador universal, Inicio (resumen de finanzas), menú, «Añadir gasto o ingreso», ejemplos ficticios eliminables.
+- 112 pruebas automáticas.
+
 ## 0.3.0-fase3 – 2026-12-04
 - Nuevo `core-security`: cifrado por bloques AES-256-GCM (SecureStream), Android Keystore (SecretStore, VaultCipher), huella/PIN (DeviceAuth), sesión de desbloqueo.
 - Nuevo `core-backup`: copia completa cifrada con contraseña de recuperación, verificación entera antes de restaurar, copia previa para deshacer, recuperación tras interrupción, copias automáticas (WorkManager), carpeta adicional con rotación, exportar con el selector del sistema (Drive incluido).

@@ -38,7 +38,8 @@ data class BackupManifest(
     }.toString()
 
     companion object {
-        const val FORMAT = 1
+        /** 2: campos protegidos marcados como {"sec": …} (fase 4). Se siguen leyendo copias de formato 1. */
+        const val FORMAT = 2
 
         fun parse(json: String): BackupManifest = runCatching {
             val o = JSONObject(json)

@@ -76,6 +76,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.EventPalettes
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.launch
 
 data class DashboardActions(
     val openEvent: (Long) -> Unit = {},
@@ -147,6 +148,7 @@ fun DashboardContent(
             item { SearchBar(actions.openSearch) }
             restoreOffer?.let { o -> item { RestoreOfferCard(o) } }
             if (state.isEmpty) item { WelcomeCard(actions.createEvent, onLoadDemo) }
+            if (state.locked.isNotEmpty()) item(key = "locked") { LockedContentCard(state.locked) }
             state.prefs.homeOrder.filter { it !in state.prefs.hiddenSections }.forEach { section ->
                 when (section) {
                     HomeSection.TODAY -> item(key = "today") { TodayCard(state.tasks, today, zone, onToggleTask, actions) }
@@ -154,6 +156,7 @@ fun DashboardContent(
                     HomeSection.COUNTDOWNS -> state.activeEvents.filter { it.pinned }.take(2).forEach { e ->
                         item(key = "hero-${e.id}") { HeroCountdown(e, now) { actions.openEvent(e.id) } }
                     }
+                    HomeSection.FINANCE -> state.finance?.let { g -> item(key = "finance") { FinanceGlanceCard(g) { actions.openModule(ModuleIds.FINANCES) } } }
                     HomeSection.MODULES -> item(key = "modules") {
                         ModuleGrid(state.tiles) { m -> if (m.status == ModuleStatus.PLANNED) plannedModule = m else actions.openModule(m.id) }
                     }
@@ -406,6 +409,65 @@ private fun HeroCountdown(e: CountdownEvent, now: Long, onClick: () -> Unit) {
     }
 }
 
+// ---------------- Protección y finanzas ----------------
+
+/**
+ * Aviso de contenido protegido. No dice qué hay ni cuánto: solo que hay módulos bloqueados.
+ * Al desbloquear con huella/PIN se muestran durante la sesión.
+ */
+@Composable
+private fun LockedContentCard(locked: Set<String>) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    AllThisCard(Modifier.fillMaxWidth(), onClick = {
+        val a = com.allthis.core.security.DeviceAuth.findActivity(context) ?: return@AllThisCard
+        scope.launch {
+            val r = com.allthis.core.security.DeviceAuth.unlockAll(a, locked, "Mostrar contenido protegido", "Confirma que eres tú")
+            error = (r as? com.allthis.core.security.AuthResult.Error)?.message
+        }
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(AllThisIcons.Lock, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Contenido protegido oculto", style = MaterialTheme.typography.titleMedium)
+                Text(error ?: "Algunos módulos están protegidos. Toca para desbloquearlos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            }
+            Icon(AllThisIcons.LockOpen, null, tint = AllThisColors.SageDark)
+        }
+    }
+}
+
+@Composable
+private fun FinanceGlanceCard(g: FinanceGlance, onOpen: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Gastado este mes", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                Text(com.allthis.core.finance.Money.format(g.monthSpentCents), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+            }
+            if (g.toReview > 0) com.allthis.core.designsystem.component.Pill("${g.toReview} por revisar", container = AllThisColors.PeachContainer, content = AllThisColors.Peach)
+        }
+        g.sentence?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+        g.budget?.let { b ->
+            Spacer(Modifier.height(12.dp))
+            Text("Presupuesto · ${g.budgetName} · ${b.percent} %", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+            Spacer(Modifier.height(6.dp))
+            com.allthis.core.designsystem.capsule.HorizontalCapsule(b.fraction.coerceAtMost(1f), budgetPalette(b.fraction), Modifier.fillMaxWidth().height(34.dp))
+        }
+    }
+}
+
+/** Verde hasta el 75 %, amarillo hasta el 100 % y melocotón al superarlo (pasteles, sin rojos agresivos). */
+internal fun budgetPalette(f: Float) = when {
+    f < 0.75f -> com.allthis.core.designsystem.theme.EventPalettes.Sage
+    f <= 1f -> com.allthis.core.designsystem.theme.EventPalettes.Yellow
+    else -> com.allthis.core.designsystem.theme.EventPalettes.Peach
+}
+
 // ---------------- Módulos ----------------
 
 private data class TileStyle(val icon: ImageVector, val container: Color, val accent: Color)
@@ -420,6 +482,7 @@ private fun tileStyle(id: String): TileStyle = when (id) {
     ModuleIds.FAMILY -> TileStyle(AllThisIcons.Family, AllThisColors.YellowContainer, AllThisColors.Yellow)
     ModuleIds.AI -> TileStyle(AllThisIcons.AI, AllThisColors.LavenderContainer, AllThisColors.Lavender)
     ModuleIds.INBOX -> TileStyle(AllThisIcons.Inbox, AllThisColors.PeachContainer, AllThisColors.Peach)
+    ModuleIds.WORK -> TileStyle(AllThisIcons.Work, AllThisColors.PeachContainer, AllThisColors.Peach)
     else -> TileStyle(AllThisIcons.Star, AllThisColors.SurfaceSubtle, AllThisColors.InkSoft)
 }
 
@@ -430,6 +493,7 @@ private fun tileLabel(m: ModuleDescriptor) = when (m.id) {
     ModuleIds.REMINDERS -> "Recordar"
     ModuleIds.AI -> "IA"
     ModuleIds.DOCUMENTS -> "Archivos"
+    ModuleIds.WORK -> "Trabajo"
     else -> m.name
 }
 

@@ -66,6 +66,9 @@ class InsecureTestWrapper(seed: Byte = 7) : KeyWrapper {
     }
 }
 
+/** El secreto existe pero el Keystore no puede abrirlo (clave del sistema perdida o dañada). Nunca se sobrescribe. */
+class KeyUnavailableException(name: String, cause: Throwable?) : Exception("No se puede abrir la clave «$name» en este teléfono", cause)
+
 /**
  * Secretos envueltos guardados en `noBackupFilesDir/secrets` (excluido de cualquier copia del sistema:
  * no tendría sentido fuera de este dispositivo).
@@ -74,10 +77,23 @@ class SecretStore(context: Context, private val wrapper: KeyWrapper) {
     private val dir = File(context.applicationContext.noBackupFilesDir, "secrets").apply { mkdirs() }
     private fun file(name: String) = File(dir, name.filter { it.isLetterOrDigit() || it == '-' } + ".bin")
 
-    @Synchronized fun get(name: String): ByteArray? = file(name).takeIf { it.exists() }?.let { runCatching { wrapper.unwrap(it.readBytes()) }.getOrNull() }
+    /**
+     * null solo si el secreto NO existe. Si existe pero no se puede abrir lanza [KeyUnavailableException]:
+     * así nunca se confunde «no hay clave» con «el Keystore falló» (y nunca se crea otra encima de la buena).
+     */
+    @Synchronized fun get(name: String): ByteArray? {
+        val f = file(name)
+        if (!f.exists()) return null
+        return try { wrapper.unwrap(f.readBytes()) } catch (t: Throwable) { throw KeyUnavailableException(name, t) }
+    }
+
+    /** Como [get] pero devuelve null también si no se puede abrir (para comprobaciones no críticas). */
+    fun getOrNullQuietly(name: String): ByteArray? = runCatching { get(name) }.getOrNull()
 
     @Synchronized fun put(name: String, value: ByteArray) {
         val f = file(name)
+        // Copia de seguridad del secreto anterior: si una escritura se interrumpe se puede recuperar.
+        if (f.exists()) f.copyTo(File(dir, f.name + ".prev"), overwrite = true)
         val tmp = File(dir, f.name + ".tmp")
         tmp.writeBytes(wrapper.wrap(value))
         if (!tmp.renameTo(f)) { tmp.copyTo(f, overwrite = true); tmp.delete() }
@@ -87,10 +103,15 @@ class SecretStore(context: Context, private val wrapper: KeyWrapper) {
 
     fun has(name: String) = file(name).exists()
 
+    /** Crea la clave solo si no existe. Si existe y no se puede abrir, lanza [KeyUnavailableException] (no la sustituye). */
     @Synchronized fun getOrCreateKey(name: String): ByteArray = get(name) ?: SecureStream.newRawKey().also { put(name, it) }
 
     fun putString(name: String, value: String) = put(name, value.toByteArray(Charsets.UTF_8))
     fun getString(name: String): String? = get(name)?.toString(Charsets.UTF_8)
+
+    /** Comprobación de salud: lista de secretos que existen pero no se pueden abrir. */
+    fun unreadable(): List<String> = dir.listFiles { f -> f.name.endsWith(".bin") }.orEmpty().map { it.name.removeSuffix(".bin") }
+        .filter { runCatching { get(it) }.isFailure }
 }
 
 /** Cifrado de la bóveda: una clave de datos aleatoria, protegida por Keystore. */
@@ -101,12 +122,15 @@ class VaultCipher(private val secrets: SecretStore) {
     fun decryptingStream(input: java.io.InputStream) = SecureStream.decrypt(input, key)
 
     fun encryptString(s: String): String {
-        if (s.isEmpty() || s.startsWith(PREFIX)) return s
+        if (s.isEmpty()) return s
+        // Solo se considera ya cifrado si de verdad se puede descifrar (un texto del usuario podría empezar por «enc1:»).
+        if (s.startsWith(PREFIX) && runCatching { decryptString(s) }.isSuccess) return s
         val bo = java.io.ByteArrayOutputStream()
         encryptingStream(bo).use { it.write(s.toByteArray(Charsets.UTF_8)) }
         return PREFIX + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP)
     }
 
+    /** Descifra; un texto que no está cifrado se devuelve tal cual. Lanza si está cifrado y no se puede abrir. */
     fun decryptString(s: String): String {
         if (!s.startsWith(PREFIX)) return s
         val bytes = Base64.decode(s.removePrefix(PREFIX), Base64.NO_WRAP)

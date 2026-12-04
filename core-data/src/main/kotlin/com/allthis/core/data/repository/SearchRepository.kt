@@ -1,5 +1,6 @@
 package com.allthis.core.data.repository
 
+import com.allthis.core.common.modules.ModuleIds
 import com.allthis.core.common.text.Fuzzy
 import com.allthis.core.common.text.TextNormalizer
 import com.allthis.core.data.Clock
@@ -8,23 +9,36 @@ import com.allthis.core.database.dao.SearchDao
 import com.allthis.core.database.entity.SearchHistoryEntity
 import com.allthis.core.database.entity.SearchIndexEntity
 import kotlinx.coroutines.CoroutineScope
+import com.allthis.core.finance.Money
+import com.allthis.core.finance.PayslipParser
+import com.allthis.core.finance.TxStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.ZoneId
 
-enum class SearchCategory(val label: String) {
-    EVENTS("Cuentas atrás y eventos"), TASKS("Tareas y recordatorios"), NOTES("Notas"),
-    DOCUMENTS("Documentos y archivos"), INBOX("Bandeja de entrada"),
+/** Cada categoría declara de qué módulos depende: si alguno está protegido y bloqueado, sus resultados no se muestran. */
+enum class SearchCategory(val label: String, val modules: List<String>) {
+    EVENTS("Cuentas atrás y eventos", listOf(ModuleIds.COUNTDOWN, ModuleIds.CALENDAR)),
+    TASKS("Tareas y recordatorios", listOf(ModuleIds.REMINDERS, ModuleIds.CALENDAR)),
+    NOTES("Notas", listOf(ModuleIds.NOTES)),
+    DOCUMENTS("Documentos y archivos", listOf(ModuleIds.DOCUMENTS)),
+    INBOX("Bandeja de entrada", listOf(ModuleIds.INBOX)),
+    FINANCE("Finanzas", listOf(ModuleIds.FINANCES)),
+    WORK("Trabajo y nóminas", listOf(ModuleIds.WORK)),
 }
 
-data class SearchHit(val category: SearchCategory, val id: Long, val title: String, val subtitle: String, val colorKey: String?)
+/** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
+data class SearchHit(val category: SearchCategory, val id: Long, val title: String, val subtitle: String, val colorKey: String?, val kind: String? = null)
 
 data class SearchResults(
     val groups: Map<SearchCategory, List<SearchHit>>,
     /** Consulta corregida cuando no hubo resultados exactos («¿Quisiste decir…?»). */
     val correctedQuery: String? = null,
+    /** Módulos protegidos y bloqueados que se han dejado fuera (no se dice cuántos resultados tienen). */
+    val hiddenModules: Set<String> = emptySet(),
 ) {
     val isEmpty get() = groups.isEmpty()
     val total get() = groups.values.sumOf { it.size }
@@ -73,18 +87,25 @@ class SearchRepository(
         return (q.month == null || d.monthValue == q.month) && (q.year == null || d.year == q.year)
     }
 
-    suspend fun search(query: String, only: SearchCategory? = null): SearchResults {
+    /**
+     * [locked]: módulos protegidos sin desbloquear. Sus datos no se usan ni para corregir errores de escritura
+     * ni para autocompletar: nada de su contenido sale de su módulo sin autenticación.
+     */
+    suspend fun search(query: String, only: SearchCategory? = null, locked: Set<String> = emptySet()): SearchResults {
         val q = parse(query)
         if (q.terms.isEmpty() && q.month == null && q.year == null) return SearchResults.Empty
-        var rows = find(q)
+        val hiddenCats = SearchCategory.entries.filter { c -> c.modules.any { it in locked } }.map { it.name }.toSet()
+        val hiddenModules = SearchCategory.entries.filter { it.name in hiddenCats }.flatMap { it.modules }.filter { it in locked }.toSet()
+        fun visible(rows: List<SearchIndexEntity>) = rows.filter { it.type !in hiddenCats }
+        var rows = visible(find(q))
         var corrected: String? = null
         if (rows.isEmpty() && q.terms.isNotEmpty()) {
             // Tolerancia a errores: corrige cada término con el vocabulario del propio índice.
-            val vocab = dao.all().asSequence().flatMap { TextNormalizer.words(it.content).asSequence() }.filter { it.length >= 3 }.toHashSet()
+            val vocab = visible(dao.all()).asSequence().flatMap { TextNormalizer.words(it.content).asSequence() }.filter { it.length >= 3 }.toHashSet()
             val fixed = q.terms.map { t -> if (vocab.any { it.startsWith(t) }) t else Fuzzy.correct(t, vocab) ?: t }
             if (fixed != q.terms) {
                 val q2 = q.copy(terms = fixed)
-                rows = find(q2)
+                rows = visible(find(q2))
                 if (rows.isNotEmpty()) corrected = (fixed + listOfNotNull(q.month?.let { months[it - 1] }, q.year?.toString())).joinToString(" ")
             }
         }
@@ -95,9 +116,9 @@ class SearchRepository(
                 .thenByDescending { r -> q.terms.count { TextNormalizer.normalize(r.title).contains(it) } }
                 .thenByDescending { it.dateAt ?: 0 })
             .groupBy { it.category() }
-            .mapValues { (_, l) -> l.map { SearchHit(it.category(), it.refId, it.title, it.subtitle, it.colorKey) } }
+            .mapValues { (_, l) -> l.map { SearchHit(it.category(), it.refId, it.title, it.subtitle, it.colorKey, it.kind) } }
             .toSortedMap(compareBy { it.ordinal })
-        return SearchResults(LinkedHashMap(groups), corrected)
+        return SearchResults(LinkedHashMap(groups), corrected, hiddenModules)
     }
 
     private suspend fun find(q: ParsedQuery): List<SearchIndexEntity> {
@@ -106,11 +127,13 @@ class SearchRepository(
     }
 
     /** Autocompletado: palabras del índice que empiezan por el último término escrito. */
-    suspend fun suggestions(prefix: String, limit: Int = 6): List<String> {
+    suspend fun suggestions(prefix: String, limit: Int = 6, locked: Set<String> = emptySet()): List<String> {
+        val hiddenCats = SearchCategory.entries.filter { c -> c.modules.any { it in locked } }.map { it.name }.toSet()
         val words = TextNormalizer.words(prefix)
         val last = words.lastOrNull()?.takeIf { it.length >= 2 } ?: return emptyList()
         val head = words.dropLast(1).joinToString(" ")
         return dao.match("$last*").asSequence()
+            .filter { it.type !in hiddenCats }
             .flatMap { TextNormalizer.words(it.title).asSequence() }
             .filter { it.startsWith(last) && it != last }
             .distinct().take(limit)
@@ -134,6 +157,8 @@ class SearchIndexer(
     private val notes: NoteRepository,
     private val documents: DocumentRepository,
     private val inbox: InboxRepository,
+    private val finance: FinanceRepository? = null,
+    private val work: WorkRepository? = null,
 ) {
     private suspend fun replace(type: String, rows: List<SearchIndexEntity>) { dao.replaceType(type, rows); search.onIndexed() }
 
@@ -183,5 +208,54 @@ class SearchIndexer(
                 })
             }
         }
+        finance?.let { f -> scope.launch { indexFinance(f) } }
+        work?.let { w -> scope.launch { indexWork(w) } }
+    }
+
+    /** Finanzas: movimientos, suscripciones, préstamos y tickets (todo bajo la categoría FINANCE, que respeta el bloqueo del módulo). */
+    private suspend fun indexFinance(f: FinanceRepository) {
+        combine(f.observeTransactions(), f.observeCategories(), f.observeSubscriptions(), f.observeLoans(), f.observeReceipts()) { txs, cats, subs, loans, receipts ->
+            val names = cats.associate { it.key to it.name }
+            val type = SearchCategory.FINANCE.name
+            txs.filter { it.status != TxStatus.DUPLICATE }.map {
+                val cat = names[it.categoryKey] ?: it.categoryKey
+                SearchIndexEntity(type = type, refId = it.id, title = it.merchant.ifBlank { cat },
+                    subtitle = listOf(Money.format(it.signedCents, it.currency, signed = true), cat, it.type.label).joinToString(" · "),
+                    content = text(it.merchant, cat, it.type.label, it.note, "movimiento gasto ingreso"), dateAt = it.occurredAt, colorKey = null, kind = "transaction")
+            } + subs.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.name, subtitle = "Suscripción · ${Money.format(it.amountCents, it.currency)} · ${it.period.label}",
+                    content = text(it.name, "suscripcion pago recurrente", it.note), dateAt = it.createdAt, colorKey = null, kind = "subscription")
+            } + loans.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.name, subtitle = "${it.kind.label} · ${it.lender}".trimEnd(' ', '·'),
+                    content = text(it.name, it.lender, it.kind.label, "prestamo hipoteca"), dateAt = null, colorKey = null, kind = "loan")
+            } + receipts.map {
+                SearchIndexEntity(type = type, refId = it.id, title = "Ticket · ${it.merchant}", subtitle = Money.format(it.totalCents),
+                    content = text(it.merchant, "ticket compra"), dateAt = it.occurredAt, colorKey = null, kind = "receipt")
+            }
+        }.collect { replace(SearchCategory.FINANCE.name, it) }
+    }
+
+    /**
+     * Trabajo: nóminas («Nómina de julio de 2027») y ausencias. De las ausencias sensibles (médicas) solo se indexa
+     * un texto genérico: el motivo y las notas nunca llegan al índice.
+     */
+    private suspend fun indexWork(w: WorkRepository) {
+        val zone = ZoneId.systemDefault()
+        combine(w.observePayslips(), w.observeAbsences()) { slips, absences ->
+            val type = SearchCategory.WORK.name
+            slips.map {
+                val month = PayslipParser.monthName(it.month)
+                val title = (if (it.extra) "Paga extra de ${month.lowercase()} de ${it.year}" else "Nómina de ${month.lowercase()} de ${it.year}")
+                SearchIndexEntity(type = type, refId = it.id, title = title,
+                    subtitle = listOfNotNull(it.company.ifBlank { null }, it.netCents?.let { n -> "Neto " + Money.format(n) }).joinToString(" · "),
+                    content = text(title, "nomina", it.company, month, it.year.toString()),
+                    dateAt = java.time.LocalDate.of(it.year, it.month.coerceIn(1, 12), 1).atStartOfDay(zone).toInstant().toEpochMilli(), colorKey = null, kind = "payslip")
+            } + absences.map {
+                val label = if (it.sensitive) "Ausencia protegida" else it.reasonLabel
+                SearchIndexEntity(type = type, refId = it.id, title = label, subtitle = "${it.start}${if (it.end != it.start) " → ${it.end}" else ""} · ${it.justification.label}",
+                    content = text(label, "ausencia", if (it.sensitive) null else it.reason.label), dateAt = it.start.atStartOfDay(zone).toInstant().toEpochMilli(),
+                    colorKey = null, kind = "absence")
+            }
+        }.collect { replace(SearchCategory.WORK.name, it) }
     }
 }

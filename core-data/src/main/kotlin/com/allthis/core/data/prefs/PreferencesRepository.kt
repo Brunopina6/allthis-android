@@ -20,6 +20,7 @@ enum class HomeSection(val label: String) {
     TODAY("Hoy"),
     UPCOMING("Próximos eventos"),
     COUNTDOWNS("Cuentas atrás destacadas"),
+    FINANCE("Resumen de finanzas"),
     MODULES("Accesos a módulos"),
 }
 

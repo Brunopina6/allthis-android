@@ -122,7 +122,8 @@ class BackupViewModel(private val data: AllThisData = AllThisData.get) : ViewMod
     /** Exporta a un archivo elegido por el usuario (por ejemplo Google Drive desde el selector del sistema). */
     fun exportTo(uri: Uri?) = viewModelScope.launch {
         uri ?: return@launch
-        val pwd = data.secrets.getString(AutoBackup.PASSWORD_SECRET) ?: run { _message.value = "Primero crea la contraseña de recuperación"; return@launch }
+        val pwd = try { AutoBackup.readPassword(data) } catch (e: BackupException) { _message.value = e.message; return@launch }
+            ?: run { _message.value = "Primero crea la contraseña de recuperación"; return@launch }
         _busy.value = "Exportando copia cifrada…"
         try {
             withContext(Dispatchers.IO) {

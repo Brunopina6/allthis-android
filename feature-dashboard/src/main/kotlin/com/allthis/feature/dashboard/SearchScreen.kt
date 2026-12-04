@@ -71,10 +71,13 @@ import androidx.compose.foundation.rememberScrollState
 class SearchViewModel(private val data: AllThisData = AllThisData.get) : ViewModel() {
     val query = MutableStateFlow("")
     val filter = MutableStateFlow<SearchCategory?>(null)
-    val results: StateFlow<SearchResults> = combine(query.debounce(150), filter, data.search.indexVersion) { q, f, _ -> q to f }
-        .mapLatest { (q, f) -> data.search.search(q, f) }
+    /** Módulos protegidos que siguen bloqueados en esta sesión: sus resultados nunca se muestran. */
+    val locked: StateFlow<Set<String>> = data.access.locked.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
+    val results: StateFlow<SearchResults> = combine(query.debounce(150), filter, data.search.indexVersion, data.access.locked) { q, f, _, l -> Triple(q, f, l) }
+        .mapLatest { (q, f, l) -> data.search.search(q, f, l) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchResults.Empty)
-    val suggestions: StateFlow<List<String>> = query.debounce(120).mapLatest { data.search.suggestions(it) }
+    val suggestions: StateFlow<List<String>> = combine(query.debounce(120), data.access.locked) { q, l -> q to l }
+        .mapLatest { (q, l) -> data.search.suggestions(q, locked = l) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     /** Historial guardado solo en el teléfono; se puede borrar en cualquier momento. */
     val history = data.search.observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
@@ -90,6 +93,10 @@ data class SearchActions(
     val openNote: (Long) -> Unit,
     val openDocument: (Long) -> Unit,
     val openInbox: () -> Unit,
+    /** Finanzas: (tipo, id) con tipo transaction | subscription | loan | receipt. */
+    val openFinance: (String?, Long) -> Unit = { _, _ -> },
+    /** Trabajo: (tipo, id) con tipo payslip | absence. */
+    val openWork: (String?, Long) -> Unit = { _, _ -> },
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -110,6 +117,21 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
             SearchCategory.NOTES -> actions.openNote(hit.id)
             SearchCategory.DOCUMENTS -> actions.openDocument(hit.id)
             SearchCategory.INBOX -> actions.openInbox()
+            SearchCategory.FINANCE -> actions.openFinance(hit.kind, hit.id)
+            SearchCategory.WORK -> actions.openWork(hit.kind, hit.id)
+        }
+    }
+    val locked by vm.locked.collectAsStateWithLifecycle()
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var authError by remember { mutableStateOf<String?>(null) }
+    fun unlock() {
+        val activity = com.allthis.core.security.DeviceAuth.findActivity(context) ?: return
+        scope.launch {
+            when (val r = com.allthis.core.security.DeviceAuth.unlockAll(activity, locked, "Desbloquear módulos protegidos", "Para buscar también en ellos")) {
+                is com.allthis.core.security.AuthResult.Error -> authError = r.message
+                else -> authError = null
+            }
         }
     }
     Column(Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding().imePadding()) {
@@ -137,12 +159,26 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
                 }
                 item {
                     Text(
-                        "Busca en cuentas atrás, tareas, notas, documentos (incluido el texto leído de fotos y PDF) y tu bandeja. Funciona sin Internet, ignora acentos, tolera errores de escritura y entiende meses y años («nómina julio», «2027»).",
+                        "Busca en cuentas atrás, tareas, notas, documentos (incluido el texto leído de fotos y PDF), tu bandeja, finanzas y trabajo. Funciona sin Internet, ignora acentos, tolera errores de escritura y entiende meses y años («nómina julio», «2027»).",
                         style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft,
                     )
                 }
             } else if (results.isEmpty) {
                 item { EmptyState(AllThisIcons.Search, "Sin resultados", "No hay nada que coincida con «$q».", Modifier.fillMaxWidth()) }
+            }
+            if (locked.isNotEmpty()) item(key = "locked") {
+                // No se dice si hay coincidencias en los módulos bloqueados (eso ya revelaría información).
+                AllThisCard(Modifier.fillMaxWidth().pressable { unlock() }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconBadge(AllThisIcons.Lock, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Hay módulos protegidos", style = MaterialTheme.typography.titleMedium)
+                            Text(authError ?: "No se buscan hasta que los desbloquees. Toca para usar tu huella o PIN.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                        Icon(AllThisIcons.LockOpen, null, tint = AllThisColors.SageDark)
+                    }
+                }
             }
             results.correctedQuery?.let { c -> item { Text("Mostrando resultados de «$c»", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.SageDark) } }
             results.groups.forEach { (cat, hits) ->
@@ -158,6 +194,8 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
                                     SearchCategory.NOTES -> IconBadge(AllThisIcons.Note, pal.container, pal.accent, size = 38.dp)
                                     SearchCategory.DOCUMENTS -> IconBadge(AllThisIcons.Files, AllThisColors.TealContainer, AllThisColors.Teal, size = 38.dp)
                                     SearchCategory.INBOX -> IconBadge(AllThisIcons.Mind, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 38.dp)
+                                    SearchCategory.FINANCE -> IconBadge(financeIcon(h.kind), AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
+                                    SearchCategory.WORK -> IconBadge(if (h.kind == "absence") AllThisIcons.Absence else AllThisIcons.Payslip, AllThisColors.PeachContainer, AllThisColors.Peach, size = 38.dp)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -177,6 +215,11 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
 private fun shortLabel(c: SearchCategory) = when (c) {
     SearchCategory.EVENTS -> "Eventos"; SearchCategory.TASKS -> "Tareas"; SearchCategory.NOTES -> "Notas"
     SearchCategory.DOCUMENTS -> "Documentos"; SearchCategory.INBOX -> "Bandeja"
+    SearchCategory.FINANCE -> "Finanzas"; SearchCategory.WORK -> "Trabajo"
+}
+
+private fun financeIcon(kind: String?) = when (kind) {
+    "subscription" -> AllThisIcons.Subscriptions; "loan" -> AllThisIcons.Loan; "receipt" -> AllThisIcons.Receipt; else -> AllThisIcons.Wallet
 }
 
 @Composable

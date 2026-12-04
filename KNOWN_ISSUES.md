@@ -6,11 +6,17 @@
 - Las miniaturas de imagen (Coil) salen en blanco en las capturas Robolectric; pendiente verificar en dispositivo.
 - El clasificador de la bandeja no entiende expresiones como «la semana que viene».
 - APK universal de 45 MB por el OCR offline empaquetado; usar la APK por ABI (arm64 ≈ 15 MB).
-- Módulos IA, Finanzas y Familia son planificados (insignia «Pronto»), sin funcionalidad.
+- Módulos IA y Familia son planificados (insignia «Pronto»), sin funcionalidad.
 - Inicio de sesión de Google y copias directas a Drive: bloqueado hasta crear un cliente OAuth (ver BACKUP_RESTORE.md). Alternativas reales: copia de Google de Android (≤ 25 MB) y «Exportar copia…» a Drive.
 - Huella, bloqueo, bóveda con autenticación real, copias automáticas y copia de Google **no probados en dispositivo** (no hay emulador en el entorno).
-- Inicio y el buscador siguen mostrando resúmenes de módulos protegidos con huella (abrir el módulo sí la pide). La bóveda nunca aparece.
-- Base de datos sin SQLCipher (ver SECURITY.md).
+- Base de datos sin SQLCipher: evaluado y planificado para la fase 8 con migración segura (ver SECURITY.md).
 - Si se pierde la contraseña de recuperación, las copias no se pueden abrir.
 - Release firmada con clave debug: sólo para pruebas.
 - Marca «AllThis» pendiente de verificación antes de cualquier publicación comercial.
+- **Detección de gastos (Kutxabank, KutxabankPay, Google Wallet):** los analizadores se basan en formatos típicos de aviso; **no se han verificado con notificaciones reales**. Si un aviso no trae el comercio, el gasto queda «por revisar». Algunos bancos no ponen el importe en la notificación: entonces no se puede detectar.
+- NotificationListenerService, alertas de presupuesto, recordatorios de suscripción y OCR de tickets/nóminas **no probados en dispositivo**.
+- OCR de tickets y nóminas: depende del formato de cada comercio/empresa; siempre se muestra para revisar antes de guardar.
+- Los recordatorios de suscripción creados antes de proteger Finanzas conservan su texto detallado hasta que la suscripción se vuelve a guardar.
+- El cálculo de préstamos es una estimación (sistema francés); el banco puede redondear distinto. Las horas extra y la jornada mensual son estimaciones; la nómina manda.
+- Widgets: aún no existen (fase 7).
+- La comparación de precios solo usa tus propios tickets (sin datos de internet).

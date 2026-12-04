@@ -177,7 +177,7 @@ data class InboxItemEntity(
 )
 
 /** Índice local de texto completo para el buscador universal. Se reconstruye por tipo al cambiar los datos. */
-@androidx.room.Fts4(notIndexed = ["type", "refId", "dateAt", "colorKey", "subtitle"])
+@androidx.room.Fts4(notIndexed = ["type", "refId", "dateAt", "colorKey", "subtitle", "kind"])
 @Entity(tableName = "search_index")
 data class SearchIndexEntity(
     @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "rowid") val rowId: Long = 0,
@@ -189,6 +189,8 @@ data class SearchIndexEntity(
     val content: String,
     val dateAt: Long?,
     val colorKey: String?,
+    /** Subtipo dentro de la categoría (v4): p. ej. «payslip», «absence», «transaction». */
+    val kind: String? = null,
 )
 
 @Entity(tableName = "search_history")

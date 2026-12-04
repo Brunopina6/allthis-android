@@ -108,6 +108,13 @@ object AutoBackup {
     fun hasPassword(data: AllThisData) = runCatching { data.secrets.has(PASSWORD_SECRET) }.getOrDefault(false)
     fun setPassword(data: AllThisData, password: String) = data.secrets.putString(PASSWORD_SECRET, password)
 
+    /** Contraseña guardada (envuelta con Keystore). Si el Keystore no la puede abrir, se pide al usuario que la vuelva a escribir. */
+    fun readPassword(data: AllThisData): String? = try {
+        data.secrets.getString(PASSWORD_SECRET)
+    } catch (e: com.allthis.core.security.KeyUnavailableException) {
+        throw BackupException("Este teléfono no puede abrir la contraseña de recuperación guardada. Vuelve a escribirla en Copias de seguridad", e)
+    }
+
     fun latestLocal(context: Context): LocalBackupInfo? {
         val f = localFile(context)
         if (!f.exists()) return null
@@ -145,7 +152,7 @@ object AutoBackup {
         val ctx = data.appContext
         val now = data.clock.now()
         try {
-            val pwd = data.secrets.getString(PASSWORD_SECRET) ?: throw BackupException("Falta la contraseña de recuperación. Créala en Copias de seguridad")
+            val pwd = readPassword(data) ?: throw BackupException("Falta la contraseña de recuperación. Créala en Copias de seguridad")
             val dir = localDir(ctx).apply { mkdirs() }
             val tmp = File(dir, "ultima.part")
             val result = try {

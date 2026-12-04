@@ -58,3 +58,26 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Centro de permisos ampliado | 🟡 | Compila |
 | Inicio de sesión de Google y copias directas a Drive | ⛔ | Necesita cliente OAuth del propietario (gratuito) y clave de firma de producción |
 | APK release | ✅ | `app/build/outputs/apk/release/app-arm64-v8a-release.apk` (15,8 MB); no arrancada en dispositivo (sin emulador) |
+
+## Fase 4 (0.4.0-fase4)
+| Área | Estado | Notas |
+|---|---|---|
+| Revisión de seguridad: Inicio, buscador y notificaciones sin datos de módulos protegidos | ✅ | Phase4DataTest + capturas 40, 41 |
+| Metadatos de la bóveda cifrados + migración de los antiguos | 🟡 | Compila; cubierto por pruebas de copia; sin dispositivo |
+| Claves: nunca sustituir una clave ilegible; PBKDF2 600 000 | ✅ | SecureStreamTest, BackupEngineTest |
+| Copias formato 2 sin datos sensibles en claro | ✅ | BackupEngineTest |
+| SQLCipher | ⏳ | Evaluado; migración segura documentada para fase 8 |
+| Google Drive API / OAuth | ⏳ | Investigado y documentado; requiere cliente OAuth del propietario |
+| DB v4 y migración 3→4 | ✅ | MigrationTest |
+| Finanzas: movimientos, categorías, clasificación aprendida, duplicados | ✅ | MoneyAndNotificationsTest, Phase4DataTest |
+| Detección por avisos (Kutxabank, KutxabankPay, Google Wallet, genérico) | 🟡 | Analizadores y servicio probados en JVM; **formatos sin verificar con avisos reales** |
+| Gráficos y estadísticas | 🟡 | CalculationsTest + capturas 28 |
+| Presupuestos con cápsulas animadas y alertas | ✅ | Phase4DataTest + captura 30 |
+| Tickets con OCR, historial y comparación de precios | 🟡 | OcrParsersTest + captura 31; OCR real sin dispositivo |
+| Suscripciones y pagos recurrentes | ✅ | CalculationsTest, Phase4DataTest, captura 32 |
+| Préstamos e hipotecas con simulador | ✅ | CalculationsTest + capturas 33, 34 |
+| Calendario laboral y turnos | 🟡 | Captura 36 |
+| Nóminas con OCR | 🟡 | OcrParsersTest + captura 38; OCR real sin dispositivo |
+| Horas extra | ✅ | CalculationsTest + captura 37 |
+| Ausencias con motivos, fechas y justificantes | ✅ | Phase4DataTest + captura 39 |
+| APK release arm64 | ✅ | `app/build/outputs/apk/release/app-arm64-v8a-release.apk`; no arrancada en dispositivo |

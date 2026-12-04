@@ -10,6 +10,13 @@ app ──► feature-* ──► core-data ──► core-database
  └──► core-scan ──► core-data   (feature-documents también usa core-scan)
 ```
 
+## Fase 4
+- `core-finance` (JVM puro): toda la lógica de dinero, avisos bancarios, clasificación, duplicados, préstamos, tickets, nóminas y horas extra; probada sin Android. `core-data` lo expone (`api`).
+- `FinanceRepository` y `WorkRepository` en core-data; `Phase4Demo` crea/elimina ejemplos `isDemo`.
+- `core-bank` (NODE-BNK): `BankNotificationService` → `FinanceRepository.ingestNotification`. Las alertas de presupuesto salen por la interfaz `FinanceAlerts` (core-data) que `BudgetNotifier` (core-bank) implementa al arrancar.
+- `ModuleAccess` (core-data): una sola regla para Inicio, buscador y notificaciones sobre módulos protegidos.
+- `feature-finance` y `feature-work` no dependen entre sí ni de otros features: para abrir un documento usan el callback `openDocument` que pone la app.
+
 ## Fase 3
 - `core-data` depende de `core-security` (bóveda en DocumentRepository/FileStore). `core-backup` depende de `core-data`.
 - `AllThisData.keyWrapper` (Android Keystore por defecto; las pruebas lo sustituyen) → `secrets` → `vault`.

@@ -73,8 +73,9 @@ class FileStore(context: Context, private val dao: FileDao, private val clock: C
             }
             if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true) }
         } finally { tmp.delete() }
-        val entity = StoredFileEntity(sha256 = "vault:$uuid", relativePath = rel, mimeType = mime, sizeBytes = size, originalName = name, createdAt = clock.now())
-        entity.copy(id = dao.insert(entity)).toModel()
+        // El nombre original también se cifra: puede revelar el contenido («informe-medico.pdf»).
+        val entity = StoredFileEntity(sha256 = "vault:$uuid", relativePath = rel, mimeType = mime, sizeBytes = size, originalName = vault().encryptString(name), createdAt = clock.now())
+        entity.copy(id = dao.insert(entity)).toModel().copy(originalName = name)
     }
 
     suspend fun get(id: Long): StoredFile? = dao.get(id)?.toModel()

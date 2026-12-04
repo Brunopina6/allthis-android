@@ -36,18 +36,46 @@ class DocumentRepository(
     private val ocr: () -> OcrScheduler,
     private val vault: () -> VaultCipher,
 ) {
-    /** Descifra los campos protegidos de los documentos de la bóveda. */
+    /**
+     * Descifra los campos protegidos de los documentos de la bóveda: título, descripción, etiquetas, enlace, texto OCR
+     * y nombre original del archivo. Si un campo no se puede abrir se muestra un texto neutro (nunca se borra).
+     */
     private fun decode(e: DocumentEntity, file: StoredFile?): Document {
-        val d = e.toModel(file)
-        if (!d.vault) return d
+        if (!e.vault) return e.toModel(file)
         val v = vault()
-        return d.copy(description = runCatching { v.decryptString(d.description) }.getOrDefault(""), ocrText = runCatching { v.decryptString(d.ocrText) }.getOrDefault(""))
+        fun open(s: String, fallback: String) = runCatching { v.decryptString(s) }.getOrDefault(fallback)
+        val plainEntity = e.copy(
+            title = open(e.title, "Documento protegido"), description = open(e.description, ""), tags = open(e.tags, ""),
+            ocrText = open(e.ocrText, ""), linkUrl = e.linkUrl?.let { open(it, "") },
+        )
+        val plainFile = file?.let { it.copy(originalName = open(it.originalName, "documento.${it.mimeType.substringAfter('/').take(5)}")) }
+        return plainEntity.toModel(plainFile)
     }
 
-    private fun encode(d: Document): Document {
-        if (!d.vault) return d
+    private fun encode(e: DocumentEntity): DocumentEntity {
+        if (!e.vault) return e
         val v = vault()
-        return d.copy(description = v.encryptString(d.description), ocrText = v.encryptString(d.ocrText))
+        return e.copy(
+            title = v.encryptString(e.title), description = v.encryptString(e.description), tags = v.encryptString(e.tags),
+            ocrText = v.encryptString(e.ocrText), linkUrl = e.linkUrl?.let { v.encryptString(it) },
+        )
+    }
+
+    /**
+     * Cifra los metadatos de documentos que entraron en la bóveda antes de la fase 4 (solo se cifraban descripción y OCR)
+     * o que llegan de una copia antigua. Idempotente: lo ya cifrado no cambia.
+     */
+    suspend fun protectLegacyVaultMetadata(): Int {
+        var n = 0
+        for (e in dao.all().filter { it.vault }) {
+            val enc = encode(e)
+            if (enc != e) { dao.upsert(enc); n++ }
+            e.fileId?.let { fid -> fileDao.get(fid) }?.let { f ->
+                if (!VaultCipher.isEncrypted(f.originalName)) fileDao.update(f.copy(originalName = vault().encryptString(f.originalName)))
+            }
+        }
+        if (n > 0) diagnostics.log("NODE-DOC", "INFO", "vault metadata protected count=$n")
+        return n
     }
 
     private fun observeWhere(inVault: Boolean): Flow<List<Document>> =
@@ -111,7 +139,7 @@ class DocumentRepository(
         } else if (reminderId != null) {
             tasks.delete(reminderId); reminderId = null
         }
-        val e = encode(doc.copy(reminderTaskId = reminderId, createdAt = prev?.createdAt ?: now, updatedAt = now)).toEntity()
+        val e = encode(doc.copy(reminderTaskId = reminderId, createdAt = prev?.createdAt ?: now, updatedAt = now).toEntity())
         val id = dao.upsert(e).let { if (doc.id != 0L) doc.id else it }
         diagnostics.log("NODE-DOC", "INFO", if (prev == null) "document created #$id" else "document updated #$id")
         return id

@@ -254,4 +254,42 @@ class BackupEngineTest {
             assertTrue("«${e.message}» no contiene «$fragment»", e.message!!.contains(fragment, ignoreCase = true))
         }
     }
+
+    /** Fase 4: finanzas, trabajo y bóveda en la misma copia. Datos FICTICIOS («Prueba»). */
+    @Test fun `finanzas y trabajo viajan cifrados y se restauran en otro telefono`(): Unit = runBlocking {
+        seed()
+        data.finance.ensureCategories()
+        data.finance.save(com.allthis.core.data.model.FinTransaction(amountCents = 4_321, merchant = "Supermercado Prueba Zeta", categoryKey = "supermercados", occurredAt = now))
+        data.finance.saveLoan(com.allthis.core.data.model.FinLoan(name = "Hipoteca Prueba Zeta", principalCents = 10_000_000, rate = com.allthis.core.finance.RatePpm(30_000),
+            termMonths = 240, firstPayment = java.time.LocalDate.of(2025, 1, 1)))
+        val job = data.work.saveJob(com.allthis.core.data.model.WorkJob(company = "Empresa Prueba Zeta"))
+        data.work.saveAbsence(com.allthis.core.data.model.WorkAbsence(jobId = job, start = java.time.LocalDate.of(2026, 3, 2), end = java.time.LocalDate.of(2026, 3, 4),
+            reason = com.allthis.core.finance.AbsenceReason.SICK_LEAVE, customReason = "motivo medico zeta", notes = "nota privada zeta"))
+        val backup = export()
+        val raw = String(backup, Charsets.ISO_8859_1)
+        for (secret in listOf("Supermercado Prueba Zeta", "Hipoteca Prueba Zeta", "Empresa Prueba Zeta", "motivo medico zeta", "nota privada zeta", "Nómina julio", "nomina.pdf", "enc1:")) {
+            assertFalse("la copia contiene «$secret» sin cifrar", raw.contains(secret))
+        }
+        val manifest = engine.inspect({ backup.inputStream() }, pwd)
+        assertEquals(1, manifest.count("fin_transactions"))
+        assertEquals(1, manifest.count("work_absences"))
+
+        // Teléfono nuevo: otra clave del dispositivo.
+        db.clearAllTables()
+        listOf("store", "photos", "vault").forEach { File(ctx.filesDir, it).deleteRecursively() }
+        File(ctx.noBackupFilesDir, "secrets").deleteRecursively()
+        newData(seed = 99)
+        engine.restore({ backup.inputStream() }, pwd)
+        assertEquals("Supermercado Prueba Zeta", data.finance.observeTransactions().first().single().merchant)
+        assertEquals("Hipoteca Prueba Zeta", data.finance.observeLoans().first().single().name)
+        val a = data.work.observeAbsences().first().single()
+        assertEquals("nota privada zeta", a.notes)
+        assertEquals("motivo medico zeta", a.customReason)
+        db.openHelper.readableDatabase.query("SELECT notes, customReason FROM work_absences").use { c ->
+            c.moveToFirst(); assertTrue(c.getString(0).startsWith("enc1:")); assertTrue(c.getString(1).startsWith("enc1:"))
+        }
+        db.openHelper.readableDatabase.query("SELECT title FROM documents WHERE vault = 1").use { c ->
+            c.moveToFirst(); assertTrue("el título de la bóveda sigue cifrado tras restaurar", c.getString(0).startsWith("enc1:"))
+        }
+    }
 }

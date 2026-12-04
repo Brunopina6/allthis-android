@@ -5,6 +5,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import com.allthis.core.common.modules.ModuleIds
 import com.allthis.core.data.AllThisData
 import com.allthis.core.data.model.AlertMode
 import com.allthis.core.data.model.EventStatus
@@ -18,6 +19,13 @@ internal object AlarmHandler {
     private val es = Locale.forLanguageTag("es-ES")
     private val dateFmt = DateTimeFormatter.ofPattern("EEEE d 'de' MMMM, HH:mm", es)
 
+    /** Un módulo protegido nunca revela su contenido en avisos (pueden verse con el teléfono bloqueado o por otra persona). */
+    suspend fun eventsProtected(data: AllThisData) =
+        runCatching { data.access.isProtected(ModuleIds.COUNTDOWN) || data.access.isProtected(ModuleIds.CALENDAR) }.getOrDefault(false)
+
+    private suspend fun tasksProtected(data: AllThisData) =
+        runCatching { data.access.isProtected(ModuleIds.REMINDERS) || data.access.isProtected(ModuleIds.CALENDAR) }.getOrDefault(false)
+
     suspend fun onAlertFired(context: Context, alertId: Long, cycle: Int, isSnooze: Boolean) {
         val data = AllThisData.get
         val alert = data.events.getAlert(alertId) ?: return
@@ -30,8 +38,17 @@ internal object AlarmHandler {
         val prefs = data.prefs.current()
         val whenText = Instant.ofEpochMilli(event.targetAt).atZone(event.zone).format(dateFmt).replaceFirstChar { it.uppercase() }
         val atTime = alert.offset.isAtEventTime
-        val title = if (atTime) "¡Ha llegado! ${event.title}" else event.title
-        val text = if (atTime) whenText else "${alert.offset.describe().replaceFirstChar { it.uppercase() }} · $whenText"
+        val hidden = eventsProtected(data)
+        val title = when {
+            hidden -> if (atTime) "Ha llegado un evento protegido" else "Aviso de un evento protegido"
+            atTime -> "¡Ha llegado! ${event.title}"
+            else -> event.title
+        }
+        val text = when {
+            hidden -> "Abre AllThis para ver el detalle"
+            atTime -> whenText
+            else -> "${alert.offset.describe().replaceFirstChar { it.uppercase() }} · $whenText"
+        }
         val isAlarm = alert.mode == AlertMode.ALARM
         val nid = AlarmContract.notificationIdForAlert(alertId)
         val open = AlarmContract.openApp(context, android.net.Uri.parse("allthis://event/${event.id}")) {
@@ -74,14 +91,15 @@ internal object AlarmHandler {
         val t = data.tasks.get(taskId) ?: return
         if (t.done || !t.notify) return
         val prefs = data.prefs.current()
+        val hidden = tasksProtected(data)
         val uri = { a: String -> android.net.Uri.parse("allthis://$a/$taskId") }
         val extras: Intent.() -> Unit = { putExtra(AlarmContract.EXTRA_TASK_ID, taskId) }
         val shown = AllThisNotifications.show(
             context,
             AllThisNotifications.Content(
                 id = AlarmContract.notificationIdForTask(taskId),
-                title = t.title,
-                text = if (t.notes.isNotBlank()) t.notes else "Recordatorio",
+                title = if (hidden) "Recordatorio protegido" else t.title,
+                text = if (hidden) "Abre AllThis para ver el detalle" else if (t.notes.isNotBlank()) t.notes else "Recordatorio",
                 alarm = false, vibrate = true, soundUri = null,
                 contentIntent = AlarmContract.openApp(context, uri("tasks")) { putExtra(AlarmContract.EXTRA_OPEN_TASKS, true) },
                 actions = listOf(

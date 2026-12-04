@@ -30,6 +30,9 @@ interface FileDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insert(file: StoredFileEntity): Long
 
+    @androidx.room.Update
+    suspend fun update(file: StoredFileEntity)
+
     @Query("DELETE FROM stored_files WHERE id = :id")
     suspend fun delete(id: Long)
 
@@ -48,6 +51,9 @@ interface DocumentDao {
 
     @Query("SELECT * FROM documents WHERE id = :id")
     suspend fun get(id: Long): DocumentEntity?
+
+    @Query("SELECT * FROM documents")
+    suspend fun all(): List<DocumentEntity>
 
     @Query("SELECT * FROM documents WHERE ocrState = 'PENDING'")
     suspend fun pendingOcr(): List<DocumentEntity>

@@ -1,16 +1,17 @@
 # Copia de seguridad y restauración (nodo NODE-BKP, módulo `core-backup`)
 
 ## Qué se copia
-Base de datos completa (acontecimientos, avisos, ciclos, tareas, notas, documentos, bandeja, historial de búsqueda),
+Base de datos completa (acontecimientos, avisos, ciclos, tareas, notas, documentos, bandeja, historial de búsqueda, finanzas —movimientos, categorías, reglas, presupuestos, tickets, suscripciones, préstamos— y trabajo —empleos, turnos, horas extra, nóminas, ausencias—),
 archivos importados y escaneados, fotos de acontecimientos, documentos de la bóveda y preferencias de la app.
 No se copian: ajustes de seguridad del teléfono (bloqueo, huella, ventana segura), claves del Keystore ni el registro de diagnóstico.
 El índice del buscador se regenera solo.
 
 ## Formato `.allthis`
 ZIP dentro de un flujo cifrado `SecureStream` (core-security):
-- AES-256-GCM por bloques de 64 KB; clave derivada de la **contraseña de recuperación** con PBKDF2-HMAC-SHA256 (310 000 iteraciones, sal aleatoria).
+- AES-256-GCM por bloques de 64 KB; clave derivada de la **contraseña de recuperación** con PBKDF2-HMAC-SHA256 (600 000 iteraciones en copias nuevas; cada copia guarda su número; sal aleatoria).
 - Cada bloque autentica su posición y si es el último: se detectan contraseña errónea, alteraciones, bloques reordenados y archivos truncados.
 - Entradas: `files/…` (la bóveda va descifrada **dentro** del archivo cifrado para poder abrirse en otro teléfono), `data.json`, `prefs.json` y `manifest.json` con el SHA-256 y tamaño de cada entrada.
+- Formato 2 (fase 4): los textos cifrados con la clave del teléfono se guardan como `{"sec": …}` dentro de la copia cifrada y se vuelven a cifrar con la clave del teléfono destino. Se leen también copias de formato 1.
 - Rutas validadas (sin `..`, solo `store/`, `photos/`, `vault/`).
 
 ## Restaurar (siempre seguro)
@@ -31,11 +32,26 @@ ZIP dentro de un flujo cifrado `SecureStream` (core-security):
 - **Copia de Google de Android (implementado):** `allowBackup=true` con reglas que incluyen **solo** `files/backups/` (la copia ya cifrada).
   Al reinstalar o estrenar teléfono con la misma cuenta, Android devuelve el archivo y AllThis ofrece restaurarlo en Inicio si está vacío. Límite de Google: 25 MB por app (la app avisa si se supera).
 - **Exportar a Google Drive (implementado):** «Exportar copia…» abre el selector del sistema, donde se puede elegir Drive.
-- **Inicio de sesión de Google y copias directas a Drive (bloqueado):** requiere crear un cliente OAuth en Google Cloud con el nombre de paquete y la huella SHA-1 de la clave de firma de producción (gratis, pero lo debe hacer el propietario). No se ha simulado.
+- **Inicio de sesión de Google y copias directas a Drive (no implementado):** requiere un cliente OAuth que debe crear el propietario. No se ha simulado.
+
+### Condiciones oficiales de Google Drive API (investigado el 2026-12-04)
+- El ámbito adecuado para copias de una app es `https://www.googleapis.com/auth/drive.appdata` (carpeta oculta *appDataFolder*, solo accesible por la propia app). Google lo clasifica como **no sensible**: basta la verificación básica de la marca de la pantalla de consentimiento; no requiere la auditoría de seguridad de los ámbitos restringidos.
+- `drive.file` (no sensible) permite crear archivos visibles en Drive del usuario. **No** se usarán `drive` ni `drive.readonly` (restringidos: exigen evaluación de seguridad CASA de pago).
+- En Android, el inicio de sesión se hace con Credential Manager y los permisos de Drive con `AuthorizationClient` (Google Identity Services); el antiguo `GoogleSignIn` está obsoleto.
+- Hay que cumplir la *Google API Services User Data Policy* (uso limitado: los datos solo para la copia, sin anuncios ni venta), tener política de privacidad pública y pedir el permiso en el momento de usarlo.
+- Fuentes: [Choose Google Drive API scopes](https://developers.google.com/workspace/drive/api/guides/api-specific-auth) · [Sensitive scope verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/sensitive-scope-verification) · [Authorize access to Google user data (Android)](https://developer.android.com/identity/authorization) · [Store application-specific data](https://developers.google.com/workspace/drive/api/guides/appdata).
+
+### Procedimiento para configurar OAuth (cuando el propietario lo decida)
+1. Verificar antes la marca «AllThis» y tener la clave de firma de producción definitiva (no cambiar `applicationId` = `com.allthis.app`).
+2. En Google Cloud Console (gratuito): crear un proyecto → «APIs y servicios» → habilitar **Google Drive API**.
+3. «Pantalla de consentimiento de OAuth»: tipo externo, nombre de la app, correo de soporte, logotipo, enlace a la política de privacidad y al dominio; añadir solo el ámbito `drive.appdata` (y `drive.file` si se quiere exportar visible).
+4. «Credenciales» → crear ID de cliente **Android** con el nombre de paquete `com.allthis.app` y la huella SHA-1 de la clave de firma (`keytool -list -v -keystore <keystore>`). Si se publica en Google Play con firma de apps de Play, añadir también la SHA-1 de la clave de firma de Play. Crear además un ID de cliente **Web** si se necesita `serverAuthCode` (no es necesario para copias locales).
+5. Mientras la app esté «en pruebas», añadir las cuentas de prueba (máx. 100). Para producción, enviar a verificación de marca.
+6. Solo entonces implementar en un nodo nuevo (`core-cloud`): `AuthorizationClient.authorize()` con `drive.appdata`, subir la misma copia `.allthis` ya cifrada (nunca datos en claro), rotación y restauración desde la lista. Sin credenciales dentro del código ni del repositorio.
 
 ## Si se pierde la contraseña
 Las copias no se pueden abrir: ni AllThis ni nadie puede recuperarlas. El teléfono original sigue funcionando y puede crear una nueva contraseña (las copias nuevas usarán la nueva).
 
 ## Pruebas
-`core-backup/src/test/.../BackupEngineTest.kt`: ida y vuelta completa, deshacer, contraseña incorrecta, copia dañada y truncada sin cambios, restaurar en «otro teléfono» con otra clave de Keystore, restauración interrumpida, rutas maliciosas, versión futura y archivos perdidos.
+`core-backup/src/test/.../BackupEngineTest.kt`: ida y vuelta completa, finanzas y trabajo cifrados sin texto en claro en los bytes de la copia, deshacer, contraseña incorrecta, copia dañada y truncada sin cambios, restaurar en «otro teléfono» con otra clave de Keystore, restauración interrumpida, rutas maliciosas, versión futura y archivos perdidos.
 Pendiente en dispositivo: copia de Google real tras reinstalar (`adb shell bmgr backupnow com.allthis.app` + reinstalar).

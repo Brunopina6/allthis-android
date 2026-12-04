@@ -35,7 +35,8 @@ object SecureStream {
     private const val VERSION: Byte = 1
     private const val KDF_RAW: Byte = 0
     private const val KDF_PBKDF2: Byte = 1
-    const val DEFAULT_ITERATIONS = 310_000
+    /** OWASP (2023) recomienda ≥ 600 000 para PBKDF2-HMAC-SHA256. Las copias antiguas guardan su propio número. */
+    const val DEFAULT_ITERATIONS = 600_000
     const val CHUNK = 64 * 1024
     private const val TAG_BITS = 128
     private const val HEADER = 8 + 1 + 1 + 4 + 16 + 8

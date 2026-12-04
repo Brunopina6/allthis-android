@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Para listar las apps instaladas (solo las que tienen icono en el escritorio) y que el usuario elija sus bancos. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application>
+        <!--
+          Desactivado por defecto: solo se activa cuando el usuario da su consentimiento explícito en
+          Finanzas > Detección automática. Mientras está desactivado ni siquiera aparece en los ajustes del sistema.
+        -->
+        <service
+            android:name="com.allthis.core.bank.BankNotificationService"
+            android:enabled="false"
+            android:exported="true"
+            android:label="AllThis · gastos desde avisos del banco"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

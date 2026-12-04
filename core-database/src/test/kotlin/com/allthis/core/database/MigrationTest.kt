@@ -51,4 +51,31 @@ class MigrationTest {
         val db = helper.runMigrationsAndValidate("mig13.db", 3, true, *AllThisDatabase.MIGRATIONS)
         db.query("SELECT body FROM notes").use { it.moveToFirst(); assertEquals("texto", it.getString(0)) }
     }
+
+    @Test fun `v3 a v4 conserva todo y crea finanzas y trabajo`() {
+        helper.createDatabase("mig4.db", 3).apply {
+            execSQL("INSERT INTO documents (id,title,description,category,tags,kind,ocrText,ocrState,inInbox,favorite,isDemo,createdAt,updatedAt,vault) VALUES (1,'Contrato','','CONTRACTS','','FILE','texto','DONE',0,0,0,0,0,1)")
+            execSQL("INSERT INTO notes (id,title,body,colorKey,tags,folder,pinned,favorite,isDemo,createdAt,updatedAt) VALUES (1,'Idea','texto','sage','','',0,0,0,0,0)")
+            execSQL("INSERT INTO search_index (type,refId,title,subtitle,content) VALUES ('NOTES',1,'Idea','','idea texto')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig4.db", 4, true, Migrations.M3_4)
+        db.query("SELECT title, vault FROM documents").use { it.moveToFirst(); assertEquals("Contrato", it.getString(0)); assertEquals(1, it.getInt(1)) }
+        db.query("SELECT body FROM notes").use { it.moveToFirst(); assertEquals("texto", it.getString(0)) }
+        // El índice (derivado) se recrea vacío con la columna nueva; la app lo reconstruye al arrancar.
+        db.query("SELECT COUNT(*) FROM search_index").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+        db.execSQL("INSERT INTO search_index (type,refId,title,subtitle,content,kind) VALUES ('WORK',1,'Nomina julio','','nomina julio','payslip')")
+        db.query("SELECT kind FROM search_index WHERE search_index MATCH 'nom*'").use { it.moveToFirst(); assertEquals("payslip", it.getString(0)) }
+        db.execSQL("INSERT INTO fin_transactions (amountCents,currency,type,status,merchant,merchantKey,categoryKey,categoryAuto,note,occurredAt,source,isDemo,createdAt,updatedAt) VALUES (1234,'EUR','EXPENSE','CONFIRMED','Ficticio','ficticio','otros',0,'',0,'MANUAL',1,0,0)")
+        db.query("SELECT amountCents FROM fin_transactions").use { it.moveToFirst(); assertEquals(1234L, it.getLong(0)) }
+    }
+
+    @Test fun `v1 a v4 en cadena`() {
+        helper.createDatabase("mig14.db", 1).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (1,'Pan','','TASK',0,0,0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig14.db", 4, true, *AllThisDatabase.MIGRATIONS)
+        db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
+    }
 }

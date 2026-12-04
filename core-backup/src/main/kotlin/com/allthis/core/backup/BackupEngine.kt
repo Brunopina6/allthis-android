@@ -12,6 +12,7 @@ import com.allthis.core.data.files.FileStore
 import com.allthis.core.database.AllThisDatabase
 import com.allthis.core.security.SecureStream
 import com.allthis.core.security.SecureStreamException
+import com.allthis.core.security.VaultCipher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -97,7 +98,7 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
                 zip.finish()
                 zip.close()
                 onProgress(BackupProgress(total, total, "Copia terminada"))
-                data.diagnostics.log("NODE-BKP", if (missing > 0) "WARN" else "INFO", "backup ok files=${entries.size - 2} missing=$missing")
+                data.diagnostics.log("NODE-BKP", if (missing > 0 || unreadableSecrets > 0) "WARN" else "INFO", "backup ok files=${entries.size - 2} missing=$missing unreadable=$unreadableSecrets")
                 BackupResult(manifest, counting.count)
             }
         } finally {
@@ -152,12 +153,20 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
         }
     }
 
+    /** Campos cifrados con la clave del teléfono que no se han podido abrir (se copian tal cual). */
+    @Volatile private var unreadableSecrets = 0
+
     private fun writeValue(w: JsonWriter, v: Any?) {
         when (v) {
             null -> w.nullValue()
             is Long -> w.value(v)
             is Double -> w.value(v)
-            is String -> w.value(v)
+            // Campo protegido con la clave de ESTE teléfono (bóveda, motivos médicos…): se guarda descifrado DENTRO de la
+            // copia (que va cifrada entera con la contraseña) y marcado, para volver a cifrarlo con la clave del teléfono que restaure.
+            is String -> if (VaultCipher.isEncrypted(v)) {
+                val plain = runCatching { data.vault.decryptString(v) }.getOrNull()
+                if (plain != null) w.beginObject().name("sec").value(plain).endObject() else { unreadableSecrets++; w.value(v) }
+            } else w.value(v)
             is ByteArray -> w.beginObject().name("b64").value(Base64.encodeToString(v, Base64.NO_WRAP)).endObject()
             else -> w.value(v.toString())
         }
@@ -174,12 +183,6 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
                     val rel = relativeToFiles(p)
                     row[i] = rel
                     if (rel != null && isSafeRelative(rel)) files += rel
-                }
-            }
-            "documents" -> if ((row[cols.indexOf("vault")] as? Long) == 1L) {
-                for (name in VAULT_FIELDS) {
-                    val i = cols.indexOf(name)
-                    (row[i] as? String)?.let { row[i] = runCatching { data.vault.decryptString(it) }.getOrDefault("") }
                 }
             }
         }
@@ -277,7 +280,8 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
     /** true si hay datos propios del usuario (no de ejemplo). */
     suspend fun hasUserData(): Boolean = withContext(Dispatchers.IO) {
         val db = data.database.openHelper.readableDatabase
-        listOf("events", "tasks", "notes", "documents", "inbox_items").any { t ->
+        listOf("events", "tasks", "notes", "documents", "inbox_items", "fin_transactions", "fin_budgets", "fin_receipts", "fin_subscriptions", "fin_loans",
+            "work_jobs", "work_overtime", "work_payslips", "work_absences").any { t ->
             db.query("SELECT COUNT(*) FROM `$t` WHERE isDemo = 0").use { it.moveToFirst() && it.getInt(0) > 0 }
         }
     }
@@ -364,7 +368,7 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
     suspend fun undoLastRestore(onProgress: (BackupProgress) -> Unit = {}): RestoreReport {
         val f = safetyFile
         if (!f.exists()) throw BackupException("No hay ninguna restauración que deshacer")
-        val k = data.secrets.get(SAFETY_KEY) ?: throw BackupException("No se puede abrir la copia previa en este teléfono")
+        val k = runCatching { data.secrets.get(SAFETY_KEY) }.getOrNull() ?: throw BackupException("No se puede abrir la copia previa en este teléfono")
         val r = restoreInternal({ f.inputStream() }, BackupKey.Raw(k), makeSafetyCopy = false, onProgress)
         f.delete()
         return r
@@ -464,8 +468,17 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
         JsonToken.BOOLEAN -> if (r.nextBoolean()) 1L else 0L
         JsonToken.BEGIN_OBJECT -> {
             var bytes: ByteArray? = null
-            r.beginObject(); while (r.hasNext()) { if (r.nextName() == "b64") bytes = Base64.decode(r.nextString(), Base64.NO_WRAP) else r.skipValue() }; r.endObject()
-            bytes
+            var secret: String? = null
+            r.beginObject()
+            while (r.hasNext()) {
+                when (r.nextName()) {
+                    "b64" -> bytes = Base64.decode(r.nextString(), Base64.NO_WRAP)
+                    "sec" -> secret = r.nextString()
+                    else -> r.skipValue()
+                }
+            }
+            r.endObject()
+            if (secret != null) SecretText(secret!!) else bytes
         }
         else -> { r.skipValue(); null }
     }
@@ -494,15 +507,18 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
                 if (p != null && !isSafeRelative(p)) throw BackupException("La copia contiene rutas no válidas")
             }
             "documents" -> {
+                // Copias de formato 1: los campos de la bóveda venían como texto normal.
                 val vi = cols.indexOf("vault")
                 if (vi >= 0 && (row[vi] as? Long) == 1L) {
-                    for (name in VAULT_FIELDS) {
+                    for (name in LEGACY_VAULT_FIELDS) {
                         val i = cols.indexOf(name)
                         (row.getOrNull(i) as? String)?.let { row[i] = data.vault.encryptString(it) }
                     }
                 }
             }
         }
+        // Campos protegidos: se cifran con la clave de ESTE teléfono.
+        for (i in row.indices) { (row[i] as? SecretText)?.let { row[i] = data.vault.encryptString(it.plain) } }
     }
 
     private fun parsePrefs(json: String): Map<String, Any> {
@@ -524,8 +540,14 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
 
     companion object {
         /** Tablas del usuario, en orden de inserción (padres antes que hijos). El índice de búsqueda se regenera solo. */
-        val TABLES = listOf("events", "event_alerts", "event_cycles", "tasks", "notes", "stored_files", "documents", "inbox_items", "search_history")
-        private val VAULT_FIELDS = listOf("description", "ocrText")
+        val TABLES = listOf(
+            "events", "event_alerts", "event_cycles", "tasks", "notes", "stored_files", "documents", "inbox_items", "search_history",
+            // Fase 4 (padres antes que hijos: la restauración inserta en este orden y borra en el inverso).
+            "fin_categories", "fin_merchant_rules", "fin_transactions", "fin_budgets", "fin_receipts", "fin_receipt_items",
+            "fin_subscriptions", "fin_subscription_prices", "fin_loans", "fin_loan_events",
+            "work_jobs", "work_shift_types", "work_days", "work_overtime", "work_payslips", "work_absences",
+        )
+        private val LEGACY_VAULT_FIELDS = listOf("description", "ocrText")
         private val FILE_DIRS = listOf("store", "photos", FileStore.VAULT_DIR)
         const val DATA = "data.json"
         const val PREFS = "prefs.json"
@@ -538,6 +560,9 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
         fun isSafeEntry(name: String) = name.startsWith("files/") && isSafeRelative(name.removePrefix("files/"))
     }
 }
+
+/** Valor protegido leído de una copia: se vuelve a cifrar antes de guardarlo. */
+private class SecretText(val plain: String)
 
 internal fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 

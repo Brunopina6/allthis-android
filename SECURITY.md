@@ -13,10 +13,48 @@
 - Códigos QR: nunca se abren automáticamente; sólo enlaces http/https tras confirmar, con aviso en http. Otros esquemas sólo se copian.
 - Escáner y lector QR de Play Services: no requieren permiso de cámara en la app. OCR 100 % en el dispositivo (modelo empaquetado).
 - El historial de búsqueda se guarda sólo localmente y se puede borrar.
-- **Copias cifradas:** AES-256-GCM por bloques + PBKDF2-HMAC-SHA256 (310 000 iteraciones). Ver BACKUP_RESTORE.md.
-- **Bóveda:** archivo, descripción y texto OCR cifrados con AES-256-GCM y una clave de datos aleatoria envuelta con una clave AES no exportable de Android Keystore (`SecretStore`, en `noBackupFilesDir`). Fuera del buscador, de Inicio y de las listas. Sin miniaturas. Vista previa/compartir mediante copia descifrada temporal en la caché, que se borra al salir y al arrancar.
+- **Copias cifradas:** AES-256-GCM por bloques + PBKDF2-HMAC-SHA256 (600 000 iteraciones desde la fase 4; las copias antiguas guardan su número y se siguen abriendo). Ver BACKUP_RESTORE.md.
+- **Bóveda:** archivo, título, descripción, etiquetas, enlace, texto OCR y nombre original del archivo cifrados con AES-256-GCM y una clave de datos aleatoria envuelta con una clave AES no exportable de Android Keystore (`SecretStore`, en `noBackupFilesDir`). Fuera del buscador, de Inicio y de las listas. Sin miniaturas. Vista previa/compartir mediante copia descifrada temporal en la caché, que se borra al salir y al arrancar.
 - **Bloqueo:** huella/rostro o PIN del teléfono (androidx.biometric, BIOMETRIC_WEAK | DEVICE_CREDENTIAL) para la app, módulos concretos y la bóveda. Estado solo en memoria; se vuelve a bloquear tras el tiempo elegido en segundo plano. Activar o quitar una protección exige autenticarse.
 - Si el teléfono deja de tener bloqueo de pantalla, AllThis **no deja al usuario fuera de sus datos**: avisa y desactiva la protección.
 - Ventana segura opcional (FLAG_SECURE): oculta la app en Recientes y bloquea capturas.
-- Base de datos: no se cifra con SQLCipher; la protegen el sandbox de Android y el cifrado de archivos del sistema (FBE). Lo sensible va en la bóveda (cifrado propio). Decisión revisable en fase 8.
-- Títulos de documentos de la bóveda: no van cifrados en la base de datos (necesarios para listar tras desbloquear); nunca se muestran sin autenticación.
+
+## Revisión de seguridad (fase 4, 2026-12-04)
+
+### Módulos protegidos fuera de su pantalla
+`ModuleAccess` (core-data) calcula qué módulos están protegidos y cuáles siguen **bloqueados en esta sesión**.
+- **Inicio:** si Calendario/Cuentas, Recordatorios o Finanzas están bloqueados, sus tarjetas no muestran nada y aparece «Contenido protegido oculto» (un toque pide huella/PIN y desbloquea todos a la vez). La rejilla solo muestra el nombre del módulo.
+- **Buscador universal:** las categorías bloqueadas se excluyen de resultados **y** de sugerencias; un aviso permite desbloquear. La bóveda nunca se indexa. Ausencias marcadas como sensibles: se indexan como «Ausencia protegida», sin motivo ni notas.
+- **Notificaciones:** se decide con la protección **persistente** (no con el desbloqueo de la sesión, porque la notificación puede verse con el móvil bloqueado). Eventos, tareas, presupuestos y suscripciones de módulos protegidos usan textos genéricos («Aviso de un evento protegido», «Recordatorio protegido», «Abre AllThis para ver el detalle»). La pantalla de alarma muestra «Evento protegido».
+- **Widgets:** todavía no existen (fase 7). Cuando se creen deberán usar la misma regla que las notificaciones.
+
+### Bóveda
+Desde la fase 4 se cifran también título, etiquetas, enlace y nombre original del archivo. Al arrancar, `protectLegacyVaultMetadata()` cifra los metadatos de documentos movidos a la bóveda en versiones anteriores (idempotente, sin borrar nada). Si un campo no se puede abrir se muestra «Documento protegido» y el dato cifrado se conserva.
+
+### Gestión de claves (corregido)
+- Antes, `SecretStore.get()` devolvía `null` tanto si la clave no existía como si el Keystore fallaba, y `getOrCreateKey()` podía **crear una clave nueva encima de la buena**, dejando la bóveda ilegible. Ahora un fallo lanza `KeyUnavailableException` y nunca se sobrescribe; antes de escribir se guarda `.prev`.
+- `VaultCipher.encryptString` ya no trata como cifrado un texto del usuario que empiece por `enc1:` sin poder descifrarlo.
+- Si el Keystore no puede abrir la contraseña de recuperación guardada, la copia automática falla con un mensaje claro pidiendo escribirla de nuevo (no se sustituye en silencio).
+- Iteraciones PBKDF2 subidas a 600 000 (OWASP 2023).
+
+### Copias y restauración (auditado)
+- Formato 2: los campos cifrados con la clave del teléfono (`enc1:`) se exportan como `{"sec": …}` **dentro** de la copia cifrada con la contraseña, y se vuelven a cifrar con la clave del teléfono destino al restaurar. Se siguen leyendo copias de formato 1.
+- Prueba automática: los bytes de la copia no contienen ningún texto de finanzas, trabajo ni de la bóveda en claro, ni el prefijo `enc1:`; la restauración en «otro teléfono» (otra clave) recupera todo.
+- La copia de Google de Android solo incluye `files/backups/` (ya cifrado). El registro de diagnóstico, las claves y los ajustes de seguridad nunca se copian.
+
+### Detección de gastos por notificaciones
+- `BankNotificationService` está **desactivado en el manifiesto** y solo se activa tras el consentimiento explícito en AllThis; además Android exige conceder «Acceso a notificaciones».
+- Solo se leen las apps que el usuario marca una a una. Los avisos con códigos, OTP, claves o contraseñas se descartan sin procesar. El texto del aviso **nunca se guarda**: solo importe, comercio, fecha y, si venían enmascarados, los 4 últimos dígitos.
+- El registro de diagnóstico solo anota el perfil (p. ej. «kutxabank») y el resultado, nunca importes ni comercios.
+
+### SQLCipher: evaluación
+**Decisión: no se activa todavía (planificado para la fase 8).** Motivos: añade ~3–4 MB nativos por ABI, penaliza el arranque y la búsqueda FTS, y una migración mal hecha puede **perder todos los datos**, lo que viola la regla de no borrar datos del usuario. Mientras tanto, la base de datos está protegida por el sandbox de Android y el cifrado basado en archivos (FBE), y lo más sensible (bóveda, notas de nóminas y ausencias) ya va cifrado con la clave de Keystore.
+
+Estrategia de migración prevista (segura, sin pérdida):
+1. Crear una clave aleatoria de 256 bits, envolverla con Android Keystore (`SecretStore`, `noBackupFilesDir`).
+2. Hacer antes una copia interna cifrada (`backup-safety/`).
+3. Con la base cerrada: `ATTACH 'allthis-enc.db' AS enc KEY …; SELECT sqlcipher_export('enc'); DETACH`.
+4. Verificar en la nueva: `PRAGMA cipher_integrity_check`, `PRAGMA integrity_check`, número de filas por tabla y versión de esquema idénticos.
+5. Solo entonces cambio atómico de archivos (rename) y marca en preferencias. La base en claro se conserva hasta que la nueva abre correctamente en el siguiente arranque; después se borra con `SQLiteDatabase.deleteDatabase`.
+6. Si algo falla en cualquier paso se sigue usando la base original y se registra el error (sin datos).
+7. Si el Keystore pierde la clave, la recuperación es la copia de seguridad con contraseña (que no depende del Keystore).

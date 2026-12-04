@@ -31,6 +31,15 @@ import com.allthis.core.database.entity.TaskEntity
         TaskEntity::class, NoteEntity::class, DiagnosticLogEntity::class,
         StoredFileEntity::class, DocumentEntity::class, InboxItemEntity::class,
         SearchIndexEntity::class, SearchHistoryEntity::class,
+        // v4: finanzas y trabajo
+        com.allthis.core.database.entity.FinCategoryEntity::class, com.allthis.core.database.entity.FinTransactionEntity::class,
+        com.allthis.core.database.entity.FinMerchantRuleEntity::class, com.allthis.core.database.entity.FinBudgetEntity::class,
+        com.allthis.core.database.entity.FinReceiptEntity::class, com.allthis.core.database.entity.FinReceiptItemEntity::class,
+        com.allthis.core.database.entity.FinSubscriptionEntity::class, com.allthis.core.database.entity.FinSubscriptionPriceEntity::class,
+        com.allthis.core.database.entity.FinLoanEntity::class, com.allthis.core.database.entity.FinLoanEventEntity::class,
+        com.allthis.core.database.entity.WorkJobEntity::class, com.allthis.core.database.entity.WorkShiftTypeEntity::class,
+        com.allthis.core.database.entity.WorkDayEntity::class, com.allthis.core.database.entity.WorkOvertimeEntity::class,
+        com.allthis.core.database.entity.WorkPayslipEntity::class, com.allthis.core.database.entity.WorkAbsenceEntity::class,
     ],
     version = AllThisDatabase.VERSION,
     exportSchema = true,
@@ -44,9 +53,11 @@ abstract class AllThisDatabase : RoomDatabase() {
     abstract fun documentDao(): DocumentDao
     abstract fun inboxDao(): InboxDao
     abstract fun searchDao(): SearchDao
+    abstract fun financeDao(): com.allthis.core.database.dao.FinanceDao
+    abstract fun workDao(): com.allthis.core.database.dao.WorkDao
 
     companion object {
-        const val VERSION = 3
+        const val VERSION = 4
         const val NAME = "allthis.db"
 
         fun create(context: Context): AllThisDatabase =
@@ -55,7 +66,7 @@ abstract class AllThisDatabase : RoomDatabase() {
                 .addMigrations(*MIGRATIONS)
                 .build()
 
-        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3)
+        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4)
 
         fun inMemory(context: Context): AllThisDatabase =
             Room.inMemoryDatabaseBuilder(context, AllThisDatabase::class.java).allowMainThreadQueries().build()
