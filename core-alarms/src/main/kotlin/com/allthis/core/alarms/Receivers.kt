@@ -67,6 +67,7 @@ class AlarmActionReceiver : BroadcastReceiver() {
 class SystemEventsReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) = runAsync {
         AllThisData.get.diagnostics.log("NODE-ALM", "INFO", "system event ${intent.action?.substringAfterLast('.')}")
+        runCatching { AllThisData.get.health.refreshAllDoses() } // tras un cambio de hora o zona
         AllThisData.get.scheduler.rescheduleAll()
     }
 }

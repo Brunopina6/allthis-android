@@ -101,6 +101,8 @@ data class SearchActions(
     val openGarage: (String?, Long) -> Unit = { _, _ -> },
     val openShopping: () -> Unit = {},
     val openPlaces: () -> Unit = {},
+    /** Fase 6: abre el módulo (familia, salud, hogar, pedidos). */
+    val openModule: (String) -> Unit = {},
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -126,6 +128,10 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
             SearchCategory.MOBILITY -> actions.openGarage(hit.kind, hit.id)
             SearchCategory.SHOPPING -> actions.openShopping()
             SearchCategory.PLACES -> actions.openPlaces()
+            SearchCategory.FAMILY -> actions.openModule(com.allthis.core.common.modules.ModuleIds.FAMILY)
+            SearchCategory.HEALTH -> actions.openModule(com.allthis.core.common.modules.ModuleIds.HEALTH)
+            SearchCategory.HOME -> actions.openModule(com.allthis.core.common.modules.ModuleIds.HOME)
+            SearchCategory.ORDERS -> actions.openModule(com.allthis.core.common.modules.ModuleIds.ORDERS)
         }
     }
     val locked by vm.locked.collectAsStateWithLifecycle()
@@ -206,6 +212,10 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
                                     SearchCategory.MOBILITY -> IconBadge(if (h.kind == "vehicle") AllThisIcons.Car else AllThisIcons.Build, AllThisColors.BlueContainer, AllThisColors.Blue, size = 38.dp)
                                     SearchCategory.SHOPPING -> IconBadge(AllThisIcons.Cart, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
                                     SearchCategory.PLACES -> IconBadge(AllThisIcons.Place, AllThisColors.PinkContainer, AllThisColors.Pink, size = 38.dp)
+                                    SearchCategory.FAMILY -> IconBadge(AllThisIcons.Family, AllThisColors.YellowContainer, AllThisColors.Yellow, size = 38.dp)
+                                    SearchCategory.HEALTH -> IconBadge(if (h.kind == "med") AllThisIcons.Medication else AllThisIcons.Health, AllThisColors.PinkContainer, AllThisColors.Pink, size = 38.dp)
+                                    SearchCategory.HOME -> IconBadge(if (h.kind == "item") AllThisIcons.Inventory else AllThisIcons.Build, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
+                                    SearchCategory.ORDERS -> IconBadge(AllThisIcons.Delivery, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 38.dp)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -227,6 +237,7 @@ private fun shortLabel(c: SearchCategory) = when (c) {
     SearchCategory.DOCUMENTS -> "Documentos"; SearchCategory.INBOX -> "Bandeja"
     SearchCategory.FINANCE -> "Finanzas"; SearchCategory.WORK -> "Trabajo"
     SearchCategory.MOBILITY -> "Garaje"; SearchCategory.SHOPPING -> "Compra"; SearchCategory.PLACES -> "Lugares"
+    SearchCategory.FAMILY -> "Familia"; SearchCategory.HEALTH -> "Salud"; SearchCategory.HOME -> "Hogar"; SearchCategory.ORDERS -> "Pedidos"
 }
 
 private fun financeIcon(kind: String?) = when (kind) {

@@ -13,6 +13,8 @@ import java.util.concurrent.TimeUnit
 class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result = runCatching {
         val data = AllThisData.get
+        // Avisos de toma de las próximas 48 h (antes de reprogramar, para que entren).
+        runCatching { data.health.refreshAllDoses() }
         data.scheduler.rescheduleAll()
         data.diagnostics.prune()
         Result.success()

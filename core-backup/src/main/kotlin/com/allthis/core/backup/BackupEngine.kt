@@ -281,7 +281,8 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
     suspend fun hasUserData(): Boolean = withContext(Dispatchers.IO) {
         val db = data.database.openHelper.readableDatabase
         listOf("events", "tasks", "notes", "documents", "inbox_items", "fin_transactions", "fin_budgets", "fin_receipts", "fin_subscriptions", "fin_loans",
-            "work_jobs", "work_overtime", "work_payslips", "work_absences", "places", "vehicles", "vehicle_logs", "shopping_items").any { t ->
+            "work_jobs", "work_overtime", "work_payslips", "work_absences", "places", "vehicles", "vehicle_logs", "shopping_items",
+            "family_members", "health_meds", "health_appointments", "health_records", "home_items", "home_maintenance", "home_logs", "orders").any { t ->
             db.query("SELECT COUNT(*) FROM `$t` WHERE isDemo = 0").use { it.moveToFirst() && it.getInt(0) > 0 }
         }
     }
@@ -548,6 +549,9 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
             "work_jobs", "work_shift_types", "work_days", "work_overtime", "work_payslips", "work_absences",
             // Fase 5: lugares, garaje, movilidad y lista de la compra.
             "places", "vehicles", "vehicle_logs", "mob_favorites", "mob_prices", "shopping_items",
+            // Fase 6: familia, salud, hogar e inventario, pedidos y garantías.
+            "family_members", "family_event_links", "health_meds", "health_dose_tasks", "health_appointments", "health_records",
+            "home_items", "home_maintenance", "home_logs", "orders",
         )
         private val LEGACY_VAULT_FIELDS = listOf("description", "ocrText")
         private val FILE_DIRS = listOf("store", "photos", FileStore.VAULT_DIR)

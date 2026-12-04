@@ -19,6 +19,9 @@
 - Si el teléfono deja de tener bloqueo de pantalla, AllThis **no deja al usuario fuera de sus datos**: avisa y desactiva la protección.
 - Ventana segura opcional (FLAG_SECURE): oculta la app en Recientes y bloquea capturas.
 
+- **Salud (fase 6):** solo local; se recomienda protegerla con huella (la app lo sugiere pero nunca cambia el ajuste sola). Los avisos de toma y de citas se ocultan si Salud está protegida y bloqueada. El buscador solo indexa títulos (no notas) y se oculta con el módulo bloqueado. El registro de diagnóstico no guarda nombres de medicamentos. AllThis no da consejos médicos ni calcula dosis.
+- **Exportar inventario (fase 6):** el CSV se guarda donde elija el usuario (selector del sistema); los textos que empiezan por = + - @ se neutralizan para que una hoja de cálculo no los ejecute como fórmula.
+
 ## Revisión de seguridad (fase 4, 2026-12-04)
 
 ### Módulos protegidos fuera de su pantalla

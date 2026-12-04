@@ -110,3 +110,16 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Puntos de recarga | ✅ | Overpass **verificado con descarga real** (44 puntos en Madrid); respaldo entre servidores y reintento (en el móvil la 0.5.0 daba «502») |
 | Horizontal: contenido bajo la barra de navegación / Inicio bajo la barra de estado | ✅ | Márgenes seguros; **la APK corregida no se ha instalado en el Redmi**: falta la clave de pruebas en este PC |
 | Aviso protegido al proteger Finanzas | ⏳ | Pendiente de autorización del propietario (cambia un ajuste de seguridad) |
+
+## Fase 6, bloque 1 (0.6.0-fase6)
+| Área | Estado | Notas |
+|---|---|---|
+| DB v6 y migración 5→6 | ✅ | MigrationTest (v5→v6, v1→v6 en cadena); en Windows falla por rutas como el resto de MigrationTest (ver KNOWN_ISSUES) |
+| Lógica pura (plazos, mantenimiento, tomas, cumpleaños, CSV) | ✅ | OrganizeTest (6) |
+| Familia: personas, cumpleaños como cuenta atrás anual, acontecimientos | ✅ | Phase6DataTest + capturas 49, 50 |
+| Salud: medicación y avisos de toma (48 h), citas, historial | ✅ | Phase6DataTest + capturas 51, 52; avisos reales **sin dispositivo** |
+| Hogar: inventario, garantías, mantenimiento, historial y gasto a Finanzas, CSV | ✅ | Phase6DataTest + capturas 53, 54; guardar el CSV con el selector del sistema **sin dispositivo** |
+| Pedidos: plazos de devolución y garantía, gasto sin duplicar, garantías conjuntas | ✅ | Phase6DataTest + capturas 55, 56 |
+| Buscador, copias y ejemplos | ✅ | Phase6DataTest (buscador y demo), tablas en BackupEngine |
+| Prueba en el Redmi | ⏳ | Falta la clave de pruebas en este PC (no se firma con otra ni se desinstala) |
+| Bloques 2 y 3 de la fase 6 (proyectos, objetivos, hábitos, viajes, diario; plantas, electricidad, meteorología, regalos, fidelización, contactos) | ⏳ | Siguientes |

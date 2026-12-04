@@ -51,13 +51,17 @@ class AllThisData private constructor(
     val work = com.allthis.core.data.repository.WorkRepository(database.workDao(), documents, clock, diagnostics) { vault }
     val places = com.allthis.core.data.repository.PlaceRepository(database.placeDao(), tasks, clock, diagnostics)
     /** Red sustituible en pruebas (nunca se descargan datos reales en los tests). */
-    @Volatile var dataFetcher: com.allthis.core.data.repository.DataFetcher = com.allthis.core.data.repository.HttpDataFetcher("AllThis/0.5 (Android; app personal)")
+    @Volatile var dataFetcher: com.allthis.core.data.repository.DataFetcher = com.allthis.core.data.repository.HttpDataFetcher("AllThis/0.6 (Android; app personal)")
     val mobility = com.allthis.core.data.repository.MobilityRepository(context.cacheDir, database.garageDao(), clock, diagnostics) { dataFetcher }
     val garage = com.allthis.core.data.repository.GarageRepository(database.garageDao(), tasks, finance, clock, diagnostics)
     val shopping = com.allthis.core.data.repository.ShoppingRepository(database.shoppingDao(), finance, clock, diagnostics)
+    val family = com.allthis.core.data.repository.FamilyRepository(database.familyDao(), events, clock, diagnostics)
+    val health = com.allthis.core.data.repository.HealthRepository(database.healthDao(), tasks, clock, diagnostics)
+    val home = com.allthis.core.data.repository.HomeRepository(database.homeDao(), tasks, finance, clock, diagnostics)
+    val orders = com.allthis.core.data.repository.OrderRepository(database.orderDao(), database.homeDao(), tasks, finance, clock, diagnostics)
     val mobilityPrefs = com.allthis.core.data.prefs.MobilityPrefs(context.applicationContext)
     val search = SearchRepository(database.searchDao(), clock)
-    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places)
+    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places, family, health, home, orders)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
     /** Ajustes de seguridad del dispositivo: nunca se incluyen en las copias. */
@@ -67,6 +71,7 @@ class AllThisData private constructor(
     val appContext: Context get() = context
     val demo4 = Phase4Demo(finance, work, database.financeDao(), database.workDao(), tasks)
     val demo5 = Phase5Demo(garage, shopping, database.garageDao(), database.shoppingDao(), database.placeDao(), tasks)
+    val demo6 = Phase6Demo(family, health, home, orders, database.familyDao(), database.healthDao(), database.homeDao(), database.orderDao())
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
 

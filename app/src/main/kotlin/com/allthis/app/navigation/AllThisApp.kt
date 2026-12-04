@@ -130,6 +130,10 @@ object Routes {
     fun mobility(tab: String? = null, vehicle: Long = 0) = if (tab == null) "mobility?vehicle=$vehicle" else "mobility?tab=$tab&vehicle=$vehicle"
     const val SHOPPING = "shopping"
     const val PLACES = "places"
+    const val FAMILY = "family"
+    const val HEALTH = "health"
+    const val HOME_INVENTORY = "home-inventory"
+    const val ORDERS = "orders"
     fun backup(restoreLocal: Boolean = false) = "backup?restore=$restoreLocal"
     fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
     fun document(id: Long) = "document/$id"
@@ -192,6 +196,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.WORK -> nav.navigate(Routes.work()) { launchSingleTop = true }
                 ModuleIds.SHOPPING -> nav.navigate(Routes.SHOPPING) { launchSingleTop = true }
                 ModuleIds.MOBILITY -> nav.navigate(Routes.mobility()) { launchSingleTop = true }
+                ModuleIds.HEALTH -> nav.navigate(Routes.HEALTH) { launchSingleTop = true }
+                ModuleIds.HOME -> nav.navigate(Routes.HOME_INVENTORY) { launchSingleTop = true }
+                ModuleIds.ORDERS -> nav.navigate(Routes.ORDERS) { launchSingleTop = true }
+                ModuleIds.FAMILY -> nav.navigate(Routes.FAMILY) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -213,6 +221,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.MOBILITY -> nav.navigate(Routes.mobility())
             ModuleIds.SHOPPING -> nav.navigate(Routes.SHOPPING)
             ModuleIds.PLACES -> nav.navigate(Routes.PLACES)
+            ModuleIds.FAMILY -> nav.navigate(Routes.FAMILY)
+            ModuleIds.HEALTH -> nav.navigate(Routes.HEALTH)
+            ModuleIds.HOME -> nav.navigate(Routes.HOME_INVENTORY)
+            ModuleIds.ORDERS -> nav.navigate(Routes.ORDERS)
         }
     }
 
@@ -298,6 +310,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openGarage = { kind, id -> nav.navigate(Routes.mobility("GARAGE", if (kind == "vehicle") id else 0)) },
                         openShopping = { nav.navigate(Routes.SHOPPING) },
                         openPlaces = { nav.navigate(Routes.PLACES) },
+                        openModule = openModule,
                     ),
                 )
             }
@@ -341,6 +354,11 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             }
             composable(Routes.SHOPPING) { Guard(ModuleIds.SHOPPING) { com.allthis.feature.shopping.ShoppingScreen(onBack = back, openPlaces = { nav.navigate(Routes.PLACES) }) } }
             composable(Routes.PLACES) { Guard(ModuleIds.PLACES) { com.allthis.core.location.PlacesScreen(onBack = back) } }
+            // Fase 6
+            composable(Routes.FAMILY) { Guard(ModuleIds.FAMILY) { com.allthis.feature.family.FamilyScreen(onBack = back, openEvent = { nav.navigate(Routes.event(it)) }) } }
+            composable(Routes.HEALTH) { Guard(ModuleIds.HEALTH) { com.allthis.feature.health.HealthScreen(onBack = back, openSecurity = { nav.navigate(Routes.SECURITY) }) } }
+            composable(Routes.HOME_INVENTORY) { Guard(ModuleIds.HOME) { com.allthis.feature.home.HomeInventoryScreen(onBack = back) } }
+            composable(Routes.ORDERS) { Guard(ModuleIds.ORDERS) { com.allthis.feature.orders.OrdersScreen(onBack = back) } }
             composable(Routes.VAULT) { VaultScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }) }
             composable(Routes.BACKUP, listOf(navArgument("restore") { type = NavType.BoolType; defaultValue = false })) { e ->
                 BackupScreen(onBack = back, restoreLocal = e.arguments?.getBoolean("restore") == true)

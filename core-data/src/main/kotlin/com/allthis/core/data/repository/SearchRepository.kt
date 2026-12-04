@@ -31,6 +31,10 @@ enum class SearchCategory(val label: String, val modules: List<String>) {
     MOBILITY("Garaje y movilidad", listOf(ModuleIds.MOBILITY)),
     SHOPPING("Lista de la compra", listOf(ModuleIds.SHOPPING)),
     PLACES("Lugares", listOf(ModuleIds.PLACES)),
+    FAMILY("Familia", listOf(ModuleIds.FAMILY)),
+    HEALTH("Salud", listOf(ModuleIds.HEALTH)),
+    HOME("Hogar e inventario", listOf(ModuleIds.HOME)),
+    ORDERS("Pedidos y garantías", listOf(ModuleIds.ORDERS)),
 }
 
 /** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
@@ -165,6 +169,10 @@ class SearchIndexer(
     private val garage: GarageRepository? = null,
     private val shopping: ShoppingRepository? = null,
     private val places: PlaceRepository? = null,
+    private val family: FamilyRepository? = null,
+    private val health: HealthRepository? = null,
+    private val home: HomeRepository? = null,
+    private val orders: OrderRepository? = null,
 ) {
     private suspend fun replace(type: String, rows: List<SearchIndexEntity>) { dao.replaceType(type, rows); search.onIndexed() }
 
@@ -230,6 +238,10 @@ class SearchIndexer(
                 }
             }
         }
+        family?.let { f -> scope.launch { indexFamily(f) } }
+        health?.let { h -> scope.launch { indexHealth(h) } }
+        home?.let { h -> scope.launch { indexHome(h) } }
+        orders?.let { o -> scope.launch { indexOrders(o) } }
         places?.let { p ->
             scope.launch {
                 p.observePlaces().collect { l ->
@@ -239,6 +251,70 @@ class SearchIndexer(
                     })
                 }
             }
+        }
+    }
+
+    private fun ms(d: java.time.LocalDate?, zone: ZoneId) = d?.atStartOfDay(zone)?.toInstant()?.toEpochMilli()
+
+    /** Familia: personas (los acontecimientos ya están en Cuentas atrás y eventos). */
+    private suspend fun indexFamily(f: FamilyRepository) {
+        val zone = ZoneId.systemDefault()
+        f.observeMembers().collect { l ->
+            replace(SearchCategory.FAMILY.name, l.map {
+                SearchIndexEntity(type = SearchCategory.FAMILY.name, refId = it.id, title = it.name,
+                    subtitle = listOfNotNull(it.relation.label, it.birthDate?.let { b -> "Nació el ${b.dayOfMonth}/${b.monthValue}/${b.year}" }).joinToString(" · "),
+                    content = text(it.name, it.relation.label, it.note, "familia cumpleanos"), dateAt = ms(it.birthDate, zone), colorKey = it.colorKey, kind = "member")
+            })
+        }
+    }
+
+    /** Salud: medicación, citas e historial. Solo títulos: las notas no llegan al índice. Se oculta si Salud está bloqueada. */
+    private suspend fun indexHealth(h: HealthRepository) {
+        val zone = ZoneId.systemDefault()
+        combine(h.observeMeds(), h.observeAppointments(), h.observeRecords()) { meds, apps, recs ->
+            val type = SearchCategory.HEALTH.name
+            meds.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.name, subtitle = listOf(it.dose, it.timesText).filter { s -> s.isNotBlank() }.joinToString(" · "),
+                    content = text(it.name, it.dose, "medicacion medicamento toma tratamiento"), dateAt = ms(it.startDate, zone), colorKey = null, kind = "med")
+            } + apps.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.title, subtitle = listOf(it.professional, it.place).filter { s -> s.isNotBlank() }.joinToString(" · "),
+                    content = text(it.title, it.professional, it.place, "cita medico consulta"), dateAt = it.at, colorKey = null, kind = "appointment")
+            } + recs.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.title, subtitle = listOfNotNull(it.kind.label, it.date?.toString()).joinToString(" · "),
+                    content = text(it.title, it.kind.label, "historial"), dateAt = ms(it.date, zone), colorKey = null, kind = "record")
+            }
+        }.collect { replace(SearchCategory.HEALTH.name, it) }
+    }
+
+    /** Hogar: objetos del inventario (marca, modelo, nº de serie), mantenimientos e historial. */
+    private suspend fun indexHome(h: HomeRepository) {
+        val zone = ZoneId.systemDefault()
+        combine(h.observeItems(), h.observeMaintenance(), h.observeLogs()) { items, maint, logs ->
+            val type = SearchCategory.HOME.name
+            items.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.name, subtitle = listOf(it.subtitle, it.room, it.category.label).filter { s -> s.isNotBlank() }.joinToString(" · "),
+                    content = text(it.name, it.brand, it.model, it.serialNumber, it.room, it.category.label, it.store, it.note, "inventario hogar garantia"),
+                    dateAt = ms(it.purchaseDate, zone), colorKey = null, kind = "item")
+            } + maint.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.title, subtitle = "${it.intervalText} · próxima ${it.nextDue}",
+                    content = text(it.title, it.provider, "mantenimiento revision"), dateAt = ms(it.nextDue, zone), colorKey = null, kind = "maintenance")
+            } + logs.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.title, subtitle = listOfNotNull(it.kind.label, it.date.toString(), it.costCents?.let { c -> Money.format(c) }).joinToString(" · "),
+                    content = text(it.title, it.kind.label, it.provider, it.note, "reparacion historial"), dateAt = ms(it.date, zone), colorKey = null, kind = "log")
+            }
+        }.collect { replace(SearchCategory.HOME.name, it) }
+    }
+
+    /** Pedidos: producto, tienda, nº de pedido y de seguimiento. */
+    private suspend fun indexOrders(o: OrderRepository) {
+        val zone = ZoneId.systemDefault()
+        o.observeOrders().collect { l ->
+            replace(SearchCategory.ORDERS.name, l.map {
+                SearchIndexEntity(type = SearchCategory.ORDERS.name, refId = it.id, title = it.product,
+                    subtitle = listOfNotNull(it.store.ifBlank { null }, it.status.label, it.amountCents?.let { c -> Money.format(c) }).joinToString(" · "),
+                    content = text(it.product, it.store, it.orderNumber, it.trackingNumber, it.carrier, it.note, "pedido compra devolucion garantia"),
+                    dateAt = ms(it.orderDate, zone), colorKey = null, kind = "order")
+            })
         }
     }
 

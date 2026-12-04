@@ -53,6 +53,6 @@ class AllThisApplication : Application(), Configuration.Provider {
         // OCR pendiente de una sesión anterior (p. ej. la app se cerró a mitad).
         appScope.launch { runCatching { if (data.documents.pendingOcr().isNotEmpty()) data.ocrScheduler.enqueue() } }
         // Al arrancar: cerrar ciclos vencidos y garantizar que todas las alarmas estén programadas (idempotente).
-        appScope.launch { runCatching { AllThisData.get.scheduler.rescheduleAll() } }
+        appScope.launch { runCatching { AllThisData.get.health.refreshAllDoses() }; runCatching { AllThisData.get.scheduler.rescheduleAll() } }
     }
 }

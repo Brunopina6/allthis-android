@@ -80,5 +80,5 @@ class DashboardViewModel(private val data: AllThisData = AllThisData.get) : View
 
     /** Completar es SIEMPRE una acción manual del usuario. */
     fun toggleTask(id: Long, done: Boolean) = viewModelScope.launch { data.tasks.setDone(id, done) }
-    fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed() }
+    fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed(); data.demo6.seed() }
 }

@@ -35,6 +35,9 @@ object ModuleIds {
     const val SHOPPING = "shopping"
     const val PLACES = "places"
     const val FAMILY = "family"
+    const val HEALTH = "health"
+    const val HOME = "home"
+    const val ORDERS = "orders"
     const val AI = "ai"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
@@ -61,7 +64,11 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.SHOPPING, "NODE-SHP", "Lista de la compra", ":feature-shopping", 5, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.PLACES)),
         ModuleDescriptor(ModuleIds.PLACES, "NODE-LOC", "Lugares, domicilio y avisos por ubicación", ":core-location", 5, ModuleStatus.IMPLEMENTED, false, dependsOn = listOf("maps")),
         ModuleDescriptor("maps", "NODE-MAP", "Mapas (OpenStreetMap)", ":core-maps", 5, ModuleStatus.IMPLEMENTED, false, canDisable = false),
-        ModuleDescriptor(ModuleIds.FAMILY, "NODE-FAM", "Familia", ":feature-family", 6, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.FAMILY, "NODE-FAM", "Familia", ":feature-family", 6, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.COUNTDOWN)),
+        ModuleDescriptor(ModuleIds.HEALTH, "NODE-SAL", "Salud personal", ":feature-health", 6, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
+        ModuleDescriptor(ModuleIds.HOME, "NODE-HOG", "Hogar e inventario", ":feature-home", 6, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.ORDERS, "NODE-PED", "Pedidos, garantías y devoluciones", ":feature-orders", 6, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor("organize", "NODE-ORG", "Lógica de organización (fase 6)", ":core-organize", 6, ModuleStatus.IMPLEMENTED, false, canDisable = false),
         ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":core-ai", 7, ModuleStatus.PLANNED, true),
     )
 

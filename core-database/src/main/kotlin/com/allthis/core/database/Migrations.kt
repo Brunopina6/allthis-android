@@ -35,6 +35,40 @@ object Migrations {
      * Las suscripciones y caducidades existentes se marcan con su módulo dueño para que su texto se oculte
      * si ese módulo está protegido (corrige avisos antiguos que mostraban detalles).
      */
+    /** v6 (fase 6): familia, salud, hogar e inventario, pedidos y garantías. Solo crea tablas nuevas. */
+    val M5_6 = object : Migration(5, 6) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V6_SQL.forEach { db.execSQL(it) }
+        }
+    }
+
+    internal val V6_SQL = listOf(
+        "CREATE TABLE IF NOT EXISTS `family_members` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `relation` TEXT NOT NULL, `birthDate` TEXT, `birthdayEventId` INTEGER, `phone` TEXT NOT NULL, `email` TEXT NOT NULL, `note` TEXT NOT NULL, `colorKey` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `family_event_links` (`eventId` INTEGER NOT NULL, `memberId` INTEGER, `kind` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`eventId`))",
+        "CREATE INDEX IF NOT EXISTS `index_family_event_links_memberId` ON `family_event_links` (`memberId`)",
+        "CREATE TABLE IF NOT EXISTS `health_meds` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `dose` TEXT NOT NULL, `instructions` TEXT NOT NULL, `times` TEXT NOT NULL, `startDate` TEXT NOT NULL, `endDate` TEXT, `notify` INTEGER NOT NULL, `active` INTEGER NOT NULL, `prescribedBy` TEXT NOT NULL, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_health_meds_active` ON `health_meds` (`active`)",
+        "CREATE TABLE IF NOT EXISTS `health_dose_tasks` (`medId` INTEGER NOT NULL, `dueAt` INTEGER NOT NULL, `taskId` INTEGER NOT NULL, PRIMARY KEY(`medId`, `dueAt`), FOREIGN KEY(`medId`) REFERENCES `health_meds`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_health_dose_tasks_taskId` ON `health_dose_tasks` (`taskId`)",
+        "CREATE TABLE IF NOT EXISTS `health_appointments` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `professional` TEXT NOT NULL, `place` TEXT NOT NULL, `at` INTEGER NOT NULL, `remindMinutesBefore` INTEGER NOT NULL, `reminderTaskId` INTEGER, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_health_appointments_at` ON `health_appointments` (`at`)",
+        "CREATE TABLE IF NOT EXISTS `health_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `date` TEXT, `note` TEXT NOT NULL, `documentId` INTEGER, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_health_records_date` ON `health_records` (`date`)",
+        "CREATE TABLE IF NOT EXISTS `home_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `category` TEXT NOT NULL, `room` TEXT NOT NULL, `brand` TEXT NOT NULL, `model` TEXT NOT NULL, `serialNumber` TEXT NOT NULL, `purchaseDate` TEXT, `priceCents` INTEGER, `store` TEXT NOT NULL, `warrantyMonths` INTEGER, `warrantyTaskId` INTEGER, `documentId` INTEGER, `orderId` INTEGER, `note` TEXT NOT NULL, `archived` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_home_items_category` ON `home_items` (`category`)",
+        "CREATE INDEX IF NOT EXISTS `index_home_items_archived` ON `home_items` (`archived`)",
+        "CREATE TABLE IF NOT EXISTS `home_maintenance` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemId` INTEGER, `title` TEXT NOT NULL, `templateKey` TEXT, `intervalMonths` INTEGER NOT NULL, `lastDone` TEXT, `nextDue` TEXT NOT NULL, `reminderTaskId` INTEGER, `provider` TEXT NOT NULL, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_home_maintenance_itemId` ON `home_maintenance` (`itemId`)",
+        "CREATE INDEX IF NOT EXISTS `index_home_maintenance_nextDue` ON `home_maintenance` (`nextDue`)",
+        "CREATE TABLE IF NOT EXISTS `home_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemId` INTEGER, `maintenanceId` INTEGER, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `date` TEXT NOT NULL, `costCents` INTEGER, `provider` TEXT NOT NULL, `transactionId` INTEGER, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_home_logs_itemId` ON `home_logs` (`itemId`)",
+        "CREATE INDEX IF NOT EXISTS `index_home_logs_maintenanceId` ON `home_logs` (`maintenanceId`)",
+        "CREATE INDEX IF NOT EXISTS `index_home_logs_date` ON `home_logs` (`date`)",
+        "CREATE TABLE IF NOT EXISTS `orders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `product` TEXT NOT NULL, `store` TEXT NOT NULL, `amountCents` INTEGER, `orderDate` TEXT NOT NULL, `orderNumber` TEXT NOT NULL, `trackingNumber` TEXT NOT NULL, `carrier` TEXT NOT NULL, `trackingUrl` TEXT NOT NULL, `expectedDate` TEXT, `deliveredDate` TEXT, `status` TEXT NOT NULL, `returnDays` INTEGER, `warrantyMonths` INTEGER, `returnTaskId` INTEGER, `warrantyTaskId` INTEGER, `deliveryTaskId` INTEGER, `documentId` INTEGER, `transactionId` INTEGER, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_orders_status` ON `orders` (`status`)",
+        "CREATE INDEX IF NOT EXISTS `index_orders_orderDate` ON `orders` (`orderDate`)",
+    )
+
     val M4_5 = object : Migration(4, 5) {
         override fun migrate(db: SupportSQLiteDatabase) {
             V5_SQL.forEach { db.execSQL(it) }

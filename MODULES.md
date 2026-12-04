@@ -4,7 +4,7 @@
 |---|---|---|---|
 | core-common | JVM | CountdownMath, Recurrence, AlertOffset, CyclePolicy, DateText, TextNormalizer, ModuleCatalog | Implementado y probado |
 | core-designsystem | Android/Compose | Tema, colores pastel, tipografía, logo, tarjetas, inputs, cápsulas horizontal/vertical, confeti | Implementado |
-| core-database | Android | Room v5 (migraciones 1→2→3→4→5 manuales, no destructivas). Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
+| core-database | Android | Room v6 (migraciones 1→2→3→4→5→6 manuales, no destructivas). Fase 6: family_*, health_*, home_*, orders. Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
 | core-data | Android | Modelos, repositorios (eventos, tareas, notas, documentos, bandeja, búsqueda FTS, ICS), FileStore, SearchIndexer, AlertPlanner, preferencias, DemoSeeder | Implementado y probado |
 | core-security | Android | SecureStream (AES-256-GCM por bloques), SecretStore/VaultCipher (Keystore), DeviceAuth (huella/PIN), UnlockSession | Implementado y probado |
 | core-backup | Android | BackupEngine (exportar/verificar/restaurar/deshacer), AutoBackup + BackupWorker, ajustes de copia | Implementado y probado |
@@ -28,11 +28,16 @@
 | core-location (NODE-LOC) | Android/Compose | Ubicación puntual, geovallas, aviso al salir de casa, recordatorios por lugar, pantalla «Lugares y domicilio» | Implementado y probado (sin dispositivo) |
 | feature-mobility | Feature | Gasolineras, recarga, calculadora, Mi garaje (ITV, seguro, mantenimiento, consumo) | Implementado |
 | feature-shopping | Feature | Lista de la compra inteligente | Implementado |
+| core-organize (NODE-ORG) | JVM | Plazos de devolución y garantía, mantenimiento del hogar, horarios de toma, cumpleaños, CSV | Implementado y probado |
+| feature-family (NODE-FAM) | Feature | Personas, cumpleaños y acontecimientos familiares (sobre el calendario) | Implementado |
+| feature-health (NODE-SAL) | Feature | Medicación (solo recordatorios), citas e historial; protegible | Implementado |
+| feature-home (NODE-HOG) | Feature | Inventario, garantías, mantenimiento e historial del hogar, CSV | Implementado |
+| feature-orders (NODE-PED) | Feature | Pedidos, devoluciones y garantías (seguimiento manual) | Implementado |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Catálogo visible en Inicio
-Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo, Movilidad, Compra.
-Planificados con insignia «Pronto» y hoja informativa honesta (no simulan funcionalidad): Familia, IA.
+Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo, Movilidad, Compra, Familia, Salud, Hogar, Pedidos.
+Planificados con insignia «Pronto» y hoja informativa honesta (no simulan funcionalidad): IA.
 
 ## Añadir un módulo
 1. Crear `feature-x` con el plugin `allthis.android.feature`.

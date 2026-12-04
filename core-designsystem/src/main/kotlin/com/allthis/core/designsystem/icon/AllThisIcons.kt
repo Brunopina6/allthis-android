@@ -141,6 +141,12 @@ object AllThisIcons {
     val Route = Icons.Outlined.Route
     val Refresh = Icons.Outlined.Refresh
     val Sort = Icons.AutoMirrored.Outlined.Sort
+    // Fase 6
+    val Health = Icons.Outlined.HealthAndSafety
+    val Medication = Icons.Outlined.Medication
+    val Inventory = Icons.Outlined.Inventory2
+    val Delivery = Icons.Outlined.LocalShipping
+    val Warranty = Icons.Outlined.VerifiedUser
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

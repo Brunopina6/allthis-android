@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (145)
+## Automáticas (162)
 
 En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineTest fallan por rutas (ver KNOWN_ISSUES.md); usar Linux/CI o WSL para la batería completa.
 
@@ -32,6 +32,10 @@ En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineT
 | `core-data` Phase5DataTest | 7 | compra sin duplicados ni cambios al consultarla, repostaje enlazado al gasto del banco, recordatorios de garaje, lugares y avisos (1/hora), caché de 30 min y copia sin conexión, favoritas e historial, recarga sin conexión, buscador y demo |
 | `core-location` LeaveHomeNotificationTest | 4 | aviso al salir sin acciones ni cambios en la lista, silencios (vacía, noche, apagado), compra protegida, recordatorio al llegar |
 | `app` Phase5ScreenshotTest | 4 | compra, gasolineras, recarga, calculadora, garaje, vehículo, lugares |
+| `core-organize` OrganizeTest | 6 | plazos de devolución y garantía, mantenimiento, horarios de toma, cumpleaños (29-feb), CSV seguro, estados tolerantes |
+| `core-database` MigrationTest | +1 | v5→v6 (y la cadena v1→v6) |
+| `core-data` Phase6DataTest | 6 | cumpleaños como cuenta atrás que sigue a la persona, avisos de toma en 48 h sin duplicar ni huérfanos, cita con/sin aviso, garantía y mantenimiento del hogar con gasto, plazo de devolución y gasto sin duplicar, buscador y demo |
+| `app` Phase6ScreenshotTest | 4 | familia, salud, hogar, pedidos y garantías |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

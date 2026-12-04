@@ -11,6 +11,11 @@ app ──► feature-* ──► core-data ──► core-database
  └──► core-location ──► core-maps, core-alarms, core-data   (feature-mobility usa core-maps y core-location)
 ```
 
+## Fase 6 (bloque 1)
+- `core-organize` (JVM puro, NODE-ORG): plazos, mantenimiento, tomas, cumpleaños y CSV; `core-data` lo expone (`api`).
+- Repositorios en core-data (`Phase6Repositories.kt`): `FamilyRepository` (los cumpleaños y acontecimientos son eventos normales enlazados por `family_event_links`), `HealthRepository` (avisos de toma de las próximas 48 h en `health_dose_tasks`; los renuevan el arranque, `MaintenanceWorker` y los cambios de hora), `HomeRepository` y `OrderRepository` (recordatorios con `ownerModule` = home / orders, gastos a Finanzas enlazando el existente); `Phase6Demo`.
+- `feature-family`, `feature-health`, `feature-home` y `feature-orders` solo dependen de core-data y core-designsystem; la app conecta las rutas (`family`, `health`, `home-inventory`, `orders`) con `Guard` y el deep link `OPEN_MODULE`.
+
 ## Fase 5
 - `core-mobility` y `core-shopping` (JVM puro): lógica de gasolineras, recarga, calculadoras, garaje, geovallas y compra; `core-data` los expone (`api`).
 - Repositorios en core-data: `PlaceRepository`, `MobilityRepository` (red aislada tras la interfaz `DataFetcher`; las pruebas usan ficheros ficticios), `GarageRepository` (recordatorios con `ownerModule = mobility`, gastos a Finanzas enlazando el existente), `ShoppingRepository`; `MobilityPrefs` (DataStore `allthis_mobility`); `Phase5Demo`.

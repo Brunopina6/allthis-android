@@ -101,7 +101,7 @@ enum class TxStatus(val label: String, val counts: Boolean) {
 }
 
 enum class TxSource(val label: String) {
-    MANUAL("Manual"), NOTIFICATION("Aviso del banco"), RECEIPT("Ticket"), IMPORT("Importado"), SUBSCRIPTION("Suscripción"), LOAN("Préstamo"), VEHICLE("Garaje");
+    MANUAL("Manual"), NOTIFICATION("Aviso del banco"), RECEIPT("Ticket"), IMPORT("Importado"), SUBSCRIPTION("Suscripción"), LOAN("Préstamo"), VEHICLE("Garaje"), ORDER("Pedido"), HOME("Hogar");
 
     companion object { fun of(s: String?) = entries.firstOrNull { it.name == s } ?: MANUAL }
 }

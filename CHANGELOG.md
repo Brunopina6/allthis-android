@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.6.0-fase6 – 2026-12-04
+Fase 6, bloque 1 (resto de organización): familia, salud, hogar e inventario, pedidos y garantías.
+- Base de datos v6 (migración 5→6 no destructiva: solo tablas nuevas): `family_members`, `family_event_links`, `health_meds`, `health_dose_tasks`, `health_appointments`, `health_records`, `home_items`, `home_maintenance`, `home_logs`, `orders`. Incluidas en las copias y en «eliminar ejemplos».
+- Nuevo `core-organize` (JVM, NODE-ORG): plazos de devolución (14 días desde la entrega) y garantía (3 años), estados de un plazo, mantenimiento del hogar con plantillas orientativas, horarios de toma («8, 14:30 y 22h»), cumpleaños (29 de febrero → 28 en años no bisiestos), CSV seguro para hojas de cálculo.
+- **Familia** (`feature-family`): personas con relación y fecha de nacimiento; su cumpleaños se crea como cuenta atrás anual con aviso el día antes. Acontecimientos familiares (aniversarios, citas, cole, vacaciones) que también aparecen en el calendario y en Inicio. Borrar a una persona conserva sus otros acontecimientos.
+- **Salud** (`feature-health`, privado): medicación con horarios de toma (AllThis solo recuerda: no calcula ni cambia dosis), avisos de toma de las próximas 48 h renovados al abrir la app, cada 12 h y tras un cambio de hora; citas con aviso configurable; historial (informes, análisis, vacunas, alergias). Aviso para protegerlo con huella (no cambia el ajuste por su cuenta). Los recordatorios se ocultan si Salud está protegida y bloqueada.
+- **Hogar e inventario** (`feature-home`): objetos por estancia con marca, modelo, nº de serie, precio y garantía (aviso 30 días antes del fin), mantenimientos periódicos con plantillas (caldera, detectores de humo, filtros…) que avanzan al marcarlos hechos, historial de reparaciones con el gasto enlazado en Finanzas, exportar el inventario en CSV.
+- **Pedidos, garantías y devoluciones** (`feature-orders`): seguimiento manual (sin servicios externos), aviso 3 días antes del fin del plazo de devolución y 30 días antes del fin de la garantía, gasto a Finanzas enlazando el del banco si ya existe, vista conjunta de garantías de pedidos y hogar.
+- Buscador universal (personas, salud, inventario, mantenimientos, pedidos), Inicio con las nuevas teselas y datos de ejemplo ficticios eliminables (la salud de ejemplo no genera avisos).
+- 162 pruebas automáticas.
+
 ## 0.5.1-fase5 – 2026-12-04
 Correcciones tras probar la 0.5.0 en un Redmi A7 Pro (Android 16 / HyperOS 3).
 - **Gasolineras:** el Ministerio ha cambiado la dirección del servicio. La antigua (`sedeaplicaciones.minetur.gob.es`) responde 503 también desde España; la nueva (`energia.serviciosmin.gob.es`) se ha **verificado con una descarga real** (11 576 estaciones; el lector de la app entiende 11 575, la que falta no tiene coordenadas). Se usa la nueva y, si falla, la antigua.

@@ -95,12 +95,30 @@ class MigrationTest {
         db.query("SELECT COUNT(*) FROM shopping_items WHERE purchased = 0").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
     }
 
-    @Test fun `v1 a v5 en cadena`() {
+    @Test fun `v5 a v6 conserva todo y crea familia, salud, hogar y pedidos`() {
+        helper.createDatabase("mig6.db", 5).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt,ownerModule) VALUES (3,'ITV','','REMINDER',1,0,1,0,0,0,0,'mobility')")
+            execSQL("INSERT INTO shopping_items (name,productKey,quantity,category,note,purchased,archived,sortOrder,isDemo,createdAt,updatedAt) VALUES ('Pan','pan','','panaderia','',0,0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig6.db", 6, true, Migrations.M5_6)
+        db.query("SELECT ownerModule FROM tasks WHERE id = 3").use { it.moveToFirst(); assertEquals("mobility", it.getString(0)) }
+        db.query("SELECT COUNT(*) FROM shopping_items").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+        db.execSQL("INSERT INTO family_members (name,relation,phone,email,note,colorKey,isDemo,createdAt,updatedAt) VALUES ('Persona','CHILD','','','','sage',1,0,0)")
+        db.execSQL("INSERT INTO health_meds (id,name,dose,instructions,times,startDate,notify,active,prescribedBy,note,isDemo,createdAt,updatedAt) VALUES (1,'Medicamento','','','08:00','2026-12-04',1,1,'','',1,0,0)")
+        db.execSQL("INSERT INTO health_dose_tasks (medId,dueAt,taskId) VALUES (1,1,3)")
+        db.execSQL("DELETE FROM health_meds WHERE id = 1")
+        db.query("SELECT COUNT(*) FROM health_dose_tasks").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) } // en cascada
+        db.execSQL("INSERT INTO orders (product,store,orderDate,orderNumber,trackingNumber,carrier,trackingUrl,status,note,isDemo,createdAt,updatedAt) VALUES ('Cascos','Tienda','2026-12-01','','','','','SHIPPED','',1,0,0)")
+        db.query("SELECT returnDays, warrantyMonths FROM orders").use { it.moveToFirst(); assertEquals(true, it.isNull(0)) }
+    }
+
+    @Test fun `v1 a v6 en cadena`() {
         helper.createDatabase("mig15.db", 1).apply {
             execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (1,'Pan','','TASK',0,0,0,0,0,0,0)")
             close()
         }
-        val db = helper.runMigrationsAndValidate("mig15.db", 5, true, *AllThisDatabase.MIGRATIONS)
+        val db = helper.runMigrationsAndValidate("mig15.db", 6, true, *AllThisDatabase.MIGRATIONS)
         db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
     }
 }
