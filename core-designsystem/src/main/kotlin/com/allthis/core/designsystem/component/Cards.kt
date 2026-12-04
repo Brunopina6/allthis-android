@@ -182,3 +182,24 @@ fun EmptyState(icon: ImageVector, title: String, message: String, modifier: Modi
         action?.invoke()
     }
 }
+
+/** Insignia por tipo de archivo (PDF, imagen, enlace, otros) con colores pastel. */
+@Composable
+fun FileTypeBadge(mime: String?, isLink: Boolean = false, modifier: Modifier = Modifier, size: Dp = 46.dp) {
+    val (icon, container, tint) = when {
+        isLink -> Triple(com.allthis.core.designsystem.icon.AllThisIcons.Link, AllThisColors.BlueContainer, AllThisColors.Blue)
+        mime == "application/pdf" -> Triple(com.allthis.core.designsystem.icon.AllThisIcons.Pdf, AllThisColors.PinkContainer, AllThisColors.Pink)
+        mime?.startsWith("image/") == true -> Triple(com.allthis.core.designsystem.icon.AllThisIcons.Image, AllThisColors.TealContainer, AllThisColors.Teal)
+        mime?.startsWith("text/") == true -> Triple(com.allthis.core.designsystem.icon.AllThisIcons.Text, AllThisColors.YellowContainer, AllThisColors.Yellow)
+        else -> Triple(com.allthis.core.designsystem.icon.AllThisIcons.Attach, AllThisColors.LavenderContainer, AllThisColors.Lavender)
+    }
+    IconBadge(icon, container, tint, modifier, size)
+}
+
+/** Tamaño legible en español: «1,2 MB». */
+fun formatBytes(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "%.0f KB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1024.0)
+    bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1048576.0)
+    else -> "%.2f GB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1073741824.0)
+}

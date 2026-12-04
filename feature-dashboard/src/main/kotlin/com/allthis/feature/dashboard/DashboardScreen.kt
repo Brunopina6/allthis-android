@@ -325,7 +325,14 @@ private fun UpcomingRow(e: CountdownEvent, now: Long, today: LocalDate, zone: Zo
         }
         Spacer(Modifier.width(8.dp))
         Column(Modifier.width(118.dp)) {
-            val rel = DateText.relativeDays(occ.toLocalDate(), today).removePrefix("En ")
+            // Mismo criterio que la lista de Cuentas: tiempo restante real (días completos de 24 h).
+            val r = CountdownMath.remaining(e.targetAt, now)
+            val rel = when {
+                r.reached -> "¡Hoy!"
+                r.days >= 1 -> "${r.days} ${DateText.plural(r.days, "día", "días")}"
+                r.hours >= 1 -> "${r.hours} h ${r.minutes} min"
+                else -> "${r.minutes} min"
+            }
             Text(rel, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
             Spacer(Modifier.height(4.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {

@@ -56,70 +56,112 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.launch
+import com.allthis.core.data.repository.SearchResults
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 
 @OptIn(FlowPreview::class, ExperimentalCoroutinesApi::class)
-class SearchViewModel(data: AllThisData = AllThisData.get) : ViewModel() {
+class SearchViewModel(private val data: AllThisData = AllThisData.get) : ViewModel() {
     val query = MutableStateFlow("")
-    val results = query.debounce(120).flatMapLatest { data.search.search(it) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
-    /** Historial de la sesión (no se persiste para no guardar búsquedas personales sin necesidad). */
-    val history = mutableStateListOf<String>()
+    val filter = MutableStateFlow<SearchCategory?>(null)
+    val results: StateFlow<SearchResults> = combine(query.debounce(150), filter, data.search.indexVersion) { q, f, _ -> q to f }
+        .mapLatest { (q, f) -> data.search.search(q, f) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SearchResults.Empty)
+    val suggestions: StateFlow<List<String>> = query.debounce(120).mapLatest { data.search.suggestions(it) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    /** Historial guardado solo en el teléfono; se puede borrar en cualquier momento. */
+    val history = data.search.observeHistory().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    fun remember() = viewModelScope.launch { data.search.remember(query.value) }
+    fun forget(q: String) = viewModelScope.launch { data.search.forget(q) }
+    fun clearHistory() = viewModelScope.launch { data.search.clearHistory() }
 }
 
+data class SearchActions(
+    val onBack: () -> Unit,
+    val openEvent: (Long) -> Unit,
+    val openTasks: () -> Unit,
+    val openNote: (Long) -> Unit,
+    val openDocument: (Long) -> Unit,
+    val openInbox: () -> Unit,
+)
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(
-    onBack: () -> Unit,
-    onOpenEvent: (Long) -> Unit,
-    onOpenTasks: () -> Unit,
-    onOpenNote: (Long) -> Unit,
-    vm: SearchViewModel = viewModel { SearchViewModel() },
-) {
+fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { SearchViewModel() }) {
     val q by vm.query.collectAsStateWithLifecycle()
+    val filter by vm.filter.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()
+    val suggestions by vm.suggestions.collectAsStateWithLifecycle()
+    val history by vm.history.collectAsStateWithLifecycle()
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     fun open(hit: SearchHit) {
-        if (q.isNotBlank() && q !in vm.history) vm.history.add(0, q)
+        vm.remember()
         when (hit.category) {
-            SearchCategory.EVENTS -> onOpenEvent(hit.id)
-            SearchCategory.TASKS -> onOpenTasks()
-            SearchCategory.NOTES -> onOpenNote(hit.id)
+            SearchCategory.EVENTS -> actions.openEvent(hit.id)
+            SearchCategory.TASKS -> actions.openTasks()
+            SearchCategory.NOTES -> actions.openNote(hit.id)
+            SearchCategory.DOCUMENTS -> actions.openDocument(hit.id)
+            SearchCategory.INBOX -> actions.openInbox()
         }
     }
-    Column(Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding()) {
-        ScreenTopBar("Buscar", onBack, icon = AllThisIcons.Search)
-        AllThisTextField(q, { vm.query.value = it }, "Buscar en AllThis", Modifier.padding(horizontal = 16.dp).focusRequester(focus), leading = AllThisIcons.Search, placeholder = "Ej.: cumpleaños febrero, viaje 2027…")
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding().imePadding()) {
+        ScreenTopBar("Buscar", actions.onBack, icon = AllThisIcons.Search)
+        AllThisTextField(q, { vm.query.value = it }, "Buscar en AllThis", Modifier.padding(horizontal = 16.dp).focusRequester(focus), leading = AllThisIcons.Search, placeholder = "Ej.: factura lavadora, nómina julio, cumpleaños 2027…")
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterPill("Todo", filter == null) { vm.filter.value = null }
+            SearchCategory.entries.forEach { c -> FilterPill(shortLabel(c), filter == c) { vm.filter.value = if (filter == c) null else c } }
+        }
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (q.isNotBlank() && suggestions.isNotEmpty()) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    suggestions.forEach { s -> Pill(s, Modifier.pressable { vm.query.value = "$s " }, AllThisColors.Surface, AllThisColors.InkSoft, AllThisIcons.Search) }
+                }
+            }
             if (q.isBlank()) {
-                if (vm.history.isNotEmpty()) item {
-                    Text("Búsquedas recientes", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
-                    Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        vm.history.take(5).forEach { h -> Pill(h, Modifier.pressable { vm.query.value = h }) }
+                if (history.isNotEmpty()) item {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Búsquedas recientes", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+                        Text("Borrar", style = MaterialTheme.typography.labelLarge, color = AllThisColors.SageDark, modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable { vm.clearHistory() }.padding(6.dp))
+                    }
+                    FlowRow(Modifier.padding(top = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        history.forEach { h -> Pill(h, Modifier.pressable { vm.query.value = h }, icon = AllThisIcons.History) }
                     }
                 }
                 item {
                     Text(
-                        "Busca en cuentas atrás, tareas, recordatorios y notas. Funciona sin Internet, ignora acentos y entiende meses y años («cumpleaños marzo», «2027»).",
+                        "Busca en cuentas atrás, tareas, notas, documentos (incluido el texto leído de fotos y PDF) y tu bandeja. Funciona sin Internet, ignora acentos, tolera errores de escritura y entiende meses y años («nómina julio», «2027»).",
                         style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft,
                     )
                 }
-            } else if (results.isEmpty()) {
+            } else if (results.isEmpty) {
                 item { EmptyState(AllThisIcons.Search, "Sin resultados", "No hay nada que coincida con «$q».", Modifier.fillMaxWidth()) }
             }
-            results.forEach { (cat, hits) ->
+            results.correctedQuery?.let { c -> item { Text("Mostrando resultados de «$c»", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.SageDark) } }
+            results.groups.forEach { (cat, hits) ->
                 item(key = cat.name) {
                     AllThisCard(Modifier.fillMaxWidth()) {
                         Text("${cat.label} · ${hits.size}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.InkMuted)
                         hits.take(30).forEach { h ->
                             val pal = EventPalettes.byKey(h.colorKey)
                             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable { open(h) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                IconBadge(
-                                    when (cat) { SearchCategory.EVENTS -> AllThisIcons.Countdown; SearchCategory.TASKS -> AllThisIcons.Reminders; SearchCategory.NOTES -> AllThisIcons.Note },
-                                    pal.container, pal.accent, size = 38.dp,
-                                )
+                                when (cat) {
+                                    SearchCategory.EVENTS -> IconBadge(AllThisIcons.Countdown, pal.container, pal.accent, size = 38.dp)
+                                    SearchCategory.TASKS -> IconBadge(AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 38.dp)
+                                    SearchCategory.NOTES -> IconBadge(AllThisIcons.Note, pal.container, pal.accent, size = 38.dp)
+                                    SearchCategory.DOCUMENTS -> IconBadge(AllThisIcons.Files, AllThisColors.TealContainer, AllThisColors.Teal, size = 38.dp)
+                                    SearchCategory.INBOX -> IconBadge(AllThisIcons.Mind, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 38.dp)
+                                }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(h.title, style = MaterialTheme.typography.titleMedium)
+                                    Text(h.title, style = MaterialTheme.typography.titleMedium, maxLines = 2)
                                     if (h.subtitle.isNotBlank()) Text(h.subtitle, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1)
                                 }
                                 Icon(AllThisIcons.Arrow, null, tint = AllThisColors.InkMuted)
@@ -130,4 +172,14 @@ fun SearchScreen(
             }
         }
     }
+}
+
+private fun shortLabel(c: SearchCategory) = when (c) {
+    SearchCategory.EVENTS -> "Eventos"; SearchCategory.TASKS -> "Tareas"; SearchCategory.NOTES -> "Notas"
+    SearchCategory.DOCUMENTS -> "Documentos"; SearchCategory.INBOX -> "Bandeja"
+}
+
+@Composable
+private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
+    Pill(label, Modifier.pressable(onClick = onClick), if (selected) AllThisColors.SageContainer else AllThisColors.Surface, if (selected) AllThisColors.SageDeep else AllThisColors.InkSoft, if (selected) AllThisIcons.Check else null)
 }

@@ -40,6 +40,11 @@ class SearchRepository(
     private val dao: SearchDao,
     private val clock: Clock,
 ) {
+    private val _indexVersion = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    /** Cambia cada vez que se actualiza el índice: las búsquedas abiertas se recalculan solas. */
+    val indexVersion: kotlinx.coroutines.flow.StateFlow<Long> = _indexVersion
+    internal fun onIndexed() { _indexVersion.value = _indexVersion.value + 1 }
+
     private val months = listOf("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre")
     private val stop = setOf("de", "del", "la", "el", "los", "las", "en", "y", "a", "un", "una", "mi", "mis")
 
@@ -123,18 +128,21 @@ class SearchRepository(
 /** Mantiene el índice al día: cada vez que un tipo de dato cambia, se reconstruye su parte del índice. */
 class SearchIndexer(
     private val dao: SearchDao,
+    private val search: SearchRepository,
     private val events: EventRepository,
     private val tasks: TaskRepository,
     private val notes: NoteRepository,
     private val documents: DocumentRepository,
     private val inbox: InboxRepository,
 ) {
+    private suspend fun replace(type: String, rows: List<SearchIndexEntity>) { dao.replaceType(type, rows); search.onIndexed() }
+
     private fun text(vararg parts: String?) = TextNormalizer.words(parts.filterNotNull().joinToString(" ")).joinToString(" ")
 
     fun start(scope: CoroutineScope) {
         scope.launch {
             events.observeEvents().collect { l ->
-                dao.replaceType(SearchCategory.EVENTS.name, l.map {
+                replace(SearchCategory.EVENTS.name, l.map {
                     SearchIndexEntity(type = SearchCategory.EVENTS.name, refId = it.id, title = it.title, subtitle = it.category.ifBlank { it.description.take(80) },
                         content = text(it.title, it.description, it.category), dateAt = it.targetAt, colorKey = it.colorKey)
                 })
@@ -142,7 +150,7 @@ class SearchIndexer(
         }
         scope.launch {
             tasks.observeTasks().collect { l ->
-                dao.replaceType(SearchCategory.TASKS.name, l.map {
+                replace(SearchCategory.TASKS.name, l.map {
                     SearchIndexEntity(type = SearchCategory.TASKS.name, refId = it.id, title = it.title, subtitle = if (it.done) "Completada" else "Pendiente",
                         content = text(it.title, it.notes), dateAt = it.dueAt ?: it.createdAt, colorKey = null)
                 })
@@ -150,7 +158,7 @@ class SearchIndexer(
         }
         scope.launch {
             notes.observeNotes().collect { l ->
-                dao.replaceType(SearchCategory.NOTES.name, l.map {
+                replace(SearchCategory.NOTES.name, l.map {
                     SearchIndexEntity(type = SearchCategory.NOTES.name, refId = it.id, title = it.title.ifBlank { "Nota sin título" }, subtitle = it.body.take(80),
                         content = text(it.title, it.body, it.folder, it.tags.joinToString(" ")), dateAt = it.updatedAt, colorKey = it.colorKey)
                 })
@@ -158,7 +166,7 @@ class SearchIndexer(
         }
         scope.launch {
             documents.observeDocuments().collect { l ->
-                dao.replaceType(SearchCategory.DOCUMENTS.name, l.map {
+                replace(SearchCategory.DOCUMENTS.name, l.map {
                     SearchIndexEntity(type = SearchCategory.DOCUMENTS.name, refId = it.id, title = it.title,
                         subtitle = listOfNotNull(it.category.label, it.file?.originalName ?: it.linkUrl).joinToString(" · "),
                         content = text(it.title, it.description, it.category.label, it.tags.joinToString(" "), it.file?.originalName, it.linkUrl, it.ocrText),
@@ -168,7 +176,7 @@ class SearchIndexer(
         }
         scope.launch {
             inbox.observeItems().collect { l ->
-                dao.replaceType(SearchCategory.INBOX.name, l.filter { it.status != InboxStatus.ORGANIZED }.map {
+                replace(SearchCategory.INBOX.name, l.filter { it.status != InboxStatus.ORGANIZED }.map {
                     SearchIndexEntity(type = SearchCategory.INBOX.name, refId = it.id, title = it.text.take(80),
                         subtitle = if (it.status == InboxStatus.ARCHIVED) "Archivado" else "Pendiente de organizar",
                         content = text(it.text), dateAt = it.createdAt, colorKey = null)

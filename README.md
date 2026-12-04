@@ -1,8 +1,8 @@
 # AllThis
 
-Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas y calendario, todo local y sin suscripción obligatoria.
+Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas, calendario, bandeja «Vaciar mi mente», archivos con escáner/OCR/QR y buscador universal, todo local y sin suscripción obligatoria.
 
-> Estado: **Fase 1 (MVP local) – versión 0.1.0-fase1**. Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
+> Estado: **Fase 2 – versión 0.2.0-fase2**. Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
 > Nombre comercial pendiente de verificación de marca: no publicar en tiendas hasta completarla (ver `KNOWN_ISSUES.md`).
 
 ## Requisitos
@@ -11,13 +11,13 @@ Organizador personal nativo para Android: cuentas atrás con cápsulas de progre
 
 ## Compilar
 ```bash
-./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/app-debug.apk
+./gradlew :app:assembleDebug        # app/build/outputs/apk/debug/ (APK por ABI + universal)
 ./gradlew :app:assembleRelease      # firmada con clave debug SOLO para pruebas
 ```
 
 ## Pruebas
 ```bash
-./gradlew :core-common:test :core-data:testDebugUnitTest
+./gradlew :core-common:test :core-data:testDebugUnitTest :core-database:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Proborazzi.test.record=true
 ```
 Capturas generadas en `app/screenshots/`.

@@ -4,6 +4,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.EventNote
 import androidx.compose.material.icons.automirrored.outlined.StickyNote2
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.Label
+import androidx.compose.material.icons.automirrored.outlined.TextSnippet
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
@@ -53,6 +56,29 @@ object AllThisIcons {
     val Visibility = Icons.Outlined.Visibility
     val VisibilityOff = Icons.Outlined.VisibilityOff
     val Back = Icons.AutoMirrored.Outlined.ArrowForward
+    val Scan = Icons.Outlined.DocumentScanner
+    val Qr = Icons.Outlined.QrCodeScanner
+    val Share = Icons.Outlined.Share
+    val Export = Icons.Outlined.SaveAlt
+    val OpenExternal = Icons.AutoMirrored.Outlined.OpenInNew
+    val Mic = Icons.Outlined.Mic
+    val Archive = Icons.Outlined.Archive
+    val Unarchive = Icons.Outlined.Unarchive
+    val Link = Icons.Outlined.Link
+    val Pdf = Icons.Outlined.PictureAsPdf
+    val Image = Icons.Outlined.Image
+    val Attach = Icons.Outlined.AttachFile
+    val Mind = Icons.Outlined.Psychology
+    val Upload = Icons.Outlined.FileUpload
+    val Copy = Icons.Outlined.ContentCopy
+    val Label = Icons.AutoMirrored.Outlined.Label
+    val Text = Icons.AutoMirrored.Outlined.TextSnippet
+    val Week = Icons.Outlined.ViewWeek
+    val Day = Icons.Outlined.ViewDay
+    val Agenda = Icons.Outlined.ViewAgenda
+    val Month = Icons.Outlined.CalendarViewMonth
+    val History = Icons.Outlined.History
+    val Expiry = Icons.Outlined.EventBusy
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

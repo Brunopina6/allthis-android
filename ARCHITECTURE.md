@@ -6,14 +6,22 @@ Arquitectura modular por nodos (Gradle multi-módulo), una sola Activity con Jet
 app ──► feature-* ──► core-data ──► core-database
  │          │            │  └─► core-common (JVM puro)
  │          └──► core-designsystem
- └──► core-alarms ──► core-notifications, core-data
+ ├──► core-alarms ──► core-notifications, core-data
+ └──► core-scan ──► core-data   (feature-documents también usa core-scan)
 ```
+
+## Fase 2
+- **Archivos:** `FileStore` copia en bloques de 64 KB calculando SHA-256; contenido duplicado se reutiliza. `DocumentRepository` borra el archivo físico sólo si ningún documento lo referencia.
+- **OCR:** `DocumentRepository` llama a la interfaz `OcrScheduler`; `core-scan` la implementa con `OcrWorker` (WorkManager, cola única `allthis-ocr`).
+- **Búsqueda:** tabla FTS4 `search_index`. `SearchIndexer` observa los Flows de cada repositorio y reemplaza el índice por tipo; `SearchRepository.indexVersion` notifica a la UI. Consulta por prefijo sin acentos; si no hay resultados, corrige erratas (Damerau-Levenshtein) contra el vocabulario indexado.
+- **Compartir:** `ShareActivity` (fuera de la tarea principal) → `ImportScreen` → documentos/bandeja.
+- **ICS:** `core-common/ics/Ics.kt` (JVM puro) + `IcsService` en core-data.
 
 ## Reglas
 - Los `feature-*` **no dependen entre sí**: se comunican sólo por callbacks de navegación definidos en `app/navigation/AllThisApp.kt`.
 - `core-common` es Kotlin/JVM puro (matemática de tiempo, recurrencia, política de ciclos, catálogo de módulos) y se prueba sin Android.
 - `core-data` define la interfaz `ReminderScheduler`; `core-alarms` la implementa (`AndroidReminderScheduler`). Así no hay dependencia circular.
-- DI manual: `AllThisData.init(context, schedulerProvider)` en `AllThisApplication`. Expone repositorios (eventos, tareas, notas, búsqueda, diagnóstico, preferencias).
+- DI manual: `AllThisData.init(context, schedulerProvider)` en `AllThisApplication`. Expone repositorios (eventos, tareas, notas, documentos, bandeja, búsqueda, ICS, diagnóstico, preferencias).
 - Plugins de convención en `build-logic/convention`: `allthis.android.library`, `allthis.android.compose`, `allthis.android.feature`.
 
 ## Flujo de datos

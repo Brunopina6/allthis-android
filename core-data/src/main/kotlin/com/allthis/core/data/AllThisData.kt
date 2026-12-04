@@ -20,7 +20,7 @@ import com.allthis.core.database.AllThisDatabase
  * Se inicializa una vez en Application.onCreate. El planificador se resuelve de forma perezosa.
  */
 class AllThisData private constructor(
-    context: Context,
+    private val context: Context,
     val database: AllThisDatabase,
     private val schedulerProvider: () -> ReminderScheduler,
     val clock: Clock,
@@ -34,7 +34,7 @@ class AllThisData private constructor(
     val documents = DocumentRepository(database.documentDao(), database.fileDao(), files, tasks, clock, diagnostics) { ocrScheduler }
     val inbox = InboxRepository(database.inboxDao(), tasks, notes, documents, clock, diagnostics)
     val search = SearchRepository(database.searchDao(), clock)
-    val searchIndexer = SearchIndexer(database.searchDao(), events, tasks, notes, documents, inbox)
+    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
@@ -45,7 +45,9 @@ class AllThisData private constructor(
 
         fun init(context: Context, schedulerProvider: () -> ReminderScheduler, database: AllThisDatabase? = null, clock: Clock = SystemClock): AllThisData =
             synchronized(this) {
-                instance ?: AllThisData(context.applicationContext, database ?: AllThisDatabase.create(context), schedulerProvider, clock).also { instance = it }
+                // Una instancia por proceso/aplicación. Si la Application cambia (p. ej. entre pruebas), se recrea.
+                instance?.takeIf { it.context === context.applicationContext }
+                    ?: AllThisData(context.applicationContext, database ?: AllThisDatabase.create(context), schedulerProvider, clock).also { instance = it }
             }
 
         val get: AllThisData get() = checkNotNull(instance) { "AllThisData no inicializado" }

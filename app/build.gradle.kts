@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0-fase1"
+        versionCode = 2
+        versionName = "0.2.0-fase2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -40,6 +40,16 @@ android {
         compose = true
         buildConfig = true
     }
+    // El OCR offline (ML Kit empaquetado) añade ~11 MB de librería nativa por ABI: se generan APK por ABI
+    // (para instalar en un móvil basta app-arm64-v8a-release.apk) además de la universal.
+    splits {
+        abi {
+            isEnable = true
+            reset()
+            include("arm64-v8a", "armeabi-v7a", "x86_64")
+            isUniversalApk = true
+        }
+    }
     testOptions.unitTests.isIncludeAndroidResources = true
     packaging.resources.excludes += "/META-INF/{AL2.0,LGPL2.1}"
 }
@@ -59,6 +69,9 @@ dependencies {
     implementation(project(":feature-notes"))
     implementation(project(":feature-calendar"))
     implementation(project(":feature-settings"))
+    implementation(project(":feature-inbox"))
+    implementation(project(":feature-documents"))
+    implementation(project(":core-scan"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

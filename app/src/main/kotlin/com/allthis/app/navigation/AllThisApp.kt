@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,7 +63,12 @@ import com.allthis.feature.countdown.CountdownEditorScreen
 import com.allthis.feature.countdown.CountdownListScreen
 import com.allthis.feature.dashboard.DashboardActions
 import com.allthis.feature.dashboard.DashboardScreen
+import com.allthis.feature.dashboard.SearchActions
 import com.allthis.feature.dashboard.SearchScreen
+import com.allthis.feature.documents.DocumentDetailScreen
+import com.allthis.feature.documents.DocumentsScreen
+import com.allthis.feature.inbox.InboxActions
+import com.allthis.feature.inbox.InboxScreen
 import com.allthis.feature.notes.NoteEditorScreen
 import com.allthis.feature.notes.NotesListScreen
 import com.allthis.feature.reminders.RemindersScreen
@@ -89,6 +95,11 @@ object Routes {
     const val MODULES = "modules"
     const val PERMISSIONS = "permissions"
     const val DIAGNOSTICS = "diagnostics"
+    const val INBOX = "inbox"
+    const val DOCUMENTS = "documents?action={action}"
+    const val DOCUMENT = "document/{id}"
+    fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
+    fun document(id: Long) = "document/$id"
     fun event(id: Long) = "event/$id"
     fun eventEdit(id: Long) = "event/edit/$id"
     fun tasks(create: Boolean = false) = "tasks?create=$create"
@@ -142,6 +153,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.REMINDERS -> nav.navigate(Routes.tasks())
             ModuleIds.NOTES -> nav.navigate(Routes.NOTES)
             ModuleIds.CALENDAR -> nav.navigateTab(Routes.CALENDAR)
+            ModuleIds.INBOX -> nav.navigate(Routes.INBOX)
+            ModuleIds.DOCUMENTS -> nav.navigate(Routes.documents())
         }
     }
 
@@ -207,7 +220,32 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 NoteEditorScreen(e.arguments?.getLong("id") ?: 0L, onBack = back)
             }
             composable(Routes.SEARCH) {
-                SearchScreen(onBack = back, onOpenEvent = { nav.navigate(Routes.event(it)) }, onOpenTasks = { nav.navigate(Routes.tasks()) }, onOpenNote = { nav.navigate(Routes.note(it)) })
+                SearchScreen(
+                    SearchActions(
+                        onBack = back,
+                        openEvent = { nav.navigate(Routes.event(it)) },
+                        openTasks = { nav.navigate(Routes.tasks()) },
+                        openNote = { nav.navigate(Routes.note(it)) },
+                        openDocument = { nav.navigate(Routes.document(it)) },
+                        openInbox = { nav.navigate(Routes.INBOX) },
+                    ),
+                )
+            }
+            composable(Routes.INBOX) {
+                InboxScreen(
+                    InboxActions(
+                        onBack = back,
+                        openTask = { nav.navigate(Routes.tasks()) },
+                        openNote = { nav.navigate(Routes.note(it)) },
+                        openDocument = { nav.navigate(Routes.document(it)) },
+                    ),
+                )
+            }
+            composable(Routes.DOCUMENTS, listOf(navArgument("action") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
+                DocumentsScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }, startAction = e.arguments?.getString("action"))
+            }
+            composable(Routes.DOCUMENT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
+                DocumentDetailScreen(e.arguments?.getLong("id") ?: 0L, onBack = back)
             }
             composable(Routes.CUSTOMIZE) { CustomizeHomeScreen(onBack = back) }
             composable(Routes.MODULES) { ModulesScreen(onBack = back) }
@@ -274,8 +312,11 @@ private fun QuickAddSheet(onSelect: (String) -> Unit) {
         Option("Cuenta atrás", "Un acontecimiento con cápsula", AllThisIcons.Countdown, AllThisColors.TealContainer, AllThisColors.Teal, Routes.eventEdit(0)),
         Option("Tarea o recordatorio", "Con hora y aviso opcional", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Routes.tasks(create = true)),
         Option("Nota", "Ideas, listas o cualquier cosa", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Routes.note(0)),
+        Option("Vaciar mi mente", "Escribe o dicta todo lo pendiente", AllThisIcons.Mind, AllThisColors.PinkContainer, AllThisColors.Pink, Routes.INBOX),
+        Option("Escanear documento", "Contratos, tickets, facturas… a PDF", AllThisIcons.Scan, AllThisColors.BlueContainer, AllThisColors.Blue, Routes.documents("scan")),
+        Option("Leer código QR", "Ver su contenido antes de abrir nada", AllThisIcons.Qr, AllThisColors.PeachContainer, AllThisColors.Peach, Routes.documents("qr")),
     )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("¿Qué quieres añadir?", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 8.dp))
         options.forEach { o ->
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).pressable { onSelect(o.route) }.padding(10.dp), verticalAlignment = Alignment.CenterVertically) {

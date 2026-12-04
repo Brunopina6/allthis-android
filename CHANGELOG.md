@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0-fase2 – 2026-12-04
+- Base de datos v2 (migración manual 1→2 sin pérdida): archivos, documentos, bandeja, índice FTS4 e historial de búsqueda; carpeta en notas.
+- Nuevo nodo `core-scan`: escáner de documentos y lector QR de Play Services, OCR local con ML Kit (texto e PDF) en segundo plano.
+- Nuevo `feature-documents` (Archivos): importar, escanear, QR, enlaces, filtros, vista previa (imagen/PDF), compartir/abrir/exportar, caducidad con recordatorio, texto OCR.
+- Nuevo `feature-inbox` («Vaciar mi mente»): captura rápida y por voz, división en ideas, sugerencias por reglas, convertir, archivar y restaurar.
+- Recepción de contenido compartido desde otras apps («Guardar en AllThis»).
+- Calendario con vistas semana y día, botón «Hoy», exportar/importar `.ics`.
+- Buscador universal reescrito: FTS, filtros por tipo, corrección de erratas, sugerencias, historial.
+- Notas con carpetas. Inicio usa el mismo cálculo de días que la lista de Cuentas.
+- APK divididas por ABI (el OCR offline añade ~11 MB nativos por ABI).
+- 53 pruebas automáticas.
+
 ## 0.1.0-fase1 – 2026-12-03
 - Proyecto multi-módulo creado (Kotlin 2.2.21, AGP 8.13.2, compileSdk 36, minSdk 26).
 - Sistema de diseño blanco cálido / verde salvia / pastel con cápsulas animadas.

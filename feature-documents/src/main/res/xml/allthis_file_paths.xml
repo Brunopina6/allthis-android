@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Solo se expone la carpeta de documentos importados, y únicamente mediante permisos temporales por URI. -->
+<paths>
+    <files-path name="store" path="store/" />
+</paths>

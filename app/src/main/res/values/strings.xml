@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">AllThis</string>
+    <string name="share_label">Guardar en AllThis</string>
 </resources>

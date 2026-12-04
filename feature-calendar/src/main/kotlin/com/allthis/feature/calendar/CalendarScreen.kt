@@ -59,6 +59,23 @@ import com.allthis.core.designsystem.theme.EventPalettes
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Dispatchers
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import java.time.DayOfWeek
+import java.time.temporal.TemporalAdjusters
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.ZoneId
@@ -69,9 +86,34 @@ sealed interface AgendaItem {
     data class Task(val task: TaskItem, override val date: LocalDate, val time: String?) : AgendaItem
 }
 
-class CalendarViewModel(data: AllThisData = AllThisData.get) : ViewModel() {
+enum class CalendarMode(val label: String) { MONTH("Mes"), WEEK("Semana"), DAY("Día"), AGENDA("Agenda") }
+
+class CalendarViewModel(private val data: AllThisData = AllThisData.get) : ViewModel() {
     val source = combine(data.events.observeEvents(), data.tasks.observeTasks()) { e, t -> e to t }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList<CountdownEvent>() to emptyList())
+    private val _message = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
+    val message = _message.asStateFlow()
+    fun consumeMessage() { _message.value = null }
+
+    fun exportIcs(out: java.io.OutputStream?) = viewModelScope.launch {
+        if (out == null) return@launch
+        runCatching { withContext(Dispatchers.IO) { data.ics.export(out) } }
+            .onSuccess { _message.value = if (it == 1) "1 elemento exportado" else "$it elementos exportados" }
+            .onFailure { _message.value = "No se pudo exportar el calendario" }
+    }
+
+    fun importIcs(input: java.io.InputStream?) = viewModelScope.launch {
+        if (input == null) return@launch
+        runCatching { withContext(Dispatchers.IO) { input.use { data.ics.import(it) } } }
+            .onSuccess { r ->
+                _message.value = buildString {
+                    append("Importados: ${r.events} eventos y ${r.tasks} tareas")
+                    if (r.duplicates > 0) append(" · ${r.duplicates} ya existían")
+                    if (r.skipped > 0) append(" · ${r.skipped} no válidos")
+                }
+            }
+            .onFailure { _message.value = "No se pudo leer el archivo .ics" }
+    }
 }
 
 /** Ocurrencias (incluidas futuras repeticiones) de cada acontecimiento dentro del rango. */
@@ -98,36 +140,61 @@ fun buildAgenda(events: List<CountdownEvent>, tasks: List<TaskItem>, from: Local
 @Composable
 fun CalendarScreen(onOpenEvent: (Long) -> Unit, onOpenTasks: () -> Unit, vm: CalendarViewModel = viewModel { CalendarViewModel() }) {
     val src by vm.source.collectAsStateWithLifecycle()
+    val message by vm.message.collectAsStateWithLifecycle()
     val now by rememberNow(60_000)
     val zone = ZoneId.systemDefault()
     val today = DateText.local(now, zone).toLocalDate()
+    val context = LocalContext.current
+    val snack = remember { SnackbarHostState() }
     var monthStr by rememberSaveable { mutableStateOf(YearMonth.from(today).toString()) }
     var selectedStr by rememberSaveable { mutableStateOf(today.toString()) }
-    var agendaMode by rememberSaveable { mutableStateOf(false) }
+    var mode by rememberSaveable { mutableStateOf(CalendarMode.MONTH) }
+    var menu by remember { mutableStateOf(false) }
     val month = YearMonth.parse(monthStr)
     val selected = LocalDate.parse(selectedStr)
-    val items = remember(src, month, agendaMode, today) {
-        if (agendaMode) buildAgenda(src.first, src.second, today, today.plusDays(90), zone)
-        else buildAgenda(src.first, src.second, month.atDay(1), month.atEndOfMonth(), zone)
+    val weekStart = selected.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val items = remember(src, month, mode, today, selected) {
+        when (mode) {
+            CalendarMode.AGENDA -> buildAgenda(src.first, src.second, today, today.plusDays(90), zone)
+            CalendarMode.MONTH -> buildAgenda(src.first, src.second, month.atDay(1), month.atEndOfMonth(), zone)
+            CalendarMode.WEEK -> buildAgenda(src.first, src.second, weekStart, weekStart.plusDays(6), zone)
+            CalendarMode.DAY -> buildAgenda(src.first, src.second, selected, selected, zone)
+        }
     }
     val byDay = items.groupBy { it.date }
-    LazyColumn(Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/calendar")) { uri -> uri?.let { vm.exportIcs(context.contentResolver.openOutputStream(it)) } }
+    val importer = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri -> uri?.let { vm.importIcs(context.contentResolver.openInputStream(it)) } }
+    LaunchedEffect(message) { message?.let { snack.showSnackbar(it); vm.consumeMessage() } }
+    fun select(d: LocalDate) { selectedStr = d.toString(); monthStr = YearMonth.from(d).toString() }
+
+    Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             ScreenTopBar("Calendario", null, icon = AllThisIcons.Calendar) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Pill("Mes", Modifier.pressable { agendaMode = false }, container = if (!agendaMode) AllThisColors.SageContainer else AllThisColors.Surface, content = if (!agendaMode) AllThisColors.SageDeep else AllThisColors.InkSoft)
-                    Pill("Agenda", Modifier.pressable { agendaMode = true }, container = if (agendaMode) AllThisColors.SageContainer else AllThisColors.Surface, content = if (agendaMode) AllThisColors.SageDeep else AllThisColors.InkSoft)
+                if (selected != today || YearMonth.from(today) != month) Pill("Hoy", Modifier.pressable { select(today) }, AllThisColors.SageContainer, AllThisColors.SageDeep)
+                Box {
+                    Icon(AllThisIcons.More, "Más opciones", tint = AllThisColors.InkSoft, modifier = Modifier.size(44.dp).clip(CircleShape).pressable { menu = true }.padding(10.dp))
+                    DropdownMenu(menu, { menu = false }) {
+                        DropdownMenuItem({ Text("Exportar calendario (.ics)") }, { menu = false; exporter.launch("allthis-calendario.ics") }, leadingIcon = { Icon(AllThisIcons.Export, null) })
+                        DropdownMenuItem({ Text("Importar .ics") }, { menu = false; importer.launch(arrayOf("text/calendar", "text/x-vcalendar", "application/octet-stream", "*/*")) }, leadingIcon = { Icon(AllThisIcons.Upload, null) })
+                    }
                 }
             }
         }
-        if (!agendaMode) {
+        item {
+            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CalendarMode.entries.forEach { m ->
+                    val sel = m == mode
+                    val icon = when (m) { CalendarMode.MONTH -> AllThisIcons.Month; CalendarMode.WEEK -> AllThisIcons.Week; CalendarMode.DAY -> AllThisIcons.Day; CalendarMode.AGENDA -> AllThisIcons.Agenda }
+                    Pill(m.label, Modifier.pressable { mode = m }, if (sel) AllThisColors.SageContainer else AllThisColors.Surface, if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft, icon)
+                }
+            }
+        }
+        when (mode) {
+        CalendarMode.MONTH -> {
             item {
                 AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(40.dp).clip(CircleShape).pressable { monthStr = month.minusMonths(1).toString() }, contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, "Mes anterior") }
-                        Text(DateText.monthYear(month.year, month.monthValue), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
-                        Box(Modifier.size(40.dp).clip(CircleShape).pressable { monthStr = month.plusMonths(1).toString() }, contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, "Mes siguiente") }
-                    }
+                    NavHeader(DateText.monthYear(month.year, month.monthValue), "Mes anterior", "Mes siguiente", { monthStr = month.minusMonths(1).toString() }, { monthStr = month.plusMonths(1).toString() })
                     Spacer(Modifier.height(8.dp))
                     Row { DateText.weekdayInitials.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkMuted, textAlign = androidx.compose.ui.text.style.TextAlign.Center) } }
                     Spacer(Modifier.height(4.dp))
@@ -154,7 +221,71 @@ fun CalendarScreen(onOpenEvent: (Long) -> Unit, onOpenTasks: () -> Unit, vm: Cal
             val dayItems = byDay[selected].orEmpty()
             if (dayItems.isEmpty()) item { Text("Nada programado este día.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft, modifier = Modifier.padding(start = 4.dp)) }
             dayItems.forEach { item { AgendaRow(it, onOpenEvent, onOpenTasks) } }
-        } else {
+        }
+        CalendarMode.WEEK -> {
+            item {
+                AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
+                    val end = weekStart.plusDays(6)
+                    NavHeader("${weekStart.dayOfMonth} – ${DateText.shortDay(end).substringAfter(", ")}", "Semana anterior", "Semana siguiente",
+                        { select(selected.minusWeeks(1)) }, { select(selected.plusWeeks(1)) })
+                    Spacer(Modifier.height(8.dp))
+                    Row {
+                        (0..6).forEach { i ->
+                            val d = weekStart.plusDays(i.toLong())
+                            Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text(DateText.weekdayInitials[i], style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkMuted)
+                                DayCell(d, d == today, d == selected, byDay[d].orEmpty(), Modifier.fillMaxWidth()) { selectedStr = d.toString() }
+                            }
+                        }
+                    }
+                }
+            }
+            (0..6).forEach { i ->
+                val d = weekStart.plusDays(i.toLong())
+                val list = byDay[d].orEmpty()
+                item(key = "w$d") {
+                    Text("${DateText.weekdayLong(d)}${if (d == today) " · hoy" else ""}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (d == today) AllThisColors.SageDark else AllThisColors.InkMuted, modifier = Modifier.padding(start = 4.dp, top = 2.dp))
+                }
+                if (list.isEmpty()) item(key = "we$d") { Text("Libre", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkMuted, modifier = Modifier.padding(start = 4.dp)) }
+                list.forEach { item { AgendaRow(it, onOpenEvent, onOpenTasks) } }
+            }
+        }
+        CalendarMode.DAY -> {
+            item {
+                AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
+                    NavHeader(DateText.weekdayLong(selected), "Día anterior", "Día siguiente", { select(selected.minusDays(1)) }, { select(selected.plusDays(1)) })
+                    Text(DateText.relativeDays(selected, today), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.fillMaxWidth(), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                }
+            }
+            val dayItems = byDay[selected].orEmpty()
+            val untimed = dayItems.filter { it is AgendaItem.Task && it.time == null }
+            if (untimed.isNotEmpty()) {
+                item { Text("Sin hora", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.InkMuted, modifier = Modifier.padding(start = 4.dp)) }
+                untimed.forEach { item { AgendaRow(it, onOpenEvent, onOpenTasks) } }
+            }
+            val timed = dayItems - untimed.toSet()
+            val byHour = timed.groupBy { itemTime(it)?.substringBefore(':')?.toIntOrNull() ?: 0 }
+            val currentHour = if (selected == today) DateText.local(now, zone).hour else -1
+            val hours = ((listOf(8, 20) + byHour.keys + listOfNotNull(currentHour.takeIf { it >= 0 })).min()..(listOf(8, 20) + byHour.keys + listOfNotNull(currentHour.takeIf { it >= 0 })).max())
+            item {
+                AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                    hours.forEach { h ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+                            Text("%02d:00".format(h), style = MaterialTheme.typography.labelMedium, color = if (h == currentHour) AllThisColors.SageDark else AllThisColors.InkMuted, modifier = Modifier.width(52.dp).padding(top = 4.dp))
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                if (h == currentHour) Box(Modifier.fillMaxWidth().height(2.dp).clip(CircleShape).background(AllThisColors.Sage))
+                                val list = byHour[h].orEmpty()
+                                if (list.isEmpty()) Box(Modifier.fillMaxWidth().height(1.dp).background(AllThisColors.Outline.copy(alpha = 0.6f)).padding(top = 10.dp))
+                                list.forEach { AgendaRow(it, onOpenEvent, onOpenTasks) }
+                            }
+                        }
+                    }
+                }
+            }
+            if (dayItems.isEmpty()) item { Text("Nada programado este día.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft, modifier = Modifier.padding(start = 4.dp)) }
+        }
+        CalendarMode.AGENDA -> {
             if (items.isEmpty()) item { Text("Nada en los próximos 90 días.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft) }
             byDay.forEach { (d, list) ->
                 item(key = d.toString()) {
@@ -163,6 +294,20 @@ fun CalendarScreen(onOpenEvent: (Long) -> Unit, onOpenTasks: () -> Unit, vm: Cal
                 list.forEach { item { AgendaRow(it, onOpenEvent, onOpenTasks) } }
             }
         }
+        }
+    }
+    SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 96.dp))
+    }
+}
+
+private fun itemTime(i: AgendaItem): String? = when (i) { is AgendaItem.Event -> i.time; is AgendaItem.Task -> i.time }
+
+@Composable
+private fun NavHeader(title: String, prevLabel: String, nextLabel: String, onPrev: () -> Unit, onNext: () -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(40.dp).clip(CircleShape).pressable(onClick = onPrev), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowLeft, prevLabel) }
+        Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), modifier = Modifier.weight(1f), textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 1)
+        Box(Modifier.size(40.dp).clip(CircleShape).pressable(onClick = onNext), contentAlignment = Alignment.Center) { Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, nextLabel) }
     }
 }
 

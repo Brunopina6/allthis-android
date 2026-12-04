@@ -3,6 +3,7 @@
 package com.allthis.feature.notes
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -82,7 +83,12 @@ fun NotesListScreen(onBack: (() -> Unit)?, onOpen: (Long) -> Unit, vm: NotesView
     val notes by vm.notes.collectAsStateWithLifecycle()
     var query by rememberSaveable { mutableStateOf("") }
     var onlyFav by rememberSaveable { mutableStateOf(false) }
-    val filtered = notes.orEmpty().filter { (!onlyFav || it.favorite) && (query.isBlank() || TextNormalizer.matches("${it.title} ${it.body} ${it.tags.joinToString(" ")}", query)) }
+    var folder by rememberSaveable { mutableStateOf<String?>(null) }
+    val folders = notes.orEmpty().map { it.folder }.filter { it.isNotBlank() }.distinct().sorted()
+    val filtered = notes.orEmpty().filter {
+        (!onlyFav || it.favorite) && (folder == null || it.folder == folder) &&
+            (query.isBlank() || TextNormalizer.matches("${it.title} ${it.body} ${it.folder} ${it.tags.joinToString(" ")}", query))
+    }
     Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
         LazyVerticalStaggeredGrid(
             StaggeredGridCells.Fixed(2), Modifier.fillMaxSize().statusBarsPadding(),
@@ -93,9 +99,14 @@ fun NotesListScreen(onBack: (() -> Unit)?, onOpen: (Long) -> Unit, vm: NotesView
             item(span = StaggeredGridItemSpan.FullLine) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AllThisTextField(query, { query = it }, "Buscar en notas", leading = AllThisIcons.Search)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Pill("Todas", Modifier.pressable { onlyFav = false }, container = if (!onlyFav) AllThisColors.SageContainer else AllThisColors.Surface, content = if (!onlyFav) AllThisColors.SageDeep else AllThisColors.InkSoft)
-                        Pill("Favoritas", Modifier.pressable { onlyFav = true }, container = if (onlyFav) AllThisColors.SageContainer else AllThisColors.Surface, content = if (onlyFav) AllThisColors.SageDeep else AllThisColors.InkSoft, icon = AllThisIcons.StarFilled)
+                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val all = !onlyFav && folder == null
+                        Pill("Todas", Modifier.pressable { onlyFav = false; folder = null }, container = if (all) AllThisColors.SageContainer else AllThisColors.Surface, content = if (all) AllThisColors.SageDeep else AllThisColors.InkSoft)
+                        Pill("Favoritas", Modifier.pressable { onlyFav = !onlyFav }, container = if (onlyFav) AllThisColors.SageContainer else AllThisColors.Surface, content = if (onlyFav) AllThisColors.SageDeep else AllThisColors.InkSoft, icon = AllThisIcons.StarFilled)
+                        folders.forEach { f ->
+                            val sel = folder == f
+                            Pill(f, Modifier.pressable { folder = if (sel) null else f }, container = if (sel) AllThisColors.SageContainer else AllThisColors.Surface, content = if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft, icon = AllThisIcons.Files)
+                        }
                     }
                 }
             }
@@ -124,6 +135,7 @@ private fun NoteCard(n: Note, onClick: () -> Unit) {
         }
         if (n.body.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(n.body, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, maxLines = 8, overflow = TextOverflow.Ellipsis) }
         if (n.tags.isNotEmpty()) { Spacer(Modifier.height(8.dp)); Text(n.tags.joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelMedium, color = pal.accent) }
+        if (n.folder.isNotBlank()) { Spacer(Modifier.height(4.dp)); Text("▸ ${n.folder}", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkSoft, maxLines = 1) }
         Spacer(Modifier.height(6.dp))
         Text(DateText.shortDay(DateText.local(n.updatedAt).toLocalDate()), style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
     }
@@ -145,12 +157,13 @@ fun NoteEditorScreen(id: Long, onBack: () -> Unit, vm: NoteEditorViewModel = vie
     var title by remember(loaded) { mutableStateOf(loaded.title) }
     var body by remember(loaded) { mutableStateOf(loaded.body) }
     var tags by remember(loaded) { mutableStateOf(loaded.tags.joinToString(", ")) }
+    var folder by remember(loaded) { mutableStateOf(loaded.folder) }
     var color by remember(loaded) { mutableStateOf(loaded.colorKey) }
     var pinned by remember(loaded) { mutableStateOf(loaded.pinned) }
     var fav by remember(loaded) { mutableStateOf(loaded.favorite) }
     var confirmDelete by remember { mutableStateOf(false) }
     val pal = EventPalettes.byKey(color)
-    fun current() = loaded.copy(title = title.trim(), body = body, colorKey = color, pinned = pinned, favorite = fav, tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() })
+    fun current() = loaded.copy(title = title.trim(), body = body, colorKey = color, pinned = pinned, favorite = fav, folder = folder.trim(), tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() })
     val saveAndBack: () -> Unit = { vm.save(current(), onBack) }
     androidx.activity.compose.BackHandler(onBack = saveAndBack)
     Column(Modifier.fillMaxSize().background(pal.container).statusBarsPadding().imePadding()) {
@@ -167,7 +180,10 @@ fun NoteEditorScreen(id: Long, onBack: () -> Unit, vm: NoteEditorViewModel = vie
                 decorationBox = { inner -> if (body.isEmpty()) Text("Escribe lo que no quieras olvidar…", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkMuted); inner() }, modifier = Modifier.fillMaxWidth().height(320.dp))
         }
         Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.6f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AllThisTextField(tags, { tags = it }, "Etiquetas (separadas por comas)", placeholder = "hogar, ideas")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AllThisTextField(folder, { folder = it }, "Carpeta", Modifier.weight(1f), placeholder = "Casa", leading = AllThisIcons.Files)
+                AllThisTextField(tags, { tags = it }, "Etiquetas", Modifier.weight(1.4f), placeholder = "hogar, ideas")
+            }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) { EventPalettes.all.forEach { p -> ColorDot(p.liquidBottom, p.key == color, { color = p.key }) } }
             SubtleButton("Guardar", saveAndBack, icon = AllThisIcons.Check)
         }
