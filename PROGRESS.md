@@ -135,6 +135,8 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Mi día (lista sin IA, resumen opcional) | ✅ | AiAssistantTest |
 | Pantallas: presentación, modelos, organizar | 🟡 | Capturas 57, 58, 59 |
 | **Motor real LiteRT-LM con Qwen3 0,6B en el Redmi** (3,6 GB de RAM, CPU) | 🟡 | Probado a mano el 2026-12-04 en la app de prueba. Carga en ~30 s; la app sube a ~1,7 GB de memoria. **Organizar**: separa bien 3 asuntos en ~90–100 s. **Preguntar**: respuestas correctas en ~45 s con los datos encontrados. **Mi día** sin elementos de hoy no usa la IA. Gemma 4 E2B no probado (2,4 GB; el móvil tiene menos RAM de la recomendada) |
+| Avisos de recordatorios en el Redmi | 🟡 | Probado a mano: el aviso llega con «Hecho» y «Posponer 10 min»; «Posponer» quita la notificación y reprograma 10 min después. Sin permiso de alarmas exactas llega con retraso (23:10 → 23:13). Faltaba pedir el permiso de notificaciones al guardar: corregido |
+| Hojas en horizontal (recordatorios, bandeja, atención) | ✅ | Se desplazan; comprobado en el Redmi. El selector de hora en horizontal corta la esfera (minutos 5–20): ⏳ |
 | Plantilla de conversación propia para Qwen | ✅ | Visto en el Redmi: la plantilla del archivo dejaba vacíos el sistema y el mensaje y el modelo se negaba («I'm sorry…»). AiCatalogTemplateTest |
 | Progreso de descarga en MB, %, velocidad y tiempo restante | ✅ | Visto en el Redmi: se quedaba en «0,0 GB de 0,6 GB» y parecía atascada (Hugging Face servía a 10–50 KB/s). AiProgressTest |
 

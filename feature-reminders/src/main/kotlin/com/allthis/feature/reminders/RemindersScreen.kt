@@ -2,6 +2,8 @@
 
 package com.allthis.feature.reminders
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -203,7 +205,7 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AllThisColors.Background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 28.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 28.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(if (initial.id == 0L) "Nueva tarea o recordatorio" else "Editar", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
             ChoiceChips(TaskKind.entries.toList(), kind, { if (it == TaskKind.TASK) "Tarea" else "Recordatorio" }, { kind = it })
             AllThisTextField(title, { title = it; error = null }, "Título", placeholder = "Ej.: Llamar al taller")
@@ -229,7 +231,15 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
                 }
             }
             error?.let { Text(it, color = AllThisColors.Danger) }
-            PrimaryButton("Guardar", { build()?.let(onSave) }, Modifier.fillMaxWidth(), icon = AllThisIcons.Check)
+            PrimaryButton("Guardar", {
+                build()?.let { t ->
+                    // «Avisarme» viene activado en las tareas nuevas: sin esto nunca se pedía el permiso y el aviso no se veía (visto en el Redmi).
+                    if (t.notify && Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                        permission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    onSave(t)
+                }
+            }, Modifier.fillMaxWidth(), icon = AllThisIcons.Check)
             if (onDelete != null) SubtleButton("Eliminar", onDelete, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
             Spacer(Modifier.height(8.dp))
         }

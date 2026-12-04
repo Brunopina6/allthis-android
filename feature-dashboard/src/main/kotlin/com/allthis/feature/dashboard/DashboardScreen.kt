@@ -2,6 +2,8 @@
 
 package com.allthis.feature.dashboard
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -502,7 +504,7 @@ internal fun attentionItems(s: DashboardState, now: Long, today: LocalDate, zone
 
 @Composable
 private fun AttentionSheet(items: List<AttentionItem>, onOpen: (AttentionItem) -> Unit) {
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp)) {
         Text("Necesita tu atención", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
         Spacer(Modifier.height(12.dp))
         if (items.isEmpty()) Text("Todo en orden. No hay nada urgente.", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft)

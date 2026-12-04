@@ -2,6 +2,8 @@
 
 package com.allthis.feature.inbox
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
@@ -314,7 +316,7 @@ private fun ConvertSheet(
     var hasTime by remember { mutableStateOf(suggestion.hasTime || suggestion.due != null) }
     var notify by remember { mutableStateOf(suggestion.due != null) }
     ModalBottomSheet(onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AllThisColors.Background) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(if (type == CaptureType.TASK) "Convertir en tarea" else "Convertir en nota", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
             AllThisTextField(title, { title = it }, "Título")
             if (type == CaptureType.TASK) {
