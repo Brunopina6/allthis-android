@@ -11,6 +11,8 @@ interface ReminderScheduler {
     suspend fun cancelTask(taskId: Long)
     suspend fun rescheduleAll()
     fun canScheduleExact(): Boolean
+    /** Resumen diario de mañana y noche (A1). Se llama al cambiar sus ajustes. */
+    suspend fun scheduleSummaries() {}
 
     object NoOp : ReminderScheduler {
         override suspend fun scheduleEvent(eventId: Long) {}

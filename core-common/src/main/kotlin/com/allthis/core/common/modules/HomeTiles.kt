@@ -4,9 +4,9 @@ package com.allthis.core.common.modules
  * Acceso de Inicio: un área (nodo principal) o un subnodo que el usuario ha fijado.
  * [open] es el destino directo si el área solo tiene un sitio al que ir; si es null, se abre la pantalla del área.
  */
-data class HomeTile(val node: NodeEntry, val children: List<NodeEntry>, val pinned: Boolean) {
+data class HomeTile(val node: NodeEntry, val children: List<NodeEntry>, val pinned: Boolean, val simple: Boolean = false) {
     val id get() = node.id
-    val open: NodeTarget? get() = if (pinned) node.target else children.mapNotNull { it.target }.distinct().singleOrNull()
+    val open: NodeTarget? get() = if (pinned || simple) node.target else children.mapNotNull { it.target }.distinct().singleOrNull()
 }
 
 object HomeTiles {
@@ -30,4 +30,19 @@ object HomeTiles {
         }
         return tiles.sortedBy(::rank)
     }
+
+    /**
+     * Modo sencillo: solo los apartados básicos elegidos, en su orden, cada uno abre su pantalla directamente.
+     * Los que estén desactivados o no existan se omiten; si no queda ninguno, se vuelve a las áreas de siempre.
+     */
+    fun simple(disabledModules: Set<String>, nodes: List<String>, pinned: Collection<String>, order: List<String>): List<HomeTile> {
+        val tiles = nodes.distinct().mapNotNull { NodeTree.byId(it) }
+            .filter { n -> n.kind == NodeKind.SUBNODE && n.target != null && n.parent?.let { p -> NodeTree.usableChildren(p, disabledModules).contains(n) } == true }
+            .map { HomeTile(it, emptyList(), pinned = false, simple = true) }
+        return tiles.ifEmpty { build(disabledModules, pinned, order) }
+    }
+
+    /** Subnodos que se pueden elegir para el modo sencillo (los que abren una pantalla y están activos). */
+    fun simpleChoices(disabledModules: Set<String>): List<NodeEntry> =
+        NodeTree.homeAreas.flatMap { a -> NodeTree.usableChildren(a.id, disabledModules) }.filter { it.target != null }.distinctBy { it.id }
 }

@@ -9,6 +9,15 @@ import com.allthis.core.data.ReminderScheduler
 import com.allthis.core.data.model.AlertMode
 import com.allthis.core.data.model.AlertPlanner
 import com.allthis.core.data.model.EventStatus
+import com.allthis.core.data.model.TaskItem
+import com.allthis.core.data.repository.SummaryKind
+import com.allthis.core.organize.Nag
+import com.allthis.core.organize.Persistence
+import com.allthis.core.organize.QuietHours
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
 
 /**
  * Nodo NODE-ALM. Implementación real del contrato [ReminderScheduler] con AlarmManager.
@@ -56,10 +65,17 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
     override suspend fun scheduleTask(taskId: Long) {
         val t = data.tasks.get(taskId) ?: return
         cancelPi(AlarmContract.ACTION_FIRE_TASK, AlarmContract.taskUri(taskId))
-        val due = t.dueAt ?: return
-        if (t.done || !t.notify) return
         val now = System.currentTimeMillis()
-        if (due < now - AlertPlanner.LATE_TOLERANCE_MS) return
+        val due = t.dueAt
+        val overdue = due != null && due < now - AlertPlanner.LATE_TOLERANCE_MS
+        val nagging = due != null && overdue && !t.done && t.notify && t.persistent && !t.nagPaused
+        if (!nagging) cancelPi(AlarmContract.ACTION_FIRE_NAG, AlarmContract.nagUri(taskId))
+        if (due == null || t.done || !t.notify) return
+        if (overdue) {
+            // Ya pasó su hora: si insiste, se retoma la repetición pendiente (tras reiniciar el móvil, p. ej.).
+            if (nagging && AlarmContract.existingBroadcast(context, AlarmContract.ACTION_FIRE_NAG, AlarmContract.nagUri(taskId)) == null) resumeNag(t)
+            return
+        }
         val pi = AlarmContract.broadcast(context, AlarmContract.ACTION_FIRE_TASK, AlarmContract.taskUri(taskId)) {
             putExtra(AlarmContract.EXTRA_TASK_ID, taskId)
         }
@@ -68,6 +84,7 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
 
     override suspend fun cancelTask(taskId: Long) {
         cancelPi(AlarmContract.ACTION_FIRE_TASK, AlarmContract.taskUri(taskId))
+        cancelPi(AlarmContract.ACTION_FIRE_NAG, AlarmContract.nagUri(taskId))
         com.allthis.core.notifications.AllThisNotifications.cancel(context, AlarmContract.notificationIdForTask(taskId))
     }
 
@@ -75,7 +92,57 @@ class AndroidReminderScheduler(private val context: Context) : ReminderScheduler
         data.events.processDueCycles()
         data.events.getActive().forEach { scheduleEvent(it.id) }
         data.tasks.pendingWithNotification().forEach { scheduleTask(it.id) }
+        runCatching { scheduleSummaries() }
         data.diagnostics.log("NODE-ALM", "INFO", "rescheduleAll exact=${canScheduleExact()}")
+    }
+
+    private suspend fun quiet(): QuietHours? = data.prefs.current().let { if (it.quietEnabled) QuietHours(it.quietStart, it.quietEnd) else null }
+
+    private fun persistence(t: TaskItem) = Persistence(t.nagMinutes ?: 60, t.nagMax, t.nagEscalate)
+
+    private fun local(ms: Long) = Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()).toLocalDateTime()
+    private fun millis(d: LocalDateTime) = d.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+    private suspend fun setNag(taskId: Long, at: LocalDateTime) {
+        val pi = AlarmContract.broadcast(context, AlarmContract.ACTION_FIRE_NAG, AlarmContract.nagUri(taskId)) {
+            putExtra(AlarmContract.EXTRA_TASK_ID, taskId)
+        }
+        setAlarm(maxOf(millis(at), System.currentTimeMillis() + 1_000), pi, alarmClock = false, ownerId = taskId)
+    }
+
+    /**
+     * Tras mostrar el aviso de una tarea que insiste, programa la siguiente repetición. Al llegar al límite marca la
+     * tarea como agotada (nagMax + 1) para que ningún reinicio ni mantenimiento la vuelva a encender: sin bucles.
+     */
+    suspend fun nagAfterFire(t: TaskItem) {
+        if (t.done || !t.notify || !t.persistent || t.nagPaused || t.nagCount > t.nagMax) return
+        val at = Nag.next(local(System.currentTimeMillis()), persistence(t), t.nagCount, quiet())
+        if (at == null) { data.tasks.setNagCount(t.id, t.nagMax + 1); return }
+        setNag(t.id, at)
+        data.tasks.setNagCount(t.id, t.nagCount + 1)
+    }
+
+    private suspend fun resumeNag(t: TaskItem) {
+        if (t.nagCount > t.nagMax) return
+        val at = Nag.next(local(System.currentTimeMillis()), persistence(t), (t.nagCount - 1).coerceAtLeast(0), quiet()) ?: return
+        setNag(t.id, at)
+        if (t.nagCount == 0) data.tasks.setNagCount(t.id, 1)
+    }
+
+    /** Programa el resumen de la mañana y el de la noche (o los quita si están apagados). Inexacto: unos minutos dan igual. */
+    override suspend fun scheduleSummaries() {
+        val p = data.prefs.current()
+        for (kind in SummaryKind.entries) {
+            val (on, minute) = if (kind == SummaryKind.MORNING) p.summaryMorning to p.summaryMorningMinute else p.summaryEvening to p.summaryEveningMinute
+            val uri = AlarmContract.summaryUri(kind.name)
+            cancelPi(AlarmContract.ACTION_FIRE_SUMMARY, uri)
+            if (!on) continue
+            val now = LocalDateTime.now()
+            var at = now.toLocalDate().atTime(LocalTime.of(minute / 60, minute % 60))
+            if (!at.isAfter(now.plusSeconds(30))) at = at.plusDays(1)
+            val pi = AlarmContract.broadcast(context, AlarmContract.ACTION_FIRE_SUMMARY, uri) { putExtra(AlarmContract.EXTRA_SUMMARY, kind.name) }
+            am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, millis(at), pi)
+        }
     }
 
     suspend fun scheduleSnooze(alertId: Long, eventId: Long, cycle: Int, minutes: Int) {

@@ -2,7 +2,7 @@
 
 Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas, calendario, bandeja «Vaciar mi mente», archivos con escáner/OCR/QR, finanzas personales (detección de gastos por avisos del banco, presupuestos, tickets y precios, suscripciones, préstamos), trabajo (turnos, horas extra, nóminas, ausencias), movilidad (gasolineras con precios oficiales, puntos de recarga, calculadora, garaje con ITV, seguro y mantenimiento), lista de la compra inteligente con aviso al salir de casa, recordatorios por ubicación, buscador universal, bóveda cifrada, bloqueo con huella y copias de seguridad cifradas, todo local y sin suscripción obligatoria.
 
-> Estado: **arquitectura de nodos – versión 0.7.1-nodos** (Inicio por áreas → subnodos, ver `NODE_TREE.md`; incluye la IA local opcional de la 0.7.0). Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
+> Estado: **versión 0.8.0-a1** (bloque A1 de la ampliación: modo sencillo, recordatorios que insisten, rutinas, «¿cuándo fue la última vez?», gestiones pendientes y resumen diario; sobre la arquitectura de nodos de la 0.7.1, ver `NODE_TREE.md`, y la IA local opcional de la 0.7.0). Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
 > Nombre comercial pendiente de verificación de marca: no publicar en tiendas hasta completarla (ver `KNOWN_ISSUES.md`).
 
 ## Requisitos

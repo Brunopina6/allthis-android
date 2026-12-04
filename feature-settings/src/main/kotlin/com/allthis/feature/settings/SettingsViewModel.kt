@@ -53,12 +53,18 @@ class SettingsViewModel(private val data: AllThisData = AllThisData.get) : ViewM
         if (i >= 0 && i != j) { order.removeAt(i); order.add(j, s); data.prefs.setHomeOrder(order) }
     }
     fun setPinned(id: String, pinned: Boolean) = viewModelScope.launch { data.prefs.setNodePinned(id, pinned) }
+    fun setSimpleMode(v: Boolean) = viewModelScope.launch { data.prefs.setSimpleMode(v) }
+    /** Añade o quita un apartado del modo sencillo (se añade al final). */
+    fun setSimpleNode(current: List<String>, id: String, on: Boolean) = viewModelScope.launch {
+        data.prefs.setSimpleNodes(if (on) (current - id) + id else current - id)
+    }
+    fun setQuietHours(enabled: Boolean, start: Int, end: Int) = viewModelScope.launch { data.prefs.setQuietHours(enabled, start, end) }
     fun moveTile(ids: List<String>, id: String, delta: Int) = viewModelScope.launch {
         val order = ids.toMutableList()
         val i = order.indexOf(id); val j = (i + delta).coerceIn(0, order.lastIndex)
         if (i >= 0 && i != j) { order.removeAt(i); order.add(j, id); data.prefs.setTileOrder(order) }
     }
     fun loadDemo() = viewModelScope.launch { data.demo.seed(); message.value = "Datos de ejemplo añadidos" }
-    fun removeDemo() = viewModelScope.launch { data.demo6.removeDemo(); data.demo.removeDemo(); data.demo4.removeDemo(); data.demo5.removeDemo(); message.value = "Datos de ejemplo eliminados" }
+    fun removeDemo() = viewModelScope.launch { data.demo7.removeDemo(); data.demo6.removeDemo(); data.demo.removeDemo(); data.demo4.removeDemo(); data.demo5.removeDemo(); message.value = "Datos de ejemplo eliminados" }
     fun rescheduleAll() = viewModelScope.launch { data.scheduler.rescheduleAll(); refreshDiagnostics(); message.value = "Alarmas reprogramadas" }
 }

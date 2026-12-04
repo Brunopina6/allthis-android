@@ -42,6 +42,33 @@ object Migrations {
         }
     }
 
+    /** v7 (ampliación A1): última vez, gestiones y rutinas; columnas de insistencia en tasks. Solo añade. */
+    val M6_7 = object : Migration(6, 7) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V7_SQL.forEach { db.execSQL(it) }
+        }
+    }
+
+    internal val V7_SQL = listOf(
+        "ALTER TABLE `tasks` ADD COLUMN `nagMinutes` INTEGER",
+        "ALTER TABLE `tasks` ADD COLUMN `nagMax` INTEGER NOT NULL DEFAULT 12",
+        "ALTER TABLE `tasks` ADD COLUMN `nagEscalate` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `tasks` ADD COLUMN `nagCount` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `tasks` ADD COLUMN `nagPaused` INTEGER NOT NULL DEFAULT 0",
+        "CREATE TABLE IF NOT EXISTS `last_time_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `every` TEXT, `notify` INTEGER NOT NULL, `reminderTaskId` INTEGER, `lastDone` TEXT, `note` TEXT NOT NULL, `archived` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_last_time_items_archived` ON `last_time_items` (`archived`)",
+        "CREATE TABLE IF NOT EXISTS `last_time_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `itemId` INTEGER NOT NULL, `date` TEXT NOT NULL, `note` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`itemId`) REFERENCES `last_time_items`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_last_time_logs_itemId` ON `last_time_logs` (`itemId`)",
+        "CREATE TABLE IF NOT EXISTS `errands` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `status` TEXT NOT NULL, `priority` TEXT NOT NULL, `organism` TEXT NOT NULL, `fileNumber` TEXT NOT NULL, `contact` TEXT NOT NULL, `startDate` TEXT, `deadline` TEXT, `nextAction` TEXT NOT NULL, `nextActionDate` TEXT, `waitingSince` TEXT, `responseDays` INTEGER, `documentIds` TEXT NOT NULL, `note` TEXT NOT NULL, `deadlineTaskId` INTEGER, `nextActionTaskId` INTEGER, `noResponseTaskId` INTEGER, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_errands_status` ON `errands` (`status`)",
+        "CREATE TABLE IF NOT EXISTS `errand_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `errandId` INTEGER NOT NULL, `at` INTEGER NOT NULL, `text` TEXT NOT NULL, FOREIGN KEY(`errandId`) REFERENCES `errands`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_errand_logs_errandId` ON `errand_logs` (`errandId`)",
+        "CREATE TABLE IF NOT EXISTS `routines` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, `days` INTEGER NOT NULL, `minute` INTEGER NOT NULL, `notify` INTEGER NOT NULL, `persistMinutes` INTEGER, `active` INTEGER NOT NULL, `taskId` INTEGER, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `routine_steps` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `routineId` INTEGER NOT NULL, `title` TEXT NOT NULL, `sortOrder` INTEGER NOT NULL, FOREIGN KEY(`routineId`) REFERENCES `routines`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_routine_steps_routineId` ON `routine_steps` (`routineId`)",
+        "CREATE TABLE IF NOT EXISTS `routine_runs` (`routineId` INTEGER NOT NULL, `date` TEXT NOT NULL, `doneSteps` TEXT NOT NULL, `completedAt` INTEGER, PRIMARY KEY(`routineId`, `date`), FOREIGN KEY(`routineId`) REFERENCES `routines`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+    )
+
     internal val V6_SQL = listOf(
         "CREATE TABLE IF NOT EXISTS `family_members` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `relation` TEXT NOT NULL, `birthDate` TEXT, `birthdayEventId` INTEGER, `phone` TEXT NOT NULL, `email` TEXT NOT NULL, `note` TEXT NOT NULL, `colorKey` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
         "CREATE TABLE IF NOT EXISTS `family_event_links` (`eventId` INTEGER NOT NULL, `memberId` INTEGER, `kind` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, PRIMARY KEY(`eventId`))",

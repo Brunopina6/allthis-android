@@ -35,6 +35,7 @@
 | feature-orders (NODE-PED) | Feature | Pedidos, devoluciones y garantías (seguimiento manual) | Implementado |
 | core-ai (NODE-AI) | Android | Motor LiteRT-LM, catálogo y descarga de modelos, asistente (organizar, preguntar, mi día) | Implementado; motor real sin probar en dispositivo |
 | feature-ai (NODE-AI) | Feature | Pantalla de IA local: consentimiento, modelos, organizar, preguntar, mi día | Implementado |
+| feature-planner (NODE-RUT, NODE-GES, NODE-ULT, NODE-RES) | Feature | Agenda ampliada (A1): rutinas, gestiones pendientes, «¿cuándo fue la última vez?» y resumen diario | Implementado |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Nodos principales en Inicio (0.7.1)

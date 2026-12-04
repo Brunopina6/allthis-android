@@ -38,7 +38,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.rememberTimePickerState
@@ -168,7 +167,7 @@ private fun TaskLine(t: TaskItem, zone: ZoneId, today: LocalDate, onToggle: () -
             val meta = listOfNotNull(
                 due?.let { if (it.toLocalDate() == today) "Hoy" else DateText.shortDay(it.toLocalDate()) },
                 due?.takeIf { t.hasTime }?.let { DateText.time(it) },
-                if (t.notify && !t.done) "con aviso" else null,
+                if (t.notify && !t.done) (if (t.persistent && !t.nagPaused) "insiste" else "con aviso") else null,
                 t.placeTrigger?.takeIf { t.placeId != null && !t.done }?.let { "${it.label.lowercase()} de un lugar" },
             ).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
@@ -176,6 +175,9 @@ private fun TaskLine(t: TaskItem, zone: ZoneId, today: LocalDate, onToggle: () -
         if (t.priority > 0) Text(priorities[t.priority].second, style = MaterialTheme.typography.labelSmall, color = if (t.priority == 2) AllThisColors.Danger else AllThisColors.Peach)
     }
 }
+
+/** Insistencia de un recordatorio (minutos; null = un solo aviso). */
+private val NAG_OPTIONS: List<Pair<Int?, String>> = listOf(null to "No", 5 to "Cada 5 min", 15 to "Cada 15 min", 60 to "Cada hora", 1440 to "Cada día")
 
 @Composable
 fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem) -> Unit, onDelete: (() -> Unit)?) {
@@ -189,6 +191,8 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
     var time by remember { mutableStateOf(initDue?.toLocalTime()?.takeIf { initial.hasTime }) }
     var notify by remember { mutableStateOf(initial.notify || initial.id == 0L) }
     var priority by remember { mutableStateOf(initial.priority) }
+    var nag by remember { mutableStateOf(initial.nagMinutes) }
+    var nagPaused by remember { mutableStateOf(initial.nagPaused) }
     var placeId by remember { mutableStateOf(initial.placeId) }
     var trigger by remember { mutableStateOf(initial.placeTrigger ?: com.allthis.core.data.model.PlaceTrigger.ARRIVE) }
     val places by remember { runCatching { AllThisData.get.places.observePlaces() }.getOrDefault(kotlinx.coroutines.flow.flowOf(emptyList())) }.collectAsStateWithLifecycle(emptyList())
@@ -201,6 +205,7 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
         if (title.isBlank()) { error = "Escribe un título"; return null }
         val due = date?.let { d -> LocalDateTime.of(d, time ?: LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli() }
         return initial.copy(title = title.trim(), notes = notes.trim(), kind = kind, dueAt = due, hasTime = time != null, notify = notify && date != null, priority = priority,
+            nagMinutes = if (notify && date != null) nag else null, nagPaused = nag != null && nagPaused,
             placeId = placeId, placeTrigger = placeId?.let { trigger }, placeFiredAt = if (placeId != initial.placeId || trigger != initial.placeTrigger) null else initial.placeFiredAt)
     }
 
@@ -222,6 +227,15 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }, enabled = date != null, subtitle = if (date == null) "Elige una fecha para poder avisarte" else "Notificación a la hora indicada (09:00 si no hay hora)")
+            if (notify && date != null) {
+                Text("Insistir hasta completar", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                ChoiceChips(NAG_OPTIONS.map { it.first }, nag, { m -> NAG_OPTIONS.first { it.first == m }.second }, { nag = it })
+                if (nag != null) {
+                    Text("Repite el aviso hasta que pulses «Hecho» (como mucho ${initial.nagMax} veces) y nunca en tus horas de descanso. Cerrar la notificación no la completa.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    if (initial.id != 0L) SwitchRow("Dejar de insistir por ahora", nagPaused, { nagPaused = it }, subtitle = "Sigue avisando a su hora, pero sin repetir")
+                }
+            }
             if (places.isNotEmpty() || placeId != null) {
                 Text("Avisarme por ubicación", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
                 ChoiceChips(listOf<Long?>(null) + places.map { it.id }, placeId, { id -> places.firstOrNull { it.id == id }?.name ?: "No" }, { placeId = it })
@@ -259,7 +273,7 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
             onDismissRequest = { pickTime = false },
             confirmButton = { TextButton({ time = LocalTime.of(st.hour, st.minute); if (date == null) date = LocalDate.now(); pickTime = false }) { Text("Aceptar") } },
             dismissButton = { TextButton({ time = null; pickTime = false }) { Text("Sin hora") } },
-            text = { TimePicker(st) },
+            text = { com.allthis.core.designsystem.component.AdaptiveTimePicker(st) },
         )
     }
 }

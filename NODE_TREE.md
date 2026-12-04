@@ -28,11 +28,12 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 ### Agenda (AREA-AGE)
 - ✅ **Calendario** NODE-CAL (`calendar`): mes, semana, día y agenda; ICS. ⏳ Google, Outlook e iCloud; calendarios de Android; conflictos y duplicados.
 - ✅ **Cuentas atrás** NODE-CNT (`countdown`): cápsulas, avisos múltiples, recurrencia.
-- ✅ **Recordatorios y tareas** NODE-REM (`reminders`). ⏳ Recordatorios persistentes y rutinas.
-- ⏳ **Gestiones pendientes** NODE-GES: estados, plazos, expedientes, próxima acción.
-- ⏳ **¿Cuándo fue la última vez?** NODE-ULT.
+- ✅ **Recordatorios y tareas** NODE-REM (`reminders`): posponer, **insistir hasta completar** (cada 5 min, 15 min, hora o día, con límite) y **horas de descanso**.
+- ✅ **Rutinas** NODE-RUT (`routines`, 0.8.0): mañana, noche, trabajo, limpieza, estudio, deporte, fin de semana o propias; pasos de cada día; aviso que puede insistir.
+- ✅ **Gestiones pendientes** NODE-GES (`errands`, 0.8.0): estados con cápsula de progreso, plazo, expediente, contacto, próxima acción, aviso sin respuesta e historial.
+- ✅ **¿Cuándo fue la última vez?** NODE-ULT (`lasttime`, 0.8.0): última realización, periodo, aviso cuando toca e historial.
 - ⏳ **Objetivos y hábitos** NODE-OBJ.
-- ⏳ **Resumen diario** NODE-RES: resumen de mañana y de noche.
+- ✅ **Resumen diario** NODE-RES (`summary`, 0.8.0): resumen de mañana y de noche con apartados configurables, hecho en el móvil sin IA ni red. ⏳ Tiempo, correo y precio de la luz (cuando existan sus nodos).
 
 ### Mi mente (AREA-MEN)
 - ✅ **Vaciar mi mente** NODE-INB (`inbox`): bandeja, dictado, compartir, convertir.

@@ -17,6 +17,14 @@ app ──► feature-* ──► core-data ──► core-database
 - Inicio: `HomeTiles` calcula las áreas visibles y los subnodos fijados (`pinned_nodes`), y conserva el orden guardado con ids antiguos. La ruta `node/{id}` abre la pantalla del área (`NodeHubScreen`, en feature-dashboard); `openTarget` en `app` traduce un subnodo a su ruta y su pestaña.
 - Diagnóstico por árbol con estado, versión, errores recientes y permisos que faltan (`NodeTree.permissionsOf`). Detalle en NODE_TREE.md.
 
+## Ampliación A1 (0.8.0)
+- `core-organize/Planner.kt` (JVM puro): periodos («cada 3 meses»), estado de «la última vez», estados y plazos de gestiones, horas de descanso, insistencia (`Nag`, siempre con límite) y días de las rutinas.
+- Base de datos v7 (migración 6→7 no destructiva): tablas `last_time_items`, `last_time_logs`, `errands`, `errand_logs`, `routines`, `routine_steps`, `routine_runs` y columnas de insistencia en `tasks` (`nagMinutes`, `nagMax`, `nagEscalate`, `nagCount`, `nagPaused`).
+- Repositorios en core-data (`Phase7Repositories.kt`): los avisos son tareas normales con `ownerModule` = lasttime / errands / routines (se ocultan si el módulo está protegido). «Hecho» en el aviso lo registra su nodo (`TaskRepository.onDone`). `DailySummaryBuilder` arma el resumen solo con datos locales y sin módulos ocultos.
+- core-alarms: la insistencia usa su propia alarma (`FIRE_NAG`) que respeta las horas de descanso y se detiene al llegar al límite; «Dejar de insistir» en la notificación; el resumen tiene su alarma diaria (`FIRE_SUMMARY`).
+- `feature-planner` solo depende de core-data y core-designsystem; la app conecta las rutas `lasttime`, `errands`, `routines` y `summary` con `Guard`.
+- Modo sencillo: `HomeTiles.simple` muestra solo los subnodos básicos elegidos; no borra ni desactiva nada.
+
 ## Fase 6 (bloque 1)
 - `core-organize` (JVM puro, NODE-ORG): plazos, mantenimiento, tomas, cumpleaños y CSV; `core-data` lo expone (`api`).
 - Repositorios en core-data (`Phase6Repositories.kt`): `FamilyRepository` (los cumpleaños y acontecimientos son eventos normales enlazados por `family_event_links`), `HealthRepository` (avisos de toma de las próximas 48 h en `health_dose_tasks`; los renuevan el arranque, `MaintenanceWorker` y los cambios de hora), `HomeRepository` y `OrderRepository` (recordatorios con `ownerModule` = home / orders, gastos a Finanzas enlazando el existente); `Phase6Demo`.

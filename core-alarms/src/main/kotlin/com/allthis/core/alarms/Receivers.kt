@@ -33,7 +33,8 @@ class AlarmReceiver : BroadcastReceiver() {
         when (intent.action) {
             AlarmContract.ACTION_FIRE_ALERT -> AlarmHandler.onAlertFired(context, alertId, cycle, isSnooze = false)
             AlarmContract.ACTION_FIRE_SNOOZE -> AlarmHandler.onAlertFired(context, alertId, cycle, isSnooze = true)
-            AlarmContract.ACTION_FIRE_TASK -> AlarmHandler.onTaskFired(context, intent.getLongExtra(AlarmContract.EXTRA_TASK_ID, -1))
+            AlarmContract.ACTION_FIRE_TASK, AlarmContract.ACTION_FIRE_NAG -> AlarmHandler.onTaskFired(context, intent.getLongExtra(AlarmContract.EXTRA_TASK_ID, -1))
+            AlarmContract.ACTION_FIRE_SUMMARY -> AlarmHandler.showSummary(context, intent.getStringExtra(AlarmContract.EXTRA_SUMMARY))
             AlarmContract.ACTION_ROLLOVER -> {
                 AllThisData.get.events.processDueCycles()
             }
@@ -54,6 +55,11 @@ class AlarmActionReceiver : BroadcastReceiver() {
                 // Acción manual explícita del usuario desde la notificación.
                 AllThisData.get.tasks.setDone(taskId, true)
                 AllThisNotifications.cancel(context, AlarmContract.notificationIdForTask(taskId))
+            }
+            AlarmContract.ACTION_TASK_PAUSE -> {
+                // Deja de insistir; la tarea sigue pendiente.
+                AllThisNotifications.cancel(context, AlarmContract.notificationIdForTask(taskId))
+                AllThisData.get.tasks.setNagPaused(taskId, true)
             }
             AlarmContract.ACTION_TASK_SNOOZE -> {
                 AllThisNotifications.cancel(context, AlarmContract.notificationIdForTask(taskId))

@@ -42,7 +42,8 @@ data class DashboardState(
     val isEmpty get() = loaded && locked.isEmpty() && events.isEmpty() && tasks.isEmpty() && finance == null
 
     /** Módulos visibles en la rejilla, en el orden elegido por el usuario. */
-    val tiles: List<HomeTile> get() = HomeTiles.build(prefs.disabledModules, prefs.pinnedNodes, prefs.tileOrder)
+    val tiles: List<HomeTile> get() = if (prefs.simpleMode) HomeTiles.simple(prefs.disabledModules, prefs.simpleNodes, prefs.pinnedNodes, prefs.tileOrder)
+        else HomeTiles.build(prefs.disabledModules, prefs.pinnedNodes, prefs.tileOrder)
 }
 
 class DashboardViewModel(private val data: AllThisData = AllThisData.get) : ViewModel() {
@@ -75,5 +76,5 @@ class DashboardViewModel(private val data: AllThisData = AllThisData.get) : View
 
     /** Completar es SIEMPRE una acción manual del usuario. */
     fun toggleTask(id: Long, done: Boolean) = viewModelScope.launch { data.tasks.setDone(id, done) }
-    fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed(); data.demo6.seed() }
+    fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed(); data.demo6.seed(); data.demo7.seed() }
 }

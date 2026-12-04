@@ -35,6 +35,9 @@ enum class SearchCategory(val label: String, val modules: List<String>) {
     HEALTH("Salud", listOf(ModuleIds.HEALTH)),
     HOME("Hogar e inventario", listOf(ModuleIds.HOME)),
     ORDERS("Pedidos y garantías", listOf(ModuleIds.ORDERS)),
+    ERRANDS("Gestiones", listOf(ModuleIds.ERRANDS)),
+    LASTTIME("Última vez", listOf(ModuleIds.LASTTIME)),
+    ROUTINES("Rutinas", listOf(ModuleIds.ROUTINES)),
 }
 
 /** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
@@ -173,6 +176,9 @@ class SearchIndexer(
     private val health: HealthRepository? = null,
     private val home: HomeRepository? = null,
     private val orders: OrderRepository? = null,
+    private val errands: ErrandRepository? = null,
+    private val lastTime: LastTimeRepository? = null,
+    private val routines: RoutineRepository? = null,
 ) {
     private suspend fun replace(type: String, rows: List<SearchIndexEntity>) { dao.replaceType(type, rows); search.onIndexed() }
 
@@ -242,6 +248,42 @@ class SearchIndexer(
         health?.let { h -> scope.launch { indexHealth(h) } }
         home?.let { h -> scope.launch { indexHome(h) } }
         orders?.let { o -> scope.launch { indexOrders(o) } }
+        errands?.let { e ->
+            scope.launch {
+                val zone = ZoneId.systemDefault()
+                e.observe().collect { l ->
+                    replace(SearchCategory.ERRANDS.name, l.map {
+                        SearchIndexEntity(type = SearchCategory.ERRANDS.name, refId = it.id, title = it.title,
+                            subtitle = listOf(it.status.label, it.organism).filter { s -> s.isNotBlank() }.joinToString(" · "),
+                            content = text(it.title, it.organism, it.fileNumber, it.nextAction, "gestion tramite expediente"),
+                            dateAt = ms(it.deadline ?: it.startDate, zone), colorKey = null, kind = "errand")
+                    })
+                }
+            }
+        }
+        lastTime?.let { lt ->
+            scope.launch {
+                val zone = ZoneId.systemDefault()
+                lt.observeItems().collect { l ->
+                    replace(SearchCategory.LASTTIME.name, l.map {
+                        SearchIndexEntity(type = SearchCategory.LASTTIME.name, refId = it.id, title = it.title,
+                            subtitle = listOfNotNull(it.lastDone?.let { d -> "Última: ${d.dayOfMonth}/${d.monthValue}/${d.year}" } ?: "Nunca", it.every?.label).joinToString(" · "),
+                            content = text(it.title, it.category, "ultima vez"), dateAt = ms(it.lastDone, zone), colorKey = null, kind = "lasttime")
+                    })
+                }
+            }
+        }
+        routines?.let { r ->
+            scope.launch {
+                r.observeRoutines().collect { l ->
+                    replace(SearchCategory.ROUTINES.name, l.map {
+                        SearchIndexEntity(type = SearchCategory.ROUTINES.name, refId = it.id, title = it.name,
+                            subtitle = listOf(it.timeText, it.kind.label).joinToString(" · "),
+                            content = text(it.name, it.kind.label, it.steps.joinToString(" ") { s -> s.title }, "rutina habito"), dateAt = null, colorKey = null, kind = "routine")
+                    })
+                }
+            }
+        }
         places?.let { p ->
             scope.launch {
                 p.observePlaces().collect { l ->

@@ -60,8 +60,13 @@ class AllThisData private constructor(
     val home = com.allthis.core.data.repository.HomeRepository(database.homeDao(), tasks, finance, clock, diagnostics)
     val orders = com.allthis.core.data.repository.OrderRepository(database.orderDao(), database.homeDao(), tasks, finance, clock, diagnostics)
     val mobilityPrefs = com.allthis.core.data.prefs.MobilityPrefs(context.applicationContext)
+    // Ampliación A1 (Agenda)
+    val lastTime = com.allthis.core.data.repository.LastTimeRepository(database.lastTimeDao(), tasks, clock, diagnostics)
+    val errands = com.allthis.core.data.repository.ErrandRepository(database.errandDao(), tasks, clock, diagnostics)
+    val routines = com.allthis.core.data.repository.RoutineRepository(database.routineDao(), tasks, clock, diagnostics)
+    val summary = com.allthis.core.data.repository.DailySummaryBuilder(tasks, events, routines, errands, lastTime, shopping, finance)
     val search = SearchRepository(database.searchDao(), clock)
-    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places, family, health, home, orders)
+    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places, family, health, home, orders, errands, lastTime, routines)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
     /** Ajustes de seguridad del dispositivo: nunca se incluyen en las copias. */
@@ -71,9 +76,15 @@ class AllThisData private constructor(
     val appContext: Context get() = context
     val demo4 = Phase4Demo(finance, work, database.financeDao(), database.workDao(), tasks)
     val demo5 = Phase5Demo(garage, shopping, database.garageDao(), database.shoppingDao(), database.placeDao(), tasks)
+    val demo7 = Phase7Demo(lastTime, errands, routines)
     val demo6 = Phase6Demo(family, health, home, orders, database.familyDao(), database.healthDao(), database.homeDao(), database.orderDao())
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
+
+    init {
+        // «Hecho» en el aviso de una rutina o de «toca» lo registra su nodo.
+        tasks.onDone = { id -> if (!routines.onTaskDone(id)) lastTime.onTaskDone(id) }
+    }
 
     companion object {
         @Volatile private var instance: AllThisData? = null

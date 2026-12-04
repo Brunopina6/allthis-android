@@ -78,7 +78,15 @@ data class TaskItem(
     val placeFiredAt: Long? = null,
     /** true si el texto está oculto porque su módulo dueño está bloqueado. Nunca se guarda así. */
     val masked: Boolean = false,
-)
+    /** v7: insistir cada N minutos hasta completarla (null = un solo aviso). */
+    val nagMinutes: Int? = null,
+    val nagMax: Int = 12,
+    val nagEscalate: Boolean = false,
+    val nagCount: Int = 0,
+    val nagPaused: Boolean = false,
+) {
+    val persistent: Boolean get() = nagMinutes != null
+}
 
 enum class PlaceTrigger(val label: String) { ARRIVE("Al llegar"), LEAVE("Al salir") }
 
@@ -136,6 +144,7 @@ fun TaskEntity.toModel() = TaskItem(
     id, title, notes, runCatching { TaskKind.valueOf(kind) }.getOrElse { TaskKind.TASK },
     dueAt, hasTime, priority, notify, done, doneAt, isDemo, createdAt, updatedAt,
     ownerModule, placeId, placeTrigger?.let { runCatching { PlaceTrigger.valueOf(it) }.getOrNull() }, placeFiredAt,
+    nagMinutes = nagMinutes, nagMax = nagMax, nagEscalate = nagEscalate, nagCount = nagCount, nagPaused = nagPaused,
 )
 
 fun TaskItem.toEntity() = TaskEntity(
@@ -143,6 +152,7 @@ fun TaskItem.toEntity() = TaskEntity(
     priority = priority, notify = notify, done = done, doneAt = doneAt, isDemo = isDemo,
     createdAt = createdAt, updatedAt = updatedAt,
     ownerModule = ownerModule, placeId = placeId, placeTrigger = placeTrigger?.name, placeFiredAt = placeFiredAt,
+    nagMinutes = nagMinutes, nagMax = nagMax, nagEscalate = nagEscalate, nagCount = nagCount, nagPaused = nagPaused,
 )
 
 fun NoteEntity.toModel() = Note(

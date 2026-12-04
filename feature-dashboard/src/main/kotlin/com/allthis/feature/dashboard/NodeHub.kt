@@ -62,6 +62,7 @@ internal fun nodeStyle(id: String): TileStyle {
         "agenda.reminders" -> s(AllThisIcons.Reminders, c.LavenderContainer, c.Lavender)
         "agenda.errands" -> s(AllThisIcons.Receipt, c.PeachContainer, c.Peach)
         "agenda.lasttime" -> s(AllThisIcons.History, c.BlueContainer, c.Blue)
+        "agenda.routines" -> s(AllThisIcons.Repeat, c.SageContainer, c.SageDeep)
         "agenda.goals" -> s(AllThisIcons.Trend, c.SageContainer, c.Sage)
         "agenda.daily" -> s(AllThisIcons.Today, c.YellowContainer, c.Yellow)
         "area.mind", "mind.inbox" -> s(if (id == "area.mind") AllThisIcons.Mind else AllThisIcons.Inbox, c.PeachContainer, c.Peach)

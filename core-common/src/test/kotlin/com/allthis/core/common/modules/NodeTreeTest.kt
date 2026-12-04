@@ -123,4 +123,30 @@ class HomeTilesTest {
         val ids = HomeTiles.build(setOf(ModuleIds.WORK), emptyList(), emptyList()).map { it.id }
         assertFalse(NodeIds.AREA_WORK in ids)
     }
+
+    // ---------------- Modo sencillo (A1)
+    @Test fun modoSencilloMuestraSoloLosBasicosYAbreCadaUno() {
+        val basics = listOf("agenda.calendar", "agenda.reminders", "mind.notes", "shopping.list", "tools.qr", "files.documents")
+        val tiles = HomeTiles.simple(emptySet(), basics, emptyList(), emptyList())
+        assertEquals(basics, tiles.map { it.id })
+        assertTrue(tiles.all { it.simple && !it.pinned && it.open != null })
+        assertEquals(ModuleIds.CALENDAR, tiles.first().open!!.moduleId)
+    }
+
+    @Test fun modoSencilloOmiteLoDesactivadoYNuncaQuedaVacio() {
+        val tiles = HomeTiles.simple(setOf(ModuleIds.NOTES), listOf("mind.notes", "agenda.reminders", "no.existe"), emptyList(), emptyList())
+        assertEquals(listOf("agenda.reminders"), tiles.map { it.id })
+        val none = HomeTiles.simple(setOf(ModuleIds.NOTES), listOf("mind.notes"), emptyList(), emptyList())
+        assertEquals("sin básicos usables vuelve a las áreas", HomeTiles.build(setOf(ModuleIds.NOTES), emptyList(), emptyList()).map { it.id }, none.map { it.id })
+        assertFalse(HomeTiles.simpleChoices(setOf(ModuleIds.NOTES)).any { it.id == "mind.notes" })
+    }
+
+    @Test fun nodosDeA1EstanImplementadosYAbrenSuPantalla() {
+        listOf("agenda.routines" to ModuleIds.ROUTINES, "agenda.errands" to ModuleIds.ERRANDS, "agenda.lasttime" to ModuleIds.LASTTIME, "agenda.daily" to ModuleIds.SUMMARY)
+            .forEach { (node, module) ->
+                val n = NodeTree.byId(node)!!
+                assertEquals(node, module, n.target?.moduleId)
+                assertTrue(node, n in NodeTree.usableChildren(NodeIds.AREA_AGENDA, emptySet()))
+            }
+    }
 }

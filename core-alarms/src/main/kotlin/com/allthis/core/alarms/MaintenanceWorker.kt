@@ -15,6 +15,8 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
         val data = AllThisData.get
         // Avisos de toma de las próximas 48 h (antes de reprogramar, para que entren).
         runCatching { data.health.refreshAllDoses() }
+        // Siguiente aviso de cada rutina activa.
+        runCatching { data.routines.refreshAll() }
         data.scheduler.rescheduleAll()
         data.diagnostics.prune()
         Result.success()

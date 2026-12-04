@@ -136,7 +136,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Pantallas: presentación, modelos, organizar | 🟡 | Capturas 57, 58, 59 |
 | **Motor real LiteRT-LM con Qwen3 0,6B en el Redmi** (3,6 GB de RAM, CPU) | 🟡 | Probado a mano el 2026-12-04 en la app de prueba. Carga en ~30 s; la app sube a ~1,7 GB de memoria. **Organizar**: separa bien 3 asuntos en ~90–100 s. **Preguntar**: respuestas correctas en ~45 s con los datos encontrados. **Mi día** sin elementos de hoy no usa la IA. Gemma 4 E2B no probado (2,4 GB; el móvil tiene menos RAM de la recomendada) |
 | Avisos de recordatorios en el Redmi | 🟡 | Probado a mano: el aviso llega con «Hecho» y «Posponer 10 min»; «Posponer» quita la notificación y reprograma 10 min después. Sin permiso de alarmas exactas llega con retraso (23:10 → 23:13). Faltaba pedir el permiso de notificaciones al guardar: corregido |
-| Hojas en horizontal (recordatorios, bandeja, atención) | ✅ | Se desplazan; comprobado en el Redmi. El selector de hora en horizontal corta la esfera (minutos 5–20): ⏳ |
+| Hojas en horizontal (recordatorios, bandeja, atención) | ✅ | Se desplazan; comprobado en el Redmi. El selector de hora en horizontal cortaba la esfera (minutos 5–20): corregido en 0.8.0 (entrada por teclado en pantallas bajas), sin probar aún en el Redmi |
 | Plantilla de conversación propia para Qwen | ✅ | Visto en el Redmi: la plantilla del archivo dejaba vacíos el sistema y el mensaje y el modelo se negaba («I'm sorry…»). AiCatalogTemplateTest |
 | Progreso de descarga en MB, %, velocidad y tiempo restante | ✅ | Visto en el Redmi: se quedaba en «0,0 GB de 0,6 GB» y parecía atascada (Hugging Face servía a 10–50 KB/s). AiProgressTest |
 
@@ -150,5 +150,19 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | NODE_TREE.md, MODULES, ARCHITECTURE, ROADMAP con toda la ampliación | ✅ | |
 | Prueba en el Redmi (Android 16, 3,6 GB de RAM) como app aparte `com.allthis.app.debug` | 🟡 | Arranca; Inicio por áreas, pantalla de Agenda y de Mi garaje, Cuentas atrás y Gasolineras (precios oficiales reales, orden y colores) funcionan. La pantalla de IA detecta la RAM y recomienda el modelo ligero; **el modelo no se ha descargado todavía**. La app normal (0.6.0) no se ha actualizado: falta el secreto de la clave de pruebas |
 | «Inicio» volvía a la pantalla abierta desde un área (Agenda → Cuentas atrás → Inicio mostraba Cuentas atrás) | ✅ | Visto en el Redmi; corregido y comprobado en el Redmi; prueba `homeTabReturnsHomeAfterOpeningFromArea` |
-| Ampliación integral A1–A11 | ⏳ | Ver ROADMAP.md; la sección 32 del prompt llegó cortada |
+| Ampliación integral A1–A11 | 🟡 | A1 hecha (0.8.0, abajo). A2–A11 pendientes; ver ROADMAP.md. La sección 32 del prompt llegó cortada |
+
+## Ampliación A1 (0.8.0-a1)
+| Área | Estado | Notas |
+|---|---|---|
+| Base de datos v7 (migración 6→7 no destructiva), copias y buscador | 🟡 | Phase7DataTest (buscador); MigrationTest v6→v7 y v1→v7 escritos, pero en Windows MigrationTest falla siempre por la ruta (fallo conocido): **pendiente de la CI en Linux** |
+| Lógica pura: periodos, «última vez», gestiones, horas de descanso, insistencia con límite, días de rutinas | ✅ | PlannerTest (7) |
+| «¿Cuándo fue la última vez?»: historial, periodo, «ya toca», aviso y «Hecho» en el aviso | ✅ | Phase7DataTest + captura 66 |
+| Gestiones: estados, plazos, avisos (plazo, próxima acción, sin respuesta), historial | ✅ | Phase7DataTest + captura 65 |
+| Rutinas: plantillas, pasos del día, siguiente aviso, «Hecho» en el aviso, pausa | ✅ | Phase7DataTest + captura 67 |
+| Recordatorios que insisten (repetición con límite, horas de descanso, «Dejar de insistir») | 🟡 | Lógica y datos probados (PlannerTest, Phase7DataTest); alarma `FIRE_NAG` y notificación **sin probar en el Redmi** |
+| Resumen diario de mañana y de noche (vista previa, apartados, sin módulos ocultos) | 🟡 | Phase7DataTest + captura 68; notificación diaria **sin probar en el Redmi** |
+| Modo sencillo en Inicio | ✅ | NodeTreeTest (3 nuevas) + captura 69 |
+| Ejemplos de A1 marcados, sin avisos y eliminables | ✅ | Phase7DataTest |
+| «Hecho» desde la notificación de un recordatorio en el Redmi | ⏳ | El aviso pospuesto volvió a sonar a las 00:28, pero el móvil estaba bloqueado: en la pantalla de bloqueo AllThis oculta el contenido y los botones. Falta pulsarlo con el móvil desbloqueado |
 

@@ -122,4 +122,39 @@ class MigrationTest {
         val db = helper.runMigrationsAndValidate("mig15.db", 6, true, *AllThisDatabase.MIGRATIONS)
         db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
     }
+
+    @Test fun `v6 a v7 conserva las tareas y crea última vez, gestiones y rutinas`() {
+        helper.createDatabase("mig7.db", 6).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,dueAt,hasTime,priority,notify,done,isDemo,createdAt,updatedAt,ownerModule) VALUES (5,'Llamar','x','REMINDER',100,1,0,1,0,0,0,0,'health')")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig7.db", 7, true, Migrations.M6_7)
+        // La tarea existente sigue igual y sin insistencia (valores por defecto).
+        db.query("SELECT title, ownerModule, nagMinutes, nagMax, nagCount, nagPaused, nagEscalate FROM tasks WHERE id = 5").use {
+            it.moveToFirst()
+            assertEquals("Llamar", it.getString(0)); assertEquals("health", it.getString(1))
+            assertEquals(true, it.isNull(2)); assertEquals(12, it.getInt(3)); assertEquals(0, it.getInt(4)); assertEquals(0, it.getInt(5)); assertEquals(0, it.getInt(6))
+        }
+        db.execSQL("PRAGMA foreign_keys = ON")
+        db.execSQL("INSERT INTO last_time_items (id,title,category,notify,note,archived,isDemo,createdAt,updatedAt) VALUES (1,'Cambiar sábanas','',0,'',0,0,0,0)")
+        db.execSQL("INSERT INTO last_time_logs (itemId,date,note,createdAt) VALUES (1,'2026-12-01','',0)")
+        db.execSQL("INSERT INTO errands (id,title,status,priority,organism,fileNumber,contact,nextAction,documentIds,note,isDemo,createdAt,updatedAt) VALUES (1,'Beca','WAITING','HIGH','','','','','','',0,0,0)")
+        db.execSQL("INSERT INTO errand_logs (errandId,at,text) VALUES (1,0,'Presentada')")
+        db.execSQL("INSERT INTO routines (id,name,kind,days,minute,notify,active,isDemo,createdAt,updatedAt) VALUES (1,'Mañana','MORNING',127,450,1,1,0,0,0)")
+        db.execSQL("INSERT INTO routine_steps (routineId,title,sortOrder) VALUES (1,'Agua',0)")
+        db.execSQL("INSERT INTO routine_runs (routineId,date,doneSteps) VALUES (1,'2026-12-04','1')")
+        db.execSQL("DELETE FROM last_time_items"); db.execSQL("DELETE FROM errands"); db.execSQL("DELETE FROM routines")
+        for (t in listOf("last_time_logs", "errand_logs", "routine_steps", "routine_runs")) {
+            db.query("SELECT COUNT(*) FROM $t").use { it.moveToFirst(); assertEquals("$t en cascada", 0, it.getInt(0)) }
+        }
+    }
+
+    @Test fun `v1 a v7 en cadena`() {
+        helper.createDatabase("mig17.db", 1).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (1,'Pan','','TASK',0,0,0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig17.db", 7, true, *AllThisDatabase.MIGRATIONS)
+        db.query("SELECT title, nagMax FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)); assertEquals(12, it.getInt(1)) }
+    }
 }

@@ -70,6 +70,7 @@ import com.allthis.core.designsystem.component.AllThisMark
 import com.allthis.core.designsystem.component.ChoiceChips
 import com.allthis.core.designsystem.component.FormSection
 import com.allthis.core.designsystem.component.IconBadge
+import com.allthis.core.designsystem.component.TimePill
 import com.allthis.core.designsystem.component.Pill
 import com.allthis.core.designsystem.component.ScreenTopBar
 import com.allthis.core.designsystem.component.SubtleButton
@@ -165,6 +166,14 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
                 ChoiceChips(listOf(5, 10, 15, 30, 60), p.snoozeMinutes, { "$it min" }, vm::setSnooze)
                 Spacer(Modifier.size(8.dp))
                 SwitchRow("Ocultar contenido en pantalla bloqueada", p.hideSensitiveOnLockScreen, vm::setHideSensitive, subtitle = "Las notificaciones muestran solo «AllThis» hasta desbloquear")
+                SwitchRow("Horas de descanso", p.quietEnabled, { vm.setQuietHours(it, p.quietStart, p.quietEnd) },
+                    subtitle = "Los recordatorios que insisten no repiten en esta franja. El primer aviso de cada tarea sí suena a su hora")
+                if (p.quietEnabled) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("De", style = MaterialTheme.typography.bodyLarge)
+                    TimePill(p.quietStart, { vm.setQuietHours(true, it, p.quietEnd) }, title = "Empieza el descanso")
+                    Text("a", style = MaterialTheme.typography.bodyLarge)
+                    TimePill(p.quietEnd, { vm.setQuietHours(true, p.quietStart, it) }, title = "Acaba el descanso")
+                }
             }
         }
         item {
@@ -195,6 +204,18 @@ fun CustomizeHomeScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { 
     val p by vm.prefs.collectAsStateWithLifecycle()
     SettingsScaffold("Personalizar inicio", onBack, AllThisIcons.Tune) {
         item {
+            FormSection("Modo sencillo") {
+                SwitchRow("Modo sencillo", p.simpleMode, vm::setSimpleMode,
+                    subtitle = "Inicio muestra solo los apartados básicos que elijas, cada uno a un toque. Todo lo demás sigue en su sitio y no se borra nada")
+                if (p.simpleMode) {
+                    Text("Apartados en Inicio", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp))
+                    HomeTiles.simpleChoices(p.disabledModules).forEach { n ->
+                        SwitchRow(n.name, n.id in p.simpleNodes, { on -> vm.setSimpleNode(p.simpleNodes, n.id, on) })
+                    }
+                }
+            }
+        }
+        item {
             FormSection("Tarjetas de la pantalla principal") {
                 p.homeOrder.forEachIndexed { i, s ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -209,6 +230,7 @@ fun CustomizeHomeScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { 
         }
         item {
             val tiles = HomeTiles.build(p.disabledModules, p.pinnedNodes, p.tileOrder)
+            if (p.simpleMode) return@item
             val ids = tiles.map { it.id }
             FormSection("Orden de los accesos") {
                 tiles.forEachIndexed { i, t ->

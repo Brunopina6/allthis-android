@@ -1,6 +1,33 @@
 # Changelog
 
-## Sin publicar
+## 0.8.0-a1 – 2026-12-05
+Bloque A1 de la ampliación (Agenda y base de uso). Todo funciona en el móvil, sin cuentas ni servicios de pago.
+- Base de datos v7 (migración 6→7 no destructiva): tablas nuevas para «última vez», gestiones y rutinas, y columnas de insistencia en las tareas. Todo entra en las copias de seguridad y en el buscador.
+- **Modo sencillo** (Personalizar inicio): Inicio muestra solo los apartados básicos que elijas (por defecto Calendario, Recordatorios, Notas, Compra, Lector QR y Documentos), cada uno a un toque. No desactiva ni borra nada.
+- **Recordatorios que insisten**: «Insistir hasta completar» cada 5 min, 15 min, hora o día, con un límite de repeticiones. Nunca insisten en las **horas de descanso** (Ajustes › Avisos, por defecto de 22:00 a 08:00). Cerrar la notificación no la completa. «Dejar de insistir» está en la notificación y en el editor.
+- **Rutinas** (nuevo nodo NODE-RUT): plantillas de mañana, noche, trabajo, limpieza, estudio, deporte y fin de semana, o rutinas propias. Cada rutina tiene días, hora y pasos que se marcan cada día, una cápsula de progreso y días completados de la semana. El aviso puede insistir, y «Hecho» en el aviso completa la rutina.
+- **¿Cuándo fue la última vez?** (NODE-ULT):
+  - para lo que se hace de vez en cuando;
+  - «hace 2 semanas», periodo («cada 3 meses») y estado «ya toca»;
+  - «lo he hecho hoy» u otro día, historial con media y archivar;
+  - aviso opcional a las 10:00 del día que toca; «Hecho» en el aviso lo anota.
+- **Gestiones pendientes** (NODE-GES):
+  - estados (por empezar, preparando, presentada, esperando respuesta, en trámite, resuelta, cancelada) con cápsula de progreso;
+  - prioridad, plazo límite, expediente, contacto, próxima acción con fecha e historial de anotaciones;
+  - avisos 3 días antes del plazo, el día de la próxima acción y cuando pasan los días sin respuesta.
+- **Resumen diario** (NODE-RES):
+  - de mañana y de noche, a la hora que elijas, desactivado hasta que lo actives;
+  - apartados configurables, con vista previa en la app;
+  - hecho con reglas en el móvil (sin IA ni red) y solo con datos de AllThis; los módulos desactivados o protegidos no aparecen;
+  - el tiempo, el correo y el precio de la luz llegarán con sus nodos.
+- Datos de ejemplo de A1 marcados como ejemplo y sin avisos. Se eliminan desde Ajustes.
+- Corregido (visto en el Redmi): con el móvil en horizontal el reloj del selector de hora no cabía y se cortaban los minutos. Ahora en pantallas bajas se escribe la hora con el teclado (recordatorios, cuentas atrás y los nuevos selectores).
+- Baldosas de Inicio con nombre corto cuando se fija un apartado («Recordatorios», «Compra», «Lector QR»…).
+- Pruebas nuevas:
+  - Phase7DataTest (10, con base de datos real);
+  - PlannerTest de la lógica pura;
+  - 3 del árbol y del modo sencillo;
+  - A1ScreenshotTest (5 capturas, 65–69).
 - Recordatorios (visto en el Redmi): al crear uno nuevo nunca se pedía el permiso de notificaciones porque «Avisarme» ya viene activado; el aviso se guardaba pero no se veía. Ahora se pide al guardar.
 - Con el móvil en horizontal, la hoja de «Nueva tarea o recordatorio» no se podía desplazar y no se llegaba a la fecha, la hora ni a «Guardar». Ahora se desplaza (también la de la Bandeja y la de «Necesita tu atención»).
 - **IA local probada en el Redmi y corregida.** Con el Qwen3 0,6B la IA no funcionaba: la plantilla de conversación incluida en el modelo dejaba vacíos las instrucciones y el texto, y el modelo respondía «I'm sorry, but I can't assist with that». Ahora AllThis usa su propia plantilla para Qwen. En el Redmi «Organizar» separa bien los asuntos (~1,5 min) y «Preguntar» responde con tus datos (~45 s).

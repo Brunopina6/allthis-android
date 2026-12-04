@@ -12,7 +12,7 @@
 ## Ampliación integral (prompt de 2026-12-04, ver docs/PROMPT_AMPLIACION.md)
 Cada punto entra como subnodo de su área (NODE_TREE.md), con pruebas y sin simular nada. El orden es orientativo: primero lo que no necesita servicios ni cuentas externas.
 
-- **A1 · Base de uso:** modo sencillo y avanzado; recordatorios persistentes y rutinas (Agenda); «¿Cuándo fue la última vez?»; gestiones pendientes; resumen diario de mañana y de noche.
+- **A1 · Base de uso (hecha, 0.8.0):** modo sencillo y avanzado; recordatorios persistentes y rutinas (Agenda); «¿Cuándo fue la última vez?»; gestiones pendientes; resumen diario de mañana y de noche.
 - **A2 · Herramientas sin conexión:** escáner QR premium (códigos de barras, historial, favoritos, desde fotos, vista previa segura); generador QR (Wi-Fi, contacto, web, evento); calculadoras y conversores; temporizadores y pomodoro; PDF (unir, dividir, comprimir, firma visual) e imágenes (quitar ubicación); grabadora con transcripción local; traductor sin conexión (si hay modelo libre y gratuito).
 - **A3 · Mi garaje ampliado:** varios avisos de ITV configurables, mantenimiento por km, coste por km, documentación del coche con OCR; aparcamiento por Bluetooth del coche (guardar dónde aparcaste, parquímetro); trayectos laborales y personales; avisos de bajada de precio y ahorro descontando el desplazamiento.
 - **A4 · Hogar y compras:** dónde guardé las cosas (fotos, etiquetas, NFC); objetos prestados; suministros (luz, gas, agua; precio de la luz si hay fuente oficial gratuita; lecturas con OCR); despensa con caducidades, recetas y menú semanal; compras inteligentes (comparar supermercados, lista de deseos con precio objetivo); plantas y jardín.

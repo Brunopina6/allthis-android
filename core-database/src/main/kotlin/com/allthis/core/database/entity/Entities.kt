@@ -94,6 +94,16 @@ data class TaskEntity(
     val placeTrigger: String? = null,
     /** v5: último aviso por ubicación (evita repetirlo al entrar y salir varias veces). */
     val placeFiredAt: Long? = null,
+    /** v7: insistir cada N minutos hasta completarla (null = un solo aviso). */
+    val nagMinutes: Int? = null,
+    /** v7: límite de repeticiones (nunca infinito). */
+    @ColumnInfo(defaultValue = "12") val nagMax: Int = 12,
+    /** v7: más frecuente con cada repetición. */
+    @ColumnInfo(defaultValue = "0") val nagEscalate: Boolean = false,
+    /** v7: veces que ya ha insistido desde su hora. */
+    @ColumnInfo(defaultValue = "0") val nagCount: Int = 0,
+    /** v7: insistencia en pausa (avisa a su hora, pero no repite). */
+    @ColumnInfo(defaultValue = "0") val nagPaused: Boolean = false,
 )
 
 @Entity(tableName = "notes", indices = [Index("updatedAt")])

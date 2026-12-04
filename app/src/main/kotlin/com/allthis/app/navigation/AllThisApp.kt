@@ -136,6 +136,10 @@ object Routes {
     const val HOME_INVENTORY = "home-inventory"
     const val ORDERS = "orders"
     const val AI = "ai"
+    const val LASTTIME = "lasttime"
+    const val ERRANDS = "errands"
+    const val ROUTINES = "routines"
+    const val SUMMARY = "summary"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -206,6 +210,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.ORDERS -> nav.navigate(Routes.ORDERS) { launchSingleTop = true }
                 ModuleIds.AI -> nav.navigate(Routes.AI) { launchSingleTop = true }
                 ModuleIds.FAMILY -> nav.navigate(Routes.FAMILY) { launchSingleTop = true }
+                ModuleIds.SUMMARY -> nav.navigate(Routes.SUMMARY) { launchSingleTop = true }
+                ModuleIds.ROUTINES -> nav.navigate(Routes.ROUTINES) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -232,6 +238,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.HOME -> nav.navigate(Routes.HOME_INVENTORY)
             ModuleIds.ORDERS -> nav.navigate(Routes.ORDERS)
             ModuleIds.AI -> nav.navigate(Routes.AI)
+            ModuleIds.LASTTIME -> nav.navigate(Routes.LASTTIME)
+            ModuleIds.ERRANDS -> nav.navigate(Routes.ERRANDS)
+            ModuleIds.ROUTINES -> nav.navigate(Routes.ROUTINES)
+            ModuleIds.SUMMARY -> nav.navigate(Routes.SUMMARY)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -376,6 +386,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.HEALTH) { Guard(ModuleIds.HEALTH) { com.allthis.feature.health.HealthScreen(onBack = back, openSecurity = { nav.navigate(Routes.SECURITY) }) } }
             composable(Routes.HOME_INVENTORY) { Guard(ModuleIds.HOME) { com.allthis.feature.home.HomeInventoryScreen(onBack = back) } }
             composable(Routes.ORDERS) { Guard(ModuleIds.ORDERS) { com.allthis.feature.orders.OrdersScreen(onBack = back) } }
+            composable(Routes.LASTTIME) { Guard(ModuleIds.LASTTIME) { com.allthis.feature.planner.LastTimeScreen(onBack = back) } }
+            composable(Routes.ERRANDS) { Guard(ModuleIds.ERRANDS) { com.allthis.feature.planner.ErrandsScreen(onBack = back) } }
+            composable(Routes.ROUTINES) { Guard(ModuleIds.ROUTINES) { com.allthis.feature.planner.RoutinesScreen(onBack = back) } }
+            composable(Routes.SUMMARY) { Guard(ModuleIds.SUMMARY) { com.allthis.feature.planner.SummaryScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

@@ -129,6 +129,7 @@ internal object AlarmHandler {
         val t = data.tasks.get(taskId) ?: return
         if (t.done || (!t.notify && placeText == null)) return
         val prefs = data.prefs.current()
+        val nags = placeText == null && t.persistent && !t.nagPaused
         val hidden = tasksProtected(data, t)
         val uri = { a: String -> android.net.Uri.parse("allthis://$a/$taskId") }
         val extras: Intent.() -> Unit = { putExtra(AlarmContract.EXTRA_TASK_ID, taskId) }
@@ -143,12 +144,42 @@ internal object AlarmHandler {
                 actions = listOf(
                     AllThisNotifications.Action("Hecho", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_DONE, uri("taskdone"), extras)),
                     AllThisNotifications.Action("Posponer ${prefs.snoozeMinutes} min", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_SNOOZE, uri("tasksnooze"), extras)),
-                ),
+                ) + if (nags) listOf(AllThisNotifications.Action("Dejar de insistir", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_PAUSE, uri("taskpause"), extras))) else emptyList(),
                 hideOnLockScreen = prefs.hideSensitiveOnLockScreen,
                 modules = taskModules(t),
             ),
         )
-        data.diagnostics.log("NODE-REM", if (shown) "INFO" else "WARN", "task #$taskId fired shown=$shown")
+        data.diagnostics.log("NODE-REM", if (shown) "INFO" else "WARN", "task #$taskId fired shown=$shown nag=${if (nags) t.nagCount else -1}")
+        // Cerrar la notificación no la completa ni la pospone: si insiste, vuelve a avisar hasta el límite.
+        if (nags) AndroidReminderScheduler(context).nagAfterFire(t)
+    }
+
+    /**
+     * NODE-RES · Resumen diario. Sin datos de módulos protegidos ni desactivados (ni de sus avisos).
+     * Con la pantalla bloqueada se ve solo el título si así está configurado.
+     */
+    suspend fun showSummary(context: Context, kindName: String?) {
+        val data = AllThisData.get
+        val kind = com.allthis.core.data.repository.SummaryKind.entries.firstOrNull { it.name == kindName } ?: return
+        val prefs = data.prefs.current()
+        val hidden = prefs.disabledModules + runCatching { data.access.protectedModules() }.getOrDefault(com.allthis.core.common.modules.ModuleCatalog.all.map { it.id }.toSet())
+        val blocks = data.summary.build(kind, java.time.LocalDateTime.now(), hidden, prefs.summaryOff)
+        val nid = AlarmContract.notificationIdForSummary(kind.name)
+        val shown = AllThisNotifications.show(
+            context,
+            AllThisNotifications.Content(
+                id = nid, title = kind.label, text = com.allthis.core.data.repository.DailySummaryBuilder.long(blocks).ifBlank { com.allthis.core.data.repository.DailySummaryBuilder.short(blocks) },
+                alarm = false, vibrate = false, soundUri = null,
+                contentIntent = AlarmContract.openApp(context, android.net.Uri.parse("allthis://summary/${kind.name}")) {
+                    putExtra("com.allthis.OPEN_MODULE", com.allthis.core.common.modules.ModuleIds.SUMMARY)
+                },
+                hideOnLockScreen = prefs.hideSensitiveOnLockScreen,
+                category = androidx.core.app.NotificationCompat.CATEGORY_RECOMMENDATION,
+                modules = blocks.map { it.section.module }.distinct(),
+            ),
+        )
+        data.diagnostics.log("NODE-RES", if (shown) "INFO" else "WARN", "summary ${kind.name} blocks=${blocks.size} shown=$shown")
+        AndroidReminderScheduler(context).scheduleSummaries()
     }
 
     /**

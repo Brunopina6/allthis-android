@@ -468,6 +468,13 @@ private fun tileLabel(t: HomeTile) = when (t.id) {
     "area.ai" -> "IA"
     "area.automations" -> "Automatizar"
     "area.tools" -> "Herramientas"
+    // Subnodos sueltos (fijados o en modo sencillo): nombre corto para que quepa en la baldosa.
+    "agenda.reminders" -> "Recordatorios"
+    "shopping.list" -> "Compra"
+    "tools.qr" -> "Lector QR"
+    "agenda.lasttime" -> "Última vez"
+    "agenda.errands" -> "Gestiones"
+    "agenda.daily" -> "Resumen"
     else -> t.node.name
 }
 

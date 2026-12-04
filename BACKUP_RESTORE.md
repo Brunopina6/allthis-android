@@ -1,7 +1,7 @@
 # Copia de seguridad y restauración (nodo NODE-BKP, módulo `core-backup`)
 
 ## Qué se copia
-Base de datos completa (acontecimientos, avisos, ciclos, tareas, notas, documentos, bandeja, historial de búsqueda, finanzas —movimientos, categorías, reglas, presupuestos, tickets, suscripciones, préstamos— y trabajo —empleos, turnos, horas extra, nóminas, ausencias—),
+Base de datos completa (acontecimientos, avisos, ciclos, tareas, notas, documentos, bandeja, historial de búsqueda, finanzas —movimientos, categorías, reglas, presupuestos, tickets, suscripciones, préstamos— trabajo —empleos, turnos, horas extra, nóminas, ausencias—, y la Agenda ampliada —«última vez» con su historial, gestiones con su historial, rutinas con sus pasos y días hechos—),
 archivos importados y escaneados, fotos de acontecimientos, documentos de la bóveda y preferencias de la app.
 No se copian: ajustes de seguridad del teléfono (bloqueo, huella, ventana segura), claves del Keystore ni el registro de diagnóstico.
 El índice del buscador se regenera solo.

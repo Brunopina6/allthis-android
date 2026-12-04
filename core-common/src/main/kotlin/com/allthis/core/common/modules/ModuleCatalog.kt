@@ -39,6 +39,10 @@ object ModuleIds {
     const val HOME = "home"
     const val ORDERS = "orders"
     const val AI = "ai"
+    const val LASTTIME = "lasttime"
+    const val ERRANDS = "errands"
+    const val ROUTINES = "routines"
+    const val SUMMARY = "summary"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -70,6 +74,11 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.ORDERS, "NODE-PED", "Pedidos, garantías y devoluciones", ":feature-orders", 6, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor("organize", "NODE-ORG", "Lógica de organización (fase 6)", ":core-organize", 6, ModuleStatus.IMPLEMENTED, false, canDisable = false),
         ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":feature-ai", 7, ModuleStatus.IMPLEMENTED, true),
+        // Ampliación A1 (Agenda)
+        ModuleDescriptor(ModuleIds.ROUTINES, "NODE-RUT", "Rutinas", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
+        ModuleDescriptor(ModuleIds.LASTTIME, "NODE-ULT", "¿Cuándo fue la última vez?", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.ERRANDS, "NODE-GES", "Gestiones pendientes", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.SUMMARY, "NODE-RES", "Resumen diario", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

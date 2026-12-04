@@ -50,6 +50,11 @@ import com.allthis.core.database.entity.TaskEntity
         com.allthis.core.database.entity.HealthAppointmentEntity::class, com.allthis.core.database.entity.HealthRecordEntity::class,
         com.allthis.core.database.entity.HomeItemEntity::class, com.allthis.core.database.entity.HomeMaintenanceEntity::class,
         com.allthis.core.database.entity.HomeLogEntity::class, com.allthis.core.database.entity.OrderEntity::class,
+        // v7: última vez, gestiones y rutinas (y columnas de insistencia en tasks)
+        com.allthis.core.database.entity.LastTimeItemEntity::class, com.allthis.core.database.entity.LastTimeLogEntity::class,
+        com.allthis.core.database.entity.ErrandEntity::class, com.allthis.core.database.entity.ErrandLogEntity::class,
+        com.allthis.core.database.entity.RoutineEntity::class, com.allthis.core.database.entity.RoutineStepEntity::class,
+        com.allthis.core.database.entity.RoutineRunEntity::class,
     ],
     version = AllThisDatabase.VERSION,
     exportSchema = true,
@@ -72,9 +77,12 @@ abstract class AllThisDatabase : RoomDatabase() {
     abstract fun healthDao(): com.allthis.core.database.dao.HealthDao
     abstract fun homeDao(): com.allthis.core.database.dao.HomeDao
     abstract fun orderDao(): com.allthis.core.database.dao.OrderDao
+    abstract fun lastTimeDao(): com.allthis.core.database.dao.LastTimeDao
+    abstract fun errandDao(): com.allthis.core.database.dao.ErrandDao
+    abstract fun routineDao(): com.allthis.core.database.dao.RoutineDao
 
     companion object {
-        const val VERSION = 6
+        const val VERSION = 7
         const val NAME = "allthis.db"
 
         fun create(context: Context): AllThisDatabase =
@@ -83,7 +91,7 @@ abstract class AllThisDatabase : RoomDatabase() {
                 .addMigrations(*MIGRATIONS)
                 .build()
 
-        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4, Migrations.M4_5, Migrations.M5_6)
+        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4, Migrations.M4_5, Migrations.M5_6, Migrations.M6_7)
 
         fun inMemory(context: Context): AllThisDatabase =
             Room.inMemoryDatabaseBuilder(context, AllThisDatabase::class.java).allowMainThreadQueries().build()

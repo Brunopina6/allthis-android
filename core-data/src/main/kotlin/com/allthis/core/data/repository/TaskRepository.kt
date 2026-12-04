@@ -36,7 +36,10 @@ class TaskRepository(
         val now = clock.now()
         val prev = if (task.id != 0L) dao.get(task.id) else null
         // Una tarea mostrada con el texto oculto conserva su texto real al guardarse.
-        val real = if (task.masked && prev != null) task.copy(title = prev.title, notes = prev.notes, masked = false) else task.copy(masked = false)
+        val base = if (task.masked && prev != null) task.copy(title = prev.title, notes = prev.notes, masked = false) else task.copy(masked = false)
+        // Nueva hora, reabierta o sin insistencia: la cuenta de repeticiones vuelve a cero.
+        val restart = prev == null || prev.dueAt != base.dueAt || prev.done != base.done || base.nagMinutes == null
+        val real = if (restart) base.copy(nagCount = 0) else base.copy(nagCount = prev!!.nagCount)
         val id = dao.upsert(real.copy(createdAt = prev?.createdAt ?: now, updatedAt = now).toEntity())
             .let { if (task.id != 0L) task.id else it }
         scheduler().cancelTask(id)
@@ -45,16 +48,29 @@ class TaskRepository(
         return id
     }
 
+    /** Al completar una tarea con dueño (rutina, «toca» de la última vez), su nodo lo registra. */
+    @Volatile var onDone: (suspend (Long) -> Unit)? = null
+
     suspend fun setDone(id: Long, done: Boolean) {
         val now = clock.now()
         dao.setDone(id, done, if (done) now else null, now)
         if (done) scheduler().cancelTask(id) else scheduler().scheduleTask(id)
+        if (done) runCatching { onDone?.invoke(id) }
     }
 
     /** Posponer: mueve la hora del aviso sin completar la tarea. */
     suspend fun snooze(id: Long, minutes: Int) {
         val now = clock.now()
         dao.reschedule(id, now + minutes * 60_000L, now)
+        scheduler().scheduleTask(id)
+    }
+
+    /** Anota cuántas veces ha insistido ya (lo llama el nodo de alarmas). */
+    suspend fun setNagCount(id: Long, count: Int) = dao.setNagCount(id, count)
+
+    /** Pausar la insistencia: sigue avisando a su hora, pero no repite. Reanudar vuelve a programarla. */
+    suspend fun setNagPaused(id: Long, paused: Boolean) {
+        dao.setNagPaused(id, paused, clock.now())
         scheduler().scheduleTask(id)
     }
 

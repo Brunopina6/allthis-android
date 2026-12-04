@@ -37,6 +37,20 @@ data class UserPrefs(
     val tileOrder: List<String> = emptyList(),
     /** Subnodos fijados en Inicio (ids de NodeTree), en el orden en que se fijaron. */
     val pinnedNodes: List<String> = emptyList(),
+    /** Modo sencillo: Inicio muestra solo los apartados básicos elegidos ([simpleNodes]) en vez de todas las áreas. */
+    val simpleMode: Boolean = false,
+    val simpleNodes: List<String> = DEFAULT_SIMPLE_NODES,
+    /** Horas de descanso: los recordatorios persistentes no insisten en esta franja (minutos del día). */
+    val quietEnabled: Boolean = true,
+    val quietStart: Int = 22 * 60,
+    val quietEnd: Int = 8 * 60,
+    /** Resumen diario (desactivado hasta que el usuario lo activa). */
+    val summaryMorning: Boolean = false,
+    val summaryMorningMinute: Int = 8 * 60,
+    val summaryEvening: Boolean = false,
+    val summaryEveningMinute: Int = 21 * 60,
+    /** Apartados del resumen que el usuario ha quitado. */
+    val summaryOff: Set<String> = emptySet(),
     val hideSensitiveOnLockScreen: Boolean = true,
     val onboardingDone: Boolean = false,
 )
@@ -54,6 +68,16 @@ class PreferencesRepository(private val context: Context) {
         val hidden = stringSetPreferencesKey("hidden_sections")
         val tileOrder = stringPreferencesKey("tile_order")
         val pinned = stringPreferencesKey("pinned_nodes")
+        val simpleMode = booleanPreferencesKey("simple_mode")
+        val simpleNodes = stringPreferencesKey("simple_nodes")
+        val quietEnabled = booleanPreferencesKey("quiet_enabled")
+        val quietStart = intPreferencesKey("quiet_start")
+        val quietEnd = intPreferencesKey("quiet_end")
+        val sumMorning = booleanPreferencesKey("summary_morning")
+        val sumMorningMin = intPreferencesKey("summary_morning_minute")
+        val sumEvening = booleanPreferencesKey("summary_evening")
+        val sumEveningMin = intPreferencesKey("summary_evening_minute")
+        val sumOff = stringSetPreferencesKey("summary_off")
         val sensitive = booleanPreferencesKey("hide_sensitive")
         val onboarding = booleanPreferencesKey("onboarding_done")
     }
@@ -71,6 +95,16 @@ class PreferencesRepository(private val context: Context) {
             hiddenSections = (p[K.hidden] ?: emptySet()).mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet(),
             tileOrder = p[K.tileOrder]?.split(',')?.filter { it.isNotBlank() } ?: emptyList(),
             pinnedNodes = p[K.pinned]?.split(',')?.filter { it.isNotBlank() } ?: emptyList(),
+            simpleMode = p[K.simpleMode] ?: false,
+            simpleNodes = p[K.simpleNodes]?.split(',')?.filter { it.isNotBlank() } ?: DEFAULT_SIMPLE_NODES,
+            quietEnabled = p[K.quietEnabled] ?: true,
+            quietStart = p[K.quietStart] ?: (22 * 60),
+            quietEnd = p[K.quietEnd] ?: (8 * 60),
+            summaryMorning = p[K.sumMorning] ?: false,
+            summaryMorningMinute = p[K.sumMorningMin] ?: (8 * 60),
+            summaryEvening = p[K.sumEvening] ?: false,
+            summaryEveningMinute = p[K.sumEveningMin] ?: (21 * 60),
+            summaryOff = p[K.sumOff] ?: emptySet(),
             hideSensitiveOnLockScreen = p[K.sensitive] ?: true,
             onboardingDone = p[K.onboarding] ?: false,
         )
@@ -123,9 +157,26 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setTileOrder(order: List<String>) = context.allThisPrefs.edit { it[K.tileOrder] = order.joinToString(",") }
 
+    suspend fun setSimpleMode(v: Boolean) = context.allThisPrefs.edit { it[K.simpleMode] = v }
+    suspend fun setSimpleNodes(ids: List<String>) = context.allThisPrefs.edit { it[K.simpleNodes] = ids.joinToString(",") }
+    suspend fun setQuietHours(enabled: Boolean, start: Int, end: Int) = context.allThisPrefs.edit {
+        it[K.quietEnabled] = enabled; it[K.quietStart] = start.coerceIn(0, 1439); it[K.quietEnd] = end.coerceIn(0, 1439)
+    }
+    suspend fun setSummary(morning: Boolean, morningMinute: Int, evening: Boolean, eveningMinute: Int) = context.allThisPrefs.edit {
+        it[K.sumMorning] = morning; it[K.sumMorningMin] = morningMinute.coerceIn(0, 1439)
+        it[K.sumEvening] = evening; it[K.sumEveningMin] = eveningMinute.coerceIn(0, 1439)
+    }
+    suspend fun setSummarySection(key: String, on: Boolean) = context.allThisPrefs.edit {
+        val cur = it[K.sumOff] ?: emptySet()
+        it[K.sumOff] = if (on) cur - key else cur + key
+    }
+
     /** Fija o quita un subnodo de Inicio. No toca ningún dato del módulo. */
     suspend fun setNodePinned(nodeId: String, pinned: Boolean) = context.allThisPrefs.edit {
         val cur = it[K.pinned]?.split(',')?.filter { s -> s.isNotBlank() } ?: emptyList()
         it[K.pinned] = (if (pinned) (cur - nodeId) + nodeId else cur - nodeId).joinToString(",")
     }
 }
+
+/** Básicos del modo sencillo (ids de NodeTree): calendario, recordatorios, notas, compra, lector QR y archivos. */
+val DEFAULT_SIMPLE_NODES = listOf("agenda.calendar", "agenda.reminders", "mind.notes", "shopping.list", "tools.qr", "files.documents")

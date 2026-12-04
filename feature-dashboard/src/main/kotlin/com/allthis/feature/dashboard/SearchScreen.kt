@@ -132,6 +132,9 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
             SearchCategory.HEALTH -> actions.openModule(com.allthis.core.common.modules.ModuleIds.HEALTH)
             SearchCategory.HOME -> actions.openModule(com.allthis.core.common.modules.ModuleIds.HOME)
             SearchCategory.ORDERS -> actions.openModule(com.allthis.core.common.modules.ModuleIds.ORDERS)
+            SearchCategory.ERRANDS -> actions.openModule(com.allthis.core.common.modules.ModuleIds.ERRANDS)
+            SearchCategory.LASTTIME -> actions.openModule(com.allthis.core.common.modules.ModuleIds.LASTTIME)
+            SearchCategory.ROUTINES -> actions.openModule(com.allthis.core.common.modules.ModuleIds.ROUTINES)
         }
     }
     val locked by vm.locked.collectAsStateWithLifecycle()
@@ -216,6 +219,9 @@ fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { Searc
                                     SearchCategory.HEALTH -> IconBadge(if (h.kind == "med") AllThisIcons.Medication else AllThisIcons.Health, AllThisColors.PinkContainer, AllThisColors.Pink, size = 38.dp)
                                     SearchCategory.HOME -> IconBadge(if (h.kind == "item") AllThisIcons.Inventory else AllThisIcons.Build, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
                                     SearchCategory.ORDERS -> IconBadge(AllThisIcons.Delivery, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 38.dp)
+                                    SearchCategory.ERRANDS -> IconBadge(AllThisIcons.Files, AllThisColors.PeachContainer, AllThisColors.Peach, size = 38.dp)
+                                    SearchCategory.LASTTIME -> IconBadge(AllThisIcons.Reminders, AllThisColors.TealContainer, AllThisColors.Teal, size = 38.dp)
+                                    SearchCategory.ROUTINES -> IconBadge(AllThisIcons.Reminders, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -238,6 +244,7 @@ private fun shortLabel(c: SearchCategory) = when (c) {
     SearchCategory.FINANCE -> "Finanzas"; SearchCategory.WORK -> "Trabajo"
     SearchCategory.MOBILITY -> "Garaje"; SearchCategory.SHOPPING -> "Compra"; SearchCategory.PLACES -> "Lugares"
     SearchCategory.FAMILY -> "Familia"; SearchCategory.HEALTH -> "Salud"; SearchCategory.HOME -> "Hogar"; SearchCategory.ORDERS -> "Pedidos"
+    SearchCategory.ERRANDS -> "Gestiones"; SearchCategory.LASTTIME -> "Última vez"; SearchCategory.ROUTINES -> "Rutinas"
 }
 
 private fun financeIcon(kind: String?) = when (kind) {

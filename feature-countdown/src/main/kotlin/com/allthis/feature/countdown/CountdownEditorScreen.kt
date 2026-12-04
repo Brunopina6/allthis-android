@@ -41,7 +41,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
@@ -237,7 +236,7 @@ fun CountdownEditorScreen(
             onDismissRequest = { showTime = false },
             confirmButton = { TextButton({ vm.update { it.copy(time = LocalTime.of(state.hour, state.minute)) }; showTime = false }) { Text("Aceptar") } },
             dismissButton = { TextButton({ showTime = false }) { Text("Cancelar") } },
-            text = { TimePicker(state) },
+            text = { com.allthis.core.designsystem.component.AdaptiveTimePicker(state) },
         )
     }
     if (showCustom) CustomAlertDialog(onDismiss = { showCustom = false }, onAdd = { n, u -> vm.addCustomAlert(n, u); showCustom = false })
@@ -299,7 +298,7 @@ private fun AlertEditorRow(
             onDismissRequest = { pickTime = false },
             confirmButton = { TextButton({ onTime(state.hour * 60 + state.minute); pickTime = false }) { Text("Aceptar") } },
             dismissButton = { TextButton({ onTime(null); pickTime = false }) { Text("Hora del evento") } },
-            text = { TimePicker(state) },
+            text = { com.allthis.core.designsystem.component.AdaptiveTimePicker(state) },
         )
     }
 }

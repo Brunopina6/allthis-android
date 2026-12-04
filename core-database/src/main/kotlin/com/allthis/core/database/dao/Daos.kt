@@ -98,8 +98,15 @@ interface TaskDao {
     @Query("UPDATE tasks SET done = :done, doneAt = :doneAt, updatedAt = :now WHERE id = :id")
     suspend fun setDone(id: Long, done: Boolean, doneAt: Long?, now: Long)
 
-    @Query("UPDATE tasks SET dueAt = :dueAt, updatedAt = :now WHERE id = :id")
+    /** Posponer: nueva hora y la insistencia vuelve a empezar. */
+    @Query("UPDATE tasks SET dueAt = :dueAt, nagCount = 0, updatedAt = :now WHERE id = :id")
     suspend fun reschedule(id: Long, dueAt: Long, now: Long)
+
+    @Query("UPDATE tasks SET nagCount = :count WHERE id = :id")
+    suspend fun setNagCount(id: Long, count: Int)
+
+    @Query("UPDATE tasks SET nagPaused = :paused, updatedAt = :now WHERE id = :id")
+    suspend fun setNagPaused(id: Long, paused: Boolean, now: Long)
 
     @Query("DELETE FROM tasks WHERE id = :id")
     suspend fun delete(id: Long)
