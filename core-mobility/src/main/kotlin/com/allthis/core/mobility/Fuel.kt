@@ -70,7 +70,14 @@ data class FuelSnapshot(val dateText: String, val stations: List<FuelStation>, v
  * Tolerante: ignora campos desconocidos y estaciones sin coordenadas válidas.
  */
 object MineturParser {
-    const val URL_ALL = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+    /** Dirección actual del servicio (verificada con una descarga real el 4-12-2026: 11 576 estaciones). */
+    const val URL_ALL = "https://energia.serviciosmin.gob.es/ServiciosRestCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+
+    /** Dirección antigua: el 4-12-2026 respondía 503. Se mantiene solo como respaldo. */
+    const val URL_ALL_OLD = "https://sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/"
+
+    /** Direcciones por orden de preferencia: si una falla se prueba la siguiente. */
+    val URLS = listOf(URL_ALL, URL_ALL_OLD)
 
     fun parse(reader: Reader): FuelSnapshot {
         val j = JsonCursor(reader)

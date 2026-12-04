@@ -34,6 +34,9 @@ data class ChargingPoint(
 object Overpass {
     const val URL = "https://overpass-api.de/api/interpreter"
 
+    /** Servidores públicos equivalentes, por orden de preferencia. */
+    val SERVERS = listOf(URL, "https://overpass.private.coffee/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+
     fun chargersQuery(center: LatLon, radiusMeters: Int): String =
         "[out:json][timeout:25];nwr[\"amenity\"=\"charging_station\"](around:${radiusMeters.coerceIn(500, 50_000)},${fmt(center.lat)},${fmt(center.lon)});out center tags 400;"
 
@@ -48,14 +51,22 @@ object Overpass {
     fun parse(reader: Reader): List<ChargingPoint> {
         val j = JsonCursor(reader)
         val out = ArrayList<ChargingPoint>()
+        var remark = ""
         j.beginObject()
         while (j.hasNext()) {
-            if (j.nextName() != "elements") { j.skipValue(); continue }
-            j.beginArray()
-            while (j.hasNext()) element(j)?.let(out::add)
-            j.endArray()
+            when (j.nextName()) {
+                "elements" -> {
+                    j.beginArray()
+                    while (j.hasNext()) element(j)?.let(out::add)
+                    j.endArray()
+                }
+                "remark" -> remark = j.nextString()
+                else -> j.skipValue()
+            }
         }
         j.endObject()
+        // Un servidor saturado responde 200 con la lista vacía y el error en «remark»: no es «no hay puntos».
+        if (out.isEmpty() && remark.contains("error", ignoreCase = true)) throw java.io.IOException("Overpass: ${remark.take(80)}")
         return out
     }
 

@@ -140,7 +140,8 @@ fun DashboardContent(
     Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
         BackgroundSwoosh()
         LazyColumn(
-            Modifier.fillMaxSize(),
+            // El contenido nunca pasa por debajo de la barra de estado al deslizar.
+            Modifier.fillMaxSize().statusBarsPadding(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {

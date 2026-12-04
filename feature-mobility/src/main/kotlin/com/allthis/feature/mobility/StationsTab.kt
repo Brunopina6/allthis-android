@@ -50,6 +50,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.maps.MapCircle
 import com.allthis.core.maps.MapMarker
 import com.allthis.core.maps.OsmMap
+import com.allthis.core.maps.SPAIN_CENTER
 import com.allthis.core.mobility.FuelProduct
 import com.allthis.core.mobility.FuelSearch
 import com.allthis.core.mobility.Geo
@@ -133,8 +134,13 @@ internal fun StationsTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
             }
         }
         if (loading) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(22.dp), color = AllThisColors.Sage, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("Descargando precios oficiales…", color = AllThisColors.InkSoft) } }
-        if (origin == null) item {
-            EmptyState(AllThisIcons.Fuel, "¿Dónde buscamos?", "Usa tu ubicación o tu domicilio para ver las gasolineras cercanas con su precio oficial.")
+        if (origin == null && !showMap) item {
+            EmptyState(AllThisIcons.Fuel, "¿Dónde buscamos?", "Usa tu ubicación, tu domicilio o el mapa para ver las gasolineras cercanas con su precio oficial.")
+        }
+        // Sin origen todavía: el mapa sirve para elegir el punto de búsqueda.
+        if (origin == null && showMap) item {
+            OsmMap(center = SPAIN_CENTER, zoom = 6.0, markers = emptyList(), onTap = { vm.useMapPoint(it) }, modifier = Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(22.dp)))
+            Text("Amplía y toca el mapa para buscar desde ese punto.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
         }
         if (stats != null) item {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

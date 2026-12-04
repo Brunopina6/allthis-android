@@ -46,6 +46,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.maps.MapCircle
 import com.allthis.core.maps.MapMarker
 import com.allthis.core.maps.OsmMap
+import com.allthis.core.maps.SPAIN_CENTER
 import com.allthis.core.mobility.ChargerResult
 import com.allthis.core.mobility.Geo
 import java.util.Locale
@@ -93,7 +94,11 @@ internal fun ChargersTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
         }
         data?.error?.let { e -> item { Pill(if (data!!.downloadedAt > 0) "$e. Se muestran los datos anteriores." else "$e. Inténtalo más tarde.", container = AllThisColors.YellowContainer, content = AllThisColors.Yellow, icon = AllThisIcons.Warning) } }
         if (loading) item { Row(verticalAlignment = Alignment.CenterVertically) { CircularProgressIndicator(Modifier.size(22.dp), color = AllThisColors.Sage, strokeWidth = 2.dp); Spacer(Modifier.width(10.dp)); Text("Buscando puntos de recarga…", color = AllThisColors.InkSoft) } }
-        if (origin == null) item { EmptyState(AllThisIcons.Charger, "¿Dónde buscamos?", "Usa tu ubicación o tu domicilio para ver los puntos de recarga cercanos.") }
+        if (origin == null && !showMap) item { EmptyState(AllThisIcons.Charger, "¿Dónde buscamos?", "Usa tu ubicación, tu domicilio o el mapa para ver los puntos de recarga cercanos.") }
+        if (origin == null && showMap) item {
+            OsmMap(SPAIN_CENTER, 6.0, emptyList(), Modifier.fillMaxWidth().height(340.dp).clip(RoundedCornerShape(22.dp)), onTap = { vm.useMapPoint(it) })
+            Text("Amplía y toca el mapa para buscar desde ese punto.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+        }
         if (showMap && origin != null) item {
             val o = origin!!
             OsmMap(o.position, if (f.radiusKm <= 5) 13.0 else if (f.radiusKm <= 10) 12.0 else 11.0,

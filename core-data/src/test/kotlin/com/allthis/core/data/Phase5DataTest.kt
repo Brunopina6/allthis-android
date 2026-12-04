@@ -13,6 +13,8 @@ import com.allthis.core.data.repository.DataFetcher
 import com.allthis.core.data.repository.SearchCategory
 import com.allthis.core.database.AllThisDatabase
 import com.allthis.core.finance.TxSource
+import com.allthis.core.mobility.MineturParser
+import com.allthis.core.mobility.Overpass
 import com.allthis.core.mobility.LatLon
 import com.allthis.core.mobility.PlaceKind
 import com.allthis.core.security.InsecureTestWrapper
@@ -53,6 +55,8 @@ class Phase5DataTest {
     private lateinit var data: AllThisData
     private var fetches = 0
     private var offline = false
+    private val failing = mutableSetOf<String>()
+    private val asked = mutableListOf<String>()
 
     private val noScheduler = object : ReminderScheduler {
         override suspend fun scheduleEvent(eventId: Long) {}
@@ -65,8 +69,9 @@ class Phase5DataTest {
 
     private val fakeNet = object : DataFetcher {
         private fun res(name: String): InputStream { fetches++; if (offline) throw java.net.UnknownHostException("sin red"); return javaClass.classLoader!!.getResourceAsStream(name) }
-        override fun get(url: String) = res("minetur_ficticio.json")
-        override fun postForm(url: String, field: String, value: String) = res("overpass_ficticio.json")
+        private fun check(url: String) { asked += url; if (url in failing) throw java.io.IOException("El servicio respondió 503") }
+        override fun get(url: String) = check(url).let { res("minetur_ficticio.json") }
+        override fun postForm(url: String, field: String, value: String) = check(url).let { res("overpass_ficticio.json") }
     }
 
     @Before fun setUp() {
@@ -197,6 +202,18 @@ class Phase5DataTest {
         offline = true
         val e = data.mobility.chargers(LatLon(40.0, -3.0), 5.0)
         assertTrue(e.points.isEmpty()); assertEquals("Sin conexión a Internet", e.error)
+    }
+
+    @Test fun `si la dirección actual del Ministerio u Overpass fallan se usa la siguiente`(): Unit = runBlocking {
+        failing += MineturParser.URL_ALL
+        val f = data.mobility.fuel(force = true)
+        assertNull(f.error); assertTrue(f.snapshot.stations.isNotEmpty())
+        assertEquals(listOf(MineturParser.URL_ALL, MineturParser.URL_ALL_OLD), asked.toList())
+        asked.clear(); failing.clear(); failing += Overpass.URL
+        val c = data.mobility.chargers(LatLon(43.263, -2.935), 5.0, force = true)
+        assertNull(c.error); assertTrue(c.points.isNotEmpty()); assertEquals(Overpass.SERVERS.take(2), asked.toList())
+        failing += MineturParser.URLS
+        assertEquals("El servicio está saturado o en mantenimiento", data.mobility.fuel(force = true).error)
     }
 
     // ---------------- Buscador y demo

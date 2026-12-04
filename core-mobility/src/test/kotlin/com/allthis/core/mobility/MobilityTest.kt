@@ -86,6 +86,27 @@ class MobilityTest {
         assertNull(Overpass.pricePerKwh("gratis")); assertEquals(390L, Overpass.pricePerKwh("0.39 €/kWh"))
     }
 
+    /** Extractos de descargas REALES del 4-12-2026 (datos abiertos del Ministerio y de OpenStreetMap, ODbL). */
+    @Test fun `extracto real del Ministerio en su direccion actual`() {
+        assertTrue(MineturParser.URLS.first().startsWith("https://energia.serviciosmin.gob.es/"))
+        val snap = MineturParser.parse(res("minetur_real_extracto.json"))
+        assertTrue(snap.ok); assertTrue(snap.dateText.startsWith("04/12/2026"))
+        assertEquals(listOf("3119", "15493", "3118"), snap.stations.map { it.id }) // la estación sin latitud se descarta
+        val p = snap.stations.first { it.id == "15493" }
+        assertEquals("PLENERGY", p.displayName); assertEquals(1399L, p.price(FuelProduct.G95E5)); assertEquals(1629L, p.price(FuelProduct.DIESEL))
+        assertEquals(40.528778, p.position.lat, 1e-9); assertEquals(-3.481639, p.position.lon, 1e-9)
+    }
+
+    @Test fun `extracto real de Overpass y servidor saturado`() {
+        val pts = Overpass.parse(res("overpass_real_extracto.json"))
+        assertEquals(listOf("node/3255591988", "node/4159123218", "node/4429212790"), pts.map { it.id })
+        assertTrue(pts.all { p -> p.connectors.map { it.label }.containsAll(listOf("CCS (Combo 2)", "CHAdeMO", "Tipo 2")) })
+        assertTrue(pts.all { it.pricePerKwhMilli == null }) // no publican precio: no se inventa
+        val busy = """{"version":0.6,"elements":[],"remark":"runtime error: Query timed out in \"query\" at line 1 after 26 seconds."}"""
+        assertTrue(runCatching { Overpass.parse(StringReader(busy)) }.exceptionOrNull() is java.io.IOException)
+        assertTrue(Overpass.parse(StringReader("""{"version":0.6,"elements":[]}""")).isEmpty())
+    }
+
     @Test fun `calculadoras de trayecto, desvio y recarga`() {
         assertEquals(2400L, TripMath.tripCostCents(250.0, 6.0, 1600)) // 15 L × 1,60 €
         assertEquals(4000L, TripMath.fillCostCents(50.0, 0.5, 1600))

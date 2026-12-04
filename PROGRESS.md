@@ -101,3 +101,12 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Finanzas, buscador y copias | ✅ | Phase5DataTest (enlace sin duplicar, búsqueda, demo), tablas en BackupEngine |
 | SQLCipher / Google Drive autorizado | ⏳ | Pendientes por indicación del usuario |
 | Pre-releases en GitHub | 🟡 | Workflow listo; falta el secreto `ALLTHIS_TEST_KEYSTORE_B64` (el entorno no puede crear secretos, etiquetas ni releases) |
+
+## 0.5.1-fase5 (correcciones tras probar en un Redmi A7 Pro)
+| Área | Estado | Notas |
+|---|---|---|
+| Prueba de la 0.5.0 en el Redmi: Inicio sin «…», cápsula (141 días → 61 %, «Medidor sobre 365 días (1 año)»), Calendario con 4 modos, Compra, Movilidad, Finanzas, Trabajo, Recordatorios | ✅ | Capturas locales (no versionadas: contienen datos personales). Sin crashes ni ANR de AllThis |
+| Gasolineras con precios oficiales | ✅ | Nueva dirección del Ministerio **verificada con descarga real** (11 576 estaciones); en el móvil la 0.5.0 daba «503» |
+| Puntos de recarga | ✅ | Overpass **verificado con descarga real** (44 puntos en Madrid); respaldo entre servidores y reintento (en el móvil la 0.5.0 daba «502») |
+| Horizontal: contenido bajo la barra de navegación / Inicio bajo la barra de estado | ✅ | Márgenes seguros; **la APK corregida no se ha instalado en el Redmi**: falta la clave de pruebas en este PC |
+| Aviso protegido al proteger Finanzas | ⏳ | Pendiente de autorización del propietario (cambia un ajuste de seguridad) |

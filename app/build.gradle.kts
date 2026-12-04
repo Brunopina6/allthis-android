@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 5
-        versionName = "0.5.0-fase5"
+        versionCode = 6
+        versionName = "0.5.1-fase5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

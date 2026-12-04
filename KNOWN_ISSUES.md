@@ -19,8 +19,8 @@
 - El cálculo de préstamos es una estimación (sistema francés); el banco puede redondear distinto. Las horas extra y la jornada mensual son estimaciones; la nómina manda.
 - Widgets: aún no existen (fase 7).
 - La comparación de precios solo usa tus propios tickets (sin datos de internet).
-- **Gasolineras (fase 5):** la API REST del Ministerio devolvió HTTP 503 a todas las peticiones desde el entorno de desarrollo (posible bloqueo de IP de fuera de España o de nube). El lector se probó con un fichero ficticio del formato documentado: **sin verificar con una descarga real**. Si el servicio falla se muestran los últimos precios descargados con su fecha, nunca como actuales.
-- **Puntos de recarga:** OpenStreetMap/Overpass no respondió desde el entorno; sin verificar en real. Potencia, conectores y precio solo aparecen si están etiquetados en OSM; muchos puntos no publican precio. No hay disponibilidad en tiempo real.
+- **Gasolineras:** el Ministerio cambió la dirección del servicio en 2026; la antigua responde 503. La app usa `energia.serviciosmin.gob.es` (verificada con una descarga real el 4-12-2026) y la antigua como respaldo. Si ambas fallan se muestran los últimos precios descargados con su fecha, nunca como actuales.
+- **Puntos de recarga:** los servidores públicos de Overpass se saturan a menudo (502/504) y pueden tardar ~50 s; se prueban tres servidores y un reintento. Potencia, conectores y precio solo aparecen si están etiquetados en OSM; muchos puntos no publican precio. No hay disponibilidad en tiempo real.
 - **Mapa:** teselas de OpenStreetMap (uso moderado según su política, caché local de 60 MB). Requiere Internet; sin conexión solo se ve lo ya cacheado.
 - **Geovallas:** dependen de Google Play Services y del permiso «todo el tiempo»; Android puede retrasar el aviso unos minutos y en Xiaomi/HyperOS hay que quitar la restricción de batería. Máximo 100 lugares. **No probadas en dispositivo.**
 - La ITV y los mantenimientos son estimaciones; mandan la tarjeta ITV y el libro del vehículo.
@@ -28,3 +28,5 @@
 - **Releases:** este entorno no puede crear secretos, etiquetas ni releases de GitHub (403). El workflow publica cuando el propietario añade el secreto `ALLTHIS_TEST_KEYSTORE_B64`. La clave de pruebas vive en un contenedor efímero: hay que guardarla.
 - **Días restantes:** la cuenta muestra días completos de 24 h hasta la hora del acontecimiento (el 4 de diciembre a las 10:00 faltan 141 días y 14 h para el 25 de abril a las 00:00, aunque en el calendario sean 142 fechas). Es intencionado y coincide con el detalle días/horas/min.
 - **Cápsula:** al pasar de 366 a 365 días restantes cambia la escala (de 2 años a 1) y el llenado baja de ~50 % a 0 %; es la regla pedida (escala por años completos).
+- **Pruebas en Windows:** `MigrationTest` (Room `MigrationTestHelper` rechaza la ruta de Windows de la base de datos) y 3 pruebas de `BackupEngineTest` fallan al ejecutarse en Windows, también en el commit 71206d2 sin cambios. En Linux (GitHub Actions) pasan. Pendiente de adaptar.
+- **«Volver» en Movilidad:** una vez no respondió en el Redmi tras usar la calculadora; no se ha podido reproducir.

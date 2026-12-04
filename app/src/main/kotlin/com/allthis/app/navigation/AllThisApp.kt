@@ -18,6 +18,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.statusBarsPadding
 import kotlinx.coroutines.launch
@@ -211,9 +216,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
         }
     }
 
-    Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
+    // Márgenes seguros: los botones de Android y el recorte de pantalla nunca tapan contenido (también en horizontal).
+    Box(Modifier.fillMaxSize().background(AllThisColors.Background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         NavHost(
-            nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().then(if (appLocked) Modifier.clearAndSetSemantics {} else Modifier),
+            nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().navigationBarsPadding().then(if (appLocked) Modifier.clearAndSetSemantics {} else Modifier),
             enterTransition = { fadeIn(tween(220)) + slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) { it / 12 } },
             exitTransition = { fadeOut(tween(160)) },
             popEnterTransition = { fadeIn(tween(220)) },

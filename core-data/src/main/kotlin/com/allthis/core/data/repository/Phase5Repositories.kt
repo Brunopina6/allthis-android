@@ -196,9 +196,18 @@ class MobilityRepository(
             if (!force && mem != null && now - mem.downloadedAt < FRESH_MS) return@withContext mem.copy(fromCache = true, stale = false).also { fuelMemory = it }
             try {
                 val tmp = File(fuelFile.parentFile, "minetur.tmp").apply { parentFile?.mkdirs() }
-                fetcher().get(MineturParser.URL_ALL).use { input -> GZIPOutputStream(tmp.outputStream()).use { input.copyTo(it) } }
-                val snap = GZIPInputStream(tmp.inputStream()).reader(Charsets.UTF_8).use { MineturParser.parse(it) }
-                if (!snap.ok || snap.stations.isEmpty()) throw java.io.IOException("Respuesta sin estaciones")
+                // El Ministerio cambió de dirección: se prueba la actual y, si falla, la antigua.
+                var last: Exception? = null
+                var found: FuelSnapshot? = null
+                for (url in MineturParser.URLS) {
+                    try {
+                        fetcher().get(url).use { input -> GZIPOutputStream(tmp.outputStream()).use { input.copyTo(it) } }
+                        val s = GZIPInputStream(tmp.inputStream()).reader(Charsets.UTF_8).use { MineturParser.parse(it) }
+                        if (!s.ok || s.stations.isEmpty()) throw java.io.IOException("Respuesta sin estaciones")
+                        found = s; break
+                    } catch (e: Exception) { last = e }
+                }
+                val snap = found ?: throw (last ?: java.io.IOException("Sin servidores"))
                 tmp.renameTo(fuelFile) || run { tmp.copyTo(fuelFile, overwrite = true); tmp.delete() }
                 fuelFile.setLastModified(now)
                 diagnostics.log("NODE-MOV", "INFO", "fuel downloaded stations=${snap.stations.size}")
@@ -223,7 +232,19 @@ class MobilityRepository(
         val cached = synchronized(chargerMemory) { chargerMemory[key] }
         if (!force && cached != null && now - cached.downloadedAt < 60 * 60_000L) return@withContext cached.copy(fromCache = true)
         try {
-            val pts = fetcher().postForm(Overpass.URL, "data", Overpass.chargersQuery(center, (radiusKm * 1000).toInt())).reader(Charsets.UTF_8).use { Overpass.parse(it) }
+            // Los servidores públicos de Overpass se saturan a menudo: si uno falla se prueba el siguiente.
+            val query = Overpass.chargersQuery(center, (radiusKm * 1000).toInt())
+            var last: Exception? = null
+            var found: List<ChargingPoint>? = null
+            for (url in Overpass.SERVERS) {
+                try { found = fetcher().postForm(url, "data", query).reader(Charsets.UTF_8).use { Overpass.parse(it) }; break } catch (e: Exception) { last = e }
+            }
+            // Todos saturados: Overpass pide reintentar tras una espera. Un único reintento al principal.
+            if (found == null && last !is java.net.UnknownHostException && last !is java.net.ConnectException) {
+                kotlinx.coroutines.delay(RETRY_MS)
+                try { found = fetcher().postForm(Overpass.URL, "data", query).reader(Charsets.UTF_8).use { Overpass.parse(it) } } catch (e: Exception) { last = e }
+            }
+            val pts = found ?: throw (last ?: java.io.IOException("Sin servidores"))
             diagnostics.log("NODE-MOV", "INFO", "chargers downloaded count=${pts.size}")
             ChargerData(pts, now, fromCache = false).also { synchronized(chargerMemory) { chargerMemory[key] = it } }
         } catch (e: Exception) {
@@ -235,7 +256,7 @@ class MobilityRepository(
     private fun message(e: Exception) = when (e) {
         is java.net.UnknownHostException, is java.net.ConnectException -> "Sin conexión a Internet"
         is java.net.SocketTimeoutException -> "El servicio tarda demasiado en responder"
-        else -> e.message?.takeIf { it.startsWith("El servicio") || it.startsWith("Respuesta") } ?: "No se pudieron descargar los datos"
+        else -> if (e.message.orEmpty().matches(Regex("El servicio respondió 50[234]"))) "El servicio está saturado o en mantenimiento" else e.message?.takeIf { it.startsWith("El servicio") || it.startsWith("Respuesta") } ?: "No se pudieron descargar los datos"
     }
 
     // ---- favoritos e historial de precios
@@ -263,7 +284,7 @@ class MobilityRepository(
     suspend fun recordUserPrice(kind: String, externalId: String, product: String, priceMilli: Long, day: LocalDate) =
         dao.insertPrices(listOf(MobPriceEntity(0, kind, externalId, product, priceMilli, day.toString(), "USER")))
 
-    companion object { const val FRESH_MS = 30 * 60_000L }
+    companion object { const val FRESH_MS = 30 * 60_000L; const val RETRY_MS = 4_000L }
 }
 
 // =====================================================================================================

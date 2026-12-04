@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.5.1-fase5 – 2026-12-04
+Correcciones tras probar la 0.5.0 en un Redmi A7 Pro (Android 16 / HyperOS 3).
+- **Gasolineras:** el Ministerio ha cambiado la dirección del servicio. La antigua (`sedeaplicaciones.minetur.gob.es`) responde 503 también desde España; la nueva (`energia.serviciosmin.gob.es`) se ha **verificado con una descarga real** (11 576 estaciones; el lector de la app entiende 11 575, la que falta no tiene coordenadas). Se usa la nueva y, si falla, la antigua.
+- **Puntos de recarga:** si el servidor principal de Overpass está saturado (502/504, visto en el móvil) se prueban otros dos servidores públicos y, al final, un reintento tras 4 s. Una respuesta vacía con error en `remark` ya no se muestra como «no hay puntos». **Verificado con una descarga real** (44 puntos en 5 km del centro de Madrid, con conectores).
+- Mensaje claro cuando un servicio está saturado o en mantenimiento (502, 503 o 504).
+- **Pantalla en horizontal:** con la barra de navegación a la izquierda, la app se dibujaba debajo y la flecha «Volver» no se podía pulsar. Ahora respeta los márgenes seguros laterales e inferiores.
+- **Inicio:** al deslizar, el contenido ya no pasa por debajo de la barra de estado.
+- Gasolineras y Recarga: sin punto de partida, el botón «Mapa» muestra el mapa para elegirlo.
+- Pruebas con extractos de las respuestas reales y de los respaldos entre servidores (145 pruebas automáticas).
+
 ## 0.5.0-fase5 – 2026-12-04
 - **Corrección de privacidad (notificaciones):** al proteger un módulo, las notificaciones ya visibles que dependen de él (también las publicadas por versiones anteriores, deducidas por su id) se sustituyen al instante por un aviso genérico sin extras con datos; las nuevas salen genéricas. Los recordatorios de suscripciones, caducidades y garaje guardan su texto real y se ocultan al mostrarse mientras el módulo esté bloqueado (dueño `ownerModule`). La migración 4→5 marca los recordatorios existentes de suscripciones y documentos.
 - Base de datos v5 (migración 4→5 no destructiva): `places`, `vehicles`, `vehicle_logs`, `mob_favorites`, `mob_prices`, `shopping_items` y columnas de lugar en `tasks`. Incluidas en las copias y en «eliminar ejemplos».
