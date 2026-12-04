@@ -155,6 +155,8 @@ data class DocumentEntity(
     val isDemo: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /** En la bóveda: archivo y texto cifrados, fuera del buscador y de las listas normales. */
+    @ColumnInfo(defaultValue = "0") val vault: Boolean = false,
 )
 
 /** Captura rápida de la bandeja / «Vaciar mi mente». Nunca se elimina automáticamente. */

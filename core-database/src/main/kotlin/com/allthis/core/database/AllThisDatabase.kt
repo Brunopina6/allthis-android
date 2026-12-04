@@ -46,7 +46,7 @@ abstract class AllThisDatabase : RoomDatabase() {
     abstract fun searchDao(): SearchDao
 
     companion object {
-        const val VERSION = 2
+        const val VERSION = 3
         const val NAME = "allthis.db"
 
         fun create(context: Context): AllThisDatabase =
@@ -55,7 +55,7 @@ abstract class AllThisDatabase : RoomDatabase() {
                 .addMigrations(*MIGRATIONS)
                 .build()
 
-        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2)
+        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3)
 
         fun inMemory(context: Context): AllThisDatabase =
             Room.inMemoryDatabaseBuilder(context, AllThisDatabase::class.java).allowMainThreadQueries().build()

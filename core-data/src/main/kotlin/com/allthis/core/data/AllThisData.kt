@@ -14,6 +14,11 @@ import com.allthis.core.data.repository.NoteRepository
 import com.allthis.core.data.repository.SearchRepository
 import com.allthis.core.data.repository.TaskRepository
 import com.allthis.core.database.AllThisDatabase
+import com.allthis.core.data.prefs.SecurityPrefsRepository
+import com.allthis.core.security.AndroidKeystoreWrapper
+import com.allthis.core.security.KeyWrapper
+import com.allthis.core.security.SecretStore
+import com.allthis.core.security.VaultCipher
 
 /**
  * Contenedor de dependencias de datos (DI manual, ligera y sin reflexión).
@@ -29,14 +34,24 @@ class AllThisData private constructor(
     val events = EventRepository(database.eventDao(), schedulerProvider, clock, diagnostics)
     val tasks = TaskRepository(database.taskDao(), schedulerProvider, clock, diagnostics)
     val notes = NoteRepository(database.noteDao(), clock)
-    val files = FileStore(context, database.fileDao(), clock)
+    /**
+     * Envoltorio de claves del dispositivo. Por defecto Android Keystore; las pruebas lo sustituyen
+     * ANTES del primer uso de [secrets].
+     */
+    @Volatile var keyWrapper: KeyWrapper = AndroidKeystoreWrapper()
+    val secrets: SecretStore by lazy { SecretStore(context, keyWrapper) }
+    val vault: VaultCipher by lazy { VaultCipher(secrets) }
+    val files = FileStore(context, database.fileDao(), clock) { vault }
     @Volatile var ocrScheduler: OcrScheduler = OcrScheduler { }
-    val documents = DocumentRepository(database.documentDao(), database.fileDao(), files, tasks, clock, diagnostics) { ocrScheduler }
+    val documents = DocumentRepository(database.documentDao(), database.fileDao(), files, tasks, clock, diagnostics, { ocrScheduler }) { vault }
     val inbox = InboxRepository(database.inboxDao(), tasks, notes, documents, clock, diagnostics)
     val search = SearchRepository(database.searchDao(), clock)
     val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
+    /** Ajustes de seguridad del dispositivo: nunca se incluyen en las copias. */
+    val security = SecurityPrefsRepository(context.applicationContext)
+    val appContext: Context get() = context
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
 

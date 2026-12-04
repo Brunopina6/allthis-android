@@ -10,6 +10,7 @@ import com.allthis.core.data.model.StoredFile
 import com.allthis.core.data.model.toModel
 import com.allthis.core.database.dao.FileDao
 import com.allthis.core.database.entity.StoredFileEntity
+import com.allthis.core.security.VaultCipher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -26,12 +27,55 @@ data class ImportResult(val file: StoredFile, val duplicate: Boolean)
  * - SHA-256 calculado durante la copia; un archivo idéntico no se guarda dos veces.
  * - Los archivos solo se borran cuando ningún documento los usa y por acción del usuario.
  */
-class FileStore(context: Context, private val dao: FileDao, private val clock: Clock) {
+class FileStore(context: Context, private val dao: FileDao, private val clock: Clock, private val vault: () -> VaultCipher) {
     private val appContext = context.applicationContext
     val root: File = File(appContext.filesDir, "store")
     private val tmpDir: File get() = File(appContext.cacheDir, "import-tmp").apply { mkdirs() }
+    private val plainCache: File get() = File(appContext.cacheDir, "vault-view").apply { mkdirs() }
 
+    /** Ruta física. En la bóveda el contenido está cifrado: usar [openPlain] o [plainFile]. */
     fun fileOf(f: StoredFile): File = File(appContext.filesDir, f.relativePath)
+
+    fun isVault(f: StoredFile) = f.relativePath.startsWith(VAULT_DIR + "/")
+
+    /** Contenido legible (descifra si está en la bóveda). */
+    fun openPlain(f: StoredFile): InputStream =
+        if (isVault(f)) vault().decryptingStream(fileOf(f).inputStream().buffered(64 * 1024)) else fileOf(f).inputStream()
+
+    /**
+     * Archivo legible para vista previa, OCR o compartir. Para la bóveda se descifra en la caché privada;
+     * quien lo pida debe llamar a [releasePlain] al terminar.
+     */
+    suspend fun plainFile(f: StoredFile): File = withContext(Dispatchers.IO) {
+        if (!isVault(f)) return@withContext fileOf(f)
+        val ext = f.originalName.substringAfterLast('.', "bin").lowercase().filter { it.isLetterOrDigit() }.take(8).ifEmpty { "bin" }
+        val out = File(plainCache, "${f.id}-${System.nanoTime()}.$ext")
+        openPlain(f).use { i -> out.outputStream().use { o -> i.copyTo(o, 64 * 1024) } }
+        out
+    }
+
+    fun releasePlain(file: File?) { if (file != null && file.parentFile == plainCache) file.delete() }
+
+    /** Borra copias descifradas que hayan quedado (p. ej. tras un cierre inesperado). */
+    fun clearPlainCache() { plainCache.listFiles()?.forEach { it.delete() } }
+
+    /** Guarda un contenido cifrado en la bóveda (no se deduplica: cada documento tiene su copia cifrada). */
+    suspend fun storeVault(input: InputStream, name: String, mime: String): StoredFile = withContext(Dispatchers.IO) {
+        val uuid = java.util.UUID.randomUUID().toString().replace("-", "")
+        val rel = "$VAULT_DIR/$uuid.bin"
+        val dest = File(appContext.filesDir, rel).apply { parentFile?.mkdirs() }
+        val tmp = File(dest.parentFile, "$uuid.part")
+        var size = 0L
+        try {
+            vault().encryptingStream(tmp.outputStream().buffered(64 * 1024)).use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) { coroutineContext.ensureActive(); val r = input.read(buf); if (r < 0) break; out.write(buf, 0, r); size += r }
+            }
+            if (!tmp.renameTo(dest)) { tmp.copyTo(dest, overwrite = true) }
+        } finally { tmp.delete() }
+        val entity = StoredFileEntity(sha256 = "vault:$uuid", relativePath = rel, mimeType = mime, sizeBytes = size, originalName = name, createdAt = clock.now())
+        entity.copy(id = dao.insert(entity)).toModel()
+    }
 
     suspend fun get(id: Long): StoredFile? = dao.get(id)?.toModel()
 
@@ -122,6 +166,8 @@ class FileStore(context: Context, private val dao: FileDao, private val clock: C
     }
 
     companion object {
+        const val VAULT_DIR = "vault"
+
         fun sanitizeName(raw: String): String =
             raw.substringAfterLast('/').replace(Regex("[\\\\:*?\"<>|\\u0000-\\u001f]"), "_").trim().take(120).ifEmpty { "archivo" }
 

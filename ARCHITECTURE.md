@@ -10,6 +10,13 @@ app ──► feature-* ──► core-data ──► core-database
  └──► core-scan ──► core-data   (feature-documents también usa core-scan)
 ```
 
+## Fase 3
+- `core-data` depende de `core-security` (bóveda en DocumentRepository/FileStore). `core-backup` depende de `core-data`.
+- `AllThisData.keyWrapper` (Android Keystore por defecto; las pruebas lo sustituyen) → `secrets` → `vault`.
+- `SecurityPrefsRepository` (DataStore `allthis_security`) nunca se exporta.
+- Bloqueo: `UnlockSession` (memoria) + `AppLockController` (ProcessLifecycleOwner) + `Guard(moduleId)` en `AllThisApp.kt` y `VaultGate` en feature-documents.
+- La oferta de restauración de Inicio la calcula la app y la pasa a feature-dashboard (`RestoreOffer`): los features siguen sin depender entre sí.
+
 ## Fase 2
 - **Archivos:** `FileStore` copia en bloques de 64 KB calculando SHA-256; contenido duplicado se reutiliza. `DocumentRepository` borra el archivo físico sólo si ningún documento lo referencia.
 - **OCR:** `DocumentRepository` llama a la interfaz `OcrScheduler`; `core-scan` la implementa con `OcrWorker` (WorkManager, cola única `allthis-ocr`).

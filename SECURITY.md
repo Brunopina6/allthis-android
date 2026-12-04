@@ -1,7 +1,7 @@
 # Seguridad y privacidad
 
 - Todos los datos se guardan localmente (Room + DataStore). Sin red, sin analíticas, sin cuentas.
-- `android:allowBackup="false"` y reglas de extracción que excluyen todo: los datos no salen por la copia de Google sin consentimiento.
+- Copia de Google de Android limitada a `files/backups/` (la copia ya cifrada con la contraseña del usuario). Base de datos, archivos, bóveda, claves y preferencias quedan fuera.
 - Notificaciones con visibilidad privada y versión pública sin detalles en la pantalla de bloqueo.
 - Registro de diagnóstico local sin títulos ni contenido del usuario; nunca se envía.
 - Las fotos de eventos se copian y reducen a 1600 px en el almacenamiento privado de la app.
@@ -13,4 +13,10 @@
 - Códigos QR: nunca se abren automáticamente; sólo enlaces http/https tras confirmar, con aviso en http. Otros esquemas sólo se copian.
 - Escáner y lector QR de Play Services: no requieren permiso de cámara en la app. OCR 100 % en el dispositivo (modelo empaquetado).
 - El historial de búsqueda se guarda sólo localmente y se puede borrar.
-- Pendiente (Fase 3): cifrado de base de datos y bloqueo biométrico.
+- **Copias cifradas:** AES-256-GCM por bloques + PBKDF2-HMAC-SHA256 (310 000 iteraciones). Ver BACKUP_RESTORE.md.
+- **Bóveda:** archivo, descripción y texto OCR cifrados con AES-256-GCM y una clave de datos aleatoria envuelta con una clave AES no exportable de Android Keystore (`SecretStore`, en `noBackupFilesDir`). Fuera del buscador, de Inicio y de las listas. Sin miniaturas. Vista previa/compartir mediante copia descifrada temporal en la caché, que se borra al salir y al arrancar.
+- **Bloqueo:** huella/rostro o PIN del teléfono (androidx.biometric, BIOMETRIC_WEAK | DEVICE_CREDENTIAL) para la app, módulos concretos y la bóveda. Estado solo en memoria; se vuelve a bloquear tras el tiempo elegido en segundo plano. Activar o quitar una protección exige autenticarse.
+- Si el teléfono deja de tener bloqueo de pantalla, AllThis **no deja al usuario fuera de sus datos**: avisa y desactiva la protección.
+- Ventana segura opcional (FLAG_SECURE): oculta la app en Recientes y bloquea capturas.
+- Base de datos: no se cifra con SQLCipher; la protegen el sandbox de Android y el cifrado de archivos del sistema (FBE). Lo sensible va en la bóveda (cifrado propio). Decisión revisable en fase 8.
+- Títulos de documentos de la bóveda: no van cifrados en la base de datos (necesarios para listar tras desbloquear); nunca se muestran sin autenticación.

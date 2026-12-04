@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2.0-fase2"
+        versionCode = 3
+        versionName = "0.3.0-fase3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -72,6 +72,8 @@ dependencies {
     implementation(project(":feature-inbox"))
     implementation(project(":feature-documents"))
     implementation(project(":core-scan"))
+    implementation(project(":core-security"))
+    implementation(project(":core-backup"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)
@@ -80,6 +82,9 @@ dependencies {
     implementation(libs.androidx.navigation.compose)
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.androidx.work.runtime)
+    implementation(libs.androidx.lifecycle.process)
+    // Tema AppCompat: lo exige el diálogo de huella de androidx.biometric en Android 8–9.
+    implementation(libs.androidx.appcompat)
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)

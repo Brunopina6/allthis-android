@@ -13,6 +13,8 @@ import com.allthis.core.data.model.toEntity
 import com.allthis.core.data.model.toModel
 import com.allthis.core.database.dao.DocumentDao
 import com.allthis.core.database.dao.FileDao
+import com.allthis.core.database.entity.DocumentEntity
+import com.allthis.core.security.VaultCipher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -32,19 +34,42 @@ class DocumentRepository(
     private val clock: Clock,
     private val diagnostics: DiagnosticsRepository,
     private val ocr: () -> OcrScheduler,
+    private val vault: () -> VaultCipher,
 ) {
-    fun observeDocuments(): Flow<List<Document>> =
+    /** Descifra los campos protegidos de los documentos de la bóveda. */
+    private fun decode(e: DocumentEntity, file: StoredFile?): Document {
+        val d = e.toModel(file)
+        if (!d.vault) return d
+        val v = vault()
+        return d.copy(description = runCatching { v.decryptString(d.description) }.getOrDefault(""), ocrText = runCatching { v.decryptString(d.ocrText) }.getOrDefault(""))
+    }
+
+    private fun encode(d: Document): Document {
+        if (!d.vault) return d
+        val v = vault()
+        return d.copy(description = v.encryptString(d.description), ocrText = v.encryptString(d.ocrText))
+    }
+
+    private fun observeWhere(inVault: Boolean): Flow<List<Document>> =
         combine(dao.observeAll(), fileDao.observeAll()) { docs, fs ->
             val byId = fs.associateBy { it.id }
-            docs.map { d -> d.toModel(d.fileId?.let { byId[it]?.toModel() }) }
+            docs.filter { it.vault == inVault }.map { d -> decode(d, d.fileId?.let { byId[it]?.toModel() }) }
         }
 
+    /** Documentos normales (la bóveda nunca aparece aquí ni en el buscador). */
+    fun observeDocuments(): Flow<List<Document>> = observeWhere(false)
+
+    /** Sólo tras autenticar al usuario. */
+    fun observeVault(): Flow<List<Document>> = observeWhere(true)
+
     fun observe(id: Long): Flow<Document?> =
-        combine(dao.observe(id), fileDao.observeAll()) { d, fs -> d?.toModel(d.fileId?.let { fid -> fs.firstOrNull { it.id == fid }?.toModel() }) }
+        combine(dao.observe(id), fileDao.observeAll()) { d, fs -> d?.let { decode(it, it.fileId?.let { fid -> fs.firstOrNull { f -> f.id == fid }?.toModel() }) } }
 
-    suspend fun get(id: Long): Document? = dao.get(id)?.let { it.toModel(it.fileId?.let { f -> fileDao.get(f)?.toModel() }) }
+    suspend fun get(id: Long): Document? = dao.get(id)?.let { decode(it, it.fileId?.let { f -> fileDao.get(f)?.toModel() }) }
 
-    suspend fun pendingOcr(): List<Document> = dao.pendingOcr().map { it.toModel(it.fileId?.let { f -> fileDao.get(f)?.toModel() }) }
+    suspend fun isVault(id: Long): Boolean = dao.get(id)?.vault == true
+
+    suspend fun pendingOcr(): List<Document> = dao.pendingOcr().map { decode(it, it.fileId?.let { f -> fileDao.get(f)?.toModel() }) }
 
     fun ocrSupported(file: StoredFile?): Boolean = file != null && (file.isImage || file.isPdf)
 
@@ -79,14 +104,14 @@ class DocumentRepository(
             val due = expiryDay.minusDays(doc.remindDaysBefore!!.toLong()).atTime(LocalTime.of(10, 0)).atZone(zone).toInstant().toEpochMilli()
             val existing = reminderId?.let { tasks.get(it) }
             val task = (existing ?: TaskItem(title = "", kind = TaskKind.REMINDER)).copy(
-                title = "Renovar: ${doc.title.trim()}", notes = "Caduca el ${java.time.format.DateTimeFormatter.ofPattern("d/M/yyyy").format(expiryDay)}",
+                title = if (doc.vault) "Renovar un documento de la bóveda" else "Renovar: ${doc.title.trim()}", notes = "Caduca el ${java.time.format.DateTimeFormatter.ofPattern("d/M/yyyy").format(expiryDay)}",
                 dueAt = due, hasTime = true, notify = due > now, done = existing?.done ?: false,
             )
             reminderId = tasks.save(task)
         } else if (reminderId != null) {
             tasks.delete(reminderId); reminderId = null
         }
-        val e = doc.copy(reminderTaskId = reminderId, createdAt = prev?.createdAt ?: now, updatedAt = now).toEntity()
+        val e = encode(doc.copy(reminderTaskId = reminderId, createdAt = prev?.createdAt ?: now, updatedAt = now)).toEntity()
         val id = dao.upsert(e).let { if (doc.id != 0L) doc.id else it }
         diagnostics.log("NODE-DOC", "INFO", if (prev == null) "document created #$id" else "document updated #$id")
         return id
@@ -94,7 +119,43 @@ class DocumentRepository(
 
     suspend fun setInbox(id: Long, inInbox: Boolean) { dao.get(id)?.let { dao.upsert(it.copy(inInbox = inInbox, updatedAt = clock.now())) } }
     suspend fun setFavorite(id: Long, fav: Boolean) { dao.get(id)?.let { dao.upsert(it.copy(favorite = fav, updatedAt = clock.now())) } }
-    suspend fun setOcr(id: Long, text: String, state: OcrState) = dao.setOcr(id, text, state.name)
+    suspend fun setOcr(id: Long, text: String, state: OcrState) {
+        val inVault = dao.get(id)?.vault == true
+        dao.setOcr(id, if (inVault) vault().encryptString(text) else text, state.name)
+    }
+
+    /**
+     * Mueve un documento a la bóveda: cifra una copia del archivo, cifra descripción y texto OCR
+     * y elimina la copia legible si ningún otro documento la usa.
+     */
+    suspend fun moveToVault(id: Long) {
+        val d = get(id) ?: return
+        if (d.vault) return
+        var newFileId = d.fileId
+        val old = d.file
+        if (old != null) {
+            val enc = files.openPlain(old).use { files.storeVault(it, old.originalName, old.mimeType) }
+            newFileId = enc.id
+        }
+        save(d.copy(vault = true, fileId = newFileId, inInbox = false))
+        if (old != null && old.id != newFileId) files.deleteIfUnreferenced(old.id)
+        diagnostics.log("NODE-DOC", "INFO", "document moved to vault #$id")
+    }
+
+    /** Saca un documento de la bóveda: vuelve a ser visible y buscable. */
+    suspend fun removeFromVault(id: Long) {
+        val d = get(id) ?: return
+        if (!d.vault) return
+        var newFileId = d.fileId
+        val enc = d.file
+        if (enc != null) {
+            val plain = files.openPlain(enc).use { files.store(it, enc.originalName, enc.mimeType, enc.sizeBytes) { _, _ -> } }
+            newFileId = plain.file.id
+        }
+        save(d.copy(vault = false, fileId = newFileId))
+        if (enc != null && enc.id != newFileId) files.deleteIfUnreferenced(enc.id)
+        diagnostics.log("NODE-DOC", "INFO", "document removed from vault #$id")
+    }
 
     suspend fun retryOcr(id: Long) {
         dao.setOcr(id, dao.get(id)?.ocrText.orEmpty(), OcrState.PENDING.name)

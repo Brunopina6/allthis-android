@@ -81,7 +81,7 @@ private val es = Locale.forLanguageTag("es-ES")
 private val dayFmt = DateTimeFormatter.ofPattern("d MMM yyyy", es)
 
 @Composable
-fun DocumentsScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, startAction: String? = null, vm: DocumentsViewModel = viewModel()) {
+fun DocumentsScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, startAction: String? = null, onOpenVault: () -> Unit = {}, vm: DocumentsViewModel = viewModel()) {
     val ui by vm.ui.collectAsStateWithLifecycle()
     val message by vm.message.collectAsStateWithLifecycle()
     val opened by vm.opened.collectAsStateWithLifecycle()
@@ -118,6 +118,19 @@ fun DocumentsScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, startAction: Str
                     QuickAction("Importar", AllThisIcons.Upload, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f)) { picker.launch(arrayOf("*/*")) }
                     QuickAction("Leer QR", AllThisIcons.Qr, AllThisColors.PeachContainer, AllThisColors.Peach, Modifier.weight(1f), scanQr)
                     QuickAction("Enlace", AllThisIcons.Link, AllThisColors.BlueContainer, AllThisColors.Blue, Modifier.weight(1f)) { addLink = true }
+                }
+            }
+            item {
+                AllThisCard(contentPadding = PaddingValues(14.dp), onClick = onOpenVault) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        com.allthis.core.designsystem.component.IconBadge(AllThisIcons.Vault, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 44.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text("Bóveda privada", style = MaterialTheme.typography.titleMedium)
+                            Text("DNI, nóminas, salud… cifrados y con huella", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                        androidx.compose.material3.Icon(AllThisIcons.Lock, null, tint = AllThisColors.InkMuted)
+                    }
                 }
             }
             if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = AllThisColors.Sage, trackColor = AllThisColors.SageLight) }
@@ -172,13 +185,14 @@ private fun FilterPill(label: String, selected: Boolean, icon: ImageVector? = nu
 @Composable
 fun DocumentThumb(d: Document, size: androidx.compose.ui.unit.Dp = 52.dp) {
     val f = d.file
-    if (f != null && f.isImage) {
+    // Las imágenes de la bóveda están cifradas en disco: nunca se generan miniaturas.
+    if (f != null && f.isImage && !d.vault) {
         AsyncImage(AllThisData.get.files.fileOf(f), null, Modifier.size(size).clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Crop)
     } else FileTypeBadge(f?.mimeType, d.linkUrl != null, size = size)
 }
 
 @Composable
-private fun DocumentRow(d: Document, onClick: () -> Unit) {
+internal fun DocumentRow(d: Document, onClick: () -> Unit) {
     AllThisCard(contentPadding = PaddingValues(14.dp), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             DocumentThumb(d)

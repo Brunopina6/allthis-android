@@ -1,8 +1,10 @@
 <resources>
     <color name="allthis_background">#FFF8F6F1</color>
     <color name="allthis_sage">#FF5E8F62</color>
-    <style name="Theme.AllThis" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.AllThis" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@color/allthis_background</item>
+        <item name="colorPrimary">@color/allthis_sage</item>
+        <item name="colorAccent">@color/allthis_sage</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>

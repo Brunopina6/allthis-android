@@ -31,4 +31,24 @@ class MigrationTest {
         db.execSQL("INSERT INTO search_index (type,refId,title,subtitle,content) VALUES ('NOTE',1,'Idea','','idea texto')")
         db.query("SELECT refId FROM search_index WHERE search_index MATCH 'tex*'").use { assertEquals(1, it.count) }
     }
+
+    @Test fun `v2 a v3 añade la bóveda sin tocar los documentos`() {
+        helper.createDatabase("mig3.db", 2).apply {
+            execSQL("INSERT INTO documents (id,title,description,category,tags,kind,ocrText,ocrState,inInbox,favorite,isDemo,createdAt,updatedAt) VALUES (1,'DNI','','ID','','FILE','texto','DONE',0,1,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig3.db", 3, true, Migrations.M2_3)
+        db.query("SELECT title, vault, favorite FROM documents").use {
+            it.moveToFirst(); assertEquals("DNI", it.getString(0)); assertEquals(0, it.getInt(1)); assertEquals(1, it.getInt(2))
+        }
+    }
+
+    @Test fun `v1 a v3 en cadena`() {
+        helper.createDatabase("mig13.db", 1).apply {
+            execSQL("INSERT INTO notes (id,title,body,colorKey,tags,pinned,favorite,isDemo,createdAt,updatedAt) VALUES (1,'Idea','texto','sage','',0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig13.db", 3, true, *AllThisDatabase.MIGRATIONS)
+        db.query("SELECT body FROM notes").use { it.moveToFirst(); assertEquals("texto", it.getString(0)) }
+    }
 }

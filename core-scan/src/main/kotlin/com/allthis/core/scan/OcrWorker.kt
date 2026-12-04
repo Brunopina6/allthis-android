@@ -19,7 +19,11 @@ class OcrWorker(context: Context, params: WorkerParameters) : CoroutineWorker(co
         for (doc in data.documents.pendingOcr()) {
             val f = doc.file
             if (f == null) { data.documents.setOcr(doc.id, "", OcrState.UNSUPPORTED); continue }
-            runCatching { engine.recognize(data.files.fileOf(f), f.mimeType) }
+            runCatching {
+                // En la bóveda se descifra a una copia temporal privada que se borra al terminar.
+                val plain = data.files.plainFile(f)
+                try { engine.recognize(plain, f.mimeType) } finally { data.files.releasePlain(plain) }
+            }
                 .onSuccess { data.documents.setOcr(doc.id, it, OcrState.DONE); ok++ }
                 .onFailure { data.documents.setOcr(doc.id, "", OcrState.FAILED); failed++ }
         }

@@ -14,6 +14,12 @@ object Migrations {
         }
     }
 
+    val M2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            db.execSQL("ALTER TABLE `documents` ADD COLUMN `vault` INTEGER NOT NULL DEFAULT 0")
+        }
+    }
+
     internal val V2_SQL = listOf(
         "ALTER TABLE `notes` ADD COLUMN `folder` TEXT NOT NULL DEFAULT ''",
         "CREATE TABLE IF NOT EXISTS `stored_files` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sha256` TEXT NOT NULL, `relativePath` TEXT NOT NULL, `mimeType` TEXT NOT NULL, `sizeBytes` INTEGER NOT NULL, `originalName` TEXT NOT NULL, `createdAt` INTEGER NOT NULL)",

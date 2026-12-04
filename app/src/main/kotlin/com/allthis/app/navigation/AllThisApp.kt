@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.statusBarsPadding
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -78,6 +80,14 @@ import com.allthis.feature.settings.ModulesScreen
 import com.allthis.feature.settings.PermissionsScreen
 import com.allthis.feature.settings.SettingsActions
 import com.allthis.feature.settings.SettingsScreen
+import com.allthis.feature.settings.BackupScreen
+import com.allthis.feature.settings.SecurityScreen
+import com.allthis.feature.documents.VaultScreen
+import com.allthis.feature.dashboard.RestoreOffer
+import com.allthis.core.data.prefs.SecurityPrefs
+import com.allthis.core.security.UnlockSession
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.ui.semantics.clearAndSetSemantics
 
 /** Rutas de navegación. Cada nodo de funcionalidad solo recibe callbacks: no conoce a los demás. */
 object Routes {
@@ -98,6 +108,10 @@ object Routes {
     const val INBOX = "inbox"
     const val DOCUMENTS = "documents?action={action}"
     const val DOCUMENT = "document/{id}"
+    const val BACKUP = "backup?restore={restore}"
+    const val SECURITY = "security"
+    const val VAULT = "vault"
+    fun backup(restoreLocal: Boolean = false) = "backup?restore=$restoreLocal"
     fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
     fun document(id: Long) = "document/$id"
     fun event(id: Long) = "event/$id"
@@ -131,8 +145,19 @@ private val tabs = listOf(
 )
 
 @Composable
-fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -> Unit) {
+fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -> Unit, security: SecurityPrefs? = SecurityPrefs()) {
     val nav = rememberNavController()
+    val unlocked by UnlockSession.unlocked.collectAsStateWithLifecycle()
+    // null = ajustes de seguridad aún cargando: no se muestra nada para no enseñar contenido un instante.
+    val appLocked = security == null || (security.appLock && UnlockSession.APP !in unlocked)
+    val protectedModules = security?.protectedModules.orEmpty()
+    val restoreOffer = rememberRestoreOffer(onRestore = { nav.navigate(Routes.backup(restoreLocal = true)) })
+
+    /** Envuelve la pantalla de un módulo protegido con huella. */
+    @Composable
+    fun Guard(moduleId: String, content: @Composable () -> Unit) {
+        if (moduleId in protectedModules && moduleId !in unlocked) ModuleLock(moduleId, onBack = { nav.popBackStack() }) else content()
+    }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
     var quickAdd by remember { mutableStateOf(false) }
@@ -160,7 +185,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
 
     Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
         NavHost(
-            nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize(),
+            nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().then(if (appLocked) Modifier.clearAndSetSemantics {} else Modifier),
             enterTransition = { fadeIn(tween(220)) + slideIntoContainer(AnimatedContentTransitionScope.SlideDirection.Start, tween(260)) { it / 12 } },
             exitTransition = { fadeOut(tween(160)) },
             popEnterTransition = { fadeIn(tween(220)) },
@@ -168,7 +193,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
         ) {
             composable(Routes.HOME) {
                 DashboardScreen(
-                    DashboardActions(
+                    restoreOffer = restoreOffer,
+                    actions = DashboardActions(
                         openEvent = { nav.navigate(Routes.event(it)) },
                         openCountdowns = { nav.navigateTab(Routes.COUNTDOWNS) },
                         createEvent = { nav.navigate(Routes.eventEdit(0)) },
@@ -183,10 +209,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                     ),
                 )
             }
-            composable(Routes.CALENDAR) { CalendarScreen(onOpenEvent = { nav.navigate(Routes.event(it)) }, onOpenTasks = { nav.navigate(Routes.tasks()) }) }
+            composable(Routes.CALENDAR) { Guard(ModuleIds.CALENDAR) { CalendarScreen(onOpenEvent = { nav.navigate(Routes.event(it)) }, onOpenTasks = { nav.navigate(Routes.tasks()) }) } }
             composable(Routes.COUNTDOWNS) {
                 Box(Modifier.fillMaxSize().navigationBarsPadding()) {
-                    CountdownListScreen(onOpen = { nav.navigate(Routes.event(it)) }, onCreate = { nav.navigate(Routes.eventEdit(0)) }, onBack = null)
+                    Guard(ModuleIds.COUNTDOWN) { CountdownListScreen(onOpen = { nav.navigate(Routes.event(it)) }, onCreate = { nav.navigate(Routes.eventEdit(0)) }, onBack = null) }
                 }
             }
             composable(Routes.PROFILE) {
@@ -197,27 +223,31 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openModules = { nav.navigate(Routes.MODULES) },
                         openPermissions = { nav.navigate(Routes.PERMISSIONS) },
                         openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
+                        openBackup = { nav.navigate(Routes.backup()) },
+                        openSecurity = { nav.navigate(Routes.SECURITY) },
                     ),
                     versionName = versionName,
                 )
             }
             composable(Routes.EVENT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 val id = e.arguments?.getLong("id") ?: 0L
-                CountdownDetailScreen(id, onBack = back, onEdit = { nav.navigate(Routes.eventEdit(it)) })
+                Guard(ModuleIds.COUNTDOWN) { CountdownDetailScreen(id, onBack = back, onEdit = { nav.navigate(Routes.eventEdit(it)) }) }
             }
             composable(Routes.EVENT_EDIT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 val id = e.arguments?.getLong("id") ?: 0L
-                CountdownEditorScreen(id, onBack = back, onSaved = { saved ->
-                    nav.popBackStack()
-                    if (id == 0L) nav.navigate(Routes.event(saved))
-                })
+                Guard(ModuleIds.COUNTDOWN) {
+                    CountdownEditorScreen(id, onBack = back, onSaved = { saved ->
+                        nav.popBackStack()
+                        if (id == 0L) nav.navigate(Routes.event(saved))
+                    })
+                }
             }
             composable(Routes.TASKS, listOf(navArgument("create") { type = NavType.BoolType; defaultValue = false })) { e ->
-                RemindersScreen(onBack = back, startCreating = e.arguments?.getBoolean("create") == true)
+                Guard(ModuleIds.REMINDERS) { RemindersScreen(onBack = back, startCreating = e.arguments?.getBoolean("create") == true) }
             }
-            composable(Routes.NOTES) { NotesListScreen(onBack = back, onOpen = { nav.navigate(Routes.note(it)) }) }
+            composable(Routes.NOTES) { Guard(ModuleIds.NOTES) { NotesListScreen(onBack = back, onOpen = { nav.navigate(Routes.note(it)) }) } }
             composable(Routes.NOTE, listOf(navArgument("id") { type = NavType.LongType })) { e ->
-                NoteEditorScreen(e.arguments?.getLong("id") ?: 0L, onBack = back)
+                Guard(ModuleIds.NOTES) { NoteEditorScreen(e.arguments?.getLong("id") ?: 0L, onBack = back) }
             }
             composable(Routes.SEARCH) {
                 SearchScreen(
@@ -232,21 +262,30 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 )
             }
             composable(Routes.INBOX) {
-                InboxScreen(
-                    InboxActions(
-                        onBack = back,
-                        openTask = { nav.navigate(Routes.tasks()) },
-                        openNote = { nav.navigate(Routes.note(it)) },
-                        openDocument = { nav.navigate(Routes.document(it)) },
-                    ),
-                )
+                Guard(ModuleIds.INBOX) {
+                    InboxScreen(
+                        InboxActions(
+                            onBack = back,
+                            openTask = { nav.navigate(Routes.tasks()) },
+                            openNote = { nav.navigate(Routes.note(it)) },
+                            openDocument = { nav.navigate(Routes.document(it)) },
+                        ),
+                    )
+                }
             }
             composable(Routes.DOCUMENTS, listOf(navArgument("action") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
-                DocumentsScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }, startAction = e.arguments?.getString("action"))
+                Guard(ModuleIds.DOCUMENTS) {
+                    DocumentsScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }, startAction = e.arguments?.getString("action"), onOpenVault = { nav.navigate(Routes.VAULT) })
+                }
             }
             composable(Routes.DOCUMENT, listOf(navArgument("id") { type = NavType.LongType })) { e ->
-                DocumentDetailScreen(e.arguments?.getLong("id") ?: 0L, onBack = back)
+                Guard(ModuleIds.DOCUMENTS) { DocumentDetailScreen(e.arguments?.getLong("id") ?: 0L, onBack = back) }
             }
+            composable(Routes.VAULT) { VaultScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }) }
+            composable(Routes.BACKUP, listOf(navArgument("restore") { type = NavType.BoolType; defaultValue = false })) { e ->
+                BackupScreen(onBack = back, restoreLocal = e.arguments?.getBoolean("restore") == true)
+            }
+            composable(Routes.SECURITY) { SecurityScreen(onBack = back) }
             composable(Routes.CUSTOMIZE) { CustomizeHomeScreen(onBack = back) }
             composable(Routes.MODULES) { ModulesScreen(onBack = back) }
             composable(Routes.PERMISSIONS) { PermissionsScreen(onBack = back) }
@@ -255,6 +294,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
         if (route in tabs.map { it.route }) {
             BottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
         }
+        if (appLocked) AppLockOverlay(loading = security == null)
     }
     if (quickAdd) {
         ModalBottomSheet(onDismissRequest = { quickAdd = false }, containerColor = AllThisColors.Background) {
@@ -330,4 +370,89 @@ private fun QuickAddSheet(onSelect: (String) -> Unit) {
             }
         }
     }
+}
+
+
+/** Pantalla de bloqueo de toda la app. Pide la huella automáticamente al aparecer. */
+@Composable
+private fun AppLockOverlay(loading: Boolean) {
+    Box(Modifier.fillMaxSize().background(AllThisColors.Background).pressable(onClick = {})) {
+        if (!loading) AuthPanel(
+            key = UnlockSession.APP, title = "AllThis está bloqueado", message = "Usa tu huella o el bloqueo de pantalla para continuar.",
+            promptTitle = "Desbloquear AllThis", onBack = null,
+        )
+    }
+}
+
+@Composable
+private fun ModuleLock(moduleId: String, onBack: () -> Unit) {
+    val name = com.allthis.core.common.modules.ModuleCatalog.byId(moduleId)?.name ?: "Este módulo"
+    AuthPanel(moduleId, "$name está protegido", "Confirma que eres tú para abrirlo.", "Abrir $name", onBack)
+}
+
+@Composable
+private fun AuthPanel(key: String, title: String, message: String, promptTitle: String, onBack: (() -> Unit)?) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var error by remember { mutableStateOf<String?>(null) }
+    val ask: () -> Unit = {
+        com.allthis.core.security.DeviceAuth.findActivity(context)?.let { a ->
+            scope.launch {
+                val r = com.allthis.core.security.DeviceAuth.unlock(a, key, promptTitle)
+                error = (r as? com.allthis.core.security.AuthResult.Error)?.message
+            }
+        }
+    }
+    // Si el teléfono ya no tiene bloqueo de pantalla, la protección no puede funcionar: nunca se deja al
+    // usuario fuera de sus datos. Se avisa y se desactiva (bloqueo de la app o protección del módulo).
+    val secure = remember { com.allthis.core.security.DeviceAuth.availability(context) != com.allthis.core.security.AuthAvailability.NOT_SECURE }
+    if (!secure) {
+        Box(Modifier.fillMaxSize()) {
+            com.allthis.core.designsystem.component.LockedPanel(
+                "El teléfono no tiene bloqueo de pantalla",
+                "Sin PIN, patrón o huella en Android, AllThis no puede proteger este contenido. La protección se desactivará; puedes volver a activarla en Seguridad.",
+                {
+                    scope.launch {
+                        val sec = com.allthis.core.data.AllThisData.get.security
+                        if (key == UnlockSession.APP) sec.setAppLock(false) else sec.setModuleProtected(key, false)
+                        UnlockSession.unlock(key)
+                    }
+                },
+                buttonLabel = "Continuar",
+            )
+            if (onBack != null) Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) { com.allthis.core.designsystem.component.ScreenTopBar("", onBack) }
+        }
+        return
+    }
+    LaunchedEffect(key) { ask() }
+    Box(Modifier.fillMaxSize()) {
+        com.allthis.core.designsystem.component.LockedPanel(title, message, ask, error = error)
+        if (onBack != null) Column(Modifier.statusBarsPadding().padding(horizontal = 16.dp)) { com.allthis.core.designsystem.component.ScreenTopBar("", onBack) }
+    }
+}
+
+/**
+ * Tras reinstalar, Android puede devolver la última copia cifrada (copia de Google). Si AllThis está vacío,
+ * se ofrece restaurarla desde Inicio.
+ */
+@Composable
+private fun rememberRestoreOffer(onRestore: () -> Unit): RestoreOffer? {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var createdAt by remember { mutableStateOf<Long?>(null) }
+    LaunchedEffect(Unit) {
+        createdAt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val data = com.allthis.core.data.AllThisData.get
+                val settings = com.allthis.core.backup.BackupSettingsRepository(context).current()
+                val local = com.allthis.core.backup.AutoBackup.latestLocal(context)
+                if (local != null && !settings.restoreOfferDismissed && !com.allthis.core.backup.Backups.engine(data).hasUserData()) local.createdAt else null
+            }.getOrNull()
+        }
+    }
+    val at = createdAt ?: return null
+    return RestoreOffer(at, onRestore = { createdAt = null; onRestore() }, onDismiss = {
+        createdAt = null
+        scope.launch { com.allthis.core.backup.BackupSettingsRepository(context).setDismissed(true) }
+    })
 }

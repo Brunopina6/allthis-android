@@ -91,11 +91,34 @@ data class DashboardActions(
     val openDiagnostics: () -> Unit = {},
 )
 
+/** Copia encontrada tras reinstalar (la recupera la copia de Google de Android). La resuelve la app, no este nodo. */
+data class RestoreOffer(val createdAt: Long, val onRestore: () -> Unit, val onDismiss: () -> Unit)
+
 @Composable
-fun DashboardScreen(actions: DashboardActions, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
+fun DashboardScreen(actions: DashboardActions, restoreOffer: RestoreOffer? = null, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val now by rememberNow(60_000)
-    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo)
+    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer)
+}
+
+@Composable
+private fun RestoreOfferCard(offer: RestoreOffer) {
+    val fmt = java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM yyyy, HH:mm", java.util.Locale.forLanguageTag("es"))
+    AllThisCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(AllThisIcons.Restore, AllThisColors.SageContainer, AllThisColors.SageDark, size = 44.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Hemos encontrado una copia de seguridad", style = MaterialTheme.typography.titleMedium)
+                Text("Del ${fmt.format(java.time.Instant.ofEpochMilli(offer.createdAt).atZone(ZoneId.systemDefault()))}. Necesitarás tu contraseña de recuperación.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            }
+        }
+        Row(Modifier.padding(top = 8.dp)) {
+            com.allthis.core.designsystem.component.PrimaryButton("Restaurar", offer.onRestore, icon = AllThisIcons.Restore)
+            com.allthis.core.designsystem.component.SubtleButton("Ahora no", offer.onDismiss)
+        }
+    }
 }
 
 @Composable
@@ -105,6 +128,7 @@ fun DashboardContent(
     actions: DashboardActions,
     onToggleTask: (Long, Boolean) -> Unit,
     onLoadDemo: () -> Unit,
+    restoreOffer: RestoreOffer? = null,
 ) {
     val zone = ZoneId.systemDefault()
     val today = DateText.local(now, zone).toLocalDate()
@@ -121,6 +145,7 @@ fun DashboardContent(
         ) {
             item { Header(attention.isNotEmpty(), { showAttention = true }, actions) }
             item { SearchBar(actions.openSearch) }
+            restoreOffer?.let { o -> item { RestoreOfferCard(o) } }
             if (state.isEmpty) item { WelcomeCard(actions.createEvent, onLoadDemo) }
             state.prefs.homeOrder.filter { it !in state.prefs.hiddenSections }.forEach { section ->
                 when (section) {

@@ -130,7 +130,37 @@ class DocumentDetailViewModel(val id: Long, private val data: AllThisData = AllT
     val deleted = _deleted.asStateFlow()
     fun consumeMessage() { _message.value = null }
 
-    fun fileOf(d: Document) = d.file?.let { data.files.fileOf(it) }
+    /** Archivo legible para vista previa/compartir. En la bóveda es una copia descifrada temporal. */
+    private val _plain = MutableStateFlow<java.io.File?>(null)
+    val plain = _plain.asStateFlow()
+    private var plainFor: Long? = null
+
+    /** La pantalla lo llama cuando el documento se puede mostrar (fuera de la bóveda o ya desbloqueada). */
+    fun preparePlain(d: Document) {
+        val f = d.file ?: run { release(); return }
+        if (plainFor == f.id && _plain.value != null) return
+        viewModelScope.launch {
+            release()
+            plainFor = f.id
+            _plain.value = runCatching { data.files.plainFile(f) }.getOrNull()
+        }
+    }
+
+    private fun release() { data.files.releasePlain(_plain.value); _plain.value = null; plainFor = null }
+
+    override fun onCleared() { release() }
+
+    fun moveToVault() = viewModelScope.launch {
+        runCatching { data.documents.moveToVault(id) }
+            .onSuccess { release(); _message.value = "Movido a la bóveda: cifrado y fuera del buscador" }
+            .onFailure { _message.value = "No se pudo mover a la bóveda" }
+    }
+
+    fun removeFromVault() = viewModelScope.launch {
+        runCatching { data.documents.removeFromVault(id) }
+            .onSuccess { release(); _message.value = "Sacado de la bóveda" }
+            .onFailure { _message.value = "No se pudo sacar de la bóveda" }
+    }
 
     fun update(transform: (Document) -> Document) = viewModelScope.launch { doc.value?.let { data.documents.save(transform(it)) } }
     fun setFavorite(v: Boolean) = viewModelScope.launch { data.documents.setFavorite(id, v) }
@@ -148,8 +178,13 @@ class DocumentDetailViewModel(val id: Long, private val data: AllThisData = AllT
         val f = doc.value?.file ?: return@launch
         runCatching {
             kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                out!!.use { o -> data.files.fileOf(f).inputStream().use { it.copyTo(o, 64 * 1024) } }
+                out!!.use { o -> data.files.openPlain(f).use { it.copyTo(o, 64 * 1024) } }
             }
         }.onSuccess { _message.value = "Exportado" }.onFailure { _message.value = "No se pudo exportar" }
     }
+}
+
+
+class VaultViewModel(private val data: AllThisData = AllThisData.get) : ViewModel() {
+    val docs: StateFlow<List<Document>?> = data.documents.observeVault().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 }

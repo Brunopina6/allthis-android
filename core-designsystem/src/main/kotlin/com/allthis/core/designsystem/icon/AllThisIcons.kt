@@ -7,6 +7,7 @@ import androidx.compose.material.icons.automirrored.outlined.StickyNote2
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.automirrored.outlined.Label
 import androidx.compose.material.icons.automirrored.outlined.TextSnippet
+import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
@@ -52,6 +53,17 @@ object AllThisIcons {
     val Star = Icons.Outlined.StarOutline
     val StarFilled = Icons.Outlined.Star
     val Lock = Icons.Outlined.Lock
+    val LockOpen = Icons.Outlined.LockOpen
+    val Vault = Icons.Outlined.Shield
+    val Backup = Icons.Outlined.Backup
+    val Restore = Icons.Outlined.Restore
+    val Fingerprint = Icons.Outlined.Fingerprint
+    val Key = Icons.Outlined.Key
+    val Undo = Icons.AutoMirrored.Outlined.Undo
+    val CloudDone = Icons.Outlined.CloudDone
+    val FolderOpen = Icons.Outlined.FolderOpen
+    val HideContent = Icons.Outlined.VisibilityOff
+    val Warning = Icons.Outlined.WarningAmber
     val Tune = Icons.Outlined.Tune
     val Visibility = Icons.Outlined.Visibility
     val VisibilityOff = Icons.Outlined.VisibilityOff

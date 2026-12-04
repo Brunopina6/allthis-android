@@ -78,6 +78,16 @@ import java.time.LocalDate
 fun DocumentDetailScreen(id: Long, onBack: () -> Unit) {
     val vm: DocumentDetailViewModel = viewModel(key = "doc$id", factory = viewModelFactory { initializer { DocumentDetailViewModel(id) } })
     val doc by vm.doc.collectAsStateWithLifecycle()
+    val unlocked by com.allthis.core.security.UnlockSession.unlocked.collectAsStateWithLifecycle()
+    val current = doc
+    // Un documento de la bóveda no se muestra (ni su título) sin autenticar.
+    if (current != null && current.vault && com.allthis.core.security.UnlockSession.VAULT !in unlocked) {
+        VaultGate(onBack) {}
+        return
+    }
+    LaunchedEffect(current?.file?.id, current?.vault) { current?.let(vm::preparePlain) }
+    val plain by vm.plain.collectAsStateWithLifecycle()
+    var confirmVault by remember { mutableStateOf(false) }
     val message by vm.message.collectAsStateWithLifecycle()
     val deleted by vm.deleted.collectAsStateWithLifecycle()
     val snack = remember { SnackbarHostState() }
@@ -119,15 +129,26 @@ fun DocumentDetailScreen(id: Long, onBack: () -> Unit) {
                     }
                 }
             }
-            item { Preview(d, vm, onOpenUrl = { confirmUrl = true }) }
+            item { Preview(d, plain, onOpenUrl = { confirmUrl = true }) }
             item {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Pill("Compartir", Modifier.pressable { FileActions.share(context, d, vm.fileOf(d)) }, AllThisColors.SageContainer, AllThisColors.SageDeep, AllThisIcons.Share)
-                    vm.fileOf(d)?.let { f ->
+                    Pill("Compartir", Modifier.pressable { FileActions.share(context, d, plain) }, AllThisColors.SageContainer, AllThisColors.SageDeep, AllThisIcons.Share)
+                    plain?.let { f ->
                         Pill("Abrir con…", Modifier.pressable { FileActions.openWith(context, d, f) }, AllThisColors.SageContainer, AllThisColors.SageDeep, AllThisIcons.OpenExternal)
                         Pill("Exportar", Modifier.pressable { exporter.launch(d.file!!.originalName) }, AllThisColors.SageContainer, AllThisColors.SageDeep, AllThisIcons.Export)
                     }
                     if (d.linkUrl != null) Pill("Abrir enlace", Modifier.pressable { confirmUrl = true }, AllThisColors.SageContainer, AllThisColors.SageDeep, AllThisIcons.OpenExternal)
+                    if (d.vault) Pill("Sacar de la bóveda", Modifier.pressable { vm.removeFromVault() }, AllThisColors.LavenderContainer, AllThisColors.Lavender, AllThisIcons.LockOpen)
+                    else Pill("Mover a la bóveda", Modifier.pressable { confirmVault = true }, AllThisColors.LavenderContainer, AllThisColors.Lavender, AllThisIcons.Vault)
+                }
+            }
+            if (d.vault) item {
+                AllThisCard(contentPadding = PaddingValues(14.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(AllThisIcons.Vault, null, tint = AllThisColors.Lavender)
+                        Spacer(Modifier.width(10.dp))
+                        Text("En la bóveda: cifrado en el teléfono y oculto del buscador. Al compartirlo, la otra app recibe una copia legible.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
                 }
             }
             item { if (editing) EditForm(d, vm) { editing = false } else InfoCard(d) }
@@ -142,6 +163,28 @@ fun DocumentDetailScreen(id: Long, onBack: () -> Unit) {
         SnackbarHost(snack, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
     }
 
+    if (confirmVault) {
+        val secure = remember { com.allthis.core.security.DeviceAuth.availability(context) != com.allthis.core.security.AuthAvailability.NOT_SECURE }
+        AlertDialog(
+            onDismissRequest = { confirmVault = false },
+            icon = { Icon(AllThisIcons.Vault, null, tint = AllThisColors.Lavender) },
+            title = { Text("¿Mover a la bóveda?") },
+            text = {
+                Text(
+                    if (secure) "El archivo, la descripción y el texto leído se cifrarán con una clave de este teléfono. Dejará de aparecer en Archivos y en el buscador, y para verlo se pedirá tu huella o bloqueo de pantalla. Las copias de seguridad lo incluyen protegido por tu contraseña de recuperación."
+                    else "Para usar la bóveda el teléfono necesita un PIN, patrón, contraseña o huella. Configúralo en los ajustes de seguridad de Android.",
+                )
+            },
+            confirmButton = {
+                if (secure) TextButton({
+                    confirmVault = false
+                    com.allthis.core.security.UnlockSession.unlock(com.allthis.core.security.UnlockSession.VAULT)
+                    vm.moveToVault()
+                }) { Text("Mover y cifrar") }
+            },
+            dismissButton = { TextButton({ confirmVault = false }) { Text(if (secure) "Cancelar" else "Entendido") } },
+        )
+    }
     if (confirmDelete) AlertDialog(
         onDismissRequest = { confirmDelete = false },
         title = { Text("¿Eliminar «${doc?.title}»?") },
@@ -161,9 +204,8 @@ fun DocumentDetailScreen(id: Long, onBack: () -> Unit) {
 }
 
 @Composable
-private fun Preview(d: Document, vm: DocumentDetailViewModel, onOpenUrl: () -> Unit) {
+private fun Preview(d: Document, file: java.io.File?, onOpenUrl: () -> Unit) {
     val f = d.file
-    val file = vm.fileOf(d)
     when {
         f != null && file != null && f.isImage -> AsyncImage(file, d.title, Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(RoundedCornerShape(18.dp)), contentScale = ContentScale.Fit)
         f != null && file != null && f.isPdf -> PdfPreview(file, Modifier.fillMaxWidth())

@@ -98,5 +98,23 @@ class PreferencesRepository(private val context: Context) {
         val cur = it[K.hidden] ?: emptySet()
         it[K.hidden] = if (hidden) cur + section.name else cur - section.name
     }
+    /** Exporta las preferencias de la app (no las de seguridad) para la copia de seguridad. */
+    suspend fun exportRaw(): Map<String, Any> = context.allThisPrefs.data.first().asMap().mapKeys { it.key.name }
+
+    /** Sustituye las preferencias por las de una copia. Tipos admitidos: Boolean, Int, Long, String y Set<String>. */
+    suspend fun importRaw(values: Map<String, Any>) = context.allThisPrefs.edit { p ->
+        p.clear()
+        for ((k, v) in values) {
+            @Suppress("UNCHECKED_CAST")
+            when (v) {
+                is Boolean -> p[booleanPreferencesKey(k)] = v
+                is Int -> p[intPreferencesKey(k)] = v
+                is Long -> p[androidx.datastore.preferences.core.longPreferencesKey(k)] = v
+                is String -> p[stringPreferencesKey(k)] = v
+                is Set<*> -> p[stringSetPreferencesKey(k)] = v.filterIsInstance<String>().toSet()
+            }
+        }
+    }
+
     suspend fun setTileOrder(order: List<String>) = context.allThisPrefs.edit { it[K.tileOrder] = order.joinToString(",") }
 }

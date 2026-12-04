@@ -2,7 +2,6 @@ package com.allthis.app
 
 import android.content.Intent
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -18,7 +17,8 @@ import com.allthis.core.designsystem.theme.AllThisTheme
 import com.allthis.core.designsystem.theme.ThemeMode
 import com.allthis.core.designsystem.theme.VisualPrefs
 
-class MainActivity : ComponentActivity() {
+/** FragmentActivity: necesaria para el diálogo de huella (androidx.biometric). */
+class MainActivity : androidx.fragment.app.FragmentActivity() {
     private var pendingLink by mutableStateOf<DeepLink?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -30,12 +30,19 @@ class MainActivity : ComponentActivity() {
         pendingLink = DeepLink.from(intent)
         setContent {
             val prefs by AllThisData.get.prefs.prefs.collectAsStateWithLifecycle(UserPrefs())
+            val security by AllThisData.get.security.prefs.collectAsStateWithLifecycle(null)
+            // Ventana segura: oculta AllThis en «Recientes» y evita capturas.
+            androidx.compose.runtime.LaunchedEffect(security?.secureWindow) {
+                if (security?.secureWindow == true) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+                else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            }
             AllThisTheme(
                 themeMode = runCatching { ThemeMode.valueOf(prefs.themeMode) }.getOrDefault(ThemeMode.LIGHT),
                 visualPrefs = VisualPrefs(prefs.animationsEnabled, prefs.bubblesEnabled, prefs.hapticsEnabled, prefs.showSeconds),
             ) {
                 AllThisApp(
                     versionName = BuildConfig.VERSION_NAME,
+                    security = security,
                     deepLink = pendingLink,
                     onDeepLinkHandled = { pendingLink = null },
                 )

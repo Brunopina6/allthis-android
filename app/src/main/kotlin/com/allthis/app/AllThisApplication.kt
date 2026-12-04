@@ -4,6 +4,9 @@ import android.app.Application
 import androidx.work.Configuration
 import com.allthis.core.alarms.Alarms
 import com.allthis.core.data.AllThisData
+import com.allthis.core.backup.AutoBackup
+import com.allthis.core.backup.BackupSettingsRepository
+import com.allthis.core.backup.Backups
 import com.allthis.core.scan.OcrWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +24,13 @@ class AllThisApplication : Application(), Configuration.Provider {
         val scheduler by lazy { Alarms.createScheduler(this) }
         val data = AllThisData.init(this, schedulerProvider = { scheduler })
         data.ocrScheduler = OcrWorker.scheduler(this)
+        // Restauración interrumpida (p. ej. el teléfono se apagó): se completa o se descarta antes de usar los datos.
+        runCatching { Backups.engine(data).recoverInterrupted() }
+        // Copias descifradas de la bóveda que pudieran haber quedado de una sesión anterior.
+        runCatching { data.files.clearPlainCache() }
+        AppLockController.install()
+        appScope.launch { data.security.prefs.collect { AppLockController.prefs = it } }
+        appScope.launch { runCatching { AutoBackup.schedule(this@AllThisApplication, BackupSettingsRepository(this@AllThisApplication).current()) } }
         Alarms.start(this)
         // Índice del buscador universal: se mantiene al día mientras la app está viva.
         data.searchIndexer.start(appScope)

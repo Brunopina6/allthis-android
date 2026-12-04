@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -202,4 +204,31 @@ fun formatBytes(bytes: Long): String = when {
     bytes < 1024 * 1024 -> "%.0f KB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1024.0)
     bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1048576.0)
     else -> "%.2f GB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1073741824.0)
+}
+
+
+/**
+ * Panel de contenido bloqueado (app, módulo protegido o bóveda). No muestra nada del contenido protegido.
+ */
+@Composable
+fun LockedPanel(title: String, message: String, onUnlock: () -> Unit, modifier: Modifier = Modifier, error: String? = null, buttonLabel: String = "Desbloquear") {
+    Column(
+        modifier.fillMaxSize().background(AllThisColors.Background).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        AllThisMark(size = 64.dp)
+        Spacer(Modifier.height(24.dp))
+        IconBadge(com.allthis.core.designsystem.icon.AllThisIcons.Lock, AllThisColors.SageContainer, AllThisColors.SageDark, size = 56.dp)
+        Spacer(Modifier.height(18.dp))
+        Text(title, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        Spacer(Modifier.height(8.dp))
+        Text(message, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        if (error != null) {
+            Spacer(Modifier.height(10.dp))
+            Text(error, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Danger, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+        }
+        Spacer(Modifier.height(28.dp))
+        PrimaryButton(buttonLabel, onUnlock, icon = com.allthis.core.designsystem.icon.AllThisIcons.Fingerprint)
+    }
 }

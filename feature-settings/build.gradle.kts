@@ -7,4 +7,7 @@ android { namespace = "com.allthis.feature.settings" }
 dependencies {
     implementation(project(":core-alarms"))
     implementation(project(":core-notifications"))
+    implementation(project(":core-backup"))
+    implementation(project(":core-security"))
+    implementation(libs.androidx.work.runtime)
 }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.0-fase3 – 2026-12-04
+- Nuevo `core-security`: cifrado por bloques AES-256-GCM (SecureStream), Android Keystore (SecretStore, VaultCipher), huella/PIN (DeviceAuth), sesión de desbloqueo.
+- Nuevo `core-backup`: copia completa cifrada con contraseña de recuperación, verificación entera antes de restaurar, copia previa para deshacer, recuperación tras interrupción, copias automáticas (WorkManager), carpeta adicional con rotación, exportar con el selector del sistema (Drive incluido).
+- Copia de Google de Android limitada a la última copia cifrada; oferta de restauración en Inicio tras reinstalar.
+- Base de datos v3 (`documents.vault`), migración 2→3 no destructiva.
+- Bóveda privada en Archivos: mover/sacar documentos, cifrado de archivo y textos, fuera del buscador.
+- Bloqueo de AllThis con huella, módulos protegidos, ventana segura; nunca bloquea al usuario si el teléfono pierde su bloqueo de pantalla.
+- Pantallas «Copias de seguridad» y «Seguridad y privacidad»; centro de permisos ampliado.
+- Tema AppCompat y MainActivity FragmentActivity (necesarios para el diálogo de huella).
+- 72 pruebas automáticas.
+
 ## 0.2.0-fase2 – 2026-12-04
 - Base de datos v2 (migración manual 1→2 sin pérdida): archivos, documentos, bandeja, índice FTS4 e historial de búsqueda; carpeta en notas.
 - Nuevo nodo `core-scan`: escáner de documentos y lector QR de Play Services, OCR local con ML Kit (texto e PDF) en segundo plano.

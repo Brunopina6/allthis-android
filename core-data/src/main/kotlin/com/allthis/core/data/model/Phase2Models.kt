@@ -51,6 +51,8 @@ data class Document(
     val updatedAt: Long = 0,
     /** Archivo asociado (resuelto al leer). */
     val file: StoredFile? = null,
+    /** En la bóveda (archivo, descripción y texto OCR cifrados). */
+    val vault: Boolean = false,
 )
 
 enum class InboxKind { TEXT, LINK, VOICE }
@@ -78,7 +80,7 @@ fun DocumentEntity.toModel(file: StoredFile? = null) = Document(
     ocrState = runCatching { OcrState.valueOf(ocrState) }.getOrElse { OcrState.NONE },
     expiresAt = expiresAt, remindDaysBefore = remindDaysBefore, reminderTaskId = reminderTaskId,
     linkedEventId = linkedEventId, inInbox = inInbox, favorite = favorite, isDemo = isDemo,
-    createdAt = createdAt, updatedAt = updatedAt, file = file,
+    createdAt = createdAt, updatedAt = updatedAt, file = file, vault = vault,
 )
 
 fun Document.toEntity() = DocumentEntity(
@@ -86,7 +88,7 @@ fun Document.toEntity() = DocumentEntity(
     kind = kind.name, fileId = fileId, linkUrl = linkUrl, ocrText = ocrText, ocrState = ocrState.name,
     expiresAt = expiresAt, remindDaysBefore = remindDaysBefore, reminderTaskId = reminderTaskId,
     linkedEventId = linkedEventId, inInbox = inInbox, favorite = favorite, isDemo = isDemo,
-    createdAt = createdAt, updatedAt = updatedAt,
+    createdAt = createdAt, updatedAt = updatedAt, vault = vault,
 )
 
 fun InboxItemEntity.toModel() = InboxItem(

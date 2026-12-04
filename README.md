@@ -1,8 +1,8 @@
 # AllThis
 
-Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas, calendario, bandeja «Vaciar mi mente», archivos con escáner/OCR/QR y buscador universal, todo local y sin suscripción obligatoria.
+Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas, calendario, bandeja «Vaciar mi mente», archivos con escáner/OCR/QR, buscador universal, bóveda cifrada, bloqueo con huella y copias de seguridad cifradas, todo local y sin suscripción obligatoria.
 
-> Estado: **Fase 2 – versión 0.2.0-fase2**. Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
+> Estado: **Fase 3 – versión 0.3.0-fase3**. Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
 > Nombre comercial pendiente de verificación de marca: no publicar en tiendas hasta completarla (ver `KNOWN_ISSUES.md`).
 
 ## Requisitos

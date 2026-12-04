@@ -2,4 +2,6 @@
 <!-- Solo se expone la carpeta de documentos importados, y únicamente mediante permisos temporales por URI. -->
 <paths>
     <files-path name="store" path="store/" />
+    <!-- Copias descifradas temporales de la bóveda (se borran al salir del documento). -->
+    <cache-path name="vault-view" path="vault-view/" />
 </paths>

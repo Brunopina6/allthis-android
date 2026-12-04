@@ -74,7 +74,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.notifications.AllThisNotifications
 
 @Composable
-private fun SettingsScaffold(title: String, onBack: (() -> Unit)?, icon: ImageVector? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
+internal fun SettingsScaffold(title: String, onBack: (() -> Unit)?, icon: ImageVector? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
@@ -86,7 +86,7 @@ private fun SettingsScaffold(title: String, onBack: (() -> Unit)?, icon: ImageVe
 }
 
 @Composable
-private fun NavRow(icon: ImageVector, title: String, subtitle: String, container: Color, accent: Color, onClick: () -> Unit) {
+internal fun NavRow(icon: ImageVector, title: String, subtitle: String, container: Color, accent: Color, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable(onClick = onClick).padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         IconBadge(icon, container, accent, size = 42.dp)
         Spacer(Modifier.width(14.dp))
@@ -103,6 +103,8 @@ data class SettingsActions(
     val openModules: () -> Unit = {},
     val openPermissions: () -> Unit = {},
     val openDiagnostics: () -> Unit = {},
+    val openBackup: () -> Unit = {},
+    val openSecurity: () -> Unit = {},
 )
 
 @Composable
@@ -130,6 +132,13 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
                 NavRow(AllThisIcons.Star, "Módulos", "Activa solo lo que necesitas", AllThisColors.LavenderContainer, AllThisColors.Lavender, actions.openModules)
                 HorizontalDivider(color = AllThisColors.Outline)
                 NavRow(AllThisIcons.Lock, "Centro de permisos", "Qué usa AllThis y para qué", AllThisColors.BlueContainer, AllThisColors.Blue, actions.openPermissions)
+            }
+        }
+        item {
+            FormSection("Seguridad y copias") {
+                NavRow(AllThisIcons.Backup, "Copias de seguridad", "Cifradas, automáticas y restaurables", AllThisColors.SageContainer, AllThisColors.SageDark, actions.openBackup)
+                HorizontalDivider(color = AllThisColors.Outline)
+                NavRow(AllThisIcons.Fingerprint, "Seguridad y privacidad", "Bloqueo con huella, módulos protegidos, bóveda", AllThisColors.LavenderContainer, AllThisColors.Lavender, actions.openSecurity)
             }
         }
         item {
@@ -164,7 +173,7 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
             FormSection("Privacidad") {
                 Text(
                     "AllThis funciona sin conexión, sin publicidad y sin rastreadores. Tus datos se guardan en este teléfono. " +
-                        "Ninguna información se envía a servidores externos. La copia de seguridad cifrada en Google Drive llegará en la fase 3.",
+                        "Ninguna información se envía a servidores de AllThis. Las copias se cifran en el teléfono con tu contraseña antes de guardarse en cualquier sitio.",
                     style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft,
                 )
             }
@@ -236,7 +245,7 @@ fun ModulesScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { Settin
 
 /** Re-evalúa al volver de los ajustes del sistema. */
 @Composable
-private fun rememberResumeTick(): Int {
+internal fun rememberResumeTick(): Int {
     var tick by remember { mutableIntStateOf(0) }
     val owner = LocalLifecycleOwner.current
     DisposableEffect(owner) {
@@ -265,6 +274,18 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 }
                 Text(pi.purpose, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
                 if (!pi.granted && pi.action != null) SubtleButton("Conceder", pi.action, icon = AllThisIcons.Arrow)
+            }
+        }
+        item {
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Lo que AllThis no necesita", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Cámara: el escáner y el lector QR son de Google Play Services y no requieren permiso. " +
+                        "Fotos y archivos: se usa el selector del sistema, solo ves y compartes lo que eliges. " +
+                        "Micrófono: el dictado usa el reconocedor de voz del sistema. " +
+                        "Ubicación, contactos y calendario del sistema: no se usan en esta versión.",
+                    style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
+                )
             }
         }
         item {
@@ -299,6 +320,11 @@ private fun permissionInfos(context: Context, requestNotif: () -> Unit): List<Pe
         PermissionInfo(
             "Alarma a pantalla completa", "Para mostrar la alarma sobre la pantalla bloqueada (Android 14+ lo limita).",
             Alarms.canUseFullScreen(context), start(Alarms.fullScreenSettingsIntent(context)),
+        ),
+        PermissionInfo(
+            "Huella o bloqueo de pantalla", "Para el bloqueo de AllThis, los módulos protegidos y la bóveda. Lo gestiona Android; AllThis nunca ve tu huella.",
+            com.allthis.core.security.DeviceAuth.availability(context) != com.allthis.core.security.AuthAvailability.NOT_SECURE,
+            start(Intent(Settings.ACTION_SECURITY_SETTINGS)),
         ),
         PermissionInfo(
             "Sin restricciones de batería (opcional)", "Mejora la puntualidad en móviles con ahorro de batería agresivo. No es obligatorio.",
