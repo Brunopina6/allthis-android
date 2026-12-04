@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (143)
+## Automáticas (142)
 | Suite | Nº | Qué cubre |
 |---|---|---|
 | `core-common` CountdownMathTest | 8 | progreso acotado, nunca 100 % antes del objetivo, etapas, restante |

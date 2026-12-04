@@ -26,3 +26,5 @@
 - La ITV y los mantenimientos son estimaciones; mandan la tarjeta ITV y el libro del vehículo.
 - La lista de la compra sugiere por frecuencia solo con 3 compras o más; el coste estimado usa tus tickets.
 - **Releases:** este entorno no puede crear secretos, etiquetas ni releases de GitHub (403). El workflow publica cuando el propietario añade el secreto `ALLTHIS_TEST_KEYSTORE_B64`. La clave de pruebas vive en un contenedor efímero: hay que guardarla.
+- **Días restantes:** la cuenta muestra días completos de 24 h hasta la hora del acontecimiento (el 4 de diciembre a las 10:00 faltan 141 días y 14 h para el 25 de abril a las 00:00, aunque en el calendario sean 142 fechas). Es intencionado y coincide con el detalle días/horas/min.
+- **Cápsula:** al pasar de 366 a 365 días restantes cambia la escala (de 2 años a 1) y el llenado baja de ~50 % a 0 %; es la regla pedida (escala por años completos).

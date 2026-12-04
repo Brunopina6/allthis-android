@@ -348,11 +348,11 @@ private fun UpcomingRow(e: CountdownEvent, now: Long, today: LocalDate, zone: Zo
         IconBadge(EventIcons.byKey(e.iconKey), palette.container, palette.accent)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(e.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis, color = AllThisColors.Ink)
+            Text(e.title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 2, overflow = TextOverflow.Ellipsis, color = AllThisColors.Ink)
             Text(DateText.shortDay(occ.toLocalDate()), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         }
         Spacer(Modifier.width(8.dp))
-        Column(Modifier.width(118.dp)) {
+        Column(Modifier.width(104.dp)) {
             // Mismo criterio que la lista de Cuentas: tiempo restante real (días completos de 24 h).
             val r = CountdownMath.remaining(e.targetAt, now)
             val rel = when {

@@ -182,11 +182,12 @@ fun CalendarScreen(onOpenEvent: (Long) -> Unit, onOpenTasks: () -> Unit, vm: Cal
             }
         }
         item {
-            Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CalendarMode.entries.forEach { m ->
                     val sel = m == mode
                     val icon = when (m) { CalendarMode.MONTH -> AllThisIcons.Month; CalendarMode.WEEK -> AllThisIcons.Week; CalendarMode.DAY -> AllThisIcons.Day; CalendarMode.AGENDA -> AllThisIcons.Agenda }
-                    Pill(m.label, Modifier.pressable { mode = m }, if (sel) AllThisColors.SageContainer else AllThisColors.Surface, if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft, icon)
+                    // Sin icono en los no seleccionados para que los cuatro quepan sin desplazar.
+                    Pill(m.label, Modifier.weight(1f, fill = false).pressable { mode = m }, if (sel) AllThisColors.SageContainer else AllThisColors.Surface, if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft, if (sel) icon else null)
                 }
             }
         }

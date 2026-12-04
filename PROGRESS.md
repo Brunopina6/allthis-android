@@ -87,6 +87,8 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 |---|---|---|
 | Notificaciones antiguas y nuevas ocultas al proteger un módulo | ✅ | ProtectedNotificationsTest, Phase4DataTest; **sin dispositivo** |
 | DB v5 y migración 4→5 | ✅ | MigrationTest (v4→v5, v1→v5) |
+| Cápsula de cuenta atrás sobre escala de 365 días (2, 3 años si falta más) | ✅ | CountdownMathTest, EventRepositoryTest, captura 03 |
+| Textos cortados en Inicio y modos del Calendario (vistos en un Redmi con 0.4.0) | ✅ | capturas 01 y 04; **sin volver a probar en el Redmi** |
 | Gasolineras con precios oficiales | 🟡 | Lector probado con un fichero **ficticio** del formato documentado; **la API del Ministerio respondió 503 desde este entorno: sin verificar con una descarga real** |
 | Mapa y filtros por distancia y precio | 🟡 | MobilityTest + captura 43; el mapa (osmdroid) no se ha visto en dispositivo |
 | Puntos de recarga, potencia y precio por kWh | 🟡 | MobilityTest + captura 44; Overpass no respondió desde este entorno |

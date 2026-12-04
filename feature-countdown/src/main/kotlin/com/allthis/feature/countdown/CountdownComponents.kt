@@ -142,7 +142,7 @@ fun CapsuleLegend(modifier: Modifier = Modifier) {
             Spacer(Modifier.width(10.dp))
             Column {
                 Text("Cómo funciona la cápsula", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
-                Text("La cápsula se va llenando a medida que se acerca la fecha del acontecimiento.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                Text("La cápsula se llena según los días que faltan, sobre una escala de 365 días (si faltan 150, va por el 58 %). Si falta más de un año, la escala pasa a 2 años (730 días), 3 años…", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
             }
         }
         Spacer(Modifier.height(14.dp))

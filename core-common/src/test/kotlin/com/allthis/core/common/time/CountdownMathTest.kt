@@ -7,26 +7,27 @@ import org.junit.Test
 class CountdownMathTest {
     private val day = 86_400_000L
 
-    @Test fun `ciclo de 100 dias con 50 restantes es 50 por ciento`() {
-        assertEquals(0.5f, CountdownMath.progress(0, 100 * day, 50 * day), 1e-6f)
+    @Test fun `quedan 150 dias sobre escala de 365`() {
+        assertEquals(365, CountdownMath.scaleDays(150 * day, 0))
+        assertEquals(1f - 150f / 365f, CountdownMath.progress(150 * day, 0), 1e-6f)
     }
 
-    @Test fun `ciclo de 100 dias con 10 restantes es 90 por ciento`() {
-        assertEquals(0.9f, CountdownMath.progress(0, 100 * day, 90 * day), 1e-6f)
+    @Test fun `quedan 365 dias es 0 y cada dia sube`() {
+        assertEquals(0f, CountdownMath.progress(365 * day, 0), 1e-6f)
+        assertTrue(CountdownMath.progress(364 * day, 0) > CountdownMath.progress(365 * day, 0))
+        assertEquals(1f - 1f / 365f, CountdownMath.progress(1 * day, 0), 1e-6f)
+    }
+
+    @Test fun `mas de un ano usa escala de varios anos`() {
+        assertEquals(730, CountdownMath.scaleDays(400 * day, 0))
+        assertEquals(1f - 400f / 730f, CountdownMath.progress(400 * day, 0), 1e-6f)
+        assertEquals(1095, CountdownMath.scaleDays(800 * day, 0))
+        assertEquals(1f - 800f / 1095f, CountdownMath.progress(800 * day, 0), 1e-6f)
     }
 
     @Test fun `momento alcanzado es 100 y despues sigue limitado`() {
-        assertEquals(1f, CountdownMath.progress(0, 100 * day, 100 * day), 0f)
-        assertEquals(1f, CountdownMath.progress(0, 100 * day, 500 * day), 0f)
-    }
-
-    @Test fun `antes del inicio es 0`() {
-        assertEquals(0f, CountdownMath.progress(10 * day, 100 * day, 0), 0f)
-    }
-
-    @Test fun `fechas invalidas no rompen el calculo`() {
-        assertEquals(0f, CountdownMath.progress(100, 50, 10), 0f)
-        assertEquals(1f, CountdownMath.progress(100, 50, 60), 0f)
+        assertEquals(1f, CountdownMath.progress(100 * day, 100 * day), 0f)
+        assertEquals(1f, CountdownMath.progress(100 * day, 500 * day), 0f)
     }
 
     @Test fun `porcentaje nunca muestra 100 antes de tiempo`() {

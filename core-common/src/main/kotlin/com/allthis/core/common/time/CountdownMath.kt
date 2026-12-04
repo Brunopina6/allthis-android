@@ -3,22 +3,34 @@ package com.allthis.core.common.time
 import kotlin.math.max
 
 /**
- * Cálculo determinista del progreso de una cuenta atrás.
+ * Cálculo determinista del medidor (cápsula) de una cuenta atrás.
  *
- * progreso = (ahora - inicio) / (objetivo - inicio), limitado a [0, 1].
- * Se calcula siempre a partir de instantes persistidos (epoch millis), nunca de
- * contadores en memoria, para que sobreviva a cierres de la app y reinicios.
+ * El medidor usa una escala fija de años completos de 365 días:
+ * - si faltan 365 días o menos, la escala es 365 días (faltan 150 → 1 − 150/365 ≈ 58 %);
+ * - si faltan más, la escala son los años necesarios para cubrirlo (400 días → escala de 730 días ≈ 45 %).
+ * progreso = 1 − restante / escala, limitado a [0, 1]. Así la cápsula sube cada día según lo que queda,
+ * sin depender de cuándo se creó el acontecimiento.
+ * Se calcula siempre a partir de instantes persistidos (epoch millis), nunca de contadores en memoria.
  */
 object CountdownMath {
+    const val DAY_MS = 86_400_000L
+    const val YEAR_DAYS = 365L
+    private const val YEAR_MS = YEAR_DAYS * DAY_MS
 
-    fun progress(startEpochMs: Long, targetEpochMs: Long, nowEpochMs: Long): Float {
-        if (targetEpochMs <= startEpochMs) {
-            // Ciclo inválido o de duración nula: lleno si ya se alcanzó, vacío en caso contrario.
-            return if (nowEpochMs >= targetEpochMs) 1f else 0f
-        }
-        val elapsed = (nowEpochMs - startEpochMs).toDouble()
-        val total = (targetEpochMs - startEpochMs).toDouble()
-        return (elapsed / total).coerceIn(0.0, 1.0).toFloat()
+    /** Años de la escala del medidor (mínimo 1). */
+    fun scaleYears(targetEpochMs: Long, nowEpochMs: Long): Long {
+        val rem = targetEpochMs - nowEpochMs
+        return if (rem <= 0) 1 else ((rem + YEAR_MS - 1) / YEAR_MS).coerceAtLeast(1)
+    }
+
+    /** Días de la escala del medidor: 365, 730, 1095… */
+    fun scaleDays(targetEpochMs: Long, nowEpochMs: Long): Long = scaleYears(targetEpochMs, nowEpochMs) * YEAR_DAYS
+
+    fun progress(targetEpochMs: Long, nowEpochMs: Long): Float {
+        val rem = targetEpochMs - nowEpochMs
+        if (rem <= 0) return 1f
+        val scale = scaleYears(targetEpochMs, nowEpochMs) * YEAR_MS
+        return (1.0 - rem.toDouble() / scale).coerceIn(0.0, 1.0).toFloat()
     }
 
     fun remaining(targetEpochMs: Long, nowEpochMs: Long): Remaining {

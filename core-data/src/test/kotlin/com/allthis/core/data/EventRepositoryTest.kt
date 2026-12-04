@@ -73,7 +73,9 @@ class EventRepositoryTest {
         val id = data.events.save(annual(), fiveAlerts)
         assertEquals(5, data.events.getAlerts(id).size)
         val target = data.events.get(id)!!.targetAt
-        assertTrue(data.events.get(id)!!.progress(now) < 0.01f)
+        // Faltan pocos días sobre una escala de 365: la cápsula está casi llena.
+        val days = (target - now) / 86_400_000.0
+        assertEquals((1 - days / 365).toFloat(), data.events.get(id)!!.progress(now), 1e-4f)
 
         now = target + 1_000 // llega al 100 %
         assertEquals(1f, data.events.get(id)!!.progress(now))

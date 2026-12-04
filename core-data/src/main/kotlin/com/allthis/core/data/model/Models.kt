@@ -38,7 +38,7 @@ data class CountdownEvent(
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
 ) {
-    fun progress(now: Long): Float = CountdownMath.progress(startAt, targetAt, now)
+    fun progress(now: Long): Float = CountdownMath.progress(targetAt, now)
     fun occurrenceLocal(): LocalDateTime = recurrence.occurrence(anchor, cycleIndex)
     val isRecurring: Boolean get() = recurrence.isRecurring
 }

@@ -9,10 +9,12 @@
 - Nuevo `core-location` (NODE-LOC): ubicación puntual, geovallas de Android (domicilio y recordatorios), aviso al salir de casa, receptor de reinicio, pantalla «Lugares y domicilio» (GPS o mapa).
 - Nuevo `feature-mobility`: Gasolineras (lista y mapa, filtros, favoritas con historial de precios), Recarga, Calculadora y Mi garaje (vehículos, repostajes y recargas, ITV, seguro, mantenimiento, consumo real; gastos enlazados con Finanzas sin duplicar).
 - Nuevo `feature-shopping`: lista por pasillos sin duplicados, «Quizá necesites», coste estimado y tienda más barata, marcar desde el último ticket con confirmación. **El aviso de la compra no tiene acciones: abrirlo nunca marca ni borra productos.**
+- **Cápsula de las cuentas atrás (corrección):** el medidor ahora se llena según los días que faltan sobre una escala fija de 365 días (faltan 150 → 58 %), y si falta más de un año usa 2 años (730 días), 3 años…; antes dependía de la fecha de creación y un acontecimiento recién creado salía vacío. El detalle indica la escala («Medidor sobre 365 días»).
+- Interfaz (probada en un Redmi con 0.4.0): los títulos de Inicio ya no se cortan con «…» (pasan a dos líneas), las teselas («Mi mente») encogen la letra en vez de cortarse y los cuatro modos del Calendario caben sin desplazar.
 - Recordatorios: disparador «Al llegar / al salir de un lugar».
 - Buscador universal (vehículos, historial del garaje, compra, lugares), Inicio (Movilidad, Compra), añadir rápido y centro de permisos (ubicación, Internet).
 - GitHub Actions: compilación, pruebas y publicación de pre-releases con firma de pruebas estable (requiere el secreto del almacén de claves).
-- 143 pruebas automáticas.
+- 142 pruebas automáticas.
 
 ## 0.4.0-fase4 – 2026-12-04
 - **Revisión de seguridad:** Inicio, buscador (también sugerencias) y notificaciones ya no muestran información de módulos protegidos; tarjeta «Contenido protegido oculto» y desbloqueo conjunto. Bóveda: título, etiquetas, enlace y nombre de archivo cifrados (y migración de los antiguos). `SecretStore` nunca sustituye una clave que no puede abrir. PBKDF2 a 600 000 iteraciones. Copias formato 2 sin datos sensibles en claro. SQLCipher evaluado (fase 8). Investigadas las condiciones de Google Drive API y documentado OAuth.

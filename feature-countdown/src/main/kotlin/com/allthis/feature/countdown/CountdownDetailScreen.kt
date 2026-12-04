@@ -157,6 +157,13 @@ fun CountdownDetailContent(
                     Spacer(Modifier.width(10.dp))
                     Text("${CountdownMath.percent(progress)}%", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
                 }
+                if (!reached && e.status != EventStatus.COMPLETED) {
+                    val scale = CountdownMath.scaleDays(e.targetAt, now)
+                    Text(
+                        "Medidor sobre $scale días" + if (scale > CountdownMath.YEAR_DAYS) " (${scale / CountdownMath.YEAR_DAYS} años)" else " (1 año)",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
                 Spacer(Modifier.height(6.dp))
                 Text(
                     "Ciclo desde ${DateText.shortDay(DateText.local(e.startAt, e.zone).toLocalDate())} · Fase: ${CountdownMath.stage(progress).label}",

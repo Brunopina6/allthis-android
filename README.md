@@ -17,7 +17,7 @@ Organizador personal nativo para Android: cuentas atrás con cápsulas de progre
 
 ## Pruebas
 ```bash
-./gradlew test                      # las 143 pruebas
+./gradlew test                      # las 142 pruebas
 ./gradlew :core-common:test :core-data:testDebugUnitTest :core-database:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Proborazzi.test.record=true
 ```
