@@ -10,7 +10,7 @@ Fase 6, bloque 1 (resto de organización): familia, salud, hogar e inventario, p
 - **Pedidos, garantías y devoluciones** (`feature-orders`): seguimiento manual (sin servicios externos), aviso 3 días antes del fin del plazo de devolución y 30 días antes del fin de la garantía, gasto a Finanzas enlazando el del banco si ya existe, vista conjunta de garantías de pedidos y hogar.
 - **Gasolineras:** por defecto ordenadas de la más barata a la más cara, con color por precio frente a las demás del resultado (verde las más baratas, amarillo precio medio, rojo las más caras; también en el mapa) y leyenda. Al entrar sin domicilio busca desde tu ubicación (pide permiso si falta).
 - Buscador universal (personas, salud, inventario, mantenimientos, pedidos), Inicio con las nuevas teselas y datos de ejemplo ficticios eliminables (la salud de ejemplo no genera avisos).
-- 162 pruebas automáticas.
+- 164 pruebas automáticas.
 
 ## 0.5.1-fase5 – 2026-12-04
 Correcciones tras probar la 0.5.0 en un Redmi A7 Pro (Android 16 / HyperOS 3).

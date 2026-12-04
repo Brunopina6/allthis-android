@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (162)
+## Automáticas (164)
 
 En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineTest fallan por rutas (ver KNOWN_ISSUES.md); usar Linux/CI o WSL para la batería completa.
 
