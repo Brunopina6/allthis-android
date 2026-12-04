@@ -155,7 +155,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 ## Ampliación A1 (0.8.0-a1)
 | Área | Estado | Notas |
 |---|---|---|
-| Base de datos v7 (migración 6→7 no destructiva), copias y buscador | 🟡 | Phase7DataTest (buscador); MigrationTest v6→v7 y v1→v7 escritos, pero en Windows MigrationTest falla siempre por la ruta (fallo conocido): **pendiente de la CI en Linux** |
+| Base de datos v7 (migración 6→7 no destructiva), copias y buscador | ✅ | MigrationTest v6→v7 y v1→v7 en verde en la CI de Linux (dac7b78); Phase7DataTest (buscador). En Windows MigrationTest falla siempre por la ruta (fallo conocido del entorno) |
 | Lógica pura: periodos, «última vez», gestiones, horas de descanso, insistencia con límite, días de rutinas | ✅ | PlannerTest (7) |
 | «¿Cuándo fue la última vez?»: historial, periodo, «ya toca», aviso y «Hecho» en el aviso | ✅ | Phase7DataTest + captura 66 |
 | Gestiones: estados, plazos, avisos (plazo, próxima acción, sin respuesta), historial | ✅ | Phase7DataTest + captura 65 |
