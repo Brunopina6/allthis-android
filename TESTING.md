@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (112)
+## Automáticas (143)
 | Suite | Nº | Qué cubre |
 |---|---|---|
 | `core-common` CountdownMathTest | 8 | progreso acotado, nunca 100 % antes del objetivo, etapas, restante |
@@ -22,6 +22,13 @@
 | `core-data` Phase4DataTest | 8 | ingesta y duplicados, reclasificación aprendida, alertas de presupuesto, ticket enlazado, suscripción protegida, buscador y módulos bloqueados, ejemplos eliminables, duplicados no cuentan |
 | `core-backup` BackupEngineTest | +1 | finanzas y trabajo cifrados, restaurados en otro teléfono |
 | `app` Phase4ScreenshotTest | 5 | Finanzas (8 capturas), detección bancaria, Trabajo (4), buscador con nómina y finanzas bloqueadas, Inicio con finanzas protegidas |
+| `core-alarms` ProtectedNotificationsTest | 3 | notificación visible ocultada al proteger, aviso antiguo sin extras ocultado, tarea enmascarada que conserva su texto |
+| `core-database` MigrationTest | +2 | v4→v5 y v1→v5 |
+| `core-mobility` MobilityTest | 8 | JSON oficial (fichero ficticio), búsqueda y orden, horarios, Overpass, calculadoras, ITV, mantenimiento, consumo, geovallas y reglas de aviso |
+| `core-shopping` ShoppingTest | 3 | texto a productos y pasillos, sugerencias, coste estimado y tienda más barata |
+| `core-data` Phase5DataTest | 7 | compra sin duplicados ni cambios al consultarla, repostaje enlazado al gasto del banco, recordatorios de garaje, lugares y avisos (1/hora), caché de 30 min y copia sin conexión, favoritas e historial, recarga sin conexión, buscador y demo |
+| `core-location` LeaveHomeNotificationTest | 4 | aviso al salir sin acciones ni cambios en la lista, silencios (vacía, noche, apagado), compra protegida, recordatorio al llegar |
+| `app` Phase5ScreenshotTest | 4 | compra, gasolineras, recarga, calculadora, garaje, vehículo, lugares |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash
@@ -51,3 +58,9 @@
 18. Escanear un ticket real de supermercado y una nómina real: revisar los datos leídos antes de guardar.
 19. Proteger Finanzas y Trabajo: comprobar Inicio, buscador y notificaciones de presupuesto/suscripción con el móvil bloqueado.
 20. Alertas de presupuesto al 50/80/100 % y recordatorios de suscripciones en el teléfono.
+21. Fase 5: abrir Movilidad con datos móviles o wifi → los precios oficiales se descargan (comprobar dos gasolineras con el surtidor). **No verificado: la API respondió 503 desde el entorno de desarrollo.**
+22. Recarga: puntos cercanos en tu zona; comprobar potencia y conectores con la app del operador.
+23. Mapa: desplazar, ampliar, tocar un punto; atribución visible.
+24. Domicilio con «Usar mi ubicación»; aviso al salir de casa con «Permitir todo el tiempo» (HyperOS: sin restricción de batería). Comprobar que tocar el aviso abre la lista y no marca nada.
+25. Recordatorio «al llegar» a un lugar; reiniciar el teléfono y comprobar que sigue funcionando.
+26. Proteger Finanzas con una suscripción ya notificada → la notificación pasa a «Aviso protegido» al instante.

@@ -167,6 +167,7 @@ private fun TaskLine(t: TaskItem, zone: ZoneId, today: LocalDate, onToggle: () -
                 due?.let { if (it.toLocalDate() == today) "Hoy" else DateText.shortDay(it.toLocalDate()) },
                 due?.takeIf { t.hasTime }?.let { DateText.time(it) },
                 if (t.notify && !t.done) "con aviso" else null,
+                t.placeTrigger?.takeIf { t.placeId != null && !t.done }?.let { "${it.label.lowercase()} de un lugar" },
             ).joinToString(" · ")
             if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         }
@@ -186,6 +187,9 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
     var time by remember { mutableStateOf(initDue?.toLocalTime()?.takeIf { initial.hasTime }) }
     var notify by remember { mutableStateOf(initial.notify || initial.id == 0L) }
     var priority by remember { mutableStateOf(initial.priority) }
+    var placeId by remember { mutableStateOf(initial.placeId) }
+    var trigger by remember { mutableStateOf(initial.placeTrigger ?: com.allthis.core.data.model.PlaceTrigger.ARRIVE) }
+    val places by remember { runCatching { AllThisData.get.places.observePlaces() }.getOrDefault(kotlinx.coroutines.flow.flowOf(emptyList())) }.collectAsStateWithLifecycle(emptyList())
     var pickDate by remember { mutableStateOf(false) }
     var pickTime by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -194,7 +198,8 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
     fun build(): TaskItem? {
         if (title.isBlank()) { error = "Escribe un título"; return null }
         val due = date?.let { d -> LocalDateTime.of(d, time ?: LocalTime.of(9, 0)).atZone(zone).toInstant().toEpochMilli() }
-        return initial.copy(title = title.trim(), notes = notes.trim(), kind = kind, dueAt = due, hasTime = time != null, notify = notify && date != null, priority = priority)
+        return initial.copy(title = title.trim(), notes = notes.trim(), kind = kind, dueAt = due, hasTime = time != null, notify = notify && date != null, priority = priority,
+            placeId = placeId, placeTrigger = placeId?.let { trigger }, placeFiredAt = if (placeId != initial.placeId || trigger != initial.placeTrigger) null else initial.placeFiredAt)
     }
 
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true), containerColor = AllThisColors.Background) {
@@ -215,6 +220,14 @@ fun TaskEditorSheet(initial: TaskItem, onDismiss: () -> Unit, onSave: (TaskItem)
                     permission.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }, enabled = date != null, subtitle = if (date == null) "Elige una fecha para poder avisarte" else "Notificación a la hora indicada (09:00 si no hay hora)")
+            if (places.isNotEmpty() || placeId != null) {
+                Text("Avisarme por ubicación", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                ChoiceChips(listOf<Long?>(null) + places.map { it.id }, placeId, { id -> places.firstOrNull { it.id == id }?.name ?: "No" }, { placeId = it })
+                if (placeId != null) {
+                    ChoiceChips(com.allthis.core.data.model.PlaceTrigger.entries.toList(), trigger, { it.label }, { trigger = it })
+                    Text("Necesita ubicación «todo el tiempo» (Ajustes › Lugares). Avisa como mucho una vez por hora.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                }
+            }
             error?.let { Text(it, color = AllThisColors.Danger) }
             PrimaryButton("Guardar", { build()?.let(onSave) }, Modifier.fillMaxWidth(), icon = AllThisIcons.Check)
             if (onDelete != null) SubtleButton("Eliminar", onDelete, color = AllThisColors.Danger, icon = AllThisIcons.Delete)

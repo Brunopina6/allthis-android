@@ -1,8 +1,8 @@
 # AllThis
 
-Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas, calendario, bandeja «Vaciar mi mente», archivos con escáner/OCR/QR, finanzas personales (detección de gastos por avisos del banco, presupuestos, tickets y precios, suscripciones, préstamos), trabajo (turnos, horas extra, nóminas, ausencias), buscador universal, bóveda cifrada, bloqueo con huella y copias de seguridad cifradas, todo local y sin suscripción obligatoria.
+Organizador personal nativo para Android: cuentas atrás con cápsulas de progreso, recordatorios y tareas, notas, calendario, bandeja «Vaciar mi mente», archivos con escáner/OCR/QR, finanzas personales (detección de gastos por avisos del banco, presupuestos, tickets y precios, suscripciones, préstamos), trabajo (turnos, horas extra, nóminas, ausencias), movilidad (gasolineras con precios oficiales, puntos de recarga, calculadora, garaje con ITV, seguro y mantenimiento), lista de la compra inteligente con aviso al salir de casa, recordatorios por ubicación, buscador universal, bóveda cifrada, bloqueo con huella y copias de seguridad cifradas, todo local y sin suscripción obligatoria.
 
-> Estado: **Fase 4 – versión 0.4.0-fase4**. Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
+> Estado: **Fase 5 – versión 0.5.0-fase5**. Ver `PROGRESS.md` para el detalle honesto de qué está hecho, probado y pendiente.
 > Nombre comercial pendiente de verificación de marca: no publicar en tiendas hasta completarla (ver `KNOWN_ISSUES.md`).
 
 ## Requisitos
@@ -17,11 +17,14 @@ Organizador personal nativo para Android: cuentas atrás con cápsulas de progre
 
 ## Pruebas
 ```bash
-./gradlew test                      # las 112 pruebas
+./gradlew test                      # las 143 pruebas
 ./gradlew :core-common:test :core-data:testDebugUnitTest :core-database:testDebugUnitTest
 ./gradlew :app:testDebugUnitTest --tests '*ScreenshotTest*' -Proborazzi.test.record=true
 ```
 Capturas generadas en `app/screenshots/`.
+
+## Versiones
+Cada versión funcional se publica como pre-release en GitHub Releases (repositorio privado) con las APK por ABI, notas y SHA-256: ver `.github/workflows/android.yml` y `docs/releases/`. Todas se firman con la misma clave de pruebas para poder actualizar sin desinstalar.
 
 ## Documentación
 ARCHITECTURE · MODULES · DESIGN_SYSTEM · ROADMAP · PROGRESS · CHANGELOG · TESTING · SECURITY · BACKUP_RESTORE · DATA_SOURCES · KNOWN_ISSUES · AGENTS

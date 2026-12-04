@@ -483,6 +483,8 @@ private fun tileStyle(id: String): TileStyle = when (id) {
     ModuleIds.AI -> TileStyle(AllThisIcons.AI, AllThisColors.LavenderContainer, AllThisColors.Lavender)
     ModuleIds.INBOX -> TileStyle(AllThisIcons.Inbox, AllThisColors.PeachContainer, AllThisColors.Peach)
     ModuleIds.WORK -> TileStyle(AllThisIcons.Work, AllThisColors.PeachContainer, AllThisColors.Peach)
+    ModuleIds.MOBILITY -> TileStyle(AllThisIcons.Car, AllThisColors.BlueContainer, AllThisColors.Blue)
+    ModuleIds.SHOPPING -> TileStyle(AllThisIcons.Cart, AllThisColors.TealContainer, AllThisColors.Teal)
     else -> TileStyle(AllThisIcons.Star, AllThisColors.SurfaceSubtle, AllThisColors.InkSoft)
 }
 
@@ -494,6 +496,8 @@ private fun tileLabel(m: ModuleDescriptor) = when (m.id) {
     ModuleIds.AI -> "IA"
     ModuleIds.DOCUMENTS -> "Archivos"
     ModuleIds.WORK -> "Trabajo"
+    ModuleIds.MOBILITY -> "Movilidad"
+    ModuleIds.SHOPPING -> "Compra"
     else -> m.name
 }
 

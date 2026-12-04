@@ -70,7 +70,17 @@ data class TaskItem(
     val isDemo: Boolean = false,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    /** Módulo dueño (p. ej. Finanzas para la renovación de una suscripción). */
+    val ownerModule: String? = null,
+    /** Recordatorio por ubicación: lugar y momento (al llegar / al salir). */
+    val placeId: Long? = null,
+    val placeTrigger: PlaceTrigger? = null,
+    val placeFiredAt: Long? = null,
+    /** true si el texto está oculto porque su módulo dueño está bloqueado. Nunca se guarda así. */
+    val masked: Boolean = false,
 )
+
+enum class PlaceTrigger(val label: String) { ARRIVE("Al llegar"), LEAVE("Al salir") }
 
 data class Note(
     val id: Long = 0,
@@ -125,12 +135,14 @@ fun EventAlert.toEntity(): EventAlertEntity = EventAlertEntity(
 fun TaskEntity.toModel() = TaskItem(
     id, title, notes, runCatching { TaskKind.valueOf(kind) }.getOrElse { TaskKind.TASK },
     dueAt, hasTime, priority, notify, done, doneAt, isDemo, createdAt, updatedAt,
+    ownerModule, placeId, placeTrigger?.let { runCatching { PlaceTrigger.valueOf(it) }.getOrNull() }, placeFiredAt,
 )
 
 fun TaskItem.toEntity() = TaskEntity(
     id = id, title = title, notes = notes, kind = kind.name, dueAt = dueAt, hasTime = hasTime,
     priority = priority, notify = notify, done = done, doneAt = doneAt, isDemo = isDemo,
     createdAt = createdAt, updatedAt = updatedAt,
+    ownerModule = ownerModule, placeId = placeId, placeTrigger = placeTrigger?.name, placeFiredAt = placeFiredAt,
 )
 
 fun NoteEntity.toModel() = Note(

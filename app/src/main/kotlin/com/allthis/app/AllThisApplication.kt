@@ -11,6 +11,8 @@ import com.allthis.core.scan.OcrWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 class AllThisApplication : Application(), Configuration.Provider {
@@ -36,8 +38,16 @@ class AllThisApplication : Application(), Configuration.Provider {
         appScope.launch { runCatching { data.finance.ensureCategories() } }
         AppLockController.install()
         appScope.launch { data.security.prefs.collect { AppLockController.prefs = it } }
+        // Al proteger un módulo (o al arrancar), las notificaciones ya visibles que dependan de él se ocultan al instante.
+        appScope.launch {
+            data.security.prefs.map { it.protectedModules }.distinctUntilChanged().collect {
+                runCatching { Alarms.refreshProtectedNotifications(this@AllThisApplication) }
+            }
+        }
         appScope.launch { runCatching { AutoBackup.schedule(this@AllThisApplication, BackupSettingsRepository(this@AllThisApplication).current()) } }
         Alarms.start(this)
+        // Geovallas de domicilio y recordatorios por ubicación: se mantienen al día con los lugares y avisos.
+        com.allthis.core.location.PlaceGeofences.watch(this, appScope)
         // Índice del buscador universal: se mantiene al día mientras la app está viva.
         data.searchIndexer.start(appScope)
         // OCR pendiente de una sesión anterior (p. ej. la app se cerró a mitad).

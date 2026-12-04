@@ -31,6 +31,9 @@ object ModuleIds {
     const val DOCUMENTS = "documents"
     const val FINANCES = "finances"
     const val WORK = "work"
+    const val MOBILITY = "mobility"
+    const val SHOPPING = "shopping"
+    const val PLACES = "places"
     const val FAMILY = "family"
     const val AI = "ai"
     const val SEARCH = "search"
@@ -54,6 +57,10 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.FINANCES, "NODE-FIN", "Finanzas", ":feature-finance", 4, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
         ModuleDescriptor("bank", "NODE-BNK", "Gastos desde avisos del banco", ":core-bank", 4, ModuleStatus.IMPLEMENTED, false, dependsOn = listOf(ModuleIds.FINANCES)),
         ModuleDescriptor(ModuleIds.WORK, "NODE-WRK", "Trabajo, turnos y nóminas", ":feature-work", 4, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
+        ModuleDescriptor(ModuleIds.MOBILITY, "NODE-MOV", "Movilidad: gasolineras, recarga y garaje", ":feature-mobility", 5, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("maps", ModuleIds.PLACES)),
+        ModuleDescriptor(ModuleIds.SHOPPING, "NODE-SHP", "Lista de la compra", ":feature-shopping", 5, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.PLACES)),
+        ModuleDescriptor(ModuleIds.PLACES, "NODE-LOC", "Lugares, domicilio y avisos por ubicación", ":core-location", 5, ModuleStatus.IMPLEMENTED, false, dependsOn = listOf("maps")),
+        ModuleDescriptor("maps", "NODE-MAP", "Mapas (OpenStreetMap)", ":core-maps", 5, ModuleStatus.IMPLEMENTED, false, canDisable = false),
         ModuleDescriptor(ModuleIds.FAMILY, "NODE-FAM", "Familia", ":feature-family", 6, ModuleStatus.PLANNED, true),
         ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":core-ai", 7, ModuleStatus.PLANNED, true),
     )

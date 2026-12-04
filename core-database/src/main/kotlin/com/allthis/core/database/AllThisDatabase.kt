@@ -40,6 +40,10 @@ import com.allthis.core.database.entity.TaskEntity
         com.allthis.core.database.entity.WorkJobEntity::class, com.allthis.core.database.entity.WorkShiftTypeEntity::class,
         com.allthis.core.database.entity.WorkDayEntity::class, com.allthis.core.database.entity.WorkOvertimeEntity::class,
         com.allthis.core.database.entity.WorkPayslipEntity::class, com.allthis.core.database.entity.WorkAbsenceEntity::class,
+        // v5: lugares, garaje, movilidad y lista de la compra
+        com.allthis.core.database.entity.PlaceEntity::class, com.allthis.core.database.entity.VehicleEntity::class,
+        com.allthis.core.database.entity.VehicleLogEntity::class, com.allthis.core.database.entity.MobFavoriteEntity::class,
+        com.allthis.core.database.entity.MobPriceEntity::class, com.allthis.core.database.entity.ShoppingItemEntity::class,
     ],
     version = AllThisDatabase.VERSION,
     exportSchema = true,
@@ -55,9 +59,12 @@ abstract class AllThisDatabase : RoomDatabase() {
     abstract fun searchDao(): SearchDao
     abstract fun financeDao(): com.allthis.core.database.dao.FinanceDao
     abstract fun workDao(): com.allthis.core.database.dao.WorkDao
+    abstract fun placeDao(): com.allthis.core.database.dao.PlaceDao
+    abstract fun garageDao(): com.allthis.core.database.dao.GarageDao
+    abstract fun shoppingDao(): com.allthis.core.database.dao.ShoppingDao
 
     companion object {
-        const val VERSION = 4
+        const val VERSION = 5
         const val NAME = "allthis.db"
 
         fun create(context: Context): AllThisDatabase =
@@ -66,7 +73,7 @@ abstract class AllThisDatabase : RoomDatabase() {
                 .addMigrations(*MIGRATIONS)
                 .build()
 
-        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4)
+        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4, Migrations.M4_5)
 
         fun inMemory(context: Context): AllThisDatabase =
             Room.inMemoryDatabaseBuilder(context, AllThisDatabase::class.java).allowMainThreadQueries().build()

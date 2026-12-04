@@ -144,9 +144,12 @@ class Phase4DataTest {
         assertTrue(task.title.contains("Streaming Prueba"))
         data.security.setModuleProtected(ModuleIds.FINANCES, true)
         data.finance.saveSubscription(s.copy(amountCents = 1_099))
-        val hidden = data.tasks.get(s.reminderTaskId)!!
+        // 0.5.0: el texto real se guarda siempre y se oculta al mostrarlo mientras Finanzas está bloqueado.
+        val hidden = data.tasks.observeTasks().first().single { it.id == s.reminderTaskId }
+        assertTrue(hidden.masked)
         assertFalse(hidden.title.contains("Streaming"))
         assertFalse(hidden.notes.contains("10,99"))
+        assertTrue(data.tasks.get(s.reminderTaskId)!!.notes.contains("10,99"))
         assertEquals(2, data.finance.observeSubscriptionPrices().first()[id]!!.size)
         data.security.setModuleProtected(ModuleIds.FINANCES, false)
     }

@@ -7,6 +7,8 @@ import com.allthis.core.data.model.toEntity
 import com.allthis.core.data.model.toModel
 import com.allthis.core.database.dao.TaskDao
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 
 /** Nodo NODE-REM: tareas y recordatorios. Completar es siempre una acción manual del usuario. */
@@ -15,15 +17,27 @@ class TaskRepository(
     private val scheduler: () -> ReminderScheduler,
     private val clock: Clock,
     private val diagnostics: DiagnosticsRepository,
+    /** Módulos bloqueados ahora mismo (ver ModuleAccess). */
+    private val lockedModules: () -> Flow<Set<String>> = { flowOf(emptySet()) },
 ) {
-    fun observeTasks(): Flow<List<TaskItem>> = dao.observeAll().map { l -> l.map { it.toModel() } }
+    /**
+     * Tareas para mostrar: las que pertenecen a un módulo bloqueado (p. ej. la renovación de una suscripción
+     * con Finanzas protegido) llegan con el texto oculto. Así Recordatorios, Calendario e Inicio nunca lo revelan.
+     */
+    fun observeTasks(): Flow<List<TaskItem>> = combine(dao.observeAll(), lockedModules()) { l, locked -> l.map { mask(it.toModel(), locked) } }
+
+    /** Sin ocultar (solo para procesos internos que ya aplican su propia regla). */
+    fun observeRawTasks(): Flow<List<TaskItem>> = dao.observeAll().map { l -> l.map { it.toModel() } }
     suspend fun get(id: Long): TaskItem? = dao.get(id)?.toModel()
+    suspend fun allRaw(): List<TaskItem> = dao.getAll().map { it.toModel() }
     suspend fun pendingWithNotification(): List<TaskItem> = dao.getPendingWithNotification().map { it.toModel() }
 
     suspend fun save(task: TaskItem): Long {
         val now = clock.now()
         val prev = if (task.id != 0L) dao.get(task.id) else null
-        val id = dao.upsert(task.copy(createdAt = prev?.createdAt ?: now, updatedAt = now).toEntity())
+        // Una tarea mostrada con el texto oculto conserva su texto real al guardarse.
+        val real = if (task.masked && prev != null) task.copy(title = prev.title, notes = prev.notes, masked = false) else task.copy(masked = false)
+        val id = dao.upsert(real.copy(createdAt = prev?.createdAt ?: now, updatedAt = now).toEntity())
             .let { if (task.id != 0L) task.id else it }
         scheduler().cancelTask(id)
         if (task.notify && !task.done && task.dueAt != null) scheduler().scheduleTask(id)
@@ -47,5 +61,13 @@ class TaskRepository(
     suspend fun delete(id: Long) {
         scheduler().cancelTask(id)
         dao.delete(id)
+    }
+
+    companion object {
+        const val MASKED_TITLE = "Recordatorio protegido"
+        const val MASKED_NOTES = "Desbloquea el módulo para ver el detalle"
+
+        fun mask(t: TaskItem, locked: Set<String>): TaskItem =
+            if (t.ownerModule != null && t.ownerModule in locked) t.copy(title = MASKED_TITLE, notes = MASKED_NOTES, masked = true) else t
     }
 }

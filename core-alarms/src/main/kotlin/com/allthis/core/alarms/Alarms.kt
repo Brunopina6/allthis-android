@@ -22,6 +22,12 @@ object Alarms {
 
     fun canUseFullScreen(context: Context): Boolean = AlarmHandler.canUseFullScreen(context)
 
+    /** Oculta ya las notificaciones visibles de módulos que acaban de protegerse. */
+    suspend fun refreshProtectedNotifications(context: Context) = AlarmHandler.refreshProtected(context.applicationContext)
+
+    /** Aviso de un recordatorio por ubicación (respeta la protección de módulos). */
+    suspend fun showPlaceReminder(context: Context, taskId: Long, placeText: String) = AlarmHandler.showTask(context.applicationContext, taskId, placeText)
+
     /** Intent a la pantalla del sistema para conceder alarmas exactas (Android 12+). */
     fun exactAlarmSettingsIntent(context: Context): Intent? =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)

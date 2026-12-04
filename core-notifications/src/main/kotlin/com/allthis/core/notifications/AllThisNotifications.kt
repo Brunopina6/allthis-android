@@ -37,7 +37,13 @@ object AllThisNotifications {
         val actions: List<Action> = emptyList(),
         val hideOnLockScreen: Boolean = true,
         val category: String = NotificationCompat.CATEGORY_REMINDER,
+        /** Módulos de los que depende el contenido: si luego se protege alguno, la notificación ya visible se oculta. */
+        val modules: List<String> = emptyList(),
     )
+
+    /** Extras guardados en cada notificación para poder ocultarla después (no contienen datos del usuario). */
+    const val EXTRA_MODULES = "com.allthis.MODULES"
+    const val EXTRA_MASKED = "com.allthis.MASKED"
 
     fun ensureBaseChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -113,6 +119,7 @@ object AllThisNotifications {
             .setPriority(if (c.alarm) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
             .setVisibility(if (c.hideOnLockScreen) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setPublicVersion(publicVersion)
+            .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_MODULES, c.modules.toTypedArray()) })
         if (!c.vibrate) b.setVibrate(longArrayOf(0))
         c.fullScreenIntent?.let { b.setFullScreenIntent(it, true) }
         c.actions.forEach { b.addAction(0, it.title, it.intent) }
@@ -124,4 +131,50 @@ object AllThisNotifications {
     }
 
     fun cancel(context: Context, id: Int) = NotificationManagerCompat.from(context).cancel(id)
+}
+
+/**
+ * Oculta al instante las notificaciones YA visibles cuyo contenido depende de un módulo protegido
+ * (p. ej. al proteger Finanzas). Mantiene la notificación, su acción y su toque, pero sustituye
+ * título, texto e imagen por un aviso genérico. Las de versiones anteriores sin módulos guardados se
+ * identifican con [legacyModules].
+ */
+object ProtectedNotifications {
+    const val TITLE = "Aviso protegido"
+    const val TEXT = "Abre AllThis para ver el detalle"
+
+    fun mask(context: Context, protectedModules: Set<String>, legacyModules: (id: Int, channel: String?) -> Collection<String>): Int {
+        if (protectedModules.isEmpty()) return 0
+        val nm = context.getSystemService(NotificationManager::class.java) ?: return 0
+        var n = 0
+        for (sbn in runCatching { nm.activeNotifications }.getOrDefault(emptyArray())) {
+            val notification = sbn.notification
+            if (notification.extras.getBoolean(AllThisNotifications.EXTRA_MASKED)) continue
+            val modules = notification.extras.getStringArray(AllThisNotifications.EXTRA_MODULES)?.toList()
+                ?.takeIf { it.isNotEmpty() } ?: legacyModules(sbn.id, notification.channelId)
+            if (modules.none { it in protectedModules }) continue
+            // Se construye una notificación NUEVA (no se reutilizan los extras de la anterior, que guardan el texto ampliado)
+            // conservando canal, icono, toque, acciones, visibilidad y versión pública.
+            val b = (if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) Notification.Builder(context, notification.channelId) else @Suppress("DEPRECATION") Notification.Builder(context))
+                .setSmallIcon(notification.smallIcon)
+                .setColor(notification.color)
+                .setContentTitle(TITLE)
+                .setContentText(TEXT)
+                .setContentIntent(notification.contentIntent)
+                .setDeleteIntent(notification.deleteIntent)
+                .setCategory(notification.category)
+                .setVisibility(notification.visibility)
+                .setPublicVersion(notification.publicVersion)
+                .setAutoCancel(notification.flags and Notification.FLAG_AUTO_CANCEL != 0)
+                .setOngoing(notification.flags and Notification.FLAG_ONGOING_EVENT != 0)
+                .setOnlyAlertOnce(true)
+                .setWhen(notification.`when`)
+            notification.group?.let { b.setGroup(it) }
+            notification.actions?.forEach { b.addAction(Notification.Action.Builder(it.getIcon(), it.title, it.actionIntent).build()) }
+            b.extras.putStringArray(AllThisNotifications.EXTRA_MODULES, modules.toTypedArray())
+            b.extras.putBoolean(AllThisNotifications.EXTRA_MASKED, true)
+            runCatching { nm.notify(sbn.tag, sbn.id, b.build()); n++ }
+        }
+        return n
+    }
 }

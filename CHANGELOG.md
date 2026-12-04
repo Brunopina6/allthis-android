@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.5.0-fase5 – 2026-12-04
+- **Corrección de privacidad (notificaciones):** al proteger un módulo, las notificaciones ya visibles que dependen de él (también las publicadas por versiones anteriores, deducidas por su id) se sustituyen al instante por un aviso genérico sin extras con datos; las nuevas salen genéricas. Los recordatorios de suscripciones, caducidades y garaje guardan su texto real y se ocultan al mostrarse mientras el módulo esté bloqueado (dueño `ownerModule`). La migración 4→5 marca los recordatorios existentes de suscripciones y documentos.
+- Base de datos v5 (migración 4→5 no destructiva): `places`, `vehicles`, `vehicle_logs`, `mob_favorites`, `mob_prices`, `shopping_items` y columnas de lugar en `tasks`. Incluidas en las copias y en «eliminar ejemplos».
+- Nuevo `core-mobility` (JVM, NODE-MOV): lector en streaming del JSON oficial de gasolineras del Ministerio, búsqueda por distancia, precio, marca y horario, puntos de recarga de OpenStreetMap (Overpass) con potencia, conectores y precio por kWh solo si están publicados, calculadoras de viaje, depósito, desvío y recarga, ITV (RD 920/2017, estimación), mantenimiento, consumo real lleno a lleno, geovallas y reglas de aviso.
+- Nuevo `core-shopping` (JVM, NODE-SHP): texto a productos («Leche x2, pan»), pasillos, sugerencias por frecuencia de compra y coste estimado con tus tickets.
+- Nuevo `core-maps` (NODE-MAP): mapa de OpenStreetMap con osmdroid (sin claves ni pagos), atribución y caché.
+- Nuevo `core-location` (NODE-LOC): ubicación puntual, geovallas de Android (domicilio y recordatorios), aviso al salir de casa, receptor de reinicio, pantalla «Lugares y domicilio» (GPS o mapa).
+- Nuevo `feature-mobility`: Gasolineras (lista y mapa, filtros, favoritas con historial de precios), Recarga, Calculadora y Mi garaje (vehículos, repostajes y recargas, ITV, seguro, mantenimiento, consumo real; gastos enlazados con Finanzas sin duplicar).
+- Nuevo `feature-shopping`: lista por pasillos sin duplicados, «Quizá necesites», coste estimado y tienda más barata, marcar desde el último ticket con confirmación. **El aviso de la compra no tiene acciones: abrirlo nunca marca ni borra productos.**
+- Recordatorios: disparador «Al llegar / al salir de un lugar».
+- Buscador universal (vehículos, historial del garaje, compra, lugares), Inicio (Movilidad, Compra), añadir rápido y centro de permisos (ubicación, Internet).
+- GitHub Actions: compilación, pruebas y publicación de pre-releases con firma de pruebas estable (requiere el secreto del almacén de claves).
+- 143 pruebas automáticas.
+
 ## 0.4.0-fase4 – 2026-12-04
 - **Revisión de seguridad:** Inicio, buscador (también sugerencias) y notificaciones ya no muestran información de módulos protegidos; tarjeta «Contenido protegido oculto» y desbloqueo conjunto. Bóveda: título, etiquetas, enlace y nombre de archivo cifrados (y migración de los antiguos). `SecretStore` nunca sustituye una clave que no puede abrir. PBKDF2 a 600 000 iteraciones. Copias formato 2 sin datos sensibles en claro. SQLCipher evaluado (fase 8). Investigadas las condiciones de Google Drive API y documentado OAuth.
 - Base de datos v4 (migración 3→4 no destructiva) con 16 tablas de finanzas y trabajo, incluidas en las copias.

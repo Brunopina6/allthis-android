@@ -1,0 +1,5 @@
+{"version":0.6,"generator":"Overpass API","osm3s":{"timestamp_osm_base":"2026-12-04T09:00:00Z"},"elements":[
+{"type":"node","id":1001,"lat":43.2635,"lon":-2.9360,"tags":{"amenity":"charging_station","name":"Recarga Ejemplo Centro","operator":"Operador Ficticio","socket:type2":"2","socket:type2:output":"22 kW","socket:type2_combo":"1","socket:type2_combo:output":"150 kW","charge":"0,49 EUR/kWh","fee":"yes","opening_hours":"24/7","capacity":"3"}},
+{"type":"way","id":2002,"center":{"lat":43.2700,"lon":-2.9400},"tags":{"amenity":"charging_station","operator":"Otro Operador Ficticio","socket:schuko":"1","socket:type2":"1","socket:type2:output":"7,4 kW"}},
+{"type":"node","id":1003,"lat":43.2640,"lon":-2.9350,"tags":{"amenity":"charging_station","name":"Garaje Privado Ejemplo","access":"private","socket:type2":"1","socket:type2:output":"11000 W","charge":"0.25 EUR/kWh; 0.05 EUR/min"}}
+]}

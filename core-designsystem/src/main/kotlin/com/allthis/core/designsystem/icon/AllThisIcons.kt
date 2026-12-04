@@ -1,6 +1,20 @@
 package com.allthis.core.designsystem.icon
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.List
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.DirectionsCar
+import androidx.compose.material.icons.outlined.LocalGasStation
+import androidx.compose.material.icons.outlined.EvStation
+import androidx.compose.material.icons.outlined.Map
+import androidx.compose.material.icons.outlined.Place
+import androidx.compose.material.icons.outlined.MyLocation
+import androidx.compose.material.icons.outlined.Calculate
+import androidx.compose.material.icons.outlined.Garage
+import androidx.compose.material.icons.outlined.Build
+import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Route
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
@@ -113,6 +127,20 @@ object AllThisIcons {
     val Shift = Icons.Outlined.Schedule
     val Compare = Icons.Outlined.CompareArrows
     val Duplicate = Icons.Outlined.ContentCopy
+    val Car = Icons.Outlined.DirectionsCar
+    val Fuel = Icons.Outlined.LocalGasStation
+    val Charger = Icons.Outlined.EvStation
+    val Map = Icons.Outlined.Map
+    val Place = Icons.Outlined.Place
+    val MyLocation = Icons.Outlined.MyLocation
+    val Calculator = Icons.Outlined.Calculate
+    val Garage = Icons.Outlined.Garage
+    val Build = Icons.Outlined.Build
+    val Bolt = Icons.Outlined.Bolt
+    val List = Icons.AutoMirrored.Outlined.List
+    val Route = Icons.Outlined.Route
+    val Refresh = Icons.Outlined.Refresh
+    val Sort = Icons.AutoMirrored.Outlined.Sort
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

@@ -32,7 +32,7 @@ class AllThisData private constructor(
 ) {
     val diagnostics = DiagnosticsRepository(database.diagnosticDao(), clock)
     val events = EventRepository(database.eventDao(), schedulerProvider, clock, diagnostics)
-    val tasks = TaskRepository(database.taskDao(), schedulerProvider, clock, diagnostics)
+    val tasks = TaskRepository(database.taskDao(), schedulerProvider, clock, diagnostics) { access.locked }
     val notes = NoteRepository(database.noteDao(), clock)
     /**
      * Envoltorio de claves del dispositivo. Por defecto Android Keystore; las pruebas lo sustituyen
@@ -49,8 +49,15 @@ class AllThisData private constructor(
     @Volatile var financeAlerts: com.allthis.core.data.repository.FinanceAlerts = com.allthis.core.data.repository.FinanceAlerts { _, _, _, _, _ -> }
     val finance = com.allthis.core.data.repository.FinanceRepository(database.financeDao(), tasks, clock, diagnostics, { access }, { financeAlerts })
     val work = com.allthis.core.data.repository.WorkRepository(database.workDao(), documents, clock, diagnostics) { vault }
+    val places = com.allthis.core.data.repository.PlaceRepository(database.placeDao(), tasks, clock, diagnostics)
+    /** Red sustituible en pruebas (nunca se descargan datos reales en los tests). */
+    @Volatile var dataFetcher: com.allthis.core.data.repository.DataFetcher = com.allthis.core.data.repository.HttpDataFetcher("AllThis/0.5 (Android; app personal)")
+    val mobility = com.allthis.core.data.repository.MobilityRepository(context.cacheDir, database.garageDao(), clock, diagnostics) { dataFetcher }
+    val garage = com.allthis.core.data.repository.GarageRepository(database.garageDao(), tasks, finance, clock, diagnostics)
+    val shopping = com.allthis.core.data.repository.ShoppingRepository(database.shoppingDao(), finance, clock, diagnostics)
+    val mobilityPrefs = com.allthis.core.data.prefs.MobilityPrefs(context.applicationContext)
     val search = SearchRepository(database.searchDao(), clock)
-    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work)
+    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
     /** Ajustes de seguridad del dispositivo: nunca se incluyen en las copias. */
@@ -59,6 +66,7 @@ class AllThisData private constructor(
     val access = com.allthis.core.data.security.ModuleAccess(security)
     val appContext: Context get() = context
     val demo4 = Phase4Demo(finance, work, database.financeDao(), database.workDao(), tasks)
+    val demo5 = Phase5Demo(garage, shopping, database.garageDao(), database.shoppingDao(), database.placeDao(), tasks)
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
 

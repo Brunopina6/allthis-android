@@ -10,4 +10,9 @@
 - **Avisos bancarios (fase 4):** solo notificaciones de las apps que el usuario elige, leídas en el teléfono con su consentimiento; se guarda el importe, comercio, fecha y últimos 4 dígitos, nunca el texto.
 - **Tickets y nóminas:** OCR local de las fotos/PDF que elige el usuario. Precios de supermercado: solo los de sus propios tickets.
 - **Ejemplos de finanzas y trabajo:** `Phase4Demo`, con nombres «… Ejemplo», marcados `isDemo` y eliminables.
-- **Sin APIs de red propias** en Fases 1–4. Cualquier fuente futura (festivos, IA) será opcional, documentada aquí y sin coste obligatorio.
+- **Precios de carburantes (fase 5):** API REST pública del Geoportal de Gasolineras, Ministerio para la Transición Ecológica y el Reto Demográfico (`sedeaplicaciones.minetur.gob.es/ServiciosRESTCarburantes/PreciosCarburantes/EstacionesTerrestres/`). Gratuita, sin clave. Se descarga como mucho cada 30 min, se guarda comprimida en la caché y siempre se muestra la fecha de descarga. Precios de las favoritas: historial local.
+- **Puntos de recarga:** OpenStreetMap vía API Overpass (`overpass-api.de`), © colaboradores de OSM, licencia ODbL. Consulta por zona, caché de 1 h.
+- **Mapas:** teselas estándar de OpenStreetMap con osmdroid, agente de usuario propio y atribución visible.
+- **Ubicación:** solo en el teléfono (Fused Location y geovallas de Google Play Services). No se envía a ningún servidor de AllThis; a la API de recarga solo va el centro de la búsqueda.
+- **Ejemplos de la fase 5:** `Phase5Demo` (vehículo y lista de la compra ficticios, `isDemo`). Nunca hay precios ni puntos de recarga de ejemplo.
+- Fuera de lo anterior, AllThis no usa APIs de red. Ninguna fuente tiene coste.

@@ -34,7 +34,7 @@ object BudgetNotifier {
                 val shown = AllThisNotifications.show(app, AllThisNotifications.Content(
                     id = 0x4000_0000 + budgetId.toInt(), title = title, text = text, alarm = false, vibrate = true, soundUri = null,
                     contentIntent = openModule(app, ModuleIds.FINANCES), hideOnLockScreen = hidden || prefs.hideSensitiveOnLockScreen,
-                    category = NotificationCompat.CATEGORY_STATUS,
+                    category = NotificationCompat.CATEGORY_STATUS, modules = listOf(ModuleIds.FINANCES),
                 ))
                 data.diagnostics.log("NODE-FIN", if (shown) "INFO" else "WARN", "budget #$budgetId alert level shown=$shown")
             }

@@ -78,4 +78,29 @@ class MigrationTest {
         val db = helper.runMigrationsAndValidate("mig14.db", 4, true, *AllThisDatabase.MIGRATIONS)
         db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
     }
+
+    @Test fun `v4 a v5 conserva todo, marca los avisos de suscripciones y crea lugares, garaje y compra`() {
+        helper.createDatabase("mig5.db", 4).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (7,'Renovación: Servicio Ficticio','9,99 €','REMINDER',1,0,1,0,0,0,0)")
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (8,'Comprar pan','','TASK',0,0,0,0,0,0,0)")
+            execSQL("INSERT INTO fin_subscriptions (id,name,amountCents,currency,period,status,categoryKey,merchantKey,reminderTaskId,note,isDemo,createdAt,updatedAt) VALUES (1,'Servicio Ficticio',999,'EUR','MONTHLY','ACTIVE','suscripciones','servicio ficticio',7,'',1,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig5.db", 5, true, Migrations.M4_5)
+        db.query("SELECT ownerModule, title FROM tasks WHERE id = 7").use { it.moveToFirst(); assertEquals("finances", it.getString(0)); assertEquals("Renovación: Servicio Ficticio", it.getString(1)) }
+        db.query("SELECT ownerModule FROM tasks WHERE id = 8").use { it.moveToFirst(); assertEquals(true, it.isNull(0)) }
+        db.query("SELECT name FROM fin_subscriptions").use { it.moveToFirst(); assertEquals("Servicio Ficticio", it.getString(0)) }
+        db.execSQL("INSERT INTO places (name,kind,latitude,longitude,radiusMeters,isDemo,createdAt,updatedAt) VALUES ('Casa de ejemplo','HOME',40.0,-3.0,150,1,0,0)")
+        db.execSQL("INSERT INTO shopping_items (name,productKey,quantity,category,note,purchased,archived,sortOrder,isDemo,createdAt,updatedAt) VALUES ('Leche','leche','2','lacteos','',0,0,0,1,0,0)")
+        db.query("SELECT COUNT(*) FROM shopping_items WHERE purchased = 0").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+    }
+
+    @Test fun `v1 a v5 en cadena`() {
+        helper.createDatabase("mig15.db", 1).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (1,'Pan','','TASK',0,0,0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig15.db", 5, true, *AllThisDatabase.MIGRATIONS)
+        db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
+    }
 }

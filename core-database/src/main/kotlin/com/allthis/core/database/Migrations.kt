@@ -30,6 +30,42 @@ object Migrations {
         }
     }
 
+    /**
+     * v5 (fase 5): lugares, garaje, movilidad y lista de la compra; columnas nuevas en tasks.
+     * Las suscripciones y caducidades existentes se marcan con su módulo dueño para que su texto se oculte
+     * si ese módulo está protegido (corrige avisos antiguos que mostraban detalles).
+     */
+    val M4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V5_SQL.forEach { db.execSQL(it) }
+        }
+    }
+
+    internal val V5_SQL = listOf(
+        "CREATE TABLE IF NOT EXISTS `places` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `radiusMeters` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_places_kind` ON `places` (`kind`)",
+        "CREATE TABLE IF NOT EXISTS `vehicles` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, `make` TEXT NOT NULL, `model` TEXT NOT NULL, `plate` TEXT NOT NULL, `energy` TEXT NOT NULL, `fuelProduct` TEXT, `consumptionMilli` INTEGER, `electricConsumptionMilli` INTEGER, `tankMilli` INTEGER, `batteryMilli` INTEGER, `registeredOn` TEXT, `odometerKm` INTEGER, `itvDue` TEXT, `itvTaskId` INTEGER, `insurer` TEXT NOT NULL, `policyNumber` TEXT NOT NULL, `insuranceRenewal` TEXT, `insuranceCents` INTEGER, `insuranceTaskId` INTEGER, `note` TEXT NOT NULL, `archived` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `vehicle_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `vehicleId` INTEGER NOT NULL, `kind` TEXT NOT NULL, `title` TEXT NOT NULL, `date` TEXT NOT NULL, `odometerKm` INTEGER, `quantityMilli` INTEGER, `unitPriceMilli` INTEGER, `amountCents` INTEGER, `fullTank` INTEGER NOT NULL, `placeName` TEXT NOT NULL, `stationId` TEXT, `transactionId` INTEGER, `nextDate` TEXT, `nextKm` INTEGER, `reminderTaskId` INTEGER, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`vehicleId`) REFERENCES `vehicles`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_vehicle_logs_vehicleId` ON `vehicle_logs` (`vehicleId`)",
+        "CREATE INDEX IF NOT EXISTS `index_vehicle_logs_date` ON `vehicle_logs` (`date`)",
+        "CREATE INDEX IF NOT EXISTS `index_vehicle_logs_kind` ON `vehicle_logs` (`kind`)",
+        "CREATE TABLE IF NOT EXISTS `mob_favorites` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `externalId` TEXT NOT NULL, `name` TEXT NOT NULL, `address` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `createdAt` INTEGER NOT NULL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_mob_favorites_kind_externalId` ON `mob_favorites` (`kind`, `externalId`)",
+        "CREATE TABLE IF NOT EXISTS `mob_prices` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `externalId` TEXT NOT NULL, `product` TEXT NOT NULL, `priceMilli` INTEGER NOT NULL, `observedOn` TEXT NOT NULL, `source` TEXT NOT NULL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_mob_prices_kind_externalId_product_observedOn_source` ON `mob_prices` (`kind`, `externalId`, `product`, `observedOn`, `source`)",
+        "CREATE INDEX IF NOT EXISTS `index_mob_prices_observedOn` ON `mob_prices` (`observedOn`)",
+        "CREATE TABLE IF NOT EXISTS `shopping_items` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `productKey` TEXT NOT NULL, `quantity` TEXT NOT NULL, `category` TEXT NOT NULL, `note` TEXT NOT NULL, `purchased` INTEGER NOT NULL, `purchasedAt` INTEGER, `archived` INTEGER NOT NULL, `sortOrder` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_items_purchased` ON `shopping_items` (`purchased`)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_items_productKey` ON `shopping_items` (`productKey`)",
+        "CREATE INDEX IF NOT EXISTS `index_shopping_items_archived` ON `shopping_items` (`archived`)",
+        "ALTER TABLE `tasks` ADD COLUMN `ownerModule` TEXT",
+        "ALTER TABLE `tasks` ADD COLUMN `placeId` INTEGER",
+        "ALTER TABLE `tasks` ADD COLUMN `placeTrigger` TEXT",
+        "ALTER TABLE `tasks` ADD COLUMN `placeFiredAt` INTEGER",
+        "UPDATE tasks SET ownerModule = 'finances' WHERE id IN (SELECT reminderTaskId FROM fin_subscriptions WHERE reminderTaskId IS NOT NULL)",
+        "UPDATE tasks SET ownerModule = 'documents' WHERE id IN (SELECT reminderTaskId FROM documents WHERE reminderTaskId IS NOT NULL)",
+    )
+
     internal val V4_SQL = listOf(
         "DROP TABLE IF EXISTS `search_index`",
         "CREATE VIRTUAL TABLE IF NOT EXISTS `search_index` USING FTS4(`type` TEXT NOT NULL, `refId` INTEGER NOT NULL, `title` TEXT NOT NULL, `subtitle` TEXT NOT NULL, `content` TEXT NOT NULL, `dateAt` INTEGER, `colorKey` TEXT, `kind` TEXT, notindexed=`type`, notindexed=`refId`, notindexed=`dateAt`, notindexed=`colorKey`, notindexed=`subtitle`, notindexed=`kind`)",

@@ -7,8 +7,16 @@ app ──► feature-* ──► core-data ──► core-database
  │          │            │  └─► core-common (JVM puro)
  │          └──► core-designsystem
  ├──► core-alarms ──► core-notifications, core-data
- └──► core-scan ──► core-data   (feature-documents también usa core-scan)
+ ├──► core-scan ──► core-data   (feature-documents también usa core-scan)
+ └──► core-location ──► core-maps, core-alarms, core-data   (feature-mobility usa core-maps y core-location)
 ```
+
+## Fase 5
+- `core-mobility` y `core-shopping` (JVM puro): lógica de gasolineras, recarga, calculadoras, garaje, geovallas y compra; `core-data` los expone (`api`).
+- Repositorios en core-data: `PlaceRepository`, `MobilityRepository` (red aislada tras la interfaz `DataFetcher`; las pruebas usan ficheros ficticios), `GarageRepository` (recordatorios con `ownerModule = mobility`, gastos a Finanzas enlazando el existente), `ShoppingRepository`; `MobilityPrefs` (DataStore `allthis_mobility`); `Phase5Demo`.
+- `core-maps` (NODE-MAP): composable `OsmMap` (osmdroid). `core-location` (NODE-LOC): `PlaceGeofences` (registro y `watch` desde la app), `GeofenceReceiver` → `PlaceEvents`, `LocationSystemReceiver` (reinicio), `PlacesScreen`.
+- `feature-mobility` usa core-maps y core-location; `feature-shopping` solo core-data. Ningún feature depende de otro: la app conecta rutas (`mobility`, `shopping`, `places`) y el deep link `OPEN_MODULE`.
+- Notificaciones: `AllThisNotifications.Content.modules` se guarda en los extras; `ProtectedNotifications.mask` reescribe las visibles al proteger un módulo. `TaskRepository.observeTasks()` enmascara las tareas de módulos bloqueados.
 
 ## Fase 4
 - `core-finance` (JVM puro): toda la lógica de dinero, avisos bancarios, clasificación, duplicados, préstamos, tickets, nóminas y horas extra; probada sin Android. `core-data` lo expone (`api`).

@@ -1,7 +1,10 @@
 # Compilación, pruebas y publicación de pre-releases de AllThis.
-# - push a main / pull request: pruebas + compilación (sin publicar, sin artefactos: no gasta almacenamiento).
-# - push de una etiqueta v*  o  ejecución manual con «tag»: pruebas, APK firmadas con la clave de PRUEBAS
-#   (secreto ALLTHIS_TEST_KEYSTORE_B64) y pre-release con las APK y SHA256SUMS.txt.
+# - pull request: pruebas + compilación.
+# - push a main: pruebas + compilación y, si existe docs/releases/v<versionName>.md y esa release aún no existe,
+#   publica la pre-release (crea la etiqueta en ese commit).
+# - push de una etiqueta v*, o ejecución manual con «tag» (y opcionalmente «commit»): publica esa versión.
+# Publicar exige el secreto ALLTHIS_TEST_KEYSTORE_B64 (clave de PRUEBAS): así todas las APK comparten firma
+# y se actualizan sin desinstalar. No se suben artefactos (no se gasta almacenamiento de Actions).
 # Las releases anteriores nunca se borran ni se sobrescriben.
 name: Android
 
@@ -16,6 +19,9 @@ on:
       tag:
         description: 'Etiqueta existente a publicar (p. ej. v0.4.0-fase4)'
         required: true
+      commit:
+        description: 'Commit (SHA completo) si la etiqueta aún no existe'
+        required: false
 
 concurrency:
   group: android-${{ github.event.inputs.tag || github.ref }}
@@ -28,6 +34,9 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 60
+    env:
+      LANG: C.UTF-8
+      LC_ALL: C.UTF-8
     permissions:
       contents: write   # solo se usa al publicar la release
     steps:
@@ -35,13 +44,28 @@ jobs:
         id: mode
         env:
           INPUT_TAG: ${{ github.event.inputs.tag }}
+          INPUT_COMMIT: ${{ github.event.inputs.commit }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then TAG="$INPUT_TAG";
-          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then TAG="${GITHUB_REF#refs/tags/}"; else TAG=""; fi
+          REF="$GITHUB_REF"; TARGET="$GITHUB_SHA"
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAG="$INPUT_TAG"
+            if [ -n "$INPUT_COMMIT" ]; then [[ "$INPUT_COMMIT" =~ ^[0-9a-f]{40}$ ]] || { echo "::error::Commit no válido"; exit 1; }; REF="$INPUT_COMMIT"; TARGET="$INPUT_COMMIT";
+            else REF="refs/tags/$TAG"; fi
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then TAG="${GITHUB_REF#refs/tags/}"
+          elif [ "$GITHUB_EVENT_NAME" = "push" ] && [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            # Publicación automática: versión nueva con notas y sin release.
+            NAME=$(curl -fsSL -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github.raw" \
+              "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/app/build.gradle.kts?ref=$GITHUB_SHA" | grep -oP 'versionName\s*=\s*"\K[^"]+')
+            TAG="v$NAME"
+            if ! curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/contents/docs/releases/$TAG.md?ref=$GITHUB_SHA" \
+               || gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then TAG=""; fi
+          else TAG=""; fi
+          echo "target=$TARGET" >> "$GITHUB_OUTPUT"
           if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then echo "::error::Etiqueta no válida"; exit 1; fi
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
-          if [ -n "$TAG" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT";
-          else echo "publish=false" >> "$GITHUB_OUTPUT"; echo "ref=${GITHUB_REF}" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$TAG" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; else echo "publish=false" >> "$GITHUB_OUTPUT"; fi
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         with:
@@ -51,7 +75,7 @@ jobs:
       - name: Notas de la versión (desde main)
         if: steps.mode.outputs.publish == 'true'
         run: |
-          git fetch --depth=1 origin main
+          git fetch --depth=1 origin +refs/heads/main:refs/remotes/origin/main
           git show origin/main:docs/releases/${{ steps.mode.outputs.tag }}.md > "$RUNNER_TEMP/notes.md" \
             || { echo "::error::Falta docs/releases/${{ steps.mode.outputs.tag }}.md en main"; exit 1; }
           git show origin/main:.github/allthis-test-cert.sha256 > "$RUNNER_TEMP/cert.sha256"
@@ -111,5 +135,5 @@ jobs:
           done
           (cd out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
           { cat "$RUNNER_TEMP/notes.md"; echo; echo '## SHA-256'; echo '```'; cat out/SHA256SUMS.txt; echo '```'; } > "$RUNNER_TEMP/body.md"
-          gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+          gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --target "${{ steps.mode.outputs.target }}" --prerelease \
             --title "AllThis $V" --notes-file "$RUNNER_TEMP/body.md"

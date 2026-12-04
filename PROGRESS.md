@@ -81,3 +81,21 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Horas extra | ✅ | CalculationsTest + captura 37 |
 | Ausencias con motivos, fechas y justificantes | ✅ | Phase4DataTest + captura 39 |
 | APK release arm64 | ✅ | `app/build/outputs/apk/release/app-arm64-v8a-release.apk`; no arrancada en dispositivo |
+
+## Fase 5 (0.5.0-fase5)
+| Área | Estado | Notas |
+|---|---|---|
+| Notificaciones antiguas y nuevas ocultas al proteger un módulo | ✅ | ProtectedNotificationsTest, Phase4DataTest; **sin dispositivo** |
+| DB v5 y migración 4→5 | ✅ | MigrationTest (v4→v5, v1→v5) |
+| Gasolineras con precios oficiales | 🟡 | Lector probado con un fichero **ficticio** del formato documentado; **la API del Ministerio respondió 503 desde este entorno: sin verificar con una descarga real** |
+| Mapa y filtros por distancia y precio | 🟡 | MobilityTest + captura 43; el mapa (osmdroid) no se ha visto en dispositivo |
+| Puntos de recarga, potencia y precio por kWh | 🟡 | MobilityTest + captura 44; Overpass no respondió desde este entorno |
+| Calculadora de combustible y recarga | ✅ | MobilityTest + captura 45 |
+| Mi garaje, ITV, seguros y mantenimiento | ✅ | Phase5DataTest + capturas 46, 47 |
+| Lista de la compra inteligente | ✅ | ShoppingTest, Phase5DataTest + captura 42 |
+| Domicilio por GPS o mapa | 🟡 | Captura 48; GPS sin dispositivo |
+| Geofencing y aviso al salir de casa | 🟡 | LeaveHomeNotificationTest (lógica y notificación); geovallas reales **sin dispositivo** |
+| Recordatorios por ubicación | 🟡 | Phase5DataTest, LeaveHomeNotificationTest; sin dispositivo |
+| Finanzas, buscador y copias | ✅ | Phase5DataTest (enlace sin duplicar, búsqueda, demo), tablas en BackupEngine |
+| SQLCipher / Google Drive autorizado | ⏳ | Pendientes por indicación del usuario |
+| Pre-releases en GitHub | 🟡 | Workflow listo; falta el secreto `ALLTHIS_TEST_KEYSTORE_B64` (el entorno no puede crear secretos, etiquetas ni releases) |

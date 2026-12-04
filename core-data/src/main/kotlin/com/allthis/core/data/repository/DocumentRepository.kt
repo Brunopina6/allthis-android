@@ -134,6 +134,7 @@ class DocumentRepository(
             val task = (existing ?: TaskItem(title = "", kind = TaskKind.REMINDER)).copy(
                 title = if (doc.vault) "Renovar un documento de la bóveda" else "Renovar: ${doc.title.trim()}", notes = "Caduca el ${java.time.format.DateTimeFormatter.ofPattern("d/M/yyyy").format(expiryDay)}",
                 dueAt = due, hasTime = true, notify = due > now, done = existing?.done ?: false,
+                ownerModule = com.allthis.core.common.modules.ModuleIds.DOCUMENTS, masked = false,
             )
             reminderId = tasks.save(task)
         } else if (reminderId != null) {

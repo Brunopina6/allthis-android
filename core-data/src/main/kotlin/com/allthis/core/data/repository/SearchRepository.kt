@@ -28,6 +28,9 @@ enum class SearchCategory(val label: String, val modules: List<String>) {
     INBOX("Bandeja de entrada", listOf(ModuleIds.INBOX)),
     FINANCE("Finanzas", listOf(ModuleIds.FINANCES)),
     WORK("Trabajo y nóminas", listOf(ModuleIds.WORK)),
+    MOBILITY("Garaje y movilidad", listOf(ModuleIds.MOBILITY)),
+    SHOPPING("Lista de la compra", listOf(ModuleIds.SHOPPING)),
+    PLACES("Lugares", listOf(ModuleIds.PLACES)),
 }
 
 /** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
@@ -159,6 +162,9 @@ class SearchIndexer(
     private val inbox: InboxRepository,
     private val finance: FinanceRepository? = null,
     private val work: WorkRepository? = null,
+    private val garage: GarageRepository? = null,
+    private val shopping: ShoppingRepository? = null,
+    private val places: PlaceRepository? = null,
 ) {
     private suspend fun replace(type: String, rows: List<SearchIndexEntity>) { dao.replaceType(type, rows); search.onIndexed() }
 
@@ -174,7 +180,9 @@ class SearchIndexer(
             }
         }
         scope.launch {
-            tasks.observeTasks().collect { l ->
+            tasks.observeRawTasks().collect { all ->
+                // Los recordatorios de otro módulo (suscripciones, caducidades) se buscan a través de su módulo.
+                val l = all.filter { it.ownerModule == null }
                 replace(SearchCategory.TASKS.name, l.map {
                     SearchIndexEntity(type = SearchCategory.TASKS.name, refId = it.id, title = it.title, subtitle = if (it.done) "Completada" else "Pendiente",
                         content = text(it.title, it.notes), dateAt = it.dueAt ?: it.createdAt, colorKey = null)
@@ -210,6 +218,46 @@ class SearchIndexer(
         }
         finance?.let { f -> scope.launch { indexFinance(f) } }
         work?.let { w -> scope.launch { indexWork(w) } }
+        garage?.let { g -> scope.launch { indexGarage(g) } }
+        shopping?.let { s ->
+            scope.launch {
+                s.observeList().collect { l ->
+                    replace(SearchCategory.SHOPPING.name, l.map {
+                        SearchIndexEntity(type = SearchCategory.SHOPPING.name, refId = it.id, title = it.name,
+                            subtitle = listOfNotNull(it.quantity.ifBlank { null }, it.aisle.label, if (it.purchased) "Comprado" else "Pendiente").joinToString(" · "),
+                            content = text(it.name, it.aisle.label, it.note, "compra lista"), dateAt = it.createdAt, colorKey = null, kind = "item")
+                    })
+                }
+            }
+        }
+        places?.let { p ->
+            scope.launch {
+                p.observePlaces().collect { l ->
+                    replace(SearchCategory.PLACES.name, l.map {
+                        SearchIndexEntity(type = SearchCategory.PLACES.name, refId = it.id, title = it.name, subtitle = it.kind.label,
+                            content = text(it.name, it.kind.label, "lugar ubicacion"), dateAt = null, colorKey = null, kind = "place")
+                    })
+                }
+            }
+        }
+    }
+
+    /** Garaje: vehículos (con matrícula) y su historial de repostajes, ITV y mantenimiento. */
+    private suspend fun indexGarage(g: GarageRepository) {
+        val zone = ZoneId.systemDefault()
+        combine(g.observeVehicles(), g.observeLogs()) { vs, logs ->
+            val type = SearchCategory.MOBILITY.name
+            val names = vs.associate { it.id to it.title }
+            vs.map {
+                SearchIndexEntity(type = type, refId = it.id, title = it.title, subtitle = listOfNotNull(it.plate.ifBlank { null }, it.energy.label).joinToString(" · "),
+                    content = text(it.title, it.make, it.model, it.plate, it.insurer, "vehiculo coche garaje itv seguro"), dateAt = null, colorKey = null, kind = "vehicle")
+            } + logs.map {
+                val label = g.maintenanceLabel(it)
+                SearchIndexEntity(type = type, refId = it.id, title = "$label · ${names[it.vehicleId] ?: ""}".trimEnd(' ', '·'),
+                    subtitle = listOfNotNull(it.date.toString(), it.amountCents?.let { c -> Money.format(c) }, it.placeName.ifBlank { null }).joinToString(" · "),
+                    content = text(label, it.kind.label, it.placeName, it.note, names[it.vehicleId]), dateAt = it.date.atStartOfDay(zone).toInstant().toEpochMilli(), colorKey = null, kind = "log")
+            }
+        }.collect { replace(SearchCategory.MOBILITY.name, it) }
     }
 
     /** Finanzas: movimientos, suscripciones, préstamos y tickets (todo bajo la categoría FINANCE, que respeta el bloqueo del módulo). */

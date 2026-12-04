@@ -87,6 +87,13 @@ data class TaskEntity(
     val isDemo: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /** v5: módulo dueño del recordatorio (p. ej. «finances» para suscripciones). Si está protegido, el texto se oculta. */
+    val ownerModule: String? = null,
+    /** v5: recordatorio por ubicación (lugar y ARRIVE | LEAVE). */
+    val placeId: Long? = null,
+    val placeTrigger: String? = null,
+    /** v5: último aviso por ubicación (evita repetirlo al entrar y salir varias veces). */
+    val placeFiredAt: Long? = null,
 )
 
 @Entity(tableName = "notes", indices = [Index("updatedAt")])

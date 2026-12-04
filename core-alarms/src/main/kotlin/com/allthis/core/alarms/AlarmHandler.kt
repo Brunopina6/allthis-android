@@ -23,8 +23,39 @@ internal object AlarmHandler {
     suspend fun eventsProtected(data: AllThisData) =
         runCatching { data.access.isProtected(ModuleIds.COUNTDOWN) || data.access.isProtected(ModuleIds.CALENDAR) }.getOrDefault(false)
 
-    private suspend fun tasksProtected(data: AllThisData) =
-        runCatching { data.access.isProtected(ModuleIds.REMINDERS) || data.access.isProtected(ModuleIds.CALENDAR) }.getOrDefault(false)
+    val EVENT_MODULES = listOf(ModuleIds.COUNTDOWN, ModuleIds.CALENDAR)
+
+    /** Módulos de los que depende el texto de una tarea: Recordatorios, Calendario y, si lo tiene, su módulo dueño. */
+    fun taskModules(t: com.allthis.core.data.model.TaskItem?) = listOfNotNull(ModuleIds.REMINDERS, ModuleIds.CALENDAR, t?.ownerModule)
+
+    /** Protección PERSISTENTE (no la sesión): la notificación puede verse con el teléfono bloqueado. */
+    private suspend fun tasksProtected(data: AllThisData, t: com.allthis.core.data.model.TaskItem) =
+        runCatching { val p = data.access.protectedModules(); taskModules(t).any { it in p } }.getOrDefault(true)
+
+    /**
+     * Oculta las notificaciones ya visibles que dependan de un módulo protegido. Se llama al cambiar la protección
+     * y al arrancar. Para las publicadas por versiones anteriores (sin módulos guardados) se deducen por su id.
+     */
+    suspend fun refreshProtected(context: Context) {
+        val data = AllThisData.get
+        val protectedModules = runCatching { data.access.protectedModules() }.getOrDefault(emptySet())
+        if (protectedModules.isEmpty()) return
+        val legacy = HashMap<Int, Collection<String>>()
+        // Se resuelven por adelantado (consultas a la base de datos) los ids de tareas de versiones anteriores.
+        for (t in runCatching { data.tasks.allRaw() }.getOrDefault(emptyList())) {
+            legacy[AlarmContract.notificationIdForTask(t.id)] = taskModules(t)
+        }
+        val n = com.allthis.core.notifications.ProtectedNotifications.mask(context, protectedModules) { id, _ ->
+            when {
+                id >= 0x4000_0000 -> listOf(ModuleIds.FINANCES)
+                legacy.containsKey(id) -> legacy.getValue(id)
+                id in 1_000_000 until 1_800_000 -> taskModules(null)
+                id in 100_000 until 900_000 -> EVENT_MODULES
+                else -> emptyList()
+            }
+        }
+        if (n > 0) data.diagnostics.log("NODE-NOT", "INFO", "masked active notifications count=$n")
+    }
 
     suspend fun onAlertFired(context: Context, alertId: Long, cycle: Int, isSnooze: Boolean) {
         val data = AllThisData.get
@@ -81,17 +112,24 @@ internal object AlarmHandler {
                 ),
                 hideOnLockScreen = prefs.hideSensitiveOnLockScreen,
                 category = androidx.core.app.NotificationCompat.CATEGORY_EVENT,
+                modules = EVENT_MODULES,
             ),
         )
         data.diagnostics.log("NODE-ALM", if (shown) "INFO" else "WARN", "alert #$alertId fired cycle=$cycle snooze=$isSnooze shown=$shown")
     }
 
-    suspend fun onTaskFired(context: Context, taskId: Long) {
+    suspend fun onTaskFired(context: Context, taskId: Long) = showTask(context, taskId, null)
+
+    /**
+     * Publica el aviso de una tarea. [placeText] se usa en los recordatorios por ubicación («Al llegar a …»).
+     * Con el módulo protegido (Recordatorios, Calendario o el dueño, p. ej. Finanzas) el texto es genérico.
+     */
+    suspend fun showTask(context: Context, taskId: Long, placeText: String?) {
         val data = AllThisData.get
         val t = data.tasks.get(taskId) ?: return
-        if (t.done || !t.notify) return
+        if (t.done || (!t.notify && placeText == null)) return
         val prefs = data.prefs.current()
-        val hidden = tasksProtected(data)
+        val hidden = tasksProtected(data, t)
         val uri = { a: String -> android.net.Uri.parse("allthis://$a/$taskId") }
         val extras: Intent.() -> Unit = { putExtra(AlarmContract.EXTRA_TASK_ID, taskId) }
         val shown = AllThisNotifications.show(
@@ -99,7 +137,7 @@ internal object AlarmHandler {
             AllThisNotifications.Content(
                 id = AlarmContract.notificationIdForTask(taskId),
                 title = if (hidden) "Recordatorio protegido" else t.title,
-                text = if (hidden) "Abre AllThis para ver el detalle" else if (t.notes.isNotBlank()) t.notes else "Recordatorio",
+                text = if (hidden) "Abre AllThis para ver el detalle" else listOfNotNull(placeText, t.notes.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Recordatorio" },
                 alarm = false, vibrate = true, soundUri = null,
                 contentIntent = AlarmContract.openApp(context, uri("tasks")) { putExtra(AlarmContract.EXTRA_OPEN_TASKS, true) },
                 actions = listOf(
@@ -107,6 +145,7 @@ internal object AlarmHandler {
                     AllThisNotifications.Action("Posponer ${prefs.snoozeMinutes} min", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_SNOOZE, uri("tasksnooze"), extras)),
                 ),
                 hideOnLockScreen = prefs.hideSensitiveOnLockScreen,
+                modules = taskModules(t),
             ),
         )
         data.diagnostics.log("NODE-REM", if (shown) "INFO" else "WARN", "task #$taskId fired shown=$shown")

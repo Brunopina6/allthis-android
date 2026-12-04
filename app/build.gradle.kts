@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 4
-        versionName = "0.4.0-fase4"
+        versionCode = 5
+        versionName = "0.5.0-fase5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -73,6 +73,10 @@ dependencies {
     implementation(project(":feature-documents"))
     implementation(project(":feature-finance"))
     implementation(project(":feature-work"))
+    implementation(project(":feature-mobility"))
+    implementation(project(":feature-shopping"))
+    implementation(project(":core-location"))
+    implementation(project(":core-maps"))
     implementation(project(":core-bank"))
     implementation(project(":core-scan"))
     implementation(project(":core-security"))

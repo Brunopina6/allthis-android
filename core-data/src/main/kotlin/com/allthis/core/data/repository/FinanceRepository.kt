@@ -275,14 +275,14 @@ class FinanceRepository(
         }
         if (alertDay != null && s.remindDaysBefore != null) {
             val due = alertDay.minusDays(s.remindDaysBefore.toLong()).atTime(LocalTime.of(10, 0)).atZone(zone).toInstant().toEpochMilli()
-            val hidden = runCatching { access().isProtected(ModuleIds.FINANCES) }.getOrDefault(false)
             val what = if (s.status == SubStatus.TRIAL) "Termina la prueba" else "Renovación"
             val existing = reminderId?.let { tasks.get(it) }
             val task = (existing ?: TaskItem(title = "", kind = TaskKind.REMINDER)).copy(
-                // Si Finanzas está protegido, el recordatorio no revela el servicio ni el importe.
-                title = if (hidden) "$what de una suscripción" else "$what: ${s.name.trim()}",
-                notes = if (hidden) "Abre Finanzas para ver el detalle" else "${Money.format(s.amountCents, s.currency)} el ${alertDay.dayOfMonth}/${alertDay.monthValue}",
-                dueAt = due, hasTime = true, notify = due > now, done = false,
+                // El recordatorio pertenece a Finanzas: si está protegido, avisos, Inicio y listas ocultan este texto
+                // en el momento de mostrarlo (también los creados antes de proteger el módulo).
+                title = "$what: ${s.name.trim()}",
+                notes = "${Money.format(s.amountCents, s.currency)} el ${alertDay.dayOfMonth}/${alertDay.monthValue}",
+                dueAt = due, hasTime = true, notify = due > now, done = false, ownerModule = ModuleIds.FINANCES, masked = false,
             )
             reminderId = tasks.save(task)
         } else if (reminderId != null) { tasks.delete(reminderId); reminderId = null }

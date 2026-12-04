@@ -105,6 +105,7 @@ data class SettingsActions(
     val openDiagnostics: () -> Unit = {},
     val openBackup: () -> Unit = {},
     val openSecurity: () -> Unit = {},
+    val openPlaces: () -> Unit = {},
 )
 
 @Composable
@@ -132,6 +133,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
                 NavRow(AllThisIcons.Star, "Módulos", "Activa solo lo que necesitas", AllThisColors.LavenderContainer, AllThisColors.Lavender, actions.openModules)
                 HorizontalDivider(color = AllThisColors.Outline)
                 NavRow(AllThisIcons.Lock, "Centro de permisos", "Qué usa AllThis y para qué", AllThisColors.BlueContainer, AllThisColors.Blue, actions.openPermissions)
+                HorizontalDivider(color = AllThisColors.Outline)
+                NavRow(AllThisIcons.Place, "Lugares y domicilio", "Casa, aviso al salir y recordatorios por ubicación", AllThisColors.PinkContainer, AllThisColors.Pink, actions.openPlaces)
             }
         }
         item {
@@ -283,7 +286,8 @@ fun PermissionsScreen(onBack: () -> Unit) {
                     "Cámara: el escáner y el lector QR son de Google Play Services y no requieren permiso. " +
                         "Fotos y archivos: se usa el selector del sistema, solo ves y compartes lo que eliges. " +
                         "Micrófono: el dictado usa el reconocedor de voz del sistema. " +
-                        "Ubicación, contactos y calendario del sistema: no se usan en esta versión.",
+                        "Contactos y calendario del sistema: no se usan en esta versión. " +
+                        "Internet: solo para descargar precios oficiales de gasolineras, puntos de recarga y mapas de OpenStreetMap; tus datos no se envían a ningún servidor.",
                     style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
                 )
             }
@@ -320,6 +324,17 @@ private fun permissionInfos(context: Context, requestNotif: () -> Unit): List<Pe
         PermissionInfo(
             "Alarma a pantalla completa", "Para mostrar la alarma sobre la pantalla bloqueada (Android 14+ lo limita).",
             Alarms.canUseFullScreen(context), start(Alarms.fullScreenSettingsIntent(context)),
+        ),
+        PermissionInfo(
+            "Ubicación (opcional)", "Para buscar gasolineras y puntos de recarga cerca y fijar tu domicilio. Solo una lectura cuando lo pides; nunca se guarda tu recorrido.",
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED ||
+                context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+            start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))),
+        ),
+        PermissionInfo(
+            "Ubicación «todo el tiempo» (opcional)", "Solo para el aviso al salir de casa y los recordatorios por ubicación con la app cerrada (geovallas de Android).",
+            Build.VERSION.SDK_INT < 29 || context.checkSelfPermission(Manifest.permission.ACCESS_BACKGROUND_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED,
+            start(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.parse("package:${context.packageName}"))),
         ),
         PermissionInfo(
             "Huella o bloqueo de pantalla", "Para el bloqueo de AllThis, los módulos protegidos y la bóveda. Lo gestiona Android; AllThis nunca ve tu huella.",

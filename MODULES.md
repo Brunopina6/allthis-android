@@ -4,7 +4,7 @@
 |---|---|---|---|
 | core-common | JVM | CountdownMath, Recurrence, AlertOffset, CyclePolicy, DateText, TextNormalizer, ModuleCatalog | Implementado y probado |
 | core-designsystem | Android/Compose | Tema, colores pastel, tipografía, logo, tarjetas, inputs, cápsulas horizontal/vertical, confeti | Implementado |
-| core-database | Android | Room v4 (migraciones 1→2→3→4 manuales, no destructivas). Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
+| core-database | Android | Room v5 (migraciones 1→2→3→4→5 manuales, no destructivas). Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
 | core-data | Android | Modelos, repositorios (eventos, tareas, notas, documentos, bandeja, búsqueda FTS, ICS), FileStore, SearchIndexer, AlertPlanner, preferencias, DemoSeeder | Implementado y probado |
 | core-security | Android | SecureStream (AES-256-GCM por bloques), SecretStore/VaultCipher (Keystore), DeviceAuth (huella/PIN), UnlockSession | Implementado y probado |
 | core-backup | Android | BackupEngine (exportar/verificar/restaurar/deshacer), AutoBackup + BackupWorker, ajustes de copia | Implementado y probado |
@@ -22,10 +22,16 @@
 | feature-documents | Feature | Archivos: escanear, importar, QR, enlaces, detalle, caducidad, OCR, bóveda | Implementado |
 | feature-finance | Feature | Finanzas: resumen y gráficos, movimientos, revisión y duplicados, presupuestos con cápsulas, tickets y precios, suscripciones, préstamos e hipotecas, detección automática | Implementado |
 | feature-work (NODE-WRK) | Feature | Trabajo: empleo, calendario laboral y turnos, horas extra, nóminas con OCR, ausencias con justificantes | Implementado |
+| core-mobility (NODE-MOV) | JVM | Lector del JSON oficial de gasolineras, búsqueda y filtros, Overpass (recarga), calculadoras, ITV, mantenimiento, consumo, geovallas | Implementado y probado |
+| core-shopping (NODE-SHP) | JVM | Texto a productos, pasillos, sugerencias por frecuencia, coste estimado | Implementado y probado |
+| core-maps (NODE-MAP) | Android/Compose | Mapa de OpenStreetMap (osmdroid), marcadores, radios, atribución | Implementado (sin dispositivo) |
+| core-location (NODE-LOC) | Android/Compose | Ubicación puntual, geovallas, aviso al salir de casa, recordatorios por lugar, pantalla «Lugares y domicilio» | Implementado y probado (sin dispositivo) |
+| feature-mobility | Feature | Gasolineras, recarga, calculadora, Mi garaje (ITV, seguro, mantenimiento, consumo) | Implementado |
+| feature-shopping | Feature | Lista de la compra inteligente | Implementado |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Catálogo visible en Inicio
-Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo.
+Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo, Movilidad, Compra.
 Planificados con insignia «Pronto» y hoja informativa honesta (no simulan funcionalidad): Familia, IA.
 
 ## Añadir un módulo

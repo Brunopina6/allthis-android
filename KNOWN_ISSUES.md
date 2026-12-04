@@ -16,7 +16,13 @@
 - **Detección de gastos (Kutxabank, KutxabankPay, Google Wallet):** los analizadores se basan en formatos típicos de aviso; **no se han verificado con notificaciones reales**. Si un aviso no trae el comercio, el gasto queda «por revisar». Algunos bancos no ponen el importe en la notificación: entonces no se puede detectar.
 - NotificationListenerService, alertas de presupuesto, recordatorios de suscripción y OCR de tickets/nóminas **no probados en dispositivo**.
 - OCR de tickets y nóminas: depende del formato de cada comercio/empresa; siempre se muestra para revisar antes de guardar.
-- Los recordatorios de suscripción creados antes de proteger Finanzas conservan su texto detallado hasta que la suscripción se vuelve a guardar.
 - El cálculo de préstamos es una estimación (sistema francés); el banco puede redondear distinto. Las horas extra y la jornada mensual son estimaciones; la nómina manda.
 - Widgets: aún no existen (fase 7).
 - La comparación de precios solo usa tus propios tickets (sin datos de internet).
+- **Gasolineras (fase 5):** la API REST del Ministerio devolvió HTTP 503 a todas las peticiones desde el entorno de desarrollo (posible bloqueo de IP de fuera de España o de nube). El lector se probó con un fichero ficticio del formato documentado: **sin verificar con una descarga real**. Si el servicio falla se muestran los últimos precios descargados con su fecha, nunca como actuales.
+- **Puntos de recarga:** OpenStreetMap/Overpass no respondió desde el entorno; sin verificar en real. Potencia, conectores y precio solo aparecen si están etiquetados en OSM; muchos puntos no publican precio. No hay disponibilidad en tiempo real.
+- **Mapa:** teselas de OpenStreetMap (uso moderado según su política, caché local de 60 MB). Requiere Internet; sin conexión solo se ve lo ya cacheado.
+- **Geovallas:** dependen de Google Play Services y del permiso «todo el tiempo»; Android puede retrasar el aviso unos minutos y en Xiaomi/HyperOS hay que quitar la restricción de batería. Máximo 100 lugares. **No probadas en dispositivo.**
+- La ITV y los mantenimientos son estimaciones; mandan la tarjeta ITV y el libro del vehículo.
+- La lista de la compra sugiere por frecuencia solo con 3 compras o más; el coste estimado usa tus tickets.
+- **Releases:** este entorno no puede crear secretos, etiquetas ni releases de GitHub (403). El workflow publica cuando el propietario añade el secreto `ALLTHIS_TEST_KEYSTORE_B64`. La clave de pruebas vive en un contenedor efímero: hay que guardarla.

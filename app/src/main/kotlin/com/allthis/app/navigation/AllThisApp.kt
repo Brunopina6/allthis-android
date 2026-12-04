@@ -121,6 +121,10 @@ object Routes {
     const val WORK = "work?kind={kind}&id={id}"
     fun finance(kind: String? = null, id: Long = 0) = if (kind == null) "finance?id=0" else "finance?kind=$kind&id=$id"
     fun work(kind: String? = null, id: Long = 0) = if (kind == null) "work?id=0" else "work?kind=$kind&id=$id"
+    const val MOBILITY = "mobility?tab={tab}&vehicle={vehicle}"
+    fun mobility(tab: String? = null, vehicle: Long = 0) = if (tab == null) "mobility?vehicle=$vehicle" else "mobility?tab=$tab&vehicle=$vehicle"
+    const val SHOPPING = "shopping"
+    const val PLACES = "places"
     fun backup(restoreLocal: Boolean = false) = "backup?restore=$restoreLocal"
     fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
     fun document(id: Long) = "document/$id"
@@ -181,6 +185,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             is DeepLink.Module -> when (deepLink.id) {
                 ModuleIds.FINANCES -> nav.navigate(Routes.finance()) { launchSingleTop = true }
                 ModuleIds.WORK -> nav.navigate(Routes.work()) { launchSingleTop = true }
+                ModuleIds.SHOPPING -> nav.navigate(Routes.SHOPPING) { launchSingleTop = true }
+                ModuleIds.MOBILITY -> nav.navigate(Routes.mobility()) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -199,6 +205,9 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.DOCUMENTS -> nav.navigate(Routes.documents())
             ModuleIds.FINANCES -> nav.navigate(Routes.finance())
             ModuleIds.WORK -> nav.navigate(Routes.work())
+            ModuleIds.MOBILITY -> nav.navigate(Routes.mobility())
+            ModuleIds.SHOPPING -> nav.navigate(Routes.SHOPPING)
+            ModuleIds.PLACES -> nav.navigate(Routes.PLACES)
         }
     }
 
@@ -244,6 +253,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
                         openBackup = { nav.navigate(Routes.backup()) },
                         openSecurity = { nav.navigate(Routes.SECURITY) },
+                        openPlaces = { nav.navigate(Routes.PLACES) },
                     ),
                     versionName = versionName,
                 )
@@ -279,6 +289,9 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openInbox = { nav.navigate(Routes.INBOX) },
                         openFinance = { kind, id -> nav.navigate(Routes.finance(kind ?: "transaction", id)) },
                         openWork = { kind, id -> nav.navigate(Routes.work(kind ?: "payslip", id)) },
+                        openGarage = { kind, id -> nav.navigate(Routes.mobility("GARAGE", if (kind == "vehicle") id else 0)) },
+                        openShopping = { nav.navigate(Routes.SHOPPING) },
+                        openPlaces = { nav.navigate(Routes.PLACES) },
                     ),
                 )
             }
@@ -314,6 +327,14 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                     WorkScreen(WorkActions(onBack = back, openDocument = { nav.navigate(Routes.document(it)) }), target = kind?.let { WorkTarget(it, e.arguments?.getLong("id") ?: 0L) })
                 }
             }
+            composable(Routes.MOBILITY, listOf(navArgument("tab") { type = NavType.StringType; nullable = true; defaultValue = null }, navArgument("vehicle") { type = NavType.LongType; defaultValue = 0L })) { e ->
+                Guard(ModuleIds.MOBILITY) {
+                    com.allthis.feature.mobility.MobilityScreen(onBack = back, openPlaces = { nav.navigate(Routes.PLACES) },
+                        initialTab = e.arguments?.getString("tab"), openVehicleId = e.arguments?.getLong("vehicle")?.takeIf { it > 0 })
+                }
+            }
+            composable(Routes.SHOPPING) { Guard(ModuleIds.SHOPPING) { com.allthis.feature.shopping.ShoppingScreen(onBack = back, openPlaces = { nav.navigate(Routes.PLACES) }) } }
+            composable(Routes.PLACES) { Guard(ModuleIds.PLACES) { com.allthis.core.location.PlacesScreen(onBack = back) } }
             composable(Routes.VAULT) { VaultScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }) }
             composable(Routes.BACKUP, listOf(navArgument("restore") { type = NavType.BoolType; defaultValue = false })) { e ->
                 BackupScreen(onBack = back, restoreLocal = e.arguments?.getBoolean("restore") == true)
@@ -387,6 +408,8 @@ private fun QuickAddSheet(onSelect: (String) -> Unit) {
         Option("Nota", "Ideas, listas o cualquier cosa", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Routes.note(0)),
         Option("Vaciar mi mente", "Escribe o dicta todo lo pendiente", AllThisIcons.Mind, AllThisColors.PinkContainer, AllThisColors.Pink, Routes.INBOX),
         Option("Gasto o ingreso", "Anótalo en tus finanzas", AllThisIcons.Wallet, AllThisColors.SageContainer, AllThisColors.SageDark, Routes.finance("new", 0)),
+        Option("A la lista de la compra", "Lo que te falta en casa", AllThisIcons.Cart, AllThisColors.TealContainer, AllThisColors.Teal, Routes.SHOPPING),
+        Option("Repostaje o recarga", "En tu garaje y en Finanzas", AllThisIcons.Fuel, AllThisColors.BlueContainer, AllThisColors.Blue, Routes.mobility("GARAGE")),
         Option("Escanear documento", "Contratos, tickets, facturas… a PDF", AllThisIcons.Scan, AllThisColors.BlueContainer, AllThisColors.Blue, Routes.documents("scan")),
         Option("Leer código QR", "Ver su contenido antes de abrir nada", AllThisIcons.Qr, AllThisColors.PeachContainer, AllThisColors.Peach, Routes.documents("qr")),
     )

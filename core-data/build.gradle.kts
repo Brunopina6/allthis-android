@@ -9,6 +9,8 @@ dependencies {
     api(project(":core-database"))
     api(project(":core-security"))
     api(project(":core-finance"))
+    api(project(":core-mobility"))
+    api(project(":core-shopping"))
     api(libs.androidx.datastore.preferences)
     implementation(libs.kotlinx.coroutines.android)
     testImplementation(libs.robolectric)
