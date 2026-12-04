@@ -1,5 +1,8 @@
 # Changelog
 
+## Sin publicar
+- Corregido (visto en el Redmi): tras abrir Cuentas atrás desde un área (Agenda → Cuentas atrás), la pestaña «Inicio» volvía a mostrar Cuentas atrás en lugar de Inicio. Ahora «Inicio» siempre vuelve a Inicio y Cuentas atrás se abre como su pestaña. Prueba nueva en NodeScreenshotTest.
+
 ## 0.7.1-nodos – 2026-12-04
 Arquitectura jerárquica **nodo principal → subnodo → funcionalidad** (requisito previo de la ampliación integral). No cambia ningún dato, ninguna migración ni ningún id de módulo.
 - Nuevo registro central `NodeTree` (core-common): 16 áreas, 55 subnodos (22 disponibles, 33 previstos) y 10 servicios compartidos. Cada nodo tiene id, código de diagnóstico, estado real, versión, dependencias, módulo que lo implementa, funciones actuales y previstas, y permisos que usa. Estructura documentada en NODE_TREE.md.

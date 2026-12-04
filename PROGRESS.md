@@ -144,6 +144,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Ajustes › Módulos agrupado por área | ✅ | Captura 63 |
 | Diagnóstico por árbol (estado, versión, errores, permisos que faltan) | ✅ | Captura 64 |
 | NODE_TREE.md, MODULES, ARCHITECTURE, ROADMAP con toda la ampliación | ✅ | |
-| Prueba en el Redmi | ⏳ | Sin móvil conectado |
+| Prueba en el Redmi (Android 16, 3,6 GB de RAM) como app aparte `com.allthis.app.debug` | 🟡 | Arranca; Inicio por áreas, pantalla de Agenda y de Mi garaje, Cuentas atrás y Gasolineras (precios oficiales reales, orden y colores) funcionan. La pantalla de IA detecta la RAM y recomienda el modelo ligero; **el modelo no se ha descargado todavía**. La app normal (0.6.0) no se ha actualizado: falta el secreto de la clave de pruebas |
+| «Inicio» volvía a la pantalla abierta desde un área (Agenda → Cuentas atrás → Inicio mostraba Cuentas atrás) | ✅ | Visto en el Redmi; corregido y comprobado en el Redmi; prueba `homeTabReturnsHomeAfterOpeningFromArea` |
 | Ampliación integral A1–A11 | ⏳ | Ver ROADMAP.md; la sección 32 del prompt llegó cortada |
 

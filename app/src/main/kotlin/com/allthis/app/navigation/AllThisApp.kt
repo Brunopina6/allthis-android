@@ -216,7 +216,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     val back: () -> Unit = { if (!nav.popBackStack()) Unit }
     val openModule: (String) -> Unit = { id ->
         when (id) {
-            ModuleIds.COUNTDOWN -> nav.navigate(Routes.COUNTDOWNS)
+            ModuleIds.COUNTDOWN -> nav.navigateTab(Routes.COUNTDOWNS)
             ModuleIds.REMINDERS -> nav.navigate(Routes.tasks())
             ModuleIds.NOTES -> nav.navigate(Routes.NOTES)
             ModuleIds.CALENDAR -> nav.navigateTab(Routes.CALENDAR)
@@ -402,10 +402,20 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     }
 }
 
-private fun NavHostController.navigateTab(route: String) = navigate(route) {
-    popUpTo(Routes.HOME) { saveState = true }
-    launchSingleTop = true
-    restoreState = true
+/**
+ * Cambia de pestaña conservando el estado de cada una. «Inicio» siempre vuelve a la pantalla de Inicio: sin esto,
+ * al restaurar su estado reaparecía lo abierto desde ella (p. ej. Agenda → Cuentas atrás). Visto en el Redmi.
+ */
+private fun NavHostController.navigateTab(route: String) {
+    if (route == Routes.HOME) {
+        if (!popBackStack(Routes.HOME, inclusive = false)) navigate(Routes.HOME) { launchSingleTop = true }
+        return
+    }
+    navigate(route) {
+        popUpTo(Routes.HOME) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
+    }
 }
 
 @Composable

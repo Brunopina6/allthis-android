@@ -68,6 +68,28 @@ class NodeScreenshotTest {
         assertTrue(compose.onAllNodesWithText("Gasolineras").fetchSemanticsNodes().isNotEmpty())
     }
 
+    /** Agenda → Cuentas atrás → «Inicio» debe volver a Inicio (antes reaparecía Cuentas atrás). */
+    @Test fun homeTabReturnsHomeAfterOpeningFromArea() {
+        toGrid()
+        compose.onAllNodesWithText("Agenda").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Cuentas atrás").onFirst().performClick()
+        compose.waitForIdle()
+        assertTrue(compose.onAllNodesWithText("Mis eventos").fetchSemanticsNodes().isNotEmpty())
+        compose.onAllNodesWithText("Inicio").onFirst().performClick()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue(compose.onAllNodesWithText("Mi garaje").fetchSemanticsNodes().isNotEmpty())
+        assertTrue(compose.onAllNodesWithText("Mis eventos").fetchSemanticsNodes().isEmpty())
+        // Y de Calendario a Inicio tampoco reaparece.
+        compose.onAllNodesWithText("Calendario").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodesWithText("Inicio").onFirst().performClick()
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(1_000)
+        assertTrue(compose.onAllNodesWithText("Mis eventos").fetchSemanticsNodes().isEmpty())
+    }
+
     private fun openProfileRow(label: String) {
         compose.onAllNodesWithText("Perfil").onFirst().performClick()
         compose.waitForIdle()
