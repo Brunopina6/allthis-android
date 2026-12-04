@@ -375,9 +375,22 @@ private fun ModelCard(
             ModelState.NotInstalled -> PrimaryButton("Descargar", onDownload, Modifier.fillMaxWidth())
             is ModelState.Downloading -> {
                 val f = if (state.total > 0) (state.done.toFloat() / state.total).coerceIn(0f, 1f) else 0f
+                // Velocidad media de los últimos segundos: así se ve que avanza aunque vaya lento.
+                val samples = androidx.compose.runtime.remember(spec.id) { ArrayDeque<Pair<Long, Long>>() }
+                val now = System.currentTimeMillis()
+                if (samples.lastOrNull()?.second != state.done) samples.addLast(now to state.done)
+                while (samples.size > 2 && now - samples.first().first > 20_000) samples.removeFirst()
+                val speed = samples.takeIf { it.size >= 2 }?.let { s ->
+                    val dt = (s.last().first - s.first().first) / 1000.0
+                    if (dt >= 2) (s.last().second - s.first().second) / dt else null
+                }
                 LinearProgressIndicator(progress = { f }, Modifier.fillMaxWidth(), color = AllThisColors.Sage, trackColor = AllThisColors.SageLight)
-                Text("${AiModelManager.gb(state.done)} de ${AiModelManager.gb(state.total)}" + (state.waiting?.let { " · $it" } ?: ""),
+                Text(AiModelManager.progressText(state.done, state.total, speed) + (state.waiting?.let { " · $it" } ?: ""),
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+                if (speed != null && speed < AiModelManager.SLOW_BYTES_PER_SEC && state.waiting == null) {
+                    Text("El servidor del modelo va lento ahora mismo. La descarga sigue sola aunque cierres AllThis; también puedes cancelarla y probar más tarde.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 2.dp))
+                }
                 SubtleButton("Cancelar descarga", onCancel, color = AllThisColors.Danger)
             }
             is ModelState.Verifying -> {

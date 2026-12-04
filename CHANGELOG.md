@@ -1,6 +1,9 @@
 # Changelog
 
 ## Sin publicar
+- **IA local probada en el Redmi y corregida.** Con el Qwen3 0,6B la IA no funcionaba: la plantilla de conversación incluida en el modelo dejaba vacíos las instrucciones y el texto, y el modelo respondía «I'm sorry, but I can't assist with that». Ahora AllThis usa su propia plantilla para Qwen. En el Redmi «Organizar» separa bien los asuntos (~1,5 min) y «Preguntar» responde con tus datos (~45 s).
+- «Preguntar»: el modelo pequeño contestaba «No lo encuentro en tus datos» aunque el dato estaba. Se le da un ejemplo resuelto y solo se le llama cuando la búsqueda ha encontrado datos relacionados.
+- Descarga de modelos: muestra MB, porcentaje, velocidad y tiempo restante, y avisa si el servidor va lento. Antes se quedaba en «0,0 GB de 0,6 GB» y parecía atascada.
 - Corregido (visto en el Redmi): tras abrir Cuentas atrás desde un área (Agenda → Cuentas atrás), la pestaña «Inicio» volvía a mostrar Cuentas atrás en lugar de Inicio. Ahora «Inicio» siempre vuelve a Inicio y Cuentas atrás se abre como su pestaña. Prueba nueva en NodeScreenshotTest.
 
 ## 0.7.1-nodos – 2026-12-04

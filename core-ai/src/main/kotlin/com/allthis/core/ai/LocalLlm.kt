@@ -36,12 +36,14 @@ class AiUnavailableException(message: String, cause: Throwable? = null) : Except
  * Motor LiteRT-LM en la CPU. Carga el modelo solo cuando hace falta y lo descarga de memoria tras
  * [idleMillis] sin uso: nunca se queda un modelo pesado ocupando RAM en segundo plano.
  */
+@OptIn(com.google.ai.edge.litertlm.ExperimentalApi::class)
 class LiteRtLlm(
     private val modelFile: File,
     private val cacheDir: File,
     private val disableThinking: Boolean,
     private val idleMillis: Long = 60_000L,
     private val maxTokens: Int = 2048,
+    private val promptTemplate: String? = null,
 ) : LocalLlm {
     private val lock = Mutex()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -75,6 +77,8 @@ class LiteRtLlm(
     private fun load(): Engine {
         if (!modelFile.exists()) throw AiUnavailableException("El modelo no está descargado.")
         return try {
+            // Global en la librería: se fija en cada carga (null = la plantilla del propio modelo).
+            com.google.ai.edge.litertlm.ExperimentalFlags.overwritePromptTemplate = promptTemplate
             Engine(EngineConfig(modelPath = modelFile.absolutePath, backend = Backend.CPU(), maxNumTokens = maxTokens, cacheDir = cacheDir.absolutePath))
                 .also { it.initialize() }
         } catch (t: UnsatisfiedLinkError) {

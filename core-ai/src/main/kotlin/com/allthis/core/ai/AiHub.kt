@@ -30,7 +30,7 @@ class AiHub private constructor(private val context: Context) {
         return lock.withLock {
             loaded?.takeIf { it.first == spec.id }?.second ?: run {
                 loaded?.second?.close()
-                LiteRtLlm(file, File(context.cacheDir, "ai").apply { mkdirs() }, spec.disableThinking).also { loaded = spec.id to it }
+                LiteRtLlm(file, File(context.cacheDir, "ai").apply { mkdirs() }, spec.disableThinking, promptTemplate = spec.promptTemplate).also { loaded = spec.id to it }
             }
         }
     }

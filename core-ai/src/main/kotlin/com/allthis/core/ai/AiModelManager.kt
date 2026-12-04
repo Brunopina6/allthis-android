@@ -155,6 +155,27 @@ class AiModelManager(private val context: Context, private val prefs: AiPrefs) {
     companion object {
         fun gb(bytes: Long): String = "%.1f GB".format(java.util.Locale("es", "ES"), bytes / (1024.0 * 1024 * 1024))
 
+        /** Tamaño legible: MB por debajo de 1 GB para que una descarga lenta no se quede en «0,0 GB». */
+        fun size(bytes: Long): String = if (bytes >= 1024L * 1024 * 1024) gb(bytes) else "${bytes / (1024 * 1024)} MB"
+
+        /** «Descargado · %, velocidad y tiempo restante» a partir de dos lecturas separadas [elapsedMs]. */
+        fun progressText(done: Long, total: Long, bytesPerSec: Double?): String {
+            val pct = if (total > 0) (done * 100 / total).toInt() else 0
+            val base = "${size(done)} de ${size(total)} · $pct %"
+            if (bytesPerSec == null || bytesPerSec <= 0) return base
+            val speed = if (bytesPerSec >= 1024 * 1024) "%.1f MB/s".format(java.util.Locale("es", "ES"), bytesPerSec / (1024 * 1024)) else "${(bytesPerSec / 1024).toInt()} KB/s"
+            val left = ((total - done) / bytesPerSec).toLong()
+            val eta = when {
+                left < 90 -> "menos de 2 min"
+                left < 3600 -> "unos ${left / 60} min"
+                else -> "unas ${left / 3600} h ${(left % 3600) / 60} min"
+            }
+            return "$base · $speed · quedan $eta"
+        }
+
+        /** Por debajo de esto el servidor va lento (visto con Hugging Face en el Redmi: 10–50 KB/s). */
+        const val SLOW_BYTES_PER_SEC = 200 * 1024
+
         fun sha256(file: File, progress: (Long) -> Unit = {}): String {
             val md = MessageDigest.getInstance("SHA-256")
             val buf = ByteArray(1 shl 20)

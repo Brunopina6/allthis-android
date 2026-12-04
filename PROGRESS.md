@@ -134,7 +134,9 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Preguntar con el buscador local y módulos bloqueados | ✅ | AiAssistantTest (motor falso) |
 | Mi día (lista sin IA, resumen opcional) | ✅ | AiAssistantTest |
 | Pantallas: presentación, modelos, organizar | 🟡 | Capturas 57, 58, 59 |
-| **Motor real LiteRT-LM con un modelo** | ⏳ | **Sin probar**: en el PC se bloqueó ejecutar la librería nativa descargada; falta probarlo en el Redmi (velocidad, memoria y calidad en español) |
+| **Motor real LiteRT-LM con Qwen3 0,6B en el Redmi** (3,6 GB de RAM, CPU) | 🟡 | Probado a mano el 2026-12-04 en la app de prueba. Carga en ~30 s; la app sube a ~1,7 GB de memoria. **Organizar**: separa bien 3 asuntos en ~90–100 s. **Preguntar**: respuestas correctas en ~45 s con los datos encontrados. **Mi día** sin elementos de hoy no usa la IA. Gemma 4 E2B no probado (2,4 GB; el móvil tiene menos RAM de la recomendada) |
+| Plantilla de conversación propia para Qwen | ✅ | Visto en el Redmi: la plantilla del archivo dejaba vacíos el sistema y el mensaje y el modelo se negaba («I'm sorry…»). AiCatalogTemplateTest |
+| Progreso de descarga en MB, %, velocidad y tiempo restante | ✅ | Visto en el Redmi: se quedaba en «0,0 GB de 0,6 GB» y parecía atascada (Hugging Face servía a 10–50 KB/s). AiProgressTest |
 
 ## Arquitectura de nodos (0.7.1-nodos)
 | Área | Estado | Notas |

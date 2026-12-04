@@ -19,12 +19,30 @@ data class AiModelSpec(
     val recommendedRamGb: Int,
     /** Qwen3 «piensa» antes de responder si no se le indica lo contrario: se desactiva para ir más rápido. */
     val disableThinking: Boolean,
+    /**
+     * Plantilla de conversación propia (Jinja) en lugar de la incluida en el archivo. Visto en el Redmi: con la del
+     * Qwen3 de litert-community el texto del usuario y las instrucciones llegaban VACÍOS y el modelo se negaba.
+     */
+    val promptTemplate: String? = null,
 ) {
     val url: String get() = "https://huggingface.co/$repo/resolve/$revision/$file"
     val pageUrl: String get() = "https://huggingface.co/$repo"
 }
 
 object AiCatalog {
+    /**
+     * ChatML de Qwen. Acepta el contenido como texto o como lista de partes ({type: text, text: …}), que es como lo
+     * pasa LiteRT-LM, y abre la respuesta con el bloque de razonamiento vacío (sin «pensar»: más rápido).
+     */
+    const val CHATML_NO_THINK =
+        "{% for message in messages %}" +
+            "<|im_start|>{{ message['role'] }}\n" +
+            "{% if message['content'] is string %}{{ message['content'] }}" +
+            "{% else %}{% for c in message['content'] %}{% if c['type'] == 'text' %}{{ c['text'] }}{% endif %}{% endfor %}{% endif %}" +
+            "<|im_end|>\n" +
+            "{% endfor %}" +
+            "{% if add_generation_prompt %}<|im_start|>assistant\n<think>\n\n</think>\n\n{% endif %}"
+
     val QWEN3_SMALL = AiModelSpec(
         id = "qwen3-0.6b",
         name = "Qwen3 0,6B · ligero",
@@ -37,6 +55,7 @@ object AiCatalog {
         license = "Apache 2.0 · Qwen (Alibaba)",
         recommendedRamGb = 3,
         disableThinking = true,
+        promptTemplate = AiCatalog.CHATML_NO_THINK,
     )
 
     val GEMMA4_E2B = AiModelSpec(
