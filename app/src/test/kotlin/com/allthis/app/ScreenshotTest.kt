@@ -51,7 +51,8 @@ class ScreenshotTest {
 
     @Test fun editor() {
         compose.onAllNodesWithText("Cuentas").onLast().performClick()
-        compose.waitForIdle()
+        // Durante la transición conviven el botón de Inicio y el de Cuentas: esperar a que solo quede uno.
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Crear cuenta atrás").fetchSemanticsNodes().size == 1 }
         compose.onNodeWithText("Crear cuenta atrás").performClick()
         shot("06_editor")
     }
