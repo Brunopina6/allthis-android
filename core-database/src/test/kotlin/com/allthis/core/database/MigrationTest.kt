@@ -107,6 +107,7 @@ class MigrationTest {
         db.execSQL("INSERT INTO family_members (name,relation,phone,email,note,colorKey,isDemo,createdAt,updatedAt) VALUES ('Persona','CHILD','','','','sage',1,0,0)")
         db.execSQL("INSERT INTO health_meds (id,name,dose,instructions,times,startDate,notify,active,prescribedBy,note,isDemo,createdAt,updatedAt) VALUES (1,'Medicamento','','','08:00','2026-12-04',1,1,'','',1,0,0)")
         db.execSQL("INSERT INTO health_dose_tasks (medId,dueAt,taskId) VALUES (1,1,3)")
+        db.execSQL("PRAGMA foreign_keys = ON") // Room lo activa al abrir la base de datos; el ayudante de pruebas no
         db.execSQL("DELETE FROM health_meds WHERE id = 1")
         db.query("SELECT COUNT(*) FROM health_dose_tasks").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) } // en cascada
         db.execSQL("INSERT INTO orders (product,store,orderDate,orderNumber,trackingNumber,carrier,trackingUrl,status,note,isDemo,createdAt,updatedAt) VALUES ('Cascos','Tienda','2026-12-01','','','','','SHIPPED','',1,0,0)")
