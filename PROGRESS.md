@@ -17,5 +17,5 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Reprogramación tras reinicio/cambio de hora | 🟡 | Igual |
 | APK debug | ✅ | `app/build/outputs/apk/debug/app-debug.apk` |
 | APK release (minify + shrink) | ✅ | `app/build/outputs/apk/release/app-release.apk` (2,2 MB), firmada con clave debug sólo para pruebas; no arrancada en dispositivo |
-| Repositorio GitHub | ⛔ | Token de GitHub no válido en la sesión |
+| Repositorio GitHub | ✅ | Privado: Brunopina6/allthis-android |
 | Verificación de marca «AllThis» | ⏳ | Necesaria antes de publicar |

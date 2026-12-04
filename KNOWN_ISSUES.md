@@ -7,4 +7,3 @@
 - Copia de seguridad no disponible (ver BACKUP_RESTORE.md).
 - Release firmada con clave debug: sólo para pruebas.
 - Marca «AllThis» pendiente de verificación antes de cualquier publicación comercial.
-- Repositorio de GitHub no creado: el token de GitHub de la sesión no es válido.
