@@ -1,0 +1,115 @@
+# Compilación, pruebas y publicación de pre-releases de AllThis.
+# - push a main / pull request: pruebas + compilación (sin publicar, sin artefactos: no gasta almacenamiento).
+# - push de una etiqueta v*  o  ejecución manual con «tag»: pruebas, APK firmadas con la clave de PRUEBAS
+#   (secreto ALLTHIS_TEST_KEYSTORE_B64) y pre-release con las APK y SHA256SUMS.txt.
+# Las releases anteriores nunca se borran ni se sobrescriben.
+name: Android
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**', 'app/screenshots/**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Etiqueta existente a publicar (p. ej. v0.4.0-fase4)'
+        required: true
+
+concurrency:
+  group: android-${{ github.event.inputs.tag || github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') && github.event_name != 'workflow_dispatch' }}
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write   # solo se usa al publicar la release
+    steps:
+      - name: Modo
+        id: mode
+        env:
+          INPUT_TAG: ${{ github.event.inputs.tag }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then TAG="$INPUT_TAG";
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then TAG="${GITHUB_REF#refs/tags/}"; else TAG=""; fi
+          if [ -n "$TAG" ] && ! [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[A-Za-z0-9.]+)?$ ]]; then echo "::error::Etiqueta no válida"; exit 1; fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          if [ -n "$TAG" ]; then echo "publish=true" >> "$GITHUB_OUTPUT"; echo "ref=refs/tags/$TAG" >> "$GITHUB_OUTPUT";
+          else echo "publish=false" >> "$GITHUB_OUTPUT"; echo "ref=${GITHUB_REF}" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.mode.outputs.ref }}
+
+      # Notas y huella del certificado: siempre las de main (sirven también para etiquetas antiguas).
+      - name: Notas de la versión (desde main)
+        if: steps.mode.outputs.publish == 'true'
+        run: |
+          git fetch --depth=1 origin main
+          git show origin/main:docs/releases/${{ steps.mode.outputs.tag }}.md > "$RUNNER_TEMP/notes.md" \
+            || { echo "::error::Falta docs/releases/${{ steps.mode.outputs.tag }}.md en main"; exit 1; }
+          git show origin/main:.github/allthis-test-cert.sha256 > "$RUNNER_TEMP/cert.sha256"
+
+      - name: La etiqueta coincide con versionName
+        if: steps.mode.outputs.publish == 'true'
+        run: |
+          NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts)
+          [ "v$NAME" = "${{ steps.mode.outputs.tag }}" ] || { echo "::error::Etiqueta ${{ steps.mode.outputs.tag }} ≠ versionName $NAME"; exit 1; }
+          if gh release view "${{ steps.mode.outputs.tag }}" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::La release ya existe: no se sobrescribe"; exit 1; fi
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+
+      - name: Clave de firma de pruebas
+        if: steps.mode.outputs.publish == 'true'
+        env:
+          KS: ${{ secrets.ALLTHIS_TEST_KEYSTORE_B64 }}
+        run: |
+          if [ -z "$KS" ]; then
+            echo "::error::Falta el secreto ALLTHIS_TEST_KEYSTORE_B64. Sin él la APK tendría otra firma y no actualizaría la app instalada."; exit 1; fi
+          mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore
+
+      - name: Pruebas
+        run: ./gradlew test --continue
+
+      - name: Compilar APK
+        run: ./gradlew :app:assembleRelease
+
+      - name: Comprobar firma
+        if: steps.mode.outputs.publish == 'true'
+        run: |
+          SIGNER=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          GOT=$("$SIGNER" verify --print-certs app/build/outputs/apk/release/app-arm64-v8a-release.apk | grep -oP 'SHA-256 digest: \K\w+' | head -1 | tr a-f A-F)
+          WANT=$(tr -d ' \n' < "$RUNNER_TEMP/cert.sha256")
+          [ "$GOT" = "$WANT" ] || { echo "::error::La firma ($GOT) no es la clave de pruebas esperada"; exit 1; }
+
+      - name: Publicar pre-release
+        if: steps.mode.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.mode.outputs.tag }}
+        run: |
+          V=${TAG#v}; mkdir -p out
+          for a in arm64-v8a armeabi-v7a x86_64 universal; do
+            f=app/build/outputs/apk/release/app-$a-release.apk
+            [ -f "$f" ] && cp "$f" "out/AllThis-$V-$a.apk"
+          done
+          (cd out && sha256sum *.apk > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          { cat "$RUNNER_TEMP/notes.md"; echo; echo '## SHA-256'; echo '```'; cat out/SHA256SUMS.txt; echo '```'; } > "$RUNNER_TEMP/body.md"
+          gh release create "$TAG" out/* -R "$GITHUB_REPOSITORY" --verify-tag --prerelease \
+            --title "AllThis $V" --notes-file "$RUNNER_TEMP/body.md"
