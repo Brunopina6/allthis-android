@@ -83,6 +83,7 @@ class Phase3ScreenshotTest {
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Archivos"))
         compose.onNodeWithText("Archivos").performClick()
         compose.waitForIdle()
+        compose.onAllNodesWithText("Documentos").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         shot("22_archivos_boveda")
         compose.onNodeWithText("Bóveda privada").performClick()
         compose.waitForIdle()

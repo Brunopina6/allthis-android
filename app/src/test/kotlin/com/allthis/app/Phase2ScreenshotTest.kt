@@ -83,6 +83,7 @@ class Phase2ScreenshotTest {
         seedDocuments()
         compose.waitForIdle()
         openTile("Mi mente")
+        compose.onAllNodesWithText("Vaciar mi mente").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         shot("10_mi_mente")
     }
 
@@ -90,6 +91,7 @@ class Phase2ScreenshotTest {
         val ticket = seedDocuments()
         compose.waitForIdle()
         openTile("Archivos")
+        compose.onAllNodesWithText("Documentos").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         shot("11_archivos")
         compose.onNodeWithText("Ticket lavadora").performClick()
         shot("12_documento")

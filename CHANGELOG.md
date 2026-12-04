@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.1-nodos – 2026-12-04
+Arquitectura jerárquica **nodo principal → subnodo → funcionalidad** (requisito previo de la ampliación integral). No cambia ningún dato, ninguna migración ni ningún id de módulo.
+- Nuevo registro central `NodeTree` (core-common): 16 áreas, 55 subnodos (22 disponibles, 33 previstos) y 10 servicios compartidos. Cada nodo tiene id, código de diagnóstico, estado real, versión, dependencias, módulo que lo implementa, funciones actuales y previstas, y permisos que usa. Estructura documentada en NODE_TREE.md.
+- **Inicio por áreas:** Agenda, Mi mente, Archivos, Finanzas, Trabajo, Mi garaje, Hogar, Compras, Familia, Salud, Herramientas, Automatizar e IA. Si un área solo lleva a una pantalla, entra directo; si no, abre la **pantalla del área** con sus subnodos (p. ej. Mi garaje → Vehículos, Gasolineras, Recarga, Calculadora, y «Pronto» para el aparcamiento por Bluetooth y los trayectos). Lo previsto se ve pero no abre nada.
+- **Fijar subnodos en Inicio** con la chincheta (p. ej. Gasolineras abre directamente su pestaña). Se quitan desde la chincheta o en Personalizar inicio. El orden guardado antes se respeta: cada área toma el puesto de su primer módulo.
+- Nuevos accesos: Herramientas (lector QR) y Automatizar (lugares y avisos por ubicación).
+- **Ajustes › Módulos agrupado por área**, con lo que incluye cada módulo y lo que llegará. Desactivar sigue sin borrar nada.
+- **Diagnóstico por árbol:** cada subnodo con ON/OFF/PREVISTO, versión, errores recientes y permisos que faltan.
+- ROADMAP reorganizado con todas las ampliaciones del prompt de 2026-12-04 (A1–A11).
+- 194 pruebas automáticas (14 del árbol y de Inicio, 2 de pantallas con 5 capturas nuevas); se adaptaron las capturas que entraban por los accesos antiguos.
+
 ## 0.7.0-ia – 2026-12-04
 IA local, opcional y gratuita (NODE-AI). AllThis sigue funcionando igual sin ella.
 - Nuevo `core-ai`: motor **LiteRT-LM 0.16.1** de Google (Apache 2.0) en la CPU del móvil. El modelo se carga solo al usarlo y se descarga de memoria tras 1 min sin uso.

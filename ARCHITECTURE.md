@@ -11,6 +11,12 @@ app ──► feature-* ──► core-data ──► core-database
  └──► core-location ──► core-maps, core-alarms, core-data   (feature-mobility usa core-maps y core-location)
 ```
 
+## Árbol de nodos (0.7.1)
+- Jerarquía funcional **nodo principal (área) → subnodo → funcionalidad** en `core-common` (`NodeTree`, JVM, probado). Es independiente de los módulos Gradle: un módulo puede tener varios subnodos (las pestañas de Movilidad) y un subnodo puede abrir una acción concreta de un módulo (el lector QR de Documentos).
+- `ModuleCatalog` sigue gobernando la activación, la protección y los códigos de diagnóstico, y no se ha cambiado ningún id: las preferencias y las copias existentes siguen valiendo.
+- Inicio: `HomeTiles` calcula las áreas visibles y los subnodos fijados (`pinned_nodes`), y conserva el orden guardado con ids antiguos. La ruta `node/{id}` abre la pantalla del área (`NodeHubScreen`, en feature-dashboard); `openTarget` en `app` traduce un subnodo a su ruta y su pestaña.
+- Diagnóstico por árbol con estado, versión, errores recientes y permisos que faltan (`NodeTree.permissionsOf`). Detalle en NODE_TREE.md.
+
 ## Fase 6 (bloque 1)
 - `core-organize` (JVM puro, NODE-ORG): plazos, mantenimiento, tomas, cumpleaños y CSV; `core-data` lo expone (`api`).
 - Repositorios en core-data (`Phase6Repositories.kt`): `FamilyRepository` (los cumpleaños y acontecimientos son eventos normales enlazados por `family_event_links`), `HealthRepository` (avisos de toma de las próximas 48 h en `health_dose_tasks`; los renuevan el arranque, `MaintenanceWorker` y los cambios de hora), `HomeRepository` y `OrderRepository` (recordatorios con `ownerModule` = home / orders, gastos a Finanzas enlazando el existente); `Phase6Demo`.

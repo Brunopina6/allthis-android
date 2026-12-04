@@ -35,6 +35,8 @@ data class UserPrefs(
     val homeOrder: List<HomeSection> = HomeSection.entries.toList(),
     val hiddenSections: Set<HomeSection> = emptySet(),
     val tileOrder: List<String> = emptyList(),
+    /** Subnodos fijados en Inicio (ids de NodeTree), en el orden en que se fijaron. */
+    val pinnedNodes: List<String> = emptyList(),
     val hideSensitiveOnLockScreen: Boolean = true,
     val onboardingDone: Boolean = false,
 )
@@ -51,6 +53,7 @@ class PreferencesRepository(private val context: Context) {
         val homeOrder = stringPreferencesKey("home_order")
         val hidden = stringSetPreferencesKey("hidden_sections")
         val tileOrder = stringPreferencesKey("tile_order")
+        val pinned = stringPreferencesKey("pinned_nodes")
         val sensitive = booleanPreferencesKey("hide_sensitive")
         val onboarding = booleanPreferencesKey("onboarding_done")
     }
@@ -67,6 +70,7 @@ class PreferencesRepository(private val context: Context) {
             homeOrder = parseOrder(p[K.homeOrder]),
             hiddenSections = (p[K.hidden] ?: emptySet()).mapNotNull { runCatching { HomeSection.valueOf(it) }.getOrNull() }.toSet(),
             tileOrder = p[K.tileOrder]?.split(',')?.filter { it.isNotBlank() } ?: emptyList(),
+            pinnedNodes = p[K.pinned]?.split(',')?.filter { it.isNotBlank() } ?: emptyList(),
             hideSensitiveOnLockScreen = p[K.sensitive] ?: true,
             onboardingDone = p[K.onboarding] ?: false,
         )
@@ -118,4 +122,10 @@ class PreferencesRepository(private val context: Context) {
     }
 
     suspend fun setTileOrder(order: List<String>) = context.allThisPrefs.edit { it[K.tileOrder] = order.joinToString(",") }
+
+    /** Fija o quita un subnodo de Inicio. No toca ningún dato del módulo. */
+    suspend fun setNodePinned(nodeId: String, pinned: Boolean) = context.allThisPrefs.edit {
+        val cur = it[K.pinned]?.split(',')?.filter { s -> s.isNotBlank() } ?: emptyList()
+        it[K.pinned] = (if (pinned) (cur - nodeId) + nodeId else cur - nodeId).joinToString(",")
+    }
 }

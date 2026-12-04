@@ -59,6 +59,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.allthis.core.common.modules.ModuleIds
+import com.allthis.core.common.modules.NodeTarget
 import com.allthis.feature.finance.FinanceActions
 import com.allthis.feature.finance.FinanceScreen
 import com.allthis.feature.finance.FinanceTarget
@@ -135,6 +136,9 @@ object Routes {
     const val HOME_INVENTORY = "home-inventory"
     const val ORDERS = "orders"
     const val AI = "ai"
+    /** Pantalla de un nodo principal (área) con sus subnodos. */
+    const val NODE = "node/{id}"
+    fun node(id: String) = "node/$id"
     fun backup(restoreLocal: Boolean = false) = "backup?restore=$restoreLocal"
     fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
     fun document(id: Long) = "document/$id"
@@ -230,6 +234,14 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.AI -> nav.navigate(Routes.AI)
         }
     }
+    /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
+    val openTarget: (NodeTarget) -> Unit = { t ->
+        when {
+            t.moduleId == ModuleIds.MOBILITY && t.arg != null -> nav.navigate(Routes.mobility(t.arg))
+            t.moduleId == ModuleIds.DOCUMENTS && t.arg != null -> nav.navigate(Routes.documents(t.arg))
+            else -> openModule(t.moduleId)
+        }
+    }
 
     // Márgenes seguros: los botones de Android y el recorte de pantalla nunca tapan contenido (también en horizontal).
     Box(Modifier.fillMaxSize().background(AllThisColors.Background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -250,6 +262,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openTasks = { nav.navigate(Routes.tasks()) },
                         createTask = { nav.navigate(Routes.tasks(create = true)) },
                         openModule = openModule,
+                        openTarget = openTarget,
+                        openArea = { nav.navigate(Routes.node(it)) },
                         openSearch = { nav.navigate(Routes.SEARCH) },
                         openCalendar = { nav.navigateTab(Routes.CALENDAR) },
                         openSettings = { nav.navigateTab(Routes.PROFILE) },
@@ -362,6 +376,9 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.HEALTH) { Guard(ModuleIds.HEALTH) { com.allthis.feature.health.HealthScreen(onBack = back, openSecurity = { nav.navigate(Routes.SECURITY) }) } }
             composable(Routes.HOME_INVENTORY) { Guard(ModuleIds.HOME) { com.allthis.feature.home.HomeInventoryScreen(onBack = back) } }
             composable(Routes.ORDERS) { Guard(ModuleIds.ORDERS) { com.allthis.feature.orders.OrdersScreen(onBack = back) } }
+            composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
+                com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
+            }
             composable(Routes.AI) { Guard(ModuleIds.AI) { com.allthis.feature.ai.AiScreen(onBack = back) } }
             composable(Routes.VAULT) { VaultScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }) }
             composable(Routes.BACKUP, listOf(navArgument("restore") { type = NavType.BoolType; defaultValue = false })) { e ->

@@ -49,9 +49,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.allthis.core.common.modules.ModuleDescriptor
+import com.allthis.core.common.modules.HomeTile
 import com.allthis.core.common.modules.ModuleIds
-import com.allthis.core.common.modules.ModuleStatus
+import com.allthis.core.common.modules.NodeTarget
 import com.allthis.core.common.time.CountdownMath
 import com.allthis.core.common.time.DateText
 import com.allthis.core.data.model.CountdownEvent
@@ -85,6 +85,10 @@ data class DashboardActions(
     val openTasks: () -> Unit = {},
     val createTask: () -> Unit = {},
     val openModule: (String) -> Unit = {},
+    /** Abre un subnodo (módulo y, si hace falta, su pestaña o acción). */
+    val openTarget: (NodeTarget) -> Unit = { openModule(it.moduleId) },
+    /** Abre la pantalla de un nodo principal con sus subnodos. */
+    val openArea: (String) -> Unit = {},
     val openSearch: () -> Unit = {},
     val openCalendar: () -> Unit = {},
     val openSettings: () -> Unit = {},
@@ -134,7 +138,6 @@ fun DashboardContent(
     val zone = ZoneId.systemDefault()
     val today = DateText.local(now, zone).toLocalDate()
     var showAttention by remember { mutableStateOf(false) }
-    var plannedModule by remember { mutableStateOf<ModuleDescriptor?>(null) }
     val attention = remember(state, now) { attentionItems(state, now, today, zone) }
 
     Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
@@ -159,7 +162,7 @@ fun DashboardContent(
                     }
                     HomeSection.FINANCE -> state.finance?.let { g -> item(key = "finance") { FinanceGlanceCard(g) { actions.openModule(ModuleIds.FINANCES) } } }
                     HomeSection.MODULES -> item(key = "modules") {
-                        ModuleGrid(state.tiles) { m -> if (m.status == ModuleStatus.PLANNED) plannedModule = m else actions.openModule(m.id) }
+                        ModuleGrid(state.tiles) { t -> t.open?.let(actions.openTarget) ?: actions.openArea(t.id) }
                     }
                 }
             }
@@ -170,19 +173,7 @@ fun DashboardContent(
             AttentionSheet(attention) { item -> showAttention = false; item.open(actions) }
         }
     }
-    plannedModule?.let { m ->
-        ModalBottomSheet(onDismissRequest = { plannedModule = null }, containerColor = AllThisColors.Background) {
-            Column(Modifier.padding(24.dp).padding(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text(m.name, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
-                Text(
-                    "Este módulo está planificado para la fase ${m.phase} del desarrollo de AllThis y todavía no está disponible. " +
-                        "No mostramos pantallas simuladas: aparecerá aquí en cuanto funcione de verdad.",
-                    style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft,
-                )
-                SubtleButton("Ocultar este acceso del inicio", { plannedModule = null; actions.openCustomize() }, icon = AllThisIcons.VisibilityOff)
-            }
-        }
-    }
+
 }
 
 @Composable
@@ -471,54 +462,21 @@ internal fun budgetPalette(f: Float) = when {
 
 // ---------------- Módulos ----------------
 
-private data class TileStyle(val icon: ImageVector, val container: Color, val accent: Color)
-
-private fun tileStyle(id: String): TileStyle = when (id) {
-    ModuleIds.COUNTDOWN -> TileStyle(AllThisIcons.Countdown, AllThisColors.TealContainer, AllThisColors.Teal)
-    ModuleIds.NOTES -> TileStyle(AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow)
-    ModuleIds.REMINDERS -> TileStyle(AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender)
-    ModuleIds.CALENDAR -> TileStyle(AllThisIcons.Events, AllThisColors.PinkContainer, AllThisColors.Pink)
-    ModuleIds.FINANCES -> TileStyle(AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage)
-    ModuleIds.DOCUMENTS -> TileStyle(AllThisIcons.Files, AllThisColors.BlueContainer, AllThisColors.Blue)
-    ModuleIds.FAMILY -> TileStyle(AllThisIcons.Family, AllThisColors.YellowContainer, AllThisColors.Yellow)
-    ModuleIds.AI -> TileStyle(AllThisIcons.AI, AllThisColors.LavenderContainer, AllThisColors.Lavender)
-    ModuleIds.INBOX -> TileStyle(AllThisIcons.Inbox, AllThisColors.PeachContainer, AllThisColors.Peach)
-    ModuleIds.WORK -> TileStyle(AllThisIcons.Work, AllThisColors.PeachContainer, AllThisColors.Peach)
-    ModuleIds.MOBILITY -> TileStyle(AllThisIcons.Car, AllThisColors.BlueContainer, AllThisColors.Blue)
-    ModuleIds.SHOPPING -> TileStyle(AllThisIcons.Cart, AllThisColors.TealContainer, AllThisColors.Teal)
-    ModuleIds.HEALTH -> TileStyle(AllThisIcons.Health, AllThisColors.PinkContainer, AllThisColors.Pink)
-    ModuleIds.HOME -> TileStyle(AllThisIcons.Inventory, AllThisColors.SageContainer, AllThisColors.Sage)
-    ModuleIds.ORDERS -> TileStyle(AllThisIcons.Delivery, AllThisColors.LavenderContainer, AllThisColors.Lavender)
-    else -> TileStyle(AllThisIcons.Star, AllThisColors.SurfaceSubtle, AllThisColors.InkSoft)
-}
-
-private fun tileLabel(m: ModuleDescriptor) = when (m.id) {
-    ModuleIds.CALENDAR -> "Eventos"
-    ModuleIds.INBOX -> "Mi mente"
-    ModuleIds.COUNTDOWN -> "Cuentas"
-    ModuleIds.REMINDERS -> "Recordar"
-    ModuleIds.AI -> "IA"
-    ModuleIds.DOCUMENTS -> "Archivos"
-    ModuleIds.WORK -> "Trabajo"
-    ModuleIds.MOBILITY -> "Movilidad"
-    ModuleIds.SHOPPING -> "Compra"
-    ModuleIds.HEALTH -> "Salud"
-    ModuleIds.HOME -> "Hogar"
-    ModuleIds.ORDERS -> "Pedidos"
-    else -> m.name
+private fun tileLabel(t: HomeTile) = when (t.id) {
+    "area.ai" -> "IA"
+    "area.automations" -> "Automatizar"
+    "area.tools" -> "Herramientas"
+    else -> t.node.name
 }
 
 @Composable
-private fun ModuleGrid(tiles: List<ModuleDescriptor>, onClick: (ModuleDescriptor) -> Unit) {
+private fun ModuleGrid(tiles: List<HomeTile>, onClick: (HomeTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                row.forEach { m ->
-                    val s = tileStyle(m.id)
-                    ModuleTile(
-                        tileLabel(m), s.icon, s.container, s.accent, Modifier.weight(1f),
-                        badge = if (m.status == ModuleStatus.PLANNED) "Pronto" else null,
-                    ) { onClick(m) }
+                row.forEach { t ->
+                    val s = nodeStyle(t.id)
+                    ModuleTile(tileLabel(t), s.icon, s.container, s.accent, Modifier.weight(1f), badge = if (t.pinned) "Fijado" else null) { onClick(t) }
                 }
                 repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
             }

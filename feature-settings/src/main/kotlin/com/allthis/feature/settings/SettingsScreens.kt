@@ -55,7 +55,13 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.allthis.core.alarms.Alarms
+import com.allthis.core.common.modules.HomeTiles
 import com.allthis.core.common.modules.ModuleCatalog
+import com.allthis.core.common.modules.NodeIds
+import com.allthis.core.common.modules.NodeKind
+import com.allthis.core.common.modules.NodePermission
+import com.allthis.core.data.repository.DiagnosticEntry
+import com.allthis.core.common.modules.NodeTree
 import com.allthis.core.common.modules.ModuleStatus
 import com.allthis.core.common.time.DateText
 import com.allthis.core.data.prefs.HomeSection
@@ -202,18 +208,22 @@ fun CustomizeHomeScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { 
             }
         }
         item {
-            val tiles = ModuleCatalog.all.filter { it.showOnHome && it.id !in p.disabledModules }
-                .sortedBy { m -> p.tileOrder.indexOf(m.id).let { if (it < 0) Int.MAX_VALUE else it } }
+            val tiles = HomeTiles.build(p.disabledModules, p.pinnedNodes, p.tileOrder)
             val ids = tiles.map { it.id }
-            FormSection("Orden de los accesos a módulos") {
-                tiles.forEachIndexed { i, m ->
+            FormSection("Orden de los accesos") {
+                tiles.forEachIndexed { i, t ->
                     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(m.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-                        if (m.status == ModuleStatus.PLANNED) Pill("Pronto", container = AllThisColors.SurfaceSubtle)
-                        ArrowButtons(i > 0, i < tiles.lastIndex, { vm.moveTile(ids, m.id, -1) }, { vm.moveTile(ids, m.id, 1) })
+                        Text(t.node.name, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                        if (t.pinned) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).pressable { vm.setPinned(t.id, false) }, contentAlignment = Alignment.Center) {
+                                Icon(AllThisIcons.Close, "Quitar de Inicio", tint = AllThisColors.InkSoft)
+                            }
+                        }
+                        ArrowButtons(i > 0, i < tiles.lastIndex, { vm.moveTile(ids, t.id, -1) }, { vm.moveTile(ids, t.id, 1) })
                     }
                 }
-                Text("Para ocultar un acceso, desactiva su módulo en «Módulos».", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                Text("Inicio muestra las áreas principales. Dentro de cada una puedes fijar un apartado (p. ej. Gasolineras) con la chincheta. " +
+                    "Para ocultar un área, desactiva sus módulos en «Módulos».", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             }
         }
     }
@@ -234,13 +244,28 @@ fun ModulesScreen(onBack: () -> Unit, vm: SettingsViewModel = viewModel { Settin
         item {
             Text("Desactivar un módulo lo oculta, pero nunca borra su información.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         }
-        items(ModuleCatalog.all, key = { it.id }) { m ->
-            AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
-                SwitchRow(
-                    m.name, m.id !in p.disabledModules, { v -> vm.setModule(m.id, v) },
-                    subtitle = "${m.status.label} · fase ${m.phase} · ${m.diagnosticId}" + if (!m.canDisable) " · esencial" else "",
-                    enabled = m.canDisable,
-                )
+        // Agrupados por nodo principal (área). Un módulo puede dar servicio a varios apartados (p. ej. Movilidad → Gasolineras, Garaje…).
+        val areas = NodeTree.homeAreas + listOfNotNull(NodeTree.byId(NodeIds.AREA_SYSTEM))
+        areas.forEach { area ->
+            val mods = ModuleCatalog.all.filter { (NodeTree.areaOfModule(it.id) ?: NodeIds.AREA_SYSTEM) == area.id }
+            val planned = NodeTree.children(area.id).filter { it.status == ModuleStatus.PLANNED }
+            if (mods.isEmpty() && planned.isEmpty()) return@forEach
+            item(key = "area-${area.id}") {
+                Text(area.name, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 8.dp))
+            }
+            items(mods, key = { it.id }) { m ->
+                val parts = NodeTree.nodesOfModule(m.id).filter { it.kind == NodeKind.SUBNODE }.map { it.name }
+                AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+                    SwitchRow(
+                        m.name, m.id !in p.disabledModules, { v -> vm.setModule(m.id, v) },
+                        subtitle = (if (parts.size > 1) "Incluye: " + parts.joinToString(", ") + "\n" else "") +
+                            "${m.status.label} · fase ${m.phase} · ${m.diagnosticId}" + if (!m.canDisable) " · esencial" else "",
+                        enabled = m.canDisable,
+                    )
+                }
+            }
+            if (planned.isNotEmpty()) item(key = "planned-${area.id}") {
+                Text("Próximamente: " + planned.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             }
         }
     }
@@ -303,6 +328,57 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 SubtleButton("Abrir ajustes de la app", {
                     runCatching { context.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }, icon = AllThisIcons.Settings)
+            }
+        }
+    }
+}
+
+/** Si un permiso de [NodePermission] está concedido ahora mismo. */
+internal fun nodePermissionGranted(context: Context, p: NodePermission): Boolean {
+    fun has(perm: String) = context.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    return when (p) {
+        NodePermission.NOTIFICATIONS -> AllThisNotifications.canPost(context)
+        NodePermission.EXACT_ALARMS -> Alarms.canScheduleExact(context)
+        NodePermission.LOCATION -> has(Manifest.permission.ACCESS_FINE_LOCATION) || has(Manifest.permission.ACCESS_COARSE_LOCATION)
+        NodePermission.BACKGROUND_LOCATION -> Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+        NodePermission.NOTIFICATION_LISTENER -> androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
+        NodePermission.DEVICE_LOCK -> com.allthis.core.security.DeviceAuth.availability(context) != com.allthis.core.security.AuthAvailability.NOT_SECURE
+    }
+}
+
+/**
+ * Centro de diagnóstico por nodos: árbol área → subnodo con estado, activación, versión, errores recientes y permisos que faltan.
+ * Los errores se cuentan con el código del subnodo y con el del módulo que lo implementa (sin textos del usuario).
+ */
+@Composable
+internal fun NodeDiagnostics(disabled: Set<String>, logs: List<DiagnosticEntry>, mono: androidx.compose.ui.text.TextStyle, granted: Map<NodePermission, Boolean>) {
+    val errors = logs.filter { it.level == "ERROR" }.groupingBy { it.node }.eachCount()
+    val subs = NodeTree.all.filter { it.kind == NodeKind.SUBNODE }
+    FormSection("Nodos") {
+        Text(
+            "${NodeTree.all.count { it.kind == NodeKind.AREA }} áreas · ${subs.size} subnodos (${subs.count { it.usable }} disponibles, " +
+                "${subs.count { it.status == ModuleStatus.PLANNED }} previstos) · ${NodeTree.all.count { it.kind == NodeKind.SERVICE }} servicios",
+            style = mono,
+        )
+        (NodeTree.homeAreas + listOfNotNull(NodeTree.byId(NodeIds.AREA_SYSTEM))).forEach { area ->
+            Text("${area.code} ${area.name}", style = mono.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 6.dp))
+            NodeTree.children(area.id).forEach { n ->
+                val on = n.moduleId == null || n.moduleId !in disabled
+                val state = when {
+                    n.status == ModuleStatus.PLANNED -> "PREVISTO"
+                    on -> "ON"
+                    else -> "OFF"
+                }
+                val moduleCode = n.moduleId?.let { ModuleCatalog.byId(it)?.diagnosticId }
+                val err = (errors[n.code] ?: 0) + (moduleCode?.takeIf { it != n.code }?.let { errors[it] } ?: 0)
+                val missing = NodeTree.permissionsOf(n.id).filter { granted[it] == false }
+                Text(
+                    "  ${n.code.padEnd(9)} ${state.padEnd(8)} ${n.version.ifBlank { "-" }.padEnd(6)} ${n.name}" +
+                        (if (err > 0) "  · $err error(es)" else "") +
+                        (if (missing.isNotEmpty() && n.status != ModuleStatus.PLANNED) "  · falta: " + missing.joinToString { it.label } else ""),
+                    style = mono,
+                    color = if (err > 0) AllThisColors.Danger else if (n.status == ModuleStatus.PLANNED) AllThisColors.InkMuted else AllThisColors.Ink,
+                )
             }
         }
     }
@@ -374,12 +450,7 @@ fun DiagnosticsScreen(onBack: () -> Unit, versionName: String, vm: SettingsViewM
             }
         }
         item {
-            FormSection("Nodos") {
-                ModuleCatalog.all.forEach { m ->
-                    val enabled = m.id !in p.disabledModules
-                    Text("${m.diagnosticId.padEnd(9)} ${m.gradleModule.padEnd(20)} ${m.status.name.padEnd(11)} ${if (enabled) "ON" else "OFF"}", style = mono)
-                }
-            }
+            NodeDiagnostics(p.disabledModules, logs, mono, remember(tick) { NodePermission.entries.associateWith { nodePermissionGranted(context, it) } })
         }
         item {
             FormSection("Próximos avisos programados (${snap.planned.size})") {

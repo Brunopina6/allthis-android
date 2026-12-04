@@ -90,7 +90,8 @@ class Phase6ScreenshotTest {
     }
 
     @Test fun orders() {
-        openTile("Pedidos")
+        openTile("Compras")
+        compose.onAllNodesWithText("Pedidos, devoluciones y garantías").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         waitText("Auriculares de ejemplo")
         shot("55_pedidos")
         tab("Garantías")

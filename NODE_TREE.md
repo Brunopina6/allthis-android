@@ -1,0 +1,120 @@
+# Árbol de nodos
+
+AllThis se organiza en tres niveles: **NODO PRINCIPAL (área) → SUBNODO → FUNCIONALIDAD**.
+Por ejemplo, el aparcamiento por Bluetooth no es un módulo suelto: es un subnodo de **Mi garaje**.
+
+La fuente única es [`NodeTree.kt`](core-common/src/main/kotlin/com/allthis/core/common/modules/NodeTree.kt). Este documento la explica y debe actualizarse a la vez.
+
+## Reglas
+
+- **Inicio solo muestra áreas.** Un área aparece si tiene algún subnodo disponible con su módulo activado. Si todos sus subnodos abren la misma pantalla (Trabajo, Finanzas, Salud…), el acceso entra directo; si no, abre la pantalla del área.
+- **Fijar.** Desde la pantalla del área, la chincheta fija un subnodo en Inicio (p. ej. Gasolineras), que abre directamente su pestaña. La preferencia es `pinned_nodes`, va en las copias, y quitar un fijado no toca ningún dato.
+- **Activar y desactivar.** Se sigue haciendo por nodo de `ModuleCatalog` (Ajustes › Módulos, ahora agrupado por área). Desactivar oculta todos los subnodos de ese módulo y nunca borra datos. La protección con huella también sigue por módulo.
+- **La jerarquía es funcional, no de Gradle.** Varios subnodos pueden vivir en el mismo módulo Gradle (las cuatro pestañas de `feature-mobility`), y un módulo puede alimentar a dos áreas (el lector QR vive en `feature-documents` pero cuelga de Herramientas). Sigue vigente la regla de módulos: ningún `feature-*` depende de otro.
+- **Servicios compartidos.** OCR, mapas, alarmas, ubicación, búsqueda, IA, copias y seguridad son un único servicio para todos. Un dato tiene una sola fuente: por ejemplo, el repostaje enlaza con el gasto del banco en vez de duplicarlo.
+- **Nada simulado.** Los subnodos `PLANNED` salen como «Pronto» en la pantalla del área: no abren nada ni se pueden fijar. Un área sin nada disponible (Viajes, Correo) no sale en Inicio.
+- **Diagnóstico.** Ajustes › Diagnóstico muestra el árbol: por cada subnodo, su código, ON/OFF/PREVISTO, versión, errores recientes y permisos que faltan. Los errores se cuentan con su código y con el de su módulo, y el registro no guarda textos del usuario.
+- **Integridad.** Hay pruebas automáticas contra duplicados y errores del árbol (`NodeTreeTest`, `HomeTilesTest`), que comprueban:
+  - ids y códigos únicos y ningún huérfano;
+  - dos niveles exactos y dependencias sin ciclos;
+  - que cada nodo del catálogo tiene su sitio y que los destinos existen;
+  - que lo previsto no se abre;
+  - que desactivar oculta y que se respeta el orden de Inicio guardado con ids antiguos.
+
+## Árbol
+
+Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el destino: módulo y pestaña.
+
+### Agenda (AREA-AGE)
+- ✅ **Calendario** NODE-CAL (`calendar`): mes, semana, día y agenda; ICS. ⏳ Google, Outlook e iCloud; calendarios de Android; conflictos y duplicados.
+- ✅ **Cuentas atrás** NODE-CNT (`countdown`): cápsulas, avisos múltiples, recurrencia.
+- ✅ **Recordatorios y tareas** NODE-REM (`reminders`). ⏳ Recordatorios persistentes y rutinas.
+- ⏳ **Gestiones pendientes** NODE-GES: estados, plazos, expedientes, próxima acción.
+- ⏳ **¿Cuándo fue la última vez?** NODE-ULT.
+- ⏳ **Objetivos y hábitos** NODE-OBJ.
+- ⏳ **Resumen diario** NODE-RES: resumen de mañana y de noche.
+
+### Mi mente (AREA-MEN)
+- ✅ **Vaciar mi mente** NODE-INB (`inbox`): bandeja, dictado, compartir, convertir.
+- ✅ **Notas** NODE-NOT (`notes`).
+- ⏳ **Diario y recuerdos** NODE-DIA · ⏳ **Capturas inteligentes** NODE-CAP · ⏳ **Grabadora** NODE-GRA.
+
+### Archivos (AREA-ARC)
+- ✅ **Documentos** NODE-DOC (`documents`): categorías, caducidades, OCR, bóveda.
+- ✅ **Escanear a PDF** NODE-ESC (`documents`, `scan`). ⏳ Unir, dividir y reordenar PDF; firma visual.
+
+### Finanzas (AREA-FIN)
+- ✅ **Gastos, ingresos y presupuestos** NODE-FIN (`finances`).
+- ✅ **Gastos desde avisos del banco** NODE-BNK (`bank` → abre Finanzas).
+- ⏳ **Dinero prestado y gastos compartidos** NODE-PRE.
+
+### Trabajo (AREA-TRA)
+- ✅ **Turnos, horas y nóminas** NODE-WRK (`work`). ⏳ Tarifas por tipo de hora con vigencia e informes.
+- ⏳ **Fichaje automático** NODE-FIC: centros con radio; propone la entrada y la salida, y el usuario confirma.
+
+### Mi garaje (AREA-GAR)
+- ✅ **Vehículos** NODE-VEH (`mobility`, `GARAGE`): ITV, seguro, mantenimiento, consumo. ⏳ Avisos de ITV configurables; mantenimiento por km; coste por km; documentación con OCR.
+- ✅ **Gasolineras** NODE-GAS (`mobility`, `STATIONS`): precios oficiales y orden con colores. ⏳ Avisos de bajada; ahorro descontando el desplazamiento.
+- ✅ **Recarga eléctrica** NODE-RCG (`mobility`, `CHARGERS`).
+- ✅ **Calculadora de trayecto** NODE-CLC (`mobility`, `CALCULATOR`).
+- ⏳ **Aparcamiento por Bluetooth** NODE-APC · ⏳ **Trayectos** NODE-TRY.
+
+### Hogar (AREA-HOG)
+- ✅ **Inventario y mantenimiento** NODE-HOG (`home`).
+- ⏳ **Dónde guardé las cosas** NODE-DON (con NFC) · ⏳ **Objetos prestados** NODE-PRS · ⏳ **Suministros** NODE-SUM · ⏳ **Despensa y recetas** NODE-DES · ⏳ **Plantas y jardín** NODE-PLA.
+
+### Compras (AREA-COM)
+- ✅ **Lista de la compra** NODE-SHP (`shopping`).
+- ✅ **Pedidos, devoluciones y garantías** NODE-PED (`orders`).
+- ⏳ **Precios y deseos** NODE-PRC.
+
+### Familia (AREA-FAM)
+- ✅ **Personas y acontecimientos** NODE-FAM (`family`).
+- ⏳ **Regalos y relaciones** NODE-REG · ⏳ **Mascotas** NODE-MAS · ⏳ **Contactos** NODE-CON · ⏳ **Espacio familiar compartido** NODE-ESP.
+
+### Salud (AREA-SAL)
+- ✅ **Medicación, citas e historial** NODE-SAL (`health`). ⏳ Ficha de emergencia.
+
+### Viajes (AREA-VIA), previsto
+- ⏳ **Viajes** NODE-VIA: reservas, equipaje, itinerario, presupuesto.
+
+### Correo (AREA-COR), previsto
+- ⏳ **Cuentas de correo** NODE-MAI: Gmail, Outlook, iCloud e IMAP con OAuth, nunca la contraseña principal.
+- ⏳ **Clasificación y nóminas** NODE-MCL.
+- ⏳ **Limpieza de publicidad** NODE-MLI: primero modo simulación; solo mueve a la papelera del proveedor y nunca borra definitivamente.
+
+### Herramientas (AREA-HER)
+- ✅ **Leer códigos QR** NODE-QR (`documents`, `qr`): vista previa antes de abrir. ⏳ Códigos de barras, historial, desde fotos.
+- ⏳ **Generar QR** NODE-QRG · ⏳ **PDF e imágenes** NODE-PDF · ⏳ **Traductor** NODE-TRD · ⏳ **Calculadoras y conversores** NODE-CNV · ⏳ **Temporizadores** NODE-TMP · ⏳ **Etiquetas NFC** NODE-NFC.
+
+### Automatizaciones (AREA-AUT)
+- ✅ **Lugares y avisos por ubicación** NODE-LOC (`places`).
+- ⏳ **Historial de notificaciones** NODE-HNT (con permiso explícito).
+- ⏳ **Reglas CUANDO · SI · ENTONCES** NODE-AUT: editor visual, historial, pausa global y simulación.
+
+### IA local (AREA-IA)
+- ✅ **Asistente local** NODE-AI (`ai`): organizar, preguntar, mi día, modelos. ⏳ Búsqueda semántica, dictado local.
+
+### Sistema (AREA-SIS, no sale en Inicio): servicios compartidos
+| Código | Servicio | Módulo |
+|---|---|---|
+| NODE-SRC | Buscador universal | core-data |
+| NODE-ALM | Alarmas y avisos | core-alarms |
+| NODE-SCN | Escáner, OCR y QR | core-scan |
+| NODE-MAP | Mapas | core-maps |
+| NODE-GEO | Ubicación y geovallas | core-location |
+| NODE-ORG | Lógica de organización | core-organize |
+| NODE-AIE | Motor de IA local | core-ai |
+| NODE-BAK | Copias de seguridad | core-backup |
+| NODE-SEC | Seguridad y bóveda | core-security |
+| NODE-SET | Ajustes y diagnóstico | feature-settings |
+
+## Añadir un subnodo
+1. Añadirlo en `NodeTree.all` bajo su área:
+   - con estado real;
+   - sus funciones (las que existen en `functions`, las previstas en `planned`);
+   - y, si ya funciona, su `moduleId` y su `target`.
+2. Si necesita pantalla, abrirla en `openTarget` de `AllThisApp.kt` (módulo + argumento).
+3. Si es un módulo nuevo, registrarlo también en `ModuleCatalog`.
+4. Estilo en `nodeStyle()` (feature-dashboard), permisos en `NodeTree.permissionsOf`.
+5. Actualizar este documento; `NodeTreeTest` falla si algo queda huérfano o duplicado.

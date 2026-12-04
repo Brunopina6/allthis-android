@@ -52,6 +52,7 @@ class SettingsViewModel(private val data: AllThisData = AllThisData.get) : ViewM
         val i = order.indexOf(s); val j = (i + delta).coerceIn(0, order.lastIndex)
         if (i >= 0 && i != j) { order.removeAt(i); order.add(j, s); data.prefs.setHomeOrder(order) }
     }
+    fun setPinned(id: String, pinned: Boolean) = viewModelScope.launch { data.prefs.setNodePinned(id, pinned) }
     fun moveTile(ids: List<String>, id: String, delta: Int) = viewModelScope.launch {
         val order = ids.toMutableList()
         val i = order.indexOf(id); val j = (i + delta).coerceIn(0, order.lastIndex)

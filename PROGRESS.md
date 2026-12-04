@@ -136,3 +136,14 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Pantallas: presentación, modelos, organizar | 🟡 | Capturas 57, 58, 59 |
 | **Motor real LiteRT-LM con un modelo** | ⏳ | **Sin probar**: en el PC se bloqueó ejecutar la librería nativa descargada; falta probarlo en el Redmi (velocidad, memoria y calidad en español) |
 
+## Arquitectura de nodos (0.7.1-nodos)
+| Área | Estado | Notas |
+|---|---|---|
+| Registro central NodeTree (áreas, subnodos, servicios, estado, versión, dependencias, permisos) | ✅ | NodeTreeTest (9) |
+| Inicio por áreas, entrada directa o pantalla de área, fijar subnodos, orden antiguo respetado | ✅ | HomeTilesTest (5) + capturas 60–62 |
+| Ajustes › Módulos agrupado por área | ✅ | Captura 63 |
+| Diagnóstico por árbol (estado, versión, errores, permisos que faltan) | ✅ | Captura 64 |
+| NODE_TREE.md, MODULES, ARCHITECTURE, ROADMAP con toda la ampliación | ✅ | |
+| Prueba en el Redmi | ⏳ | Sin móvil conectado |
+| Ampliación integral A1–A11 | ⏳ | Ver ROADMAP.md; la sección 32 del prompt llegó cortada |
+

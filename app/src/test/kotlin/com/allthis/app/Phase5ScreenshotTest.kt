@@ -77,7 +77,8 @@ class Phase5ScreenshotTest {
     }
 
     @Test fun shopping() {
-        openTile("Compra")
+        openTile("Compras")
+        compose.onAllNodesWithText("Lista de la compra").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Producto Detergente").fetchSemanticsNodes().isNotEmpty() }
         shot("42_lista_compra")
         val before = runBlocking { AllThisData.get.shopping.pendingCount() }
@@ -89,7 +90,8 @@ class Phase5ScreenshotTest {
 
     @Test fun stations() {
         runBlocking { AllThisData.get.places.save(Place(name = "Casa", kind = PlaceKind.HOME, position = LatLon(43.2630, -2.9350))) }
-        openTile("Movilidad")
+        openTile("Mi garaje")
+        compose.onAllNodesWithText("Gasolineras").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         compose.waitUntil(8_000) { compose.onAllNodesWithContentDescription("Gasolinera", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("43_gasolineras")
         tab("Recarga")
@@ -100,8 +102,8 @@ class Phase5ScreenshotTest {
     }
 
     @Test fun garage() {
-        openTile("Movilidad")
-        tab("Mi garaje")
+        openTile("Mi garaje")
+        compose.onAllNodesWithText("Vehículos").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área
         compose.waitUntil(5_000) { compose.onAllNodesWithContentDescription("Vehículo Coche de ejemplo").fetchSemanticsNodes().isNotEmpty() }
         shot("46_garaje")
         compose.onAllNodesWithContentDescription("Vehículo Coche de ejemplo").onFirst().performClick()

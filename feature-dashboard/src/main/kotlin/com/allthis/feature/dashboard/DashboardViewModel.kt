@@ -2,8 +2,8 @@ package com.allthis.feature.dashboard
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.allthis.core.common.modules.ModuleCatalog
-import com.allthis.core.common.modules.ModuleDescriptor
+import com.allthis.core.common.modules.HomeTile
+import com.allthis.core.common.modules.HomeTiles
 import com.allthis.core.data.AllThisData
 import com.allthis.core.data.model.CountdownEvent
 import com.allthis.core.data.model.EventStatus
@@ -42,12 +42,7 @@ data class DashboardState(
     val isEmpty get() = loaded && locked.isEmpty() && events.isEmpty() && tasks.isEmpty() && finance == null
 
     /** Módulos visibles en la rejilla, en el orden elegido por el usuario. */
-    val tiles: List<ModuleDescriptor>
-        get() {
-            val visible = ModuleCatalog.all.filter { it.showOnHome && it.id !in prefs.disabledModules }
-            if (prefs.tileOrder.isEmpty()) return visible
-            return visible.sortedBy { prefs.tileOrder.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }
-        }
+    val tiles: List<HomeTile> get() = HomeTiles.build(prefs.disabledModules, prefs.pinnedNodes, prefs.tileOrder)
 }
 
 class DashboardViewModel(private val data: AllThisData = AllThisData.get) : ViewModel() {

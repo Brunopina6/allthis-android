@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (178)
+## Automáticas (194)
 
 En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineTest fallan por rutas (ver KNOWN_ISSUES.md); usar Linux/CI o WSL para la batería completa.
 
@@ -36,6 +36,9 @@ En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineT
 | `core-database` MigrationTest | +1 | v5→v6 (y la cadena v1→v6) |
 | `core-data` Phase6DataTest | 6 | cumpleaños como cuenta atrás que sigue a la persona, avisos de toma en 48 h sin duplicar ni huérfanos, cita con/sin aviso, garantía y mantenimiento del hogar con gasto, plazo de devolución y gasto sin duplicar, buscador y demo |
 | `app` Phase6ScreenshotTest | 4 | familia, salud, hogar, pedidos y garantías |
+| `core-common` NodeTreeTest | 9 | ids y códigos únicos, dos niveles sin huérfanos, dependencias sin ciclos, cada módulo del catálogo en el árbol, destinos reales, lo previsto no se abre, permisos, aparcamiento en Mi garaje, desactivar oculta |
+| `core-common` HomeTilesTest | 5 | Inicio sin áreas vacías ni previstas, entrada directa o pantalla de área, subnodo fijado, orden antiguo por módulos, área desactivada |
+| `app` NodeScreenshotTest | 2 | Inicio por áreas, Mi garaje, fijar Gasolineras, Módulos por área, diagnóstico en árbol (capturas 60–64) |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

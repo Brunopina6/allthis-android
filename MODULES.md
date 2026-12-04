@@ -2,7 +2,7 @@
 
 | Módulo | Tipo | Responsabilidad | Estado |
 |---|---|---|---|
-| core-common | JVM | CountdownMath, Recurrence, AlertOffset, CyclePolicy, DateText, TextNormalizer, ModuleCatalog | Implementado y probado |
+| core-common | JVM | CountdownMath, Recurrence, AlertOffset, CyclePolicy, DateText, TextNormalizer, ModuleCatalog, **NodeTree** (árbol área → subnodo → función) y HomeTiles | Implementado y probado |
 | core-designsystem | Android/Compose | Tema, colores pastel, tipografía, logo, tarjetas, inputs, cápsulas horizontal/vertical, confeti | Implementado |
 | core-database | Android | Room v6 (migraciones 1→2→3→4→5→6 manuales, no destructivas). Fase 6: family_*, health_*, home_*, orders. Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
 | core-data | Android | Modelos, repositorios (eventos, tareas, notas, documentos, bandeja, búsqueda FTS, ICS), FileStore, SearchIndexer, AlertPlanner, preferencias, DemoSeeder | Implementado y probado |
@@ -13,7 +13,7 @@
 | core-scan | Android | Escáner de documentos y QR (Play Services), OCR ML Kit, OcrWorker | Implementado (sin prueba en dispositivo) |
 | core-notifications | Android | Canales y publicación de notificaciones (visibilidad privada + versión pública) | Implementado |
 | core-alarms | Android | AlarmManager, receptores, AlarmActivity, MaintenanceWorker | Implementado (sin prueba en dispositivo) |
-| feature-dashboard | Feature | Inicio: Hoy, Próximos eventos, evento fijado, rejilla de módulos, buscador universal, atención | Implementado |
+| feature-dashboard | Feature | Inicio: Hoy, Próximos eventos, evento fijado, rejilla de áreas y subnodos fijados, pantalla de área, buscador universal, atención | Implementado |
 | feature-countdown | Feature | Lista, detalle y editor de cuentas atrás (avisos, recurrencia, icono, color, foto) | Implementado |
 | feature-reminders | Feature | Tareas/recordatorios por secciones con editor | Implementado |
 | feature-notes | Feature | Notas en rejilla, favoritas, búsqueda, editor | Implementado |
@@ -37,11 +37,12 @@
 | feature-ai (NODE-AI) | Feature | Pantalla de IA local: consentimiento, modelos, organizar, preguntar, mi día | Implementado |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
-## Catálogo visible en Inicio
-Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo, Movilidad, Compra, Familia, Salud, Hogar, Pedidos, IA local.
-No quedan módulos planificados en Inicio.
+## Nodos principales en Inicio (0.7.1)
+Inicio muestra **áreas**, no módulos: Agenda, Mi mente, Archivos, Finanzas, Trabajo, Mi garaje, Hogar, Compras, Familia, Salud, Herramientas, Automatizar e IA, más los subnodos que fijes.
+Viajes y Correo están previstos y no salen hasta tener algo que funcione. El árbol completo está en [NODE_TREE.md](NODE_TREE.md).
+`ModuleCatalog` sigue siendo el registro de activación, protección y diagnóstico por módulo; `NodeTree` es el registro funcional que agrupa esos módulos (y sus pestañas) en áreas y subnodos.
 
 ## Añadir un módulo
 1. Crear `feature-x` con el plugin `allthis.android.feature`.
-2. Registrar su `ModuleDescriptor` en `ModuleCatalog` con estado real.
+2. Registrar su `ModuleDescriptor` en `ModuleCatalog` con estado real y colgarlo como subnodo de su área en `NodeTree` (ver NODE_TREE.md).
 3. Añadir la ruta y callbacks en `AllThisApp.kt`. Nunca depender de otro `feature-*`.
