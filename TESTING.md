@@ -1,6 +1,6 @@
 # Pruebas
 
-## Automáticas (164)
+## Automáticas (178)
 
 En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineTest fallan por rutas (ver KNOWN_ISSUES.md); usar Linux/CI o WSL para la batería completa.
 
@@ -71,3 +71,6 @@ En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineT
 24. Domicilio con «Usar mi ubicación»; aviso al salir de casa con «Permitir todo el tiempo» (HyperOS: sin restricción de batería). Comprobar que tocar el aviso abre la lista y no marca nada.
 25. Recordatorio «al llegar» a un lugar; reiniciar el teléfono y comprobar que sigue funcionando.
 26. Proteger Finanzas con una suscripción ya notificada → la notificación pasa a «Aviso protegido» al instante.
+| `core-ai` AiTextTest | 8 | lectura de respuestas, fechas por reglas, inventos descartados, respaldo sin IA, <think>, enlaces, palabras clave, catálogo fijado y RAM, SHA-256 |
+| `core-ai` AiAssistantTest | 4 | organizar y guardar vía Bandeja, preguntar sin datos no llama al modelo, solo datos encontrados y módulos bloqueados, mi día sin IA |
+| `app` AiScreenshotTest | 2 | presentación, modelos, organizar con motor falso (capturas 57–59) |

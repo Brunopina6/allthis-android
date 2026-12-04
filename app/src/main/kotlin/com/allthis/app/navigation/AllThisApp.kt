@@ -134,6 +134,7 @@ object Routes {
     const val HEALTH = "health"
     const val HOME_INVENTORY = "home-inventory"
     const val ORDERS = "orders"
+    const val AI = "ai"
     fun backup(restoreLocal: Boolean = false) = "backup?restore=$restoreLocal"
     fun documents(action: String? = null) = if (action == null) "documents" else "documents?action=$action"
     fun document(id: Long) = "document/$id"
@@ -199,6 +200,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.HEALTH -> nav.navigate(Routes.HEALTH) { launchSingleTop = true }
                 ModuleIds.HOME -> nav.navigate(Routes.HOME_INVENTORY) { launchSingleTop = true }
                 ModuleIds.ORDERS -> nav.navigate(Routes.ORDERS) { launchSingleTop = true }
+                ModuleIds.AI -> nav.navigate(Routes.AI) { launchSingleTop = true }
                 ModuleIds.FAMILY -> nav.navigate(Routes.FAMILY) { launchSingleTop = true }
                 else -> Unit
             }
@@ -225,6 +227,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.HEALTH -> nav.navigate(Routes.HEALTH)
             ModuleIds.HOME -> nav.navigate(Routes.HOME_INVENTORY)
             ModuleIds.ORDERS -> nav.navigate(Routes.ORDERS)
+            ModuleIds.AI -> nav.navigate(Routes.AI)
         }
     }
 
@@ -359,6 +362,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.HEALTH) { Guard(ModuleIds.HEALTH) { com.allthis.feature.health.HealthScreen(onBack = back, openSecurity = { nav.navigate(Routes.SECURITY) }) } }
             composable(Routes.HOME_INVENTORY) { Guard(ModuleIds.HOME) { com.allthis.feature.home.HomeInventoryScreen(onBack = back) } }
             composable(Routes.ORDERS) { Guard(ModuleIds.ORDERS) { com.allthis.feature.orders.OrdersScreen(onBack = back) } }
+            composable(Routes.AI) { Guard(ModuleIds.AI) { com.allthis.feature.ai.AiScreen(onBack = back) } }
             composable(Routes.VAULT) { VaultScreen(onBack = back, onOpen = { nav.navigate(Routes.document(it)) }) }
             composable(Routes.BACKUP, listOf(navArgument("restore") { type = NavType.BoolType; defaultValue = false })) { e ->
                 BackupScreen(onBack = back, restoreLocal = e.arguments?.getBoolean("restore") == true)

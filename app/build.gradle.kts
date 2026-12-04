@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 7
-        versionName = "0.6.0-fase6"
+        versionCode = 8
+        versionName = "0.7.0-ia"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -79,6 +79,8 @@ dependencies {
     implementation(project(":feature-health"))
     implementation(project(":feature-home"))
     implementation(project(":feature-orders"))
+    implementation(project(":feature-ai"))
+    testImplementation(project(":core-ai"))
     implementation(project(":core-location"))
     implementation(project(":core-maps"))
     implementation(project(":core-bank"))

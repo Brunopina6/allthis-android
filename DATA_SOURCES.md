@@ -16,3 +16,4 @@
 - **Ubicación:** solo en el teléfono (Fused Location y geovallas de Google Play Services). No se envía a ningún servidor de AllThis; a la API de recarga solo va el centro de la búsqueda.
 - **Ejemplos de la fase 5:** `Phase5Demo` (vehículo y lista de la compra ficticios, `isDemo`). Nunca hay precios ni puntos de recarga de ejemplo.
 - Fuera de lo anterior, AllThis no usa APIs de red. Ninguna fuente tiene coste.
+- **Modelos de IA (0.7.0):** solo si el usuario activa la IA y pulsa «Descargar». Archivos `.litertlm` del repositorio público `litert-community` de Hugging Face (Qwen3 0,6B y Gemma 4 E2B, Apache 2.0), revisión fija y SHA-256 comprobado. Es una descarga sin datos del usuario; todo lo que procesa la IA se queda en el móvil.

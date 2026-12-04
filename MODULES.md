@@ -33,11 +33,13 @@
 | feature-health (NODE-SAL) | Feature | Medicación (solo recordatorios), citas e historial; protegible | Implementado |
 | feature-home (NODE-HOG) | Feature | Inventario, garantías, mantenimiento e historial del hogar, CSV | Implementado |
 | feature-orders (NODE-PED) | Feature | Pedidos, devoluciones y garantías (seguimiento manual) | Implementado |
+| core-ai (NODE-AI) | Android | Motor LiteRT-LM, catálogo y descarga de modelos, asistente (organizar, preguntar, mi día) | Implementado; motor real sin probar en dispositivo |
+| feature-ai (NODE-AI) | Feature | Pantalla de IA local: consentimiento, modelos, organizar, preguntar, mi día | Implementado |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Catálogo visible en Inicio
-Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo, Movilidad, Compra, Familia, Salud, Hogar, Pedidos.
-Planificados con insignia «Pronto» y hoja informativa honesta (no simulan funcionalidad): IA.
+Implementados: Cuentas, Recordar, Notas, Calendario, Bandeja / Vaciar mi mente, Archivos, Finanzas, Trabajo, Movilidad, Compra, Familia, Salud, Hogar, Pedidos, IA local.
+No quedan módulos planificados en Inicio.
 
 ## Añadir un módulo
 1. Crear `feature-x` con el plugin `allthis.android.feature`.

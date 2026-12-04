@@ -69,7 +69,7 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.HOME, "NODE-HOG", "Hogar e inventario", ":feature-home", 6, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.ORDERS, "NODE-PED", "Pedidos, garantías y devoluciones", ":feature-orders", 6, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor("organize", "NODE-ORG", "Lógica de organización (fase 6)", ":core-organize", 6, ModuleStatus.IMPLEMENTED, false, canDisable = false),
-        ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":core-ai", 7, ModuleStatus.PLANNED, true),
+        ModuleDescriptor(ModuleIds.AI, "NODE-AI", "IA local", ":feature-ai", 7, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.0-ia – 2026-12-04
+IA local, opcional y gratuita (NODE-AI). AllThis sigue funcionando igual sin ella.
+- Nuevo `core-ai`: motor **LiteRT-LM 0.16.1** de Google (Apache 2.0) en la CPU del móvil. El modelo se carga solo al usarlo y se descarga de memoria tras 1 min sin uso.
+- **Modelos descargables** (gratuitos, sin cuenta, Apache 2.0, de `litert-community` en Hugging Face): Qwen3 0,6B (0,6 GB, ligero) y Gemma 4 E2B (2,4 GB, más capaz). Dirección fijada a una revisión concreta y archivo comprobado con su SHA-256 (si no coincide, se borra). Descarga con el gestor de Android, solo con Wi-Fi por defecto, con progreso y cancelación; recomendación según la RAM del móvil.
+- Los modelos van en la carpeta privada de la app (`Android/data/…/files/ai`): no entran en las copias de AllThis ni en la copia de Google y se borran al desinstalar. La descarga no envía ningún dato del usuario.
+- **Consentimiento explícito** antes de nada; desactivar la IA permite borrar también los modelos.
+- **Organizar** («Vaciar mi mente» con IA): el modelo separa y titula; **las fechas y horas las calcula la lógica convencional**; se descarta cualquier asunto que no salga del texto del usuario; si la respuesta no sirve se usan las reglas locales (y se indica). Vista previa con casillas y cambio tarea/nota; nada se guarda sin confirmar y el texto original queda en la Bandeja como organizado.
+- **Preguntar**: el buscador local elige los datos (sin módulos protegidos bloqueados) y el modelo solo redacta con ellos; se muestran los datos usados. Sin datos relacionados no se llama al modelo.
+- **Mi día**: la lista (tareas vencidas y de hoy, cuentas atrás de 7 días) la hace la app; la IA solo la resume si se pide.
+- Los registros de diagnóstico guardan contadores y tiempos, nunca textos. Botón «Detener».
+- Motor solo para 64 bits (arm64-v8a, x86_64); en otros móviles la pantalla lo explica. La APK arm64 crece unos 8 MB por la librería nativa.
+- 178 pruebas automáticas (12 de `core-ai` con un motor falso y 2 de pantallas con 3 capturas nuevas).
+
 ## 0.6.0-fase6 – 2026-12-04
 Fase 6, bloque 1 (resto de organización): familia, salud, hogar e inventario, pedidos y garantías.
 - Base de datos v6 (migración 5→6 no destructiva: solo tablas nuevas): `family_members`, `family_event_links`, `health_meds`, `health_dose_tasks`, `health_appointments`, `health_records`, `home_items`, `home_maintenance`, `home_logs`, `orders`. Incluidas en las copias y en «eliminar ejemplos».

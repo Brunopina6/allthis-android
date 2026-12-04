@@ -51,7 +51,7 @@ class AllThisData private constructor(
     val work = com.allthis.core.data.repository.WorkRepository(database.workDao(), documents, clock, diagnostics) { vault }
     val places = com.allthis.core.data.repository.PlaceRepository(database.placeDao(), tasks, clock, diagnostics)
     /** Red sustituible en pruebas (nunca se descargan datos reales en los tests). */
-    @Volatile var dataFetcher: com.allthis.core.data.repository.DataFetcher = com.allthis.core.data.repository.HttpDataFetcher("AllThis/0.6 (Android; app personal)")
+    @Volatile var dataFetcher: com.allthis.core.data.repository.DataFetcher = com.allthis.core.data.repository.HttpDataFetcher("AllThis/0.7 (Android; app personal)")
     val mobility = com.allthis.core.data.repository.MobilityRepository(context.cacheDir, database.garageDao(), clock, diagnostics) { dataFetcher }
     val garage = com.allthis.core.data.repository.GarageRepository(database.garageDao(), tasks, finance, clock, diagnostics)
     val shopping = com.allthis.core.data.repository.ShoppingRepository(database.shoppingDao(), finance, clock, diagnostics)

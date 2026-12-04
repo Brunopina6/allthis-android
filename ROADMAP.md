@@ -8,5 +8,5 @@
 - **Fase 6 – resto de organización:** bloque 1 hecho (0.6.0): familia, salud, hogar e inventario, pedidos y garantías. Bloque 2: proyectos, objetivos, hábitos, viajes y diario. Bloque 3: plantas, electricidad, meteorología, regalos, fidelización y contactos.
 - **Fase 7:** widgets de escritorio (con la misma regla de privacidad que las notificaciones), accesos directos, Wear/atajos.
 - **Fase 8:** SQLCipher con la migración segura descrita en SECURITY.md.
-- **IA local/opcional** (planificada) (sin coste obligatorio), sólo con consentimiento explícito.
+- **IA local/opcional (hecha, 0.7.0):** LiteRT-LM con Qwen3 0,6B o Gemma 4 E2B descargables, consentimiento explícito; organizar, preguntar sobre tus datos y resumen del día. Pendiente: probar en el móvil, dictado con Whisper local y búsqueda semántica (embeddings).
 - **Publicación:** verificación de marca «AllThis», clave de firma de producción, política de privacidad, ficha de tienda.

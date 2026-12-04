@@ -124,3 +124,15 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Buscador, copias y ejemplos | ✅ | Phase6DataTest (buscador y demo), tablas en BackupEngine |
 | Prueba en el Redmi | ⏳ | Falta la clave de pruebas en este PC (no se firma con otra ni se desinstala) |
 | Bloques 2 y 3 de la fase 6 (proyectos, objetivos, hábitos, viajes, diario; plantas, electricidad, meteorología, regalos, fidelización, contactos) | ⏳ | Siguientes |
+
+## IA local (0.7.0-ia)
+| Área | Estado | Notas |
+|---|---|---|
+| Catálogo fijado (revisión + SHA-256), recomendación por RAM | ✅ | AiTextTest; tamaños y huellas leídos de la API de Hugging Face |
+| Descarga con el gestor de Android, comprobación SHA-256, borrar | 🟡 | Compila; la huella se probó con Qwen3 0,6B descargado en el PC (coincide). Descarga en el móvil **sin probar** |
+| Organizar (separar, fechas por reglas, descartar inventos, respaldo sin IA, guardar vía Bandeja) | ✅ | AiTextTest, AiAssistantTest (motor falso) + captura 59 |
+| Preguntar con el buscador local y módulos bloqueados | ✅ | AiAssistantTest (motor falso) |
+| Mi día (lista sin IA, resumen opcional) | ✅ | AiAssistantTest |
+| Pantallas: presentación, modelos, organizar | 🟡 | Capturas 57, 58, 59 |
+| **Motor real LiteRT-LM con un modelo** | ⏳ | **Sin probar**: en el PC se bloqueó ejecutar la librería nativa descargada; falta probarlo en el Redmi (velocidad, memoria y calidad en español) |
+
