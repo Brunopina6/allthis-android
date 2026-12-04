@@ -78,6 +78,7 @@ data class Note(
     val body: String = "",
     val colorKey: String = "sage",
     val tags: List<String> = emptyList(),
+    val folder: String = "",
     val pinned: Boolean = false,
     val favorite: Boolean = false,
     val isDemo: Boolean = false,
@@ -133,11 +134,11 @@ fun TaskItem.toEntity() = TaskEntity(
 )
 
 fun NoteEntity.toModel() = Note(
-    id, title, body, colorKey, tags.split(',').map { it.trim() }.filter { it.isNotEmpty() },
+    id, title, body, colorKey, tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }, folder,
     pinned, favorite, isDemo, createdAt, updatedAt,
 )
 
 fun Note.toEntity() = NoteEntity(
-    id = id, title = title, body = body, colorKey = colorKey, tags = tags.joinToString(","),
+    id = id, title = title, body = body, colorKey = colorKey, tags = tags.joinToString(","), folder = folder.trim(),
     pinned = pinned, favorite = favorite, isDemo = isDemo, createdAt = createdAt, updatedAt = updatedAt,
 )

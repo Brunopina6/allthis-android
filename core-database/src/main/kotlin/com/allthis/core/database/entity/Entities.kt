@@ -96,6 +96,8 @@ data class NoteEntity(
     val body: String = "",
     val colorKey: String = "sage",
     val tags: String = "",
+    /** Carpeta libre (v2). */
+    @ColumnInfo(defaultValue = "") val folder: String = "",
     val pinned: Boolean = false,
     val favorite: Boolean = false,
     val isDemo: Boolean = false,
@@ -111,4 +113,84 @@ data class DiagnosticLogEntity(
     @ColumnInfo(name = "node") val nodeId: String,
     val level: String,
     val message: String,
+)
+
+// ---------------- Fase 2 (esquema v2) ----------------
+
+/** Archivo físico copiado al almacenamiento privado de AllThis. Único por SHA-256 (deduplicación). */
+@Entity(tableName = "stored_files", indices = [Index(value = ["sha256"], unique = true)])
+data class StoredFileEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sha256: String,
+    /** Ruta relativa a filesDir (p. ej. "store/ab/abcdef….pdf"). */
+    val relativePath: String,
+    val mimeType: String,
+    val sizeBytes: Long,
+    val originalName: String,
+    val createdAt: Long,
+)
+
+/** Documento o enlace guardado por el usuario (archivo importado, escaneo, enlace QR…). */
+@Entity(tableName = "documents", indices = [Index("category"), Index("inInbox"), Index("expiresAt"), Index("fileId")])
+data class DocumentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val title: String,
+    val description: String = "",
+    val category: String = "OTHER",
+    val tags: String = "",
+    /** FILE | SCAN | LINK */
+    val kind: String = "FILE",
+    val fileId: Long? = null,
+    val linkUrl: String? = null,
+    val ocrText: String = "",
+    /** NONE | PENDING | DONE | FAILED | UNSUPPORTED */
+    val ocrState: String = "NONE",
+    val expiresAt: Long? = null,
+    val remindDaysBefore: Int? = null,
+    val reminderTaskId: Long? = null,
+    val linkedEventId: Long? = null,
+    /** Pendiente de organizar (aparece en la bandeja de entrada). */
+    val inInbox: Boolean = false,
+    val favorite: Boolean = false,
+    val isDemo: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/** Captura rápida de la bandeja / «Vaciar mi mente». Nunca se elimina automáticamente. */
+@Entity(tableName = "inbox_items", indices = [Index("status"), Index("createdAt")])
+data class InboxItemEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val text: String,
+    /** TEXT | LINK | VOICE */
+    val kind: String = "TEXT",
+    /** PENDING | ORGANIZED | ARCHIVED */
+    val status: String = "PENDING",
+    /** TASK | NOTE | EVENT | DOCUMENT cuando se ha convertido. */
+    val organizedType: String? = null,
+    val organizedId: Long? = null,
+    val isDemo: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+/** Índice local de texto completo para el buscador universal. Se reconstruye por tipo al cambiar los datos. */
+@androidx.room.Fts4(notIndexed = ["type", "refId", "dateAt", "colorKey", "subtitle"])
+@Entity(tableName = "search_index")
+data class SearchIndexEntity(
+    @PrimaryKey(autoGenerate = true) @ColumnInfo(name = "rowid") val rowId: Long = 0,
+    val type: String,
+    val refId: Long,
+    val title: String,
+    val subtitle: String,
+    /** Texto normalizado (sin acentos, minúsculas) con todo lo buscable. */
+    val content: String,
+    val dateAt: Long?,
+    val colorKey: String?,
+)
+
+@Entity(tableName = "search_history")
+data class SearchHistoryEntity(
+    @PrimaryKey val query: String,
+    val usedAt: Long,
 )

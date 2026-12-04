@@ -32,6 +32,8 @@ class DemoSeeder(
     private val taskDao: TaskDao,
     private val noteDao: NoteDao,
     private val clock: Clock,
+    private val inbox: com.allthis.core.data.repository.InboxRepository,
+    private val inboxDao: com.allthis.core.database.dao.InboxDao,
 ) {
     suspend fun seed() {
         val zone = ZoneId.systemDefault()
@@ -59,13 +61,18 @@ class DemoSeeder(
         tasks.save(TaskItem(title = "Tomar medicación", kind = TaskKind.REMINDER, dueAt = at(13, 0), hasTime = true, isDemo = true))
         tasks.save(TaskItem(title = "Llamar a mamá", kind = TaskKind.REMINDER, dueAt = at(20, 0), hasTime = true, isDemo = true))
 
-        notes.save(Note(title = "Ideas para el salón", body = "Lámpara de pie, estantería baja, plantas grandes.", colorKey = "yellow", tags = listOf("hogar"), isDemo = true))
+        notes.save(Note(title = "Ideas para el salón", body = "Lámpara de pie, estantería baja, plantas grandes.", colorKey = "yellow", tags = listOf("hogar"), folder = "Casa", isDemo = true))
         notes.save(Note(title = "Libros pendientes", body = "Apuntar recomendaciones aquí.", colorKey = "lavender", tags = listOf("lectura"), pinned = true, isDemo = true))
+
+        inboxDao.insertAll(listOf(
+            "Pedir cita para la ITV la semana que viene", "Idea: álbum de fotos del viaje", "Mirar seguro del coche mañana a las 10",
+        ).mapIndexed { i, t -> com.allthis.core.database.entity.InboxItemEntity(text = t, isDemo = true, createdAt = now - i * 60_000L, updatedAt = now - i * 60_000L) })
     }
 
     suspend fun removeDemo() {
         eventDao.demoIds().forEach { events.delete(it) }
         taskDao.demoIds().forEach { tasks.delete(it) }
         noteDao.deleteDemo()
+        inboxDao.deleteDemo()
     }
 }

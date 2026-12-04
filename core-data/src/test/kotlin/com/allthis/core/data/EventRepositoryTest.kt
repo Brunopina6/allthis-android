@@ -52,6 +52,14 @@ class EventRepositoryTest {
         data = AllThisData.init(ApplicationProvider.getApplicationContext(), { fakeScheduler }, db) { now }
     }
 
+    /** Arranca el indexador y espera a que procese los cambios pendientes. */
+    private fun indexNow() {
+        val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+        data.searchIndexer.start(scope)
+        Thread.sleep(800)
+        scope.coroutineContext[kotlinx.coroutines.Job]?.cancel()
+    }
+
     @After fun tearDown() { db.close(); AllThisData.reset() }
 
     private val fiveAlerts = AlertOffset.PRESETS.map { EventAlert(offset = it) }
@@ -152,8 +160,10 @@ class EventRepositoryTest {
 
     @Test fun `buscador ignora acentos y entiende meses`() = runBlocking {
         data.events.save(annual().copy(title = "Cumpleaños de Ána"), emptyList())
-        val r = data.search.search("cumpleanos ana diciembre").first()
-        assertEquals(1, r.values.sumOf { it.size })
-        assertTrue(data.search.search("cumpleanos marzo").first().isEmpty())
+        indexNow()
+        assertEquals(1, data.search.search("cumpleanos ana diciembre").total)
+        assertTrue(data.search.search("cumpleanos marzo").isEmpty)
+        assertEquals("tolera errores", 1, data.search.search("cumpelaños").total)
+        assertEquals("cumpleanos", data.search.search("cumpelaños").correctedQuery)
     }
 }

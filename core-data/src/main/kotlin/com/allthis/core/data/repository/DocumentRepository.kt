@@ -1,0 +1,117 @@
+package com.allthis.core.data.repository
+
+import com.allthis.core.data.Clock
+import com.allthis.core.data.files.FileStore
+import com.allthis.core.data.model.Document
+import com.allthis.core.data.model.DocumentCategory
+import com.allthis.core.data.model.DocumentKind
+import com.allthis.core.data.model.OcrState
+import com.allthis.core.data.model.StoredFile
+import com.allthis.core.data.model.TaskItem
+import com.allthis.core.data.model.TaskKind
+import com.allthis.core.data.model.toEntity
+import com.allthis.core.data.model.toModel
+import com.allthis.core.database.dao.DocumentDao
+import com.allthis.core.database.dao.FileDao
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import java.time.Instant
+import java.time.LocalTime
+import java.time.ZoneId
+
+/** Contrato con el nodo de OCR (core-scan). core-data no conoce ML Kit. */
+fun interface OcrScheduler { fun enqueue() }
+
+/** Nodo NODE-DOC: documentos, escaneos y enlaces guardados. */
+class DocumentRepository(
+    private val dao: DocumentDao,
+    private val fileDao: FileDao,
+    val files: FileStore,
+    private val tasks: TaskRepository,
+    private val clock: Clock,
+    private val diagnostics: DiagnosticsRepository,
+    private val ocr: () -> OcrScheduler,
+) {
+    fun observeDocuments(): Flow<List<Document>> =
+        combine(dao.observeAll(), fileDao.observeAll()) { docs, fs ->
+            val byId = fs.associateBy { it.id }
+            docs.map { d -> d.toModel(d.fileId?.let { byId[it]?.toModel() }) }
+        }
+
+    fun observe(id: Long): Flow<Document?> =
+        combine(dao.observe(id), fileDao.observeAll()) { d, fs -> d?.toModel(d.fileId?.let { fid -> fs.firstOrNull { it.id == fid }?.toModel() }) }
+
+    suspend fun get(id: Long): Document? = dao.get(id)?.let { it.toModel(it.fileId?.let { f -> fileDao.get(f)?.toModel() }) }
+
+    suspend fun pendingOcr(): List<Document> = dao.pendingOcr().map { it.toModel(it.fileId?.let { f -> fileDao.get(f)?.toModel() }) }
+
+    fun ocrSupported(file: StoredFile?): Boolean = file != null && (file.isImage || file.isPdf)
+
+    /** Crea un documento a partir de un archivo ya guardado en el almacén. */
+    suspend fun createFromFile(
+        file: StoredFile, title: String, category: DocumentCategory, description: String = "", tags: List<String> = emptyList(),
+        kind: DocumentKind = DocumentKind.FILE, inInbox: Boolean = false, expiresAt: Long? = null, remindDaysBefore: Int? = null,
+    ): Long {
+        val doc = Document(
+            title = title.trim().ifEmpty { FileStore.titleFromName(file.originalName) }, description = description.trim(),
+            category = category, tags = tags, kind = kind, fileId = file.id,
+            ocrState = if (ocrSupported(file)) OcrState.PENDING else OcrState.UNSUPPORTED,
+            inInbox = inInbox, expiresAt = expiresAt, remindDaysBefore = remindDaysBefore,
+        )
+        val id = save(doc)
+        if (doc.ocrState == OcrState.PENDING) ocr().enqueue()
+        return id
+    }
+
+    suspend fun createLink(url: String, title: String, category: DocumentCategory = DocumentCategory.LINKS, description: String = "", inInbox: Boolean = false): Long =
+        save(Document(title = title.trim().ifEmpty { url.removePrefix("https://").removePrefix("http://").take(60) }, description = description, category = category, kind = DocumentKind.LINK, linkUrl = url.trim(), inInbox = inInbox))
+
+    /** Guarda metadatos y sincroniza el aviso de caducidad como recordatorio normal (reutiliza las alarmas). */
+    suspend fun save(doc: Document): Long {
+        val now = clock.now()
+        val prev = if (doc.id != 0L) dao.get(doc.id) else null
+        var reminderId = prev?.reminderTaskId
+        val wantsReminder = doc.expiresAt != null && doc.remindDaysBefore != null
+        if (wantsReminder) {
+            val zone = ZoneId.systemDefault()
+            val expiryDay = Instant.ofEpochMilli(doc.expiresAt!!).atZone(zone).toLocalDate()
+            val due = expiryDay.minusDays(doc.remindDaysBefore!!.toLong()).atTime(LocalTime.of(10, 0)).atZone(zone).toInstant().toEpochMilli()
+            val existing = reminderId?.let { tasks.get(it) }
+            val task = (existing ?: TaskItem(title = "", kind = TaskKind.REMINDER)).copy(
+                title = "Renovar: ${doc.title.trim()}", notes = "Caduca el ${java.time.format.DateTimeFormatter.ofPattern("d/M/yyyy").format(expiryDay)}",
+                dueAt = due, hasTime = true, notify = due > now, done = existing?.done ?: false,
+            )
+            reminderId = tasks.save(task)
+        } else if (reminderId != null) {
+            tasks.delete(reminderId); reminderId = null
+        }
+        val e = doc.copy(reminderTaskId = reminderId, createdAt = prev?.createdAt ?: now, updatedAt = now).toEntity()
+        val id = dao.upsert(e).let { if (doc.id != 0L) doc.id else it }
+        diagnostics.log("NODE-DOC", "INFO", if (prev == null) "document created #$id" else "document updated #$id")
+        return id
+    }
+
+    suspend fun setInbox(id: Long, inInbox: Boolean) { dao.get(id)?.let { dao.upsert(it.copy(inInbox = inInbox, updatedAt = clock.now())) } }
+    suspend fun setFavorite(id: Long, fav: Boolean) { dao.get(id)?.let { dao.upsert(it.copy(favorite = fav, updatedAt = clock.now())) } }
+    suspend fun setOcr(id: Long, text: String, state: OcrState) = dao.setOcr(id, text, state.name)
+
+    suspend fun retryOcr(id: Long) {
+        dao.setOcr(id, dao.get(id)?.ocrText.orEmpty(), OcrState.PENDING.name)
+        ocr().enqueue()
+    }
+
+    /** Borrado manual: quita el documento, su recordatorio y el archivo si ya nadie lo usa. */
+    suspend fun delete(id: Long) {
+        val d = dao.get(id) ?: return
+        d.reminderTaskId?.let { tasks.delete(it) }
+        dao.delete(id)
+        d.fileId?.let { files.deleteIfUnreferenced(it) }
+        diagnostics.log("NODE-DOC", "INFO", "document deleted #$id")
+    }
+
+    /** Documento que ya usa ese archivo (para avisar de duplicados). */
+    suspend fun findByFile(fileId: Long): Document? = observeDocumentsOnce().firstOrNull { it.fileId == fileId }
+
+    private suspend fun observeDocumentsOnce(): List<Document> = observeDocuments().first()
+}

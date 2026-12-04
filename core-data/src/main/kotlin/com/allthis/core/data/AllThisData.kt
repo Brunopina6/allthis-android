@@ -2,7 +2,13 @@ package com.allthis.core.data
 
 import android.content.Context
 import com.allthis.core.data.prefs.PreferencesRepository
+import com.allthis.core.data.files.FileStore
 import com.allthis.core.data.repository.DiagnosticsRepository
+import com.allthis.core.data.repository.DocumentRepository
+import com.allthis.core.data.repository.IcsService
+import com.allthis.core.data.repository.InboxRepository
+import com.allthis.core.data.repository.OcrScheduler
+import com.allthis.core.data.repository.SearchIndexer
 import com.allthis.core.data.repository.EventRepository
 import com.allthis.core.data.repository.NoteRepository
 import com.allthis.core.data.repository.SearchRepository
@@ -23,9 +29,15 @@ class AllThisData private constructor(
     val events = EventRepository(database.eventDao(), schedulerProvider, clock, diagnostics)
     val tasks = TaskRepository(database.taskDao(), schedulerProvider, clock, diagnostics)
     val notes = NoteRepository(database.noteDao(), clock)
-    val search = SearchRepository(events, tasks, notes)
+    val files = FileStore(context, database.fileDao(), clock)
+    @Volatile var ocrScheduler: OcrScheduler = OcrScheduler { }
+    val documents = DocumentRepository(database.documentDao(), database.fileDao(), files, tasks, clock, diagnostics) { ocrScheduler }
+    val inbox = InboxRepository(database.inboxDao(), tasks, notes, documents, clock, diagnostics)
+    val search = SearchRepository(database.searchDao(), clock)
+    val searchIndexer = SearchIndexer(database.searchDao(), events, tasks, notes, documents, inbox)
+    val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
-    val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock)
+    val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
 
     companion object {
