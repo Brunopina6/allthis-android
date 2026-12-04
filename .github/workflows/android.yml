@@ -99,6 +99,9 @@ jobs:
         with:
           cache-read-only: ${{ github.ref != 'refs/heads/main' }}
 
+      - name: Pruebas
+        run: ./gradlew test --continue
+
       - name: Clave de firma de pruebas
         if: steps.mode.outputs.publish == 'true'
         env:
@@ -107,9 +110,6 @@ jobs:
           if [ -z "$KS" ]; then
             echo "::error::Falta el secreto ALLTHIS_TEST_KEYSTORE_B64. Sin él la APK tendría otra firma y no actualizaría la app instalada."; exit 1; fi
           mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore
-
-      - name: Pruebas
-        run: ./gradlew test --continue
 
       - name: Compilar APK
         run: ./gradlew :app:assembleRelease
