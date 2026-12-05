@@ -101,7 +101,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Recordatorios por ubicación | 🟡 | Phase5DataTest, LeaveHomeNotificationTest; sin dispositivo |
 | Finanzas, buscador y copias | ✅ | Phase5DataTest (enlace sin duplicar, búsqueda, demo), tablas en BackupEngine |
 | SQLCipher / Google Drive autorizado | ⏳ | Pendientes por indicación del usuario |
-| Pre-releases en GitHub | 🟡 | Workflow listo; falta el secreto `ALLTHIS_TEST_KEYSTORE_B64` (el entorno no puede crear secretos, etiquetas ni releases) |
+| Pre-releases en GitHub | 🟡 | Secreto `ALLTHIS_TEST_KEYSTORE_B64` creado el 5-dic desde el PC del propietario; publicación de v0.9.5 lanzada (workflow_dispatch) |
 
 ## 0.5.1-fase5 (correcciones tras probar en un Redmi A7 Pro)
 | Área | Estado | Notas |
