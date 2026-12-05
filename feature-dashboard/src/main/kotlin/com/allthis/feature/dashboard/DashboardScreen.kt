@@ -98,8 +98,11 @@ data class DashboardActions(
     val openDiagnostics: () -> Unit = {},
 )
 
-/** Copia encontrada tras reinstalar (la recupera la copia de Google de Android). La resuelve la app, no este nodo. */
-data class RestoreOffer(val createdAt: Long, val onRestore: () -> Unit, val onDismiss: () -> Unit)
+/**
+ * Oferta de recuperar datos en una app vacía. Con [createdAt]: copia encontrada en el móvil (la devuelve la copia de
+ * Google de Android al reinstalar). Sin fecha: se invita a recuperar desde Google Drive. La resuelve la app, no este nodo.
+ */
+data class RestoreOffer(val createdAt: Long?, val onRestore: () -> Unit, val onDismiss: () -> Unit)
 
 @Composable
 fun DashboardScreen(actions: DashboardActions, restoreOffer: RestoreOffer? = null, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
@@ -111,18 +114,22 @@ fun DashboardScreen(actions: DashboardActions, restoreOffer: RestoreOffer? = nul
 @Composable
 private fun RestoreOfferCard(offer: RestoreOffer) {
     val fmt = java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM yyyy, HH:mm", java.util.Locale.forLanguageTag("es"))
+    val at = offer.createdAt
     AllThisCard(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            IconBadge(AllThisIcons.Restore, AllThisColors.SageContainer, AllThisColors.SageDark, size = 44.dp)
+            IconBadge(if (at != null) AllThisIcons.Restore else AllThisIcons.Cloud, AllThisColors.SageContainer, AllThisColors.SageDark, size = 44.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Text("Hemos encontrado una copia de seguridad", style = MaterialTheme.typography.titleMedium)
-                Text("Del ${fmt.format(java.time.Instant.ofEpochMilli(offer.createdAt).atZone(ZoneId.systemDefault()))}. Necesitarás tu contraseña de recuperación.",
-                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                Text(if (at != null) "Hemos encontrado una copia de seguridad" else "¿Vienes de otro móvil?", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    if (at != null) "Del ${fmt.format(java.time.Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()))}. Necesitarás tu contraseña de recuperación."
+                    else "Conecta tu cuenta de Google y recupera todo desde tu copia de Google Drive con tu contraseña de recuperación.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
+                )
             }
         }
         Row(Modifier.padding(top = 8.dp)) {
-            com.allthis.core.designsystem.component.PrimaryButton("Restaurar", offer.onRestore, icon = AllThisIcons.Restore)
+            com.allthis.core.designsystem.component.PrimaryButton(if (at != null) "Restaurar" else "Recuperar", offer.onRestore, icon = if (at != null) AllThisIcons.Restore else AllThisIcons.Cloud)
             com.allthis.core.designsystem.component.SubtleButton("Ahora no", offer.onDismiss)
         }
     }
@@ -151,8 +158,10 @@ fun DashboardContent(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item { Header(attention.isNotEmpty(), { showAttention = true }, actions) }
+            if (!state.isEmpty && state.loaded) item(key = "greeting") { GreetingCard(state, now, today, zone) }
             item { SearchBar(actions.openSearch) }
-            restoreOffer?.let { o -> item { RestoreOfferCard(o) } }
+            // La invitación a Google Drive (sin copia local) solo con Inicio vacío, no sobre datos de ejemplo.
+            restoreOffer?.takeIf { it.createdAt != null || state.isEmpty }?.let { o -> item { RestoreOfferCard(o) } }
             if (state.isEmpty) item { WelcomeCard(actions.createEvent, onLoadDemo) }
             if (state.locked.isNotEmpty()) item(key = "locked") { LockedContentCard(state.locked) }
             state.prefs.homeOrder.filter { it !in state.prefs.hiddenSections }.forEach { section ->
@@ -210,6 +219,35 @@ private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: Dashboard
                 DropdownMenuItem({ Text("Ajustes") }, { menu = false; actions.openSettings() }, leadingIcon = { Icon(AllThisIcons.Settings, null) })
                 DropdownMenuItem({ Text("Diagnóstico") }, { menu = false; actions.openDiagnostics() }, leadingIcon = { Icon(AllThisIcons.Diagnostics, null) })
             }
+        }
+    }
+}
+
+/** Saludo según la hora y resumen del día en una frase, sobre un degradado pastel de la paleta salvia. */
+@Composable
+private fun GreetingCard(state: DashboardState, now: Long, today: LocalDate, zone: ZoneId) {
+    val hour = DateText.local(now, zone).hour
+    val greeting = when (hour) { in 6..12 -> "Buenos días"; in 13..20 -> "Buenas tardes"; else -> "Buenas noches" }
+    val pending = state.tasks.count { t -> !t.done && t.dueAt?.let { DateText.local(it, zone).toLocalDate() <= today } == true }
+    val next = state.activeEvents.filter { it.targetAt >= now }.minByOrNull { it.targetAt }
+    val summary = buildList {
+        add(when (pending) { 0 -> "Nada pendiente para hoy"; 1 -> "1 cosa pendiente hoy"; else -> "$pending cosas pendientes hoy" })
+        next?.let { e ->
+            val days = java.time.temporal.ChronoUnit.DAYS.between(today, DateText.local(e.targetAt, zone).toLocalDate())
+            add("«${e.title}» " + when (days) { 0L -> "es hoy"; 1L -> "es mañana"; else -> "en $days días" })
+        }
+    }.joinToString(" · ")
+    val shape = RoundedCornerShape(24.dp)
+    Box(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(AllThisColors.SageContainer, AllThisColors.TealContainer, AllThisColors.BlueContainer)))
+            .border(1.dp, AllThisColors.SageLight, shape)
+            .padding(horizontal = 20.dp, vertical = 18.dp),
+    ) {
+        Column {
+            Text(greeting, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+            Spacer(Modifier.height(2.dp))
+            Text(summary, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

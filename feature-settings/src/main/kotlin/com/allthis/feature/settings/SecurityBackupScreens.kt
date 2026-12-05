@@ -75,7 +75,7 @@ private val dateTime = DateTimeFormatter.ofPattern("d MMM yyyy, HH:mm", Locale.f
 internal fun formatWhen(ms: Long): String = dateTime.format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
 @Composable
-private fun InfoRow(icon: ImageVector, container: Color, accent: Color, title: String, body: String) {
+internal fun InfoRow(icon: ImageVector, container: Color, accent: Color, title: String, body: String) {
     Row(verticalAlignment = Alignment.Top) {
         IconBadge(icon, container, accent, size = 40.dp)
         Spacer(Modifier.width(12.dp))
@@ -203,19 +203,15 @@ fun BackupScreen(onBack: () -> Unit, restoreLocal: Boolean = false, vm: BackupVi
                 }
             }
         }
+        item { GoogleDriveSection(vm, hasPassword, onNeedPassword = { editPassword = true }) }
         item {
-            FormSection("Google") {
+            FormSection("Copia de Google de Android") {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     InfoRow(
                         AllThisIcons.CloudDone, AllThisColors.BlueContainer, AllThisColors.Blue, "Copia de Google de Android",
                         "Si la copia de seguridad de Google está activada en el teléfono, Android guarda la última copia cifrada de AllThis (hasta 25 MB) " +
                             "y la devuelve al reinstalar o al estrenar teléfono con la misma cuenta. AllThis te ofrecerá restaurarla con tu contraseña. " +
                             "Google solo recibe el archivo cifrado.",
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Text(
-                        "Conexión directa con tu Google Drive (iniciar sesión dentro de AllThis): pendiente. Mientras tanto, «Exportar copia…» permite elegir Google Drive como destino.",
-                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted,
                     )
                 }
             }

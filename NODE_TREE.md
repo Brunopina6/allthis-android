@@ -110,6 +110,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 | NODE-ORG | Lógica de organización | core-organize |
 | NODE-AIE | Motor de IA local | core-ai |
 | NODE-BAK | Copias de seguridad | core-backup |
+| NODE-NUB | Copias en Google Drive | core-cloud |
 | NODE-SEC | Seguridad y bóveda | core-security |
 | NODE-SET | Ajustes y diagnóstico | feature-settings |
 

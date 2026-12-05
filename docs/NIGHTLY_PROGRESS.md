@@ -121,3 +121,10 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **CI de Linux en verde** con `faa2f83` (run 47510694753; incluye 0.9.2 y 0.9.3).
 - **Pre-release `prueba-0.9.3-debug`** publicada a petición del propietario: APK de depuración ARM64 (`com.allthis.app.debug`), SHA-256 `9c9d891ee2051c4d8dc39040b956bf2f39c6588d99b09f12073f8addffdda50f`, marcada como prueba y no oficial. No se ha tocado ninguna release anterior.
 - **Probado en dispositivo real por el propietario (5-dic):** con la 0.9.3 el temporizador suena.
+
+### 0.9.4 (5-dic, tarde): copias en Google Drive y diseño más cuidado
+- **Lo que pidió el propietario:** que las copias se guarden en su cuenta de Google y que al conectar Google en otro móvil se recupere todo; mejorar el aspecto sin quitar nada ni romper otros nodos.
+- **Nodo nuevo NODE-NUB (`core-cloud`):** depende de core-backup y no al revés (enganche `BackupHooks`); ningún feature depende de otro. DriveApiTest 5/5 con servidor simulado (listar con páginas, subida reanudable, errores, rotación, descarga).
+- **En el Redmi (0.9.4-debug):** saludo de Inicio visible; copia manual correcta (13:12, 5 KB); sección Google Drive visible; «Conectar con Google» abre la pantalla de permiso de Google; no elegí cuenta ni di permisos; al cancelar, la app dice «Conexión con Google cancelada».
+- **Sin probar:** subir y restaurar de verdad desde Drive (falta el cliente OAuth en Google Cloud).
+- **Pruebas:** batería completa en Windows en verde salvo MigrationTest (fallo conocido). Capturas Roborazzi regeneradas; Phase2ScreenshotTest ahora baja hasta el final antes de tocar un acceso (el saludo empuja la rejilla).

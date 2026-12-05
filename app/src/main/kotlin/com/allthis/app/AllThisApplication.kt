@@ -44,6 +44,8 @@ class AllThisApplication : Application(), Configuration.Provider {
                 runCatching { Alarms.refreshProtectedNotifications(this@AllThisApplication) }
             }
         }
+        // Cada copia correcta se sube también a Google Drive si el usuario lo ha conectado (NODE-NUB).
+        com.allthis.core.cloud.CloudHooks.install(this)
         appScope.launch { runCatching { AutoBackup.schedule(this@AllThisApplication, BackupSettingsRepository(this@AllThisApplication).current()) } }
         Alarms.start(this)
         // Geovallas de domicilio y recordatorios por ubicación: se mantienen al día con los lugares y avisos.

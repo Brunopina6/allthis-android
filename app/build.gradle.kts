@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 14
-        versionName = "0.9.3"
+        versionCode = 15
+        versionName = "0.9.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -89,6 +89,7 @@ dependencies {
     implementation(project(":core-scan"))
     implementation(project(":core-security"))
     implementation(project(":core-backup"))
+    implementation(project(":core-cloud"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.activity.compose)

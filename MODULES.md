@@ -11,6 +11,7 @@
 | core-finance (NODE-FIN) | JVM | Dinero en céntimos, analizadores de avisos bancarios (Kutxabank, KutxabankPay, Google Wallet, genérico), filtro OTP, clasificador por comercio, duplicados, estadísticas y frases, presupuestos, préstamos (sistema francés, simulador, cuadro), tickets OCR, comparación de precios, nóminas OCR, horas extra | Implementado y probado |
 | core-bank (NODE-BNK) | Android | NotificationListenerService con consentimiento (desactivado por defecto), elección de apps, contadores; avisos de presupuesto | Implementado y probado (sin dispositivo) |
 | core-scan | Android | Escáner de documentos y QR (Play Services), OCR ML Kit, OcrWorker | Implementado (sin prueba en dispositivo) |
+| core-cloud (NODE-NUB) | Android | Copias en Google Drive: permiso con AuthorizationClient (`drive.appdata`), Drive API v3 en la carpeta privada appDataFolder, subida reanudable, rotación, descarga para restaurar, trabajo en segundo plano tras cada copia. Depende de core-backup; core-backup no depende de él (enganche `BackupHooks`) | Implementado y probado con servidor simulado; sin cliente OAuth aún |
 | core-notifications | Android | Canales y publicación de notificaciones (visibilidad privada + versión pública) | Implementado |
 | core-alarms | Android | AlarmManager, receptores, AlarmActivity, MaintenanceWorker | Implementado (sin prueba en dispositivo) |
 | feature-dashboard | Feature | Inicio: Hoy, Próximos eventos, evento fijado, rejilla de áreas y subnodos fijados, pantalla de área, buscador universal, atención | Implementado |

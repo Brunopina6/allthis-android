@@ -78,6 +78,7 @@ object AllThisIcons {
     val Key = Icons.Outlined.Key
     val Undo = Icons.AutoMirrored.Outlined.Undo
     val CloudDone = Icons.Outlined.CloudDone
+    val Cloud = Icons.Outlined.Cloud
     val FolderOpen = Icons.Outlined.FolderOpen
     val HideContent = Icons.Outlined.VisibilityOff
     val Warning = Icons.Outlined.WarningAmber

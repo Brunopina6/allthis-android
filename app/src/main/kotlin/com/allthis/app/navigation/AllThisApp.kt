@@ -191,7 +191,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     // null = ajustes de seguridad aún cargando: no se muestra nada para no enseñar contenido un instante.
     val appLocked = security == null || (security.appLock && UnlockSession.APP !in unlocked)
     val protectedModules = security?.protectedModules.orEmpty()
-    val restoreOffer = rememberRestoreOffer(onRestore = { nav.navigate(Routes.backup(restoreLocal = true)) })
+    val restoreOffer = rememberRestoreOffer(onRestore = { hasLocal -> nav.navigate(Routes.backup(restoreLocal = hasLocal)) })
 
     /** Envuelve la pantalla de un módulo protegido con huella. */
     @Composable
@@ -577,27 +577,28 @@ private fun AuthPanel(key: String, title: String, message: String, promptTitle: 
 }
 
 /**
- * Tras reinstalar, Android puede devolver la última copia cifrada (copia de Google). Si AllThis está vacío,
- * se ofrece restaurarla desde Inicio.
+ * Si AllThis está vacío (recién instalado o móvil nuevo), Inicio ofrece recuperar los datos: la última copia que
+ * Android haya devuelto (copia de Google de Android) o, si no hay, una copia de Google Drive (NODE-NUB).
  */
 @Composable
-private fun rememberRestoreOffer(onRestore: () -> Unit): RestoreOffer? {
+private fun rememberRestoreOffer(onRestore: (hasLocal: Boolean) -> Unit): RestoreOffer? {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
-    var createdAt by remember { mutableStateOf<Long?>(null) }
+    // null: no se ofrece; Pair(fecha de la copia local o null, —).
+    var offer by remember { mutableStateOf<Pair<Long?, Unit>?>(null) }
     LaunchedEffect(Unit) {
-        createdAt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        offer = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching {
                 val data = com.allthis.core.data.AllThisData.get
                 val settings = com.allthis.core.backup.BackupSettingsRepository(context).current()
                 val local = com.allthis.core.backup.AutoBackup.latestLocal(context)
-                if (local != null && !settings.restoreOfferDismissed && !com.allthis.core.backup.Backups.engine(data).hasUserData()) local.createdAt else null
+                if (!settings.restoreOfferDismissed && !com.allthis.core.backup.Backups.engine(data).hasUserData()) (local?.createdAt to Unit) else null
             }.getOrNull()
         }
     }
-    val at = createdAt ?: return null
-    return RestoreOffer(at, onRestore = { createdAt = null; onRestore() }, onDismiss = {
-        createdAt = null
+    val current = offer ?: return null
+    return RestoreOffer(current.first, onRestore = { offer = null; onRestore(current.first != null) }, onDismiss = {
+        offer = null
         scope.launch { com.allthis.core.backup.BackupSettingsRepository(context).setDismissed(true) }
     })
 }

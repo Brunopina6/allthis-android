@@ -71,3 +71,9 @@ Estrategia de migración prevista (segura, sin pérdida):
 5. Solo entonces cambio atómico de archivos (rename) y marca en preferencias. La base en claro se conserva hasta que la nueva abre correctamente en el siguiente arranque; después se borra con `SQLiteDatabase.deleteDatabase`.
 6. Si algo falla en cualquier paso se sigue usando la base original y se registra el error (sin datos).
 7. Si el Keystore pierde la clave, la recuperación es la copia de seguridad con contraseña (que no depende del Keystore).
+
+## Google Drive (0.9.4)
+- Solo el ámbito `drive.appdata` (no sensible): AllThis ve únicamente su carpeta privada *appDataFolder*, nunca el resto del Drive del usuario.
+- Solo se sube la copia ya cifrada con la contraseña de recuperación; ni la contraseña ni la base de datos en claro salen del teléfono.
+- No se guarda ninguna contraseña de Google ni el token: se pide a Google Play Services cada vez. Los registros solo anotan el código de error, nunca el token ni el correo.
+- El estado de la conexión (correo, fechas) vive en `allthis_cloud` (DataStore), fuera de las copias y de la copia de Google de Android.

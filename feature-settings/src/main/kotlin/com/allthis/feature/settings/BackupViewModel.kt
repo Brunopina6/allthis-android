@@ -14,6 +14,12 @@ import com.allthis.core.backup.BackupSettings
 import com.allthis.core.backup.BackupSettingsRepository
 import com.allthis.core.backup.Backups
 import com.allthis.core.backup.LocalBackupInfo
+import com.allthis.core.cloud.CloudBackup
+import com.allthis.core.cloud.CloudFile
+import com.allthis.core.cloud.CloudSettings
+import com.allthis.core.cloud.CloudSettingsRepository
+import com.allthis.core.cloud.DriveAuth
+import com.allthis.core.cloud.DriveException
 import com.allthis.core.data.AllThisData
 import com.allthis.core.security.PasswordPolicy
 import kotlinx.coroutines.Dispatchers
@@ -138,6 +144,111 @@ class BackupViewModel(private val data: AllThisData = AllThisData.get) : ViewMod
             runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }
             _message.value = (e as? BackupException)?.message ?: "No se pudo exportar la copia"
         } finally { _busy.value = null; refresh() }
+    }
+
+    // ---------- Google Drive (NODE-NUB) ----------
+    private enum class CloudAction { CONNECT, UPLOAD, LIST }
+    private val cloudRepo = CloudSettingsRepository(ctx)
+    val cloud: StateFlow<CloudSettings> = cloudRepo.settings.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), CloudSettings())
+    private val _cloudFiles = MutableStateFlow<List<CloudFile>?>(null)
+    /** Lista de copias de Drive para elegir cuál restaurar (null: diálogo cerrado). */
+    val cloudFiles = _cloudFiles.asStateFlow()
+    private val _authIntent = MutableStateFlow<android.app.PendingIntent?>(null)
+    /** Pantalla de Google (elegir cuenta / aceptar permiso) que la interfaz debe abrir. */
+    val authIntent = _authIntent.asStateFlow()
+    private var pendingCloud: CloudAction? = null
+
+    fun cloudConnect() = withDrive(CloudAction.CONNECT)
+    fun cloudUploadNow() = withDrive(CloudAction.UPLOAD)
+    fun cloudShowCopies() = withDrive(CloudAction.LIST)
+    fun dismissCloudFiles() { _cloudFiles.value = null }
+    fun authIntentLaunched() { _authIntent.value = null }
+    fun setCloudKeep(n: Int) = viewModelScope.launch { cloudRepo.setKeep(n) }
+
+    private fun withDrive(a: CloudAction) = viewModelScope.launch {
+        _message.value = null
+        _busy.value = "Conectando con Google…"
+        try {
+            when (val r = DriveAuth.authorize(ctx)) {
+                is DriveAuth.Result.Token -> runCloud(a, r.token)
+                is DriveAuth.Result.NeedsUser -> { pendingCloud = a; _authIntent.value = r.intent }
+                is DriveAuth.Result.Failed -> _message.value = r.message
+            }
+        } finally { if (_authIntent.value == null) _busy.value = null }
+    }
+
+    /** Vuelta de la pantalla de Google. */
+    fun onAuthResult(ok: Boolean, intent: Intent?) = viewModelScope.launch {
+        val a = pendingCloud ?: CloudAction.CONNECT
+        pendingCloud = null
+        try {
+            if (!ok) { _message.value = "Conexión con Google cancelada"; return@launch }
+            when (val r = DriveAuth.fromIntent(ctx, intent)) {
+                is DriveAuth.Result.Token -> runCloud(a, r.token)
+                is DriveAuth.Result.Failed -> _message.value = r.message
+                is DriveAuth.Result.NeedsUser -> _message.value = "Google necesita otra confirmación: vuelve a pulsar «Conectar con Google»"
+            }
+        } finally { _busy.value = null }
+    }
+
+    private suspend fun runCloud(a: CloudAction, token: String) {
+        try {
+            when (a) {
+                CloudAction.CONNECT -> {
+                    _busy.value = "Buscando tus copias en Google Drive…"
+                    val email = withContext(Dispatchers.IO) { CloudBackup.api(token).accountEmail() }
+                    cloudRepo.setConnected(email)
+                    val files = CloudBackup.list(token)
+                    val empty = withContext(Dispatchers.IO) { !engine.hasUserData() }
+                    when {
+                        // Móvil nuevo o recién instalado: se ofrece recuperar todo lo de la cuenta.
+                        empty && files.isNotEmpty() -> _cloudFiles.value = files
+                        _hasPassword.value -> { uploadNow(token); _message.value = "Conectado con Google Drive. Tu copia ya está guardada allí" }
+                        else -> _message.value = "Conectado con Google Drive. Crea la contraseña de recuperación para empezar a guardar copias"
+                    }
+                }
+                CloudAction.UPLOAD -> { uploadNow(token); _message.value = "Copia guardada en Google Drive" }
+                CloudAction.LIST -> {
+                    _busy.value = "Buscando tus copias en Google Drive…"
+                    _cloudFiles.value = CloudBackup.list(token)
+                }
+            }
+        } catch (e: DriveException) {
+            if (e.authExpired) cloudRepo.recordError(System.currentTimeMillis(), e.message ?: "", reconnect = true)
+            _message.value = e.message
+        } catch (e: BackupException) {
+            _message.value = e.message
+        } finally { refresh() }
+    }
+
+    /** Copia nueva y subida inmediata (sin esperar al trabajo en segundo plano que la propia copia encola). */
+    private suspend fun uploadNow(token: String) {
+        _busy.value = "Haciendo la copia…"
+        AutoBackup.perform(data, engine, repo)
+        androidx.work.WorkManager.getInstance(ctx).cancelUniqueWork("allthis-cloud-upload")
+        _busy.value = "Subiendo a Google Drive…"
+        CloudBackup.uploadLatest(ctx, token, force = true)
+    }
+
+    fun restoreFromCloud(f: CloudFile) = viewModelScope.launch {
+        _cloudFiles.value = null
+        _busy.value = "Descargando la copia de Google Drive…"
+        try {
+            when (val r = DriveAuth.authorize(ctx)) {
+                is DriveAuth.Result.Token -> startRestore(RestoreSource.Local(CloudBackup.download(ctx, r.token, f)))
+                is DriveAuth.Result.NeedsUser -> { pendingCloud = CloudAction.LIST; _authIntent.value = r.intent }
+                is DriveAuth.Result.Failed -> _message.value = r.message
+            }
+        } catch (e: DriveException) {
+            _message.value = e.message
+        } finally { if (_authIntent.value == null) _busy.value = null }
+    }
+
+    fun cloudDisconnect() = viewModelScope.launch {
+        val token = (DriveAuth.authorize(ctx) as? DriveAuth.Result.Token)?.token
+        DriveAuth.forget(ctx, token)
+        cloudRepo.disconnect()
+        _message.value = "Google Drive desconectado. Las copias que ya subiste siguen en tu cuenta"
     }
 
     fun startRestore(source: RestoreSource) { _restore.value = RestoreState.AskPassword(source) }

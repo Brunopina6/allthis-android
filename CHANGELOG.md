@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.9.4 – 2026-12-05
+- **Copias en Google Drive (nodo nuevo NODE-NUB, `core-cloud`):**
+  - en Copias de seguridad › Google Drive, «Conectar con Google» pide permiso con la pantalla de Google (AllThis nunca ve tu contraseña);
+  - cada copia, manual o automática, se sube sola a una carpeta privada de tu Drive (*appDataFolder*, ámbito `drive.appdata`) que solo AllThis puede ver;
+  - Google solo recibe el archivo ya cifrado con tu contraseña de recuperación;
+  - se conservan las 3, 5 o 10 copias más recientes; «Subir copia ahora», «Restaurar desde Google Drive…» y «Desconectar»;
+  - al conectar en un móvil vacío, se ofrecen directamente las copias de la cuenta para recuperarlo todo (con contraseña, resumen y verificación de recuentos);
+  - Inicio vacío invita a «¿Vienes de otro móvil?».
+  - **Falta registrar AllThis en Google Cloud** (gratuito, lo hace el propietario): sin eso Google no da el permiso. Ver BACKUP_RESTORE.md.
+- **Diseño:**
+  - Inicio saluda según la hora y resume el día («5 cosas pendientes hoy · «Viaje» en 4 días») sobre un degradado pastel salvia;
+  - los botones principales tienen un degradado salvia suave y sombra;
+  - las tarjetas dentro de una sección ya no se ven dobles (Copias, Seguridad y otras pantallas de Ajustes).
+
 ## 0.9.3 – 2026-12-05
 Correcciones a partir de lo que vio el propietario en el Redmi.
 - **Copias de seguridad:**

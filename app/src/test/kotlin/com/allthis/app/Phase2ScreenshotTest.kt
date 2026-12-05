@@ -7,6 +7,8 @@ import android.graphics.Paint
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -49,8 +51,10 @@ class Phase2ScreenshotTest {
     }
 
     private fun openTile(label: String) {
-        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(label))
-        compose.onNodeWithText(label).performClick()
+        // Hasta el final: así la rejilla queda por encima de la barra inferior y el toque llega al acceso.
+        repeat(3) { compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }; compose.waitForIdle() }
+        compose.onAllNodesWithText(label).onFirst().performClick()
+        compose.waitForIdle()
     }
 
     private fun seedDocuments() = runBlocking {

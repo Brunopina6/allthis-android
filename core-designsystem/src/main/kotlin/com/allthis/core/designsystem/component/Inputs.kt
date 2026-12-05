@@ -3,6 +3,7 @@ package com.allthis.core.designsystem.component
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -109,12 +110,19 @@ fun AllThisTextField(
 
 @Composable
 fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: ImageVector? = null) {
+    val shape = RoundedCornerShape(Radii.lg)
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(54.dp),
-        shape = RoundedCornerShape(Radii.lg),
-        colors = ButtonDefaults.buttonColors(containerColor = AllThisColors.SageDark, contentColor = Color.White),
+        modifier = modifier.height(54.dp)
+            .then(
+                if (enabled) Modifier
+                    .shadow(6.dp, shape, ambientColor = AllThisColors.SageDeep.copy(alpha = 0.18f), spotColor = AllThisColors.SageDeep.copy(alpha = 0.28f))
+                    .background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(AllThisColors.Sage, AllThisColors.SageDark)), shape)
+                else Modifier,
+            ),
+        shape = shape,
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
         contentPadding = PaddingValues(horizontal = 22.dp),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }

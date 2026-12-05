@@ -56,7 +56,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Bloqueo de app/módulos con huella, re-bloqueo en segundo plano | 🟡 | Compila; captura 25 (sin bloqueo de pantalla); huella real no probada |
 | Nunca bloquear al usuario si el teléfono no tiene bloqueo | ✅ | Phase3ScreenshotTest.appLockedNeverLocksUserOut |
 | Centro de permisos ampliado | 🟡 | Compila |
-| Inicio de sesión de Google y copias directas a Drive | ⛔ | Necesita cliente OAuth del propietario (gratuito) y clave de firma de producción |
+| Inicio de sesión de Google y copias directas a Drive | 🟡 | 0.9.4: `core-cloud` (NODE-NUB) implementado; DriveApiTest (5) con servidor simulado. En el Redmi (5-dic) se abre la pantalla de permiso de Google y cancelar funciona. **Subir y restaurar sin probar de verdad hasta crear el cliente OAuth** del propietario |
 | APK release | ✅ | `app/build/outputs/apk/release/app-arm64-v8a-release.apk` (15,8 MB); no arrancada en dispositivo (sin emulador) |
 
 ## Fase 4 (0.4.0-fase4)
@@ -67,7 +67,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Claves: nunca sustituir una clave ilegible; PBKDF2 600 000 | ✅ | SecureStreamTest, BackupEngineTest |
 | Copias formato 2 sin datos sensibles en claro | ✅ | BackupEngineTest |
 | SQLCipher | ⏳ | Evaluado; migración segura documentada para fase 8 |
-| Google Drive API / OAuth | ⏳ | Investigado y documentado; requiere cliente OAuth del propietario |
+| Google Drive API / OAuth | 🟡 | Implementado en 0.9.4 (AuthorizationClient + Drive v3 appDataFolder); pendiente el cliente OAuth del propietario |
 | DB v4 y migración 3→4 | ✅ | MigrationTest |
 | Finanzas: movimientos, categorías, clasificación aprendida, duplicados | ✅ | MoneyAndNotificationsTest, Phase4DataTest |
 | Detección por avisos (Kutxabank, KutxabankPay, Google Wallet, genérico) | 🟡 | Analizadores y servicio probados en JVM; **formatos sin verificar con avisos reales** |

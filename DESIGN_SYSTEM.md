@@ -19,3 +19,8 @@ Referencia oficial: `docs/design/01_Diseno_oficial.png` y `02_Menu_capsulas_hori
 
 ## Accesibilidad
 Contraste AA sobre fondo claro en texto principal; objetivos táctiles ≥ 48 dp; descripciones de contenido en iconos de acción. Pendiente: auditoría con TalkBack en dispositivo.
+
+## Refinamientos 0.9.4
+- `AllThisCard` dentro de otra tarjeta (p. ej. dentro de `FormSection`) se funde con ella (`LocalInsideCard`): sin doble borde ni doble sombra.
+- `PrimaryButton`: degradado vertical `Sage → SageDark` con sombra salvia suave; deshabilitado, gris plano.
+- Inicio: tarjeta de saludo (buenos días / tardes / noches) con el resumen del día sobre degradado `SageContainer → TealContainer → BlueContainer`.

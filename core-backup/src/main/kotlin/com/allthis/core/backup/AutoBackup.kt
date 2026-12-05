@@ -165,6 +165,8 @@ object AutoBackup {
             val s = settings.current()
             s.folderUri?.let { uri -> copyToFolder(ctx, Uri.parse(uri), dest, now, s.keep) }
             settings.recordSuccess(now, dest.length())
+            // Otros nodos (p. ej. Google Drive) pueden llevarse la copia; un fallo suyo no estropea la copia local.
+            runCatching { BackupHooks.afterLocalBackup?.invoke() }
             dest.length()
         } catch (e: BackupException) {
             settings.recordError(now, e.message ?: "Error")
@@ -212,6 +214,14 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             if (!AutoBackup.hasPassword(data) || runAttemptCount >= 3) Result.failure() else Result.retry()
         }
     }
+}
+
+/**
+ * Enganches para que otros nodos reaccionen a una copia sin que core-backup dependa de ellos
+ * (lo instala la app al arrancar; p. ej. core-cloud sube la copia a Google Drive).
+ */
+object BackupHooks {
+    @Volatile var afterLocalBackup: (suspend () -> Unit)? = null
 }
 
 /** Punto de acceso para la interfaz. */

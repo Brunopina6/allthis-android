@@ -74,6 +74,9 @@ fun Modifier.pressable(enabled: Boolean = true, onClick: () -> Unit): Modifier {
         }
 }
 
+/** true dentro de una tarjeta: una tarjeta anidada se funde con la de fuera (sin doble borde ni doble sombra). */
+val LocalInsideCard = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 @Composable
 fun AllThisCard(
     modifier: Modifier = Modifier,
@@ -82,16 +85,24 @@ fun AllThisCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val shape = RoundedCornerShape(Radii.xl)
+    if (LocalInsideCard.current) {
+        Column(
+            modifier.then(if (onClick != null) Modifier.clip(shape).pressable(onClick = onClick) else Modifier).padding(vertical = 4.dp),
+            content = content,
+        )
+        return
+    }
     Column(
         modifier
             .softShadow(8.dp, shape)
             .clip(shape)
             .background(MaterialTheme.colorScheme.surface)
-            .border(1.dp, AllThisColors.Outline.copy(alpha = 0.6f), shape)
+            .border(1.dp, AllThisColors.Outline.copy(alpha = 0.5f), shape)
             .then(if (onClick != null) Modifier.pressable(onClick = onClick) else Modifier)
             .padding(contentPadding),
-        content = content,
-    )
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalInsideCard provides true) { content() }
+    }
 }
 
 @Composable

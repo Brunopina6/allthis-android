@@ -7,7 +7,7 @@
 - El clasificador de la bandeja no entiende expresiones como «la semana que viene».
 - APK universal de 45 MB por el OCR offline empaquetado; usar la APK por ABI (arm64 ≈ 15 MB).
 - **IA local:** el motor LiteRT-LM con un modelo real **no se ha probado** (ni en el PC ni en el móvil); las pruebas usan un motor falso. Velocidad, memoria y calidad en español por comprobar en el Redmi. Qwen3 0,6B se equivoca más; Gemma 4 E2B necesita unos 6 GB de RAM. Solo móviles de 64 bits. Los modelos ocupan 0,6–2,4 GB.
-- Inicio de sesión de Google y copias directas a Drive: bloqueado hasta crear un cliente OAuth (ver BACKUP_RESTORE.md). Alternativas reales: copia de Google de Android (≤ 25 MB) y «Exportar copia…» a Drive.
+- Copias en Google Drive (0.9.4): programadas, pero Google no da el permiso hasta crear el cliente OAuth del propietario (ver BACKUP_RESTORE.md). La app de prueba y la real necesitan cada una su ID de cliente Android (paquete + SHA-1). Alternativas reales: copia de Google de Android (≤ 25 MB) y «Exportar copia…» a Drive.
 - Huella, bloqueo, bóveda con autenticación real, copias automáticas y copia de Google **no probados en dispositivo** (no hay emulador en el entorno).
 - Base de datos sin SQLCipher: evaluado y planificado para la fase 8 con migración segura (ver SECURITY.md).
 - Si se pierde la contraseña de recuperación, las copias no se pueden abrir.
