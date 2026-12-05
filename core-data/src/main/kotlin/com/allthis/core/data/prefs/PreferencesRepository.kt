@@ -57,6 +57,8 @@ data class UserPrefs(
     val onboardingDone: Boolean = false,
     /** Vista previa del nuevo diseño de Inicio (propuesta pendiente del visto bueno del propietario). */
     val homePreview: Boolean = false,
+    /** Paleta de la vista previa (HomePalettes: sand, sea, lavender, sage). */
+    val homePalette: String = "sand",
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -86,6 +88,7 @@ class PreferencesRepository(private val context: Context) {
         val sensitive = booleanPreferencesKey("hide_sensitive")
         val onboarding = booleanPreferencesKey("onboarding_done")
         val homePreview = booleanPreferencesKey("home_preview")
+        val homePalette = stringPreferencesKey("home_palette")
     }
 
     val prefs: Flow<UserPrefs> = context.allThisPrefs.data.map { p ->
@@ -115,6 +118,7 @@ class PreferencesRepository(private val context: Context) {
             hideSensitiveOnLockScreen = p[K.sensitive] ?: true,
             onboardingDone = p[K.onboarding] ?: false,
             homePreview = p[K.homePreview] ?: false,
+            homePalette = p[K.homePalette] ?: "sand",
         )
     }
 
@@ -134,6 +138,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setHideSensitive(v: Boolean) = context.allThisPrefs.edit { it[K.sensitive] = v }
     suspend fun setOnboardingDone() = context.allThisPrefs.edit { it[K.onboarding] = true }
     suspend fun setHomePreview(v: Boolean) = context.allThisPrefs.edit { it[K.homePreview] = v }
+    suspend fun setHomePalette(key: String) = context.allThisPrefs.edit { it[K.homePalette] = key }
 
     /** Desactivar un módulo NO borra sus datos: solo lo oculta. */
     suspend fun setModuleEnabled(id: String, enabled: Boolean) = context.allThisPrefs.edit {

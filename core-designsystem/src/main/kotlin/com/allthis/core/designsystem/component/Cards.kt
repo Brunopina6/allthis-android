@@ -111,10 +111,11 @@ fun SectionHeader(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    iconTint: androidx.compose.ui.graphics.Color = AllThisColors.SageDark,
     trailing: @Composable (() -> Unit)? = null,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Icon(icon, null, tint = AllThisColors.SageDark, modifier = Modifier.size(30.dp))
+        Icon(icon, null, tint = iconTint, modifier = Modifier.size(30.dp))
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold, fontSize = 22.sp), color = MaterialTheme.colorScheme.onSurface, maxLines = 2, overflow = TextOverflow.Ellipsis)

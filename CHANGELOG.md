@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.11 – 2026-12-05
+- **Colores para comparar en la vista previa de Inicio.** En la franja «Diseño nuevo en prueba» se elige entre Arena (crema y terracota, la propuesta), Mar, Lavanda y Salvia (la actual). Todas claras y pastel, como pide DESIGN_SYSTEM.md; cambian el fondo, el logotipo, el saludo, los botones rápidos y la barra inferior. El resto de la app sigue en salvia hasta que el propietario elija. Capturas 01b–01e.
+
 ## 0.9.10 – 2026-12-05
 - **Vista previa del diseño nuevo de Inicio (no es el definitivo).** Menú ⋮ de Inicio → «Ver diseño nuevo (prueba)»: saludo con anillo de lo hecho hoy, botones rápidos (Tarea, Gasto, Nota, Cuenta atrás), las dos cuentas atrás más cercanas en fichas de color, buscador como icono junto a la campana y barra inferior flotante. «Volver al actual» lo deja como estaba; no cambia ningún dato. Pendiente del visto bueno del propietario. Captura 01b_inicio_disenio_nuevo.
 

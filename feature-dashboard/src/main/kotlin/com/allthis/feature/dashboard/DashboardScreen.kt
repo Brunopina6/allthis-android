@@ -110,7 +110,7 @@ data class RestoreOffer(val createdAt: Long?, val onRestore: () -> Unit, val onD
 fun DashboardScreen(actions: DashboardActions, restoreOffer: RestoreOffer? = null, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val now by rememberNow(60_000)
-    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer, onTogglePreview = { vm.setHomePreview(it) })
+    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer, onTogglePreview = { vm.setHomePreview(it) }, onPalette = { vm.setHomePalette(it) })
 }
 
 @Composable
@@ -146,6 +146,7 @@ fun DashboardContent(
     onLoadDemo: () -> Unit,
     restoreOffer: RestoreOffer? = null,
     onTogglePreview: (Boolean) -> Unit = {},
+    onPalette: (String) -> Unit = {},
 ) {
     val zone = ZoneId.systemDefault()
     val preview = state.prefs.homePreview
@@ -153,7 +154,8 @@ fun DashboardContent(
     var showAttention by remember { mutableStateOf(false) }
     val attention = remember(state, now) { attentionItems(state, now, today, zone) }
 
-    Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
+    val palette = com.allthis.core.designsystem.theme.HomePalettes.byKey(state.prefs.homePalette)
+    Box(Modifier.fillMaxSize().background(if (preview) palette.background else AllThisColors.Background)) {
         BackgroundSwoosh()
         LazyColumn(
             // El contenido nunca pasa por debajo de la barra de estado al deslizar.
@@ -161,9 +163,9 @@ fun DashboardContent(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { Header(attention.isNotEmpty(), { showAttention = true }, actions, preview, onTogglePreview) }
+            item { Header(attention.isNotEmpty(), { showAttention = true }, actions, preview, onTogglePreview, if (preview) palette else null) }
             if (preview) {
-                previewHome(state, now, today, zone, actions, onToggleTask, onLoadDemo, restoreOffer) { onTogglePreview(false) }
+                previewHome(state, now, today, zone, actions, onToggleTask, onLoadDemo, restoreOffer, palette, onPalette) { onTogglePreview(false) }
                 return@LazyColumn
             }
             if (!state.isEmpty && state.loaded) item(key = "greeting") { GreetingCard(state, now, today, zone) }
@@ -210,10 +212,10 @@ private fun BackgroundSwoosh() {
 }
 
 @Composable
-private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions, preview: Boolean = false, onTogglePreview: (Boolean) -> Unit = {}) {
+private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions, preview: Boolean = false, onTogglePreview: (Boolean) -> Unit = {}, palette: com.allthis.core.designsystem.theme.HomePalette? = null) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        AllThisWordmark(Modifier.weight(1f))
+        if (palette != null) AllThisWordmark(Modifier.weight(1f), markColor = palette.accent, nameColor = palette.deep) else AllThisWordmark(Modifier.weight(1f))
         // En el diseño nuevo el buscador pasa a un icono junto a la campana.
         if (preview) Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick = actions.openSearch), contentAlignment = Alignment.Center) {
             Icon(AllThisIcons.Search, "Buscar en AllThis", tint = AllThisColors.Ink, modifier = Modifier.size(26.dp))

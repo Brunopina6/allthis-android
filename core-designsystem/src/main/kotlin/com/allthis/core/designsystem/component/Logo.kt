@@ -87,9 +87,11 @@ fun AllThisWordmark(
     modifier: Modifier = Modifier,
     markSize: Dp = 40.dp,
     fontSize: TextUnit = 46.sp,
+    markColor: Color = AllThisColors.SageDark,
+    nameColor: Color = AllThisColors.SageDeep,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        AllThisMark(size = markSize)
-        AllThisName(fontSize = fontSize)
+        AllThisMark(size = markSize, color = markColor)
+        AllThisName(fontSize = fontSize, color = nameColor)
     }
 }

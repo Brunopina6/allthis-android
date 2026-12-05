@@ -46,6 +46,8 @@ import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.EventPalettes
+import com.allthis.core.designsystem.theme.HomePalette
+import com.allthis.core.designsystem.theme.HomePalettes
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -63,16 +65,18 @@ internal fun LazyListScope.previewHome(
     onToggleTask: (Long, Boolean) -> Unit,
     onLoadDemo: () -> Unit,
     restoreOffer: RestoreOffer?,
+    palette: HomePalette,
+    onPalette: (String) -> Unit,
     onLeavePreview: () -> Unit,
 ) {
-    item(key = "preview-note") { PreviewNote(onLeavePreview) }
-    if (!state.isEmpty && state.loaded) item(key = "p-greeting") { RingGreeting(state, now, today, zone) }
-    item(key = "p-quick") { QuickChips(actions) }
+    item(key = "preview-note") { PreviewNote(palette, onPalette, onLeavePreview) }
+    if (!state.isEmpty && state.loaded) item(key = "p-greeting") { RingGreeting(state, now, today, zone, palette) }
+    item(key = "p-quick") { QuickChips(actions, palette) }
     restoreOffer?.takeIf { it.createdAt != null || state.isEmpty }?.let { o -> item { RestoreOfferCard(o) } }
     if (state.isEmpty) item { WelcomeCard(actions.createEvent, onLoadDemo) }
     if (state.locked.isNotEmpty()) item(key = "locked") { LockedContentCard(state.locked) }
     val events = state.activeEvents.filter { it.targetAt >= now }.sortedWith(compareBy({ !it.pinned }, { it.targetAt })).take(2)
-    if (events.isNotEmpty()) item(key = "p-countdowns") { CountdownTiles(events, now, actions) }
+    if (events.isNotEmpty()) item(key = "p-countdowns") { CountdownTiles(events, now, actions, palette) }
     state.prefs.homeOrder.filter { it !in state.prefs.hiddenSections }.forEach { section ->
         when (section) {
             HomeSection.TODAY -> item(key = "today") { TodayCard(state.tasks, today, zone, onToggleTask, actions) }
@@ -85,21 +89,38 @@ internal fun LazyListScope.previewHome(
 }
 
 @Composable
-private fun PreviewNote(onLeave: () -> Unit) {
+private fun PreviewNote(palette: HomePalette, onPalette: (String) -> Unit, onLeave: () -> Unit) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(AllThisColors.Surface).border(1.dp, AllThisColors.Outline, RoundedCornerShape(16.dp)).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 12.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(AllThisIcons.AI, null, tint = palette.accent, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Diseño nuevo en prueba", style = MaterialTheme.typography.labelLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            SubtleButton("Volver al actual", onLeave, color = palette.deep)
+        }
+        // Colores para comparar: todos claros y pastel.
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomePalettes.all.forEach { p -> PaletteChip(p, p.key == palette.key) { onPalette(p.key) } }
+        }
+    }
+}
+
+@Composable
+private fun PaletteChip(p: HomePalette, selected: Boolean, onClick: () -> Unit) {
+    val shape = RoundedCornerShape(50)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AllThisColors.LavenderContainer).padding(start = 14.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+        Modifier.clip(shape).background(if (selected) p.container else AllThisColors.Surface).border(if (selected) 1.5.dp else 1.dp, if (selected) p.accent else AllThisColors.Outline, shape)
+            .pressable(onClick = onClick).semantics { contentDescription = "Colores " + p.name + if (selected) ", elegidos" else "" }.padding(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(AllThisIcons.AI, null, tint = AllThisColors.Lavender, modifier = Modifier.size(18.dp))
-        Spacer(Modifier.width(8.dp))
-        Text("Diseño nuevo en prueba", style = MaterialTheme.typography.labelLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
-        SubtleButton("Volver al actual", onLeave)
+        Box(Modifier.size(20.dp).clip(androidx.compose.foundation.shape.CircleShape).background(p.accent))
+        Spacer(Modifier.width(6.dp))
+        Text(p.name, style = MaterialTheme.typography.labelLarge, color = if (selected) p.deep else AllThisColors.InkSoft)
     }
 }
 
 /** Saludo con un anillo que se llena con lo hecho hoy (tareas y recordatorios de hoy). */
 @Composable
-private fun RingGreeting(state: DashboardState, now: Long, today: LocalDate, zone: ZoneId) {
+private fun RingGreeting(state: DashboardState, now: Long, today: LocalDate, zone: ZoneId, palette: HomePalette) {
     val hour = DateText.local(now, zone).hour
     val greeting = when (hour) { in 6..12 -> "Buenos días"; in 13..20 -> "Buenas tardes"; else -> "Buenas noches" }
     val todays = state.tasks.filter { t -> t.dueAt?.let { DateText.local(it, zone).toLocalDate() == today } == true }
@@ -120,7 +141,7 @@ private fun RingGreeting(state: DashboardState, now: Long, today: LocalDate, zon
     }.joinToString(" · ")
     val shape = RoundedCornerShape(26.dp)
     Row(
-        Modifier.fillMaxWidth().clip(shape).background(AllThisColors.SageContainer).border(1.dp, AllThisColors.SageLight, shape).padding(18.dp),
+        Modifier.fillMaxWidth().clip(shape).background(palette.container).border(1.dp, palette.containerBorder, shape).padding(18.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         val fraction = if (total == 0) 1f else done / total.toFloat()
@@ -130,14 +151,14 @@ private fun RingGreeting(state: DashboardState, now: Long, today: LocalDate, zon
                 val inset = w / 2
                 val arc = Size(size.width - w, size.height - w)
                 drawArc(androidx.compose.ui.graphics.Color.White, 0f, 360f, false, Offset(inset, inset), arc, style = Stroke(w))
-                drawArc(AllThisColors.Sage, -90f, 360f * fraction, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
+                drawArc(palette.accent, -90f, 360f * fraction, false, Offset(inset, inset), arc, style = Stroke(w, cap = StrokeCap.Round))
             }
-            if (total == 0) Icon(AllThisIcons.Check, null, tint = AllThisColors.SageDeep, modifier = Modifier.size(28.dp))
-            else Text("$done/$total", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+            if (total == 0) Icon(AllThisIcons.Check, null, tint = palette.deep, modifier = Modifier.size(28.dp))
+            else Text("$done/$total", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = palette.deep)
         }
         Spacer(Modifier.width(16.dp))
         Column(Modifier.weight(1f)) {
-            Text(greeting, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+            Text(greeting, style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = palette.deep)
             Spacer(Modifier.height(2.dp))
             Text(summary, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
@@ -145,35 +166,35 @@ private fun RingGreeting(state: DashboardState, now: Long, today: LocalDate, zon
 }
 
 @Composable
-private fun QuickChips(actions: DashboardActions) {
+private fun QuickChips(actions: DashboardActions, palette: HomePalette) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        QuickChip("Tarea", AllThisIcons.Reminders, actions.createTask)
-        QuickChip("Gasto", AllThisIcons.Wallet, actions.createExpense)
-        QuickChip("Nota", AllThisIcons.Notes, actions.createNote)
-        QuickChip("Cuenta atrás", AllThisIcons.Countdown, actions.createEvent)
+        QuickChip("Tarea", AllThisIcons.Reminders, palette, actions.createTask)
+        QuickChip("Gasto", AllThisIcons.Wallet, palette, actions.createExpense)
+        QuickChip("Nota", AllThisIcons.Notes, palette, actions.createNote)
+        QuickChip("Cuenta atrás", AllThisIcons.Countdown, palette, actions.createEvent)
     }
 }
 
 @Composable
-private fun QuickChip(label: String, icon: ImageVector, onClick: () -> Unit) {
+private fun QuickChip(label: String, icon: ImageVector, palette: HomePalette, onClick: () -> Unit) {
     val shape = RoundedCornerShape(50)
     Row(
         Modifier.clip(shape).background(AllThisColors.Surface).border(1.dp, AllThisColors.Outline, shape).pressable(onClick = onClick)
             .semantics { contentDescription = "Añadir ${label.lowercase()}" }.padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, null, tint = AllThisColors.SageDark, modifier = Modifier.size(18.dp))
+        Icon(icon, null, tint = palette.accent, modifier = Modifier.size(18.dp))
         Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.SageDeep)
+        Text(label, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold), color = palette.deep)
     }
 }
 
 /** Las dos cuentas atrás más cercanas (primero las fijadas) en fichas del color de cada una. */
 @Composable
-private fun CountdownTiles(events: List<CountdownEvent>, now: Long, actions: DashboardActions) {
+private fun CountdownTiles(events: List<CountdownEvent>, now: Long, actions: DashboardActions, palette: HomePalette) {
     AllThisCard(Modifier.fillMaxWidth()) {
-        SectionHeader(AllThisIcons.Countdown, "Cuentas atrás") {
-            SubtleButton("Ver todo", actions.openCountdowns)
+        SectionHeader(AllThisIcons.Countdown, "Cuentas atrás", iconTint = palette.accent) {
+            SubtleButton("Ver todo", actions.openCountdowns, color = palette.deep)
         }
         Spacer(Modifier.height(10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
