@@ -109,7 +109,8 @@ jobs:
         run: |
           if [ -z "$KS" ]; then
             echo "::error::Falta el secreto ALLTHIS_TEST_KEYSTORE_B64. Sin él la APK tendría otra firma y no actualizaría la app instalada."; exit 1; fi
-          mkdir -p ~/.android && echo "$KS" | base64 -d > ~/.android/debug.keystore
+          # tr: el secreto puede llevar saltos de línea de Windows si se creó desde PowerShell.
+          mkdir -p ~/.android && printf %s "$KS" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
 
       - name: Compilar APK
         run: ./gradlew :app:assembleRelease
