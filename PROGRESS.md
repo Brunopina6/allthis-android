@@ -176,7 +176,8 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Generador de QR (pantalla, compartir imagen) | ✅ | Captura 71 revisada. **En el Redmi** (5-dic): QR de example.org al momento; «Compartir imagen» abre el menú de Android con un PNG válido de 528×528 (cerrado sin enviar) |
 | Calculadora, porcentajes, IVA, repartir y unidades | ✅ | CalculatorsTest (8) + capturas 72–74. **Probado en el Redmi** (5-dic): 12×(3+4) = 84 |
 | Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | ✅ | TimersTest + A2DataTest + captura 75. **En el Redmi** (5-dic), con alarmas exactas y la app en segundo plano: la alarma saltó a su hora (11:10:18), con notificación «Temporizador: Prueba», importancia alta y solo «Hecho». «Hecho» en la app reinicia el temporizador, quita el aviso y no deja tareas sueltas. Falta que el propietario confirme que lo oyó |
-| QR desde fotos de la galería, monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
+| Leer un código desde una foto (0.9.2) | ✅ | QrImageReaderTest (5): QR dentro de una foto mayor, Wi-Fi con acentos, invertido, EAN-13 y sin código. Captura 70. **Sin probar en el Redmi** |
+| Monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
 
 ## Ampliación A3 (0.9.1-a3)
 | Área | Estado | Notas |

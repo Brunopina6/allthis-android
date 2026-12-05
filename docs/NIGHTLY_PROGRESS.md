@@ -100,3 +100,9 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **Pendiente:**
   - escanear con la cámara: el propietario puede apuntar el Redmi a un QR en la pantalla del PC;
   - en MIUI, si la app se cierra a la fuerza o MIUI la mata, los avisos pueden perderse si AllThis no tiene «Inicio automático». Conviene documentarlo para el usuario.
+
+### 0.9.2-a2b: QR desde una foto (11:25–11:45), versionCode 13
+- **Implementado y compilado:** `QrImageReader` (core-scan, ZXing: QR, Data Matrix, Aztec, PDF417, EAN, UPC, Code 128/39, ITF; normal e invertido) y `ImageCodeReader` (carga reducida a 1600 px con EXIF). El lector de QR tiene «Desde una foto» con el selector de fotos de Android, sin permisos. La foto no se copia ni se guarda.
+- **Probado automáticamente:** QrImageReaderTest 5/5, QrCodesTest 10/10 y NodeTreeTest 9/9. El resto de la batería en verde salvo MigrationTest, el fallo conocido de Windows.
+- **Probado visualmente:** captura 70 regenerada y revisada.
+- **Probado en dispositivo real:** no; el Redmi se desconectó a las 11:20.

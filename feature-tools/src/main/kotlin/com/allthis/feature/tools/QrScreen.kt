@@ -1,5 +1,8 @@
 package com.allthis.feature.tools
 
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -57,6 +60,7 @@ import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.scan.CodeScanner
+import com.allthis.core.scan.ImageCodeReader
 import com.allthis.core.scan.QrEncoder
 import com.allthis.core.scan.QrKind
 import com.allthis.core.scan.QrParse
@@ -112,6 +116,16 @@ fun QrScreen(onBack: () -> Unit, autoScan: Boolean = false, onCreate: () -> Unit
         }
     }
     LaunchedEffect(autoScan) { if (autoScan) scan() }
+    // Leer desde una foto: selector de fotos de Android (sin permisos); la foto solo se lee en memoria.
+    val pickPhoto = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) scope.launch {
+            when (val o = ImageCodeReader.read(context, uri)) {
+                is ImageCodeReader.Outcome.Found -> { vm.recordScan(o.result); view = CodeView(o.result.raw, o.result.kind, o.result.format, o.result) }
+                ImageCodeReader.Outcome.NotFound -> vm.message.value = "No se ha encontrado ningún código en la foto"
+                ImageCodeReader.Outcome.Unreadable -> vm.message.value = "No se ha podido abrir la foto"
+            }
+        }
+    }
 
     val all = history.orEmpty()
     val q = query.trim().lowercase()
@@ -128,6 +142,7 @@ fun QrScreen(onBack: () -> Unit, autoScan: Boolean = false, onCreate: () -> Unit
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         PrimaryButton("Escanear un código", scan, Modifier.fillMaxWidth(), icon = AllThisIcons.Scan)
                         Text("QR y códigos de barras. Verás lo que contiene antes de abrir nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        SubtleButton("Desde una foto", { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = AllThisIcons.Image)
                         SubtleButton("Crear un código QR", onCreate, icon = AllThisIcons.QrCreate)
                     }
                 }

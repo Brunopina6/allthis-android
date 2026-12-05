@@ -190,8 +190,8 @@ object NodeTree {
         // ---- Herramientas ----
         area(NodeIds.AREA_TOOLS, "AREA-HER", "Herramientas"),
         sub("tools.qr", "NODE-QR", "Leer códigos QR", NodeIds.AREA_TOOLS, I,
-            listOf("Vista previa antes de abrir nada", "QR y códigos de barras", "Historial y favoritos", "Contraseñas Wi-Fi ocultas", "Ver como QR y compartir"),
-            listOf("Desde fotos de la galería"), ModuleIds.QR, NodeTarget(ModuleIds.QR), ":feature-tools", "0.9.0", listOf("system.scan")),
+            listOf("Vista previa antes de abrir nada", "QR y códigos de barras", "Historial y favoritos", "Contraseñas Wi-Fi ocultas", "Ver como QR y compartir", "Desde una foto"),
+            emptyList(), ModuleIds.QR, NodeTarget(ModuleIds.QR), ":feature-tools", "0.9.0", listOf("system.scan")),
         sub("tools.qrgen", "NODE-QRG", "Generar códigos QR", NodeIds.AREA_TOOLS, I,
             listOf("Web, Wi-Fi, texto y contacto", "Correo, teléfono, SMS y evento", "Compartir la imagen", "Guardar en el historial"),
             moduleId = ModuleIds.QRGEN, target = NodeTarget(ModuleIds.QRGEN), gradle = ":feature-tools", version = "0.9.0", dependsOn = listOf("system.scan")),

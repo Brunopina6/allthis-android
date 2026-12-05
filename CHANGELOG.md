@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.2-a2b – 2026-12-05
+- **Leer un código desde una foto** (lector de QR › «Desde una foto»):
+  - usa el selector de fotos de Android, sin permisos de almacenamiento;
+  - la foto solo se lee en memoria: no se copia ni se guarda;
+  - lee QR, Data Matrix, Aztec, PDF417 y códigos de barras (EAN, UPC, Code 128, Code 39, ITF), también claros sobre fondo oscuro;
+  - lo hace ZXing en el móvil, sin conexión, y muestra el contenido antes de abrir nada, igual que con la cámara.
+- Arreglos vistos al probar 0.9.1 en el Redmi:
+  - Mi garaje ya no anuncia como «Pronto» los avisos de ITV y el mantenimiento por km;
+  - la campana de cada recordatorio tiene nombre para TalkBack («Marcar como hecho»);
+  - en Herramientas, el final de la pantalla ya no queda bajo la barra de navegación.
+
 ## 0.9.1-a3 – 2026-12-05
 Bloque A3 de la ampliación (Mi garaje), primera parte. Sin cambios en la base de datos.
 - **Avisos escalonados de la ITV:** 6, 3, 2 y 1 mes antes, 15 y 7 días antes, 2 días antes, el día antes y el mismo día (a las 10:00).

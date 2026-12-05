@@ -85,7 +85,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ⏳ **Limpieza de publicidad** NODE-MLI: primero modo simulación; solo mueve a la papelera del proveedor y nunca borra definitivamente.
 
 ### Herramientas (AREA-HER)
-- ✅ **Leer códigos QR** NODE-QR (`qrtools`, `:feature-tools`, 0.9.0): vista previa antes de abrir, QR y códigos de barras, historial y favoritos, contraseñas Wi-Fi ocultas, «Ver como QR». ⏳ Desde fotos de la galería. (El lector de Documentos sigue y también guarda en este historial.)
+- ✅ **Leer códigos QR** NODE-QR (`qrtools`, `:feature-tools`, 0.9.0): vista previa antes de abrir, QR y códigos de barras, historial y favoritos, contraseñas Wi-Fi ocultas, «Ver como QR», desde una foto de la galería (0.9.2). (El lector de Documentos sigue y también guarda en este historial.)
 - ✅ **Generar códigos QR** NODE-QRG (`qrgen`): web, Wi-Fi, texto, contacto, correo, teléfono, SMS y evento; compartir imagen; guardar en el historial.
 - ✅ **Calculadoras y conversores** NODE-CNV (`calc`): básica y científica, porcentajes, IVA, repartir la cuenta, unidades. ⏳ Monedas con tipos oficiales.
 - ✅ **Temporizadores** NODE-TMP (`timers`): varios a la vez, pomodoro, aviso con la app cerrada (depende de NODE-ALM).
