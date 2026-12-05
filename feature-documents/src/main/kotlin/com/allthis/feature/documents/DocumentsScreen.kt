@@ -96,7 +96,7 @@ fun DocumentsScreen(onBack: () -> Unit, onOpen: (Long) -> Unit, startAction: Str
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { if (it.isNotEmpty()) vm.importFiles(it) }
     val scanQr: () -> Unit = {
         scope.launch {
-            runCatching { CodeScanner.scan(context) }.onSuccess { r -> qr = r }.onFailure { vm.showMessage(scannerErrorMessage(it)) }
+            runCatching { CodeScanner.scan(context) }.onSuccess { r -> qr = r; if (r != null) vm.recordQr(r) }.onFailure { vm.showMessage(scannerErrorMessage(it)) }
         }
     }
     LaunchedEffect(startAction) {

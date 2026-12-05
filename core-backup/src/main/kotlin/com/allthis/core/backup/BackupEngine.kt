@@ -557,6 +557,8 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
             "home_items", "home_maintenance", "home_logs", "orders",
             // A1: última vez, gestiones y rutinas.
             "last_time_items", "last_time_logs", "errands", "errand_logs", "routines", "routine_steps", "routine_runs",
+            // A2: historial de QR y temporizadores.
+            "qr_history", "tool_timers",
         )
         private val LEGACY_VAULT_FIELDS = listOf("description", "ocrText")
         private val FILE_DIRS = listOf("store", "photos", FileStore.VAULT_DIR)

@@ -140,6 +140,12 @@ object Routes {
     const val ERRANDS = "errands"
     const val ROUTINES = "routines"
     const val SUMMARY = "summary"
+    // A2: herramientas
+    const val QR = "qr?scan={scan}"
+    fun qr(scan: Boolean = false) = "qr?scan=$scan"
+    const val QRGEN = "qrgen"
+    const val CALC = "calc"
+    const val TIMERS = "timers"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -212,6 +218,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.FAMILY -> nav.navigate(Routes.FAMILY) { launchSingleTop = true }
                 ModuleIds.SUMMARY -> nav.navigate(Routes.SUMMARY) { launchSingleTop = true }
                 ModuleIds.ROUTINES -> nav.navigate(Routes.ROUTINES) { launchSingleTop = true }
+                ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -242,6 +249,10 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.ERRANDS -> nav.navigate(Routes.ERRANDS)
             ModuleIds.ROUTINES -> nav.navigate(Routes.ROUTINES)
             ModuleIds.SUMMARY -> nav.navigate(Routes.SUMMARY)
+            ModuleIds.QR -> nav.navigate(Routes.qr())
+            ModuleIds.QRGEN -> nav.navigate(Routes.QRGEN)
+            ModuleIds.CALC -> nav.navigate(Routes.CALC)
+            ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -390,6 +401,13 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.ERRANDS) { Guard(ModuleIds.ERRANDS) { com.allthis.feature.planner.ErrandsScreen(onBack = back) } }
             composable(Routes.ROUTINES) { Guard(ModuleIds.ROUTINES) { com.allthis.feature.planner.RoutinesScreen(onBack = back) } }
             composable(Routes.SUMMARY) { Guard(ModuleIds.SUMMARY) { com.allthis.feature.planner.SummaryScreen(onBack = back) } }
+            // A2: herramientas
+            composable(Routes.QR, listOf(navArgument("scan") { type = NavType.BoolType; defaultValue = false })) { e ->
+                Guard(ModuleIds.QR) { com.allthis.feature.tools.QrScreen(onBack = back, autoScan = e.arguments?.getBoolean("scan") == true, onCreate = { nav.navigate(Routes.QRGEN) }) }
+            }
+            composable(Routes.QRGEN) { Guard(ModuleIds.QRGEN) { com.allthis.feature.tools.QrGenScreen(onBack = back) } }
+            composable(Routes.CALC) { Guard(ModuleIds.CALC) { com.allthis.feature.tools.CalcScreen(onBack = back) } }
+            composable(Routes.TIMERS) { Guard(ModuleIds.TIMERS) { com.allthis.feature.tools.TimersScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }
@@ -480,7 +498,8 @@ private fun QuickAddSheet(onSelect: (String) -> Unit) {
         Option("A la lista de la compra", "Lo que te falta en casa", AllThisIcons.Cart, AllThisColors.TealContainer, AllThisColors.Teal, Routes.SHOPPING),
         Option("Repostaje o recarga", "En tu garaje y en Finanzas", AllThisIcons.Fuel, AllThisColors.BlueContainer, AllThisColors.Blue, Routes.mobility("GARAGE")),
         Option("Escanear documento", "Contratos, tickets, facturas… a PDF", AllThisIcons.Scan, AllThisColors.BlueContainer, AllThisColors.Blue, Routes.documents("scan")),
-        Option("Leer código QR", "Ver su contenido antes de abrir nada", AllThisIcons.Qr, AllThisColors.PeachContainer, AllThisColors.Peach, Routes.documents("qr")),
+        Option("Leer código QR", "Ver su contenido antes de abrir nada", AllThisIcons.Qr, AllThisColors.PeachContainer, AllThisColors.Peach, Routes.qr(scan = true)),
+        Option("Temporizador", "Cocina, lavadora, pomodoro…", AllThisIcons.Timer, AllThisColors.TealContainer, AllThisColors.Teal, Routes.TIMERS),
     )
     Column(Modifier.fillMaxWidth().verticalScroll(androidx.compose.foundation.rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("¿Qué quieres añadir?", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(bottom = 8.dp))

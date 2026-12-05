@@ -49,6 +49,20 @@ object Migrations {
         }
     }
 
+    val M7_8 = object : Migration(7, 8) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V8_SQL.forEach { db.execSQL(it) }
+        }
+    }
+
+    /** v8 (A2): solo tablas nuevas; no se toca ningún dato existente. */
+    internal val V8_SQL = listOf(
+        "CREATE TABLE IF NOT EXISTS `qr_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `raw` TEXT NOT NULL, `kind` TEXT NOT NULL, `format` TEXT NOT NULL, `source` TEXT NOT NULL, `favorite` INTEGER NOT NULL, `label` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE INDEX IF NOT EXISTS `index_qr_history_createdAt` ON `qr_history` (`createdAt`)",
+        "CREATE INDEX IF NOT EXISTS `index_qr_history_favorite` ON `qr_history` (`favorite`)",
+        "CREATE TABLE IF NOT EXISTS `tool_timers` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, `kind` TEXT NOT NULL, `durationSec` INTEGER NOT NULL, `state` TEXT NOT NULL, `endsAt` INTEGER, `remainingSec` INTEGER, `phase` TEXT NOT NULL, `round` INTEGER NOT NULL, `workMin` INTEGER NOT NULL, `breakMin` INTEGER NOT NULL, `longBreakMin` INTEGER NOT NULL, `rounds` INTEGER NOT NULL, `taskId` INTEGER, `sortOrder` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+    )
+
     internal val V7_SQL = listOf(
         "ALTER TABLE `tasks` ADD COLUMN `nagMinutes` INTEGER",
         "ALTER TABLE `tasks` ADD COLUMN `nagMax` INTEGER NOT NULL DEFAULT 12",

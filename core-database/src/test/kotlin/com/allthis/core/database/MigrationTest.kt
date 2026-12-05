@@ -157,4 +157,28 @@ class MigrationTest {
         val db = helper.runMigrationsAndValidate("mig17.db", 7, true, *AllThisDatabase.MIGRATIONS)
         db.query("SELECT title, nagMax FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)); assertEquals(12, it.getInt(1)) }
     }
+
+    @Test fun `v7 a v8 conserva los datos y crea historial de QR y temporizadores`() {
+        helper.createDatabase("mig8.db", 7).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt,nagMax,nagEscalate,nagCount,nagPaused) VALUES (7,Llamar,,REMINDER,1,0,1,0,0,0,0,12,0,0,0)")
+            execSQL("INSERT INTO routines (id,name,kind,days,minute,notify,active,isDemo,createdAt,updatedAt) VALUES (1,Mañana,MORNING,127,450,1,1,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig8.db", 8, true, Migrations.M7_8)
+        db.query("SELECT title FROM tasks WHERE id = 7").use { it.moveToFirst(); assertEquals("Llamar", it.getString(0)) }
+        db.query("SELECT name FROM routines WHERE id = 1").use { it.moveToFirst(); assertEquals("Mañana", it.getString(0)) }
+        db.execSQL("INSERT INTO qr_history (raw,kind,format,source,favorite,label,isDemo,createdAt,updatedAt) VALUES (https://example.org,URL,QR,SCAN,1,,0,0,0)")
+        db.execSQL("INSERT INTO tool_timers (label,kind,durationSec,state,phase,round,workMin,breakMin,longBreakMin,rounds,sortOrder,isDemo,createdAt,updatedAt) VALUES (Pasta,TIMER,600,IDLE,WORK,1,25,5,15,4,0,0,0,0)")
+        db.query("SELECT COUNT(*) FROM qr_history WHERE favorite = 1").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+        db.query("SELECT endsAt, taskId FROM tool_timers").use { it.moveToFirst(); assertEquals(true, it.isNull(0)); assertEquals(true, it.isNull(1)) }
+    }
+
+    @Test fun `v1 a v8 en cadena`() {
+        helper.createDatabase("mig18.db", 1).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (1,Pan,,TASK,0,0,0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig18.db", 8, true, *AllThisDatabase.MIGRATIONS)
+        db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
+    }
 }

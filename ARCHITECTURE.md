@@ -25,6 +25,16 @@ app ──► feature-* ──► core-data ──► core-database
 - `feature-planner` solo depende de core-data y core-designsystem; la app conecta las rutas `lasttime`, `errands`, `routines` y `summary` con `Guard`.
 - Modo sencillo: `HomeTiles.simple` muestra solo los subnodos básicos elegidos; no borra ni desactiva nada.
 
+## Ampliación A2 (0.9.0)
+- Lógica pura en core-organize: `Calculators.kt` (calculadora con analizador propio, porcentajes, IVA en céntimos, reparto exacto y unidades) y `Timers.kt` (fases del pomodoro y tiempo restante).
+- core-scan: `QrCodes.kt` construye los textos estándar (WIFI:, vCard, VEVENT, mailto:, tel:, SMSTO:), los interpreta y los codifica con ZXing core. Nunca ejecuta nada.
+- Base de datos v8 (migración 7→8, solo tablas nuevas): `qr_history` y `tool_timers`.
+- core-data (`A2Repositories.kt`):
+  - `QrHistoryRepository`: sin duplicados y respeta el ajuste «Guardar los códigos que leo»;
+  - `TimerRepository`: el aviso de fin es una tarea con `ownerModule = timers`. Pausar, reiniciar o borrar elimina esa tarea, y «Hecho» en el aviso termina el temporizador (`TaskRepository.onDone`). Estas tareas no salen en el resumen diario.
+- core-alarms: el aviso de un temporizador abre la pantalla Temporizadores y no ofrece «Posponer».
+- `feature-tools` depende de core-data, core-designsystem y core-scan. Tiene su propio FileProvider (`ToolsFileProvider`, autoridad `…tools`) solo para compartir la imagen del QR desde la caché.
+
 ## Fase 6 (bloque 1)
 - `core-organize` (JVM puro, NODE-ORG): plazos, mantenimiento, tomas, cumpleaños y CSV; `core-data` lo expone (`api`).
 - Repositorios en core-data (`Phase6Repositories.kt`): `FamilyRepository` (los cumpleaños y acontecimientos son eventos normales enlazados por `family_event_links`), `HealthRepository` (avisos de toma de las próximas 48 h en `health_dose_tasks`; los renuevan el arranque, `MaintenanceWorker` y los cambios de hora), `HomeRepository` y `OrderRepository` (recordatorios con `ownerModule` = home / orders, gastos a Finanzas enlazando el existente); `Phase6Demo`.

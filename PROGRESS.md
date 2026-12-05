@@ -150,7 +150,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | NODE_TREE.md, MODULES, ARCHITECTURE, ROADMAP con toda la ampliación | ✅ | |
 | Prueba en el Redmi (Android 16, 3,6 GB de RAM) como app aparte `com.allthis.app.debug` | 🟡 | Arranca; Inicio por áreas, pantalla de Agenda y de Mi garaje, Cuentas atrás y Gasolineras (precios oficiales reales, orden y colores) funcionan. La pantalla de IA detecta la RAM y recomienda el modelo ligero; **el modelo no se ha descargado todavía**. La app normal (0.6.0) no se ha actualizado: falta el secreto de la clave de pruebas |
 | «Inicio» volvía a la pantalla abierta desde un área (Agenda → Cuentas atrás → Inicio mostraba Cuentas atrás) | ✅ | Visto en el Redmi; corregido y comprobado en el Redmi; prueba `homeTabReturnsHomeAfterOpeningFromArea` |
-| Ampliación integral A1–A11 | 🟡 | A1 hecha (0.8.0, abajo). A2–A11 pendientes; ver ROADMAP.md. La sección 32 del prompt llegó cortada |
+| Ampliación integral A1–A11 | 🟡 | A1 hecha (0.8.0, abajo). A2 en parte (0.9.0, abajo). A3–A11 pendientes; ver ROADMAP.md. La sección 32 del prompt llegó cortada |
 
 ## Ampliación A1 (0.8.0-a1)
 | Área | Estado | Notas |
@@ -165,4 +165,16 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Modo sencillo en Inicio | ✅ | NodeTreeTest (3 nuevas) + captura 69 |
 | Ejemplos de A1 marcados, sin avisos y eliminables | ✅ | Phase7DataTest |
 | «Hecho» desde la notificación de un recordatorio en el Redmi | ⏳ | El aviso pospuesto volvió a sonar a las 00:28, pero el móvil estaba bloqueado: en la pantalla de bloqueo AllThis oculta el contenido y los botones. Falta pulsarlo con el móvil desbloqueado |
+
+## Ampliación A2 (0.9.0-a2)
+| Área | Estado | Notas |
+|---|---|---|
+| Base de datos v8 (migración 7→8 no destructiva) y copias | 🟡 | El SQL de la migración coincide con el esquema exportado por Room (comprobado por script). MigrationTest v7→v8 y v1→v8 escritas; en Windows no se pueden ejecutar (fallo conocido de androidx.sqlite), **pendiente de la CI de Linux** |
+| Generar y leer de vuelta códigos QR (texto, web, Wi-Fi, contacto, correo, teléfono, SMS, evento) | ✅ | QrCodesTest (10): lo generado lo vuelve a leer el lector de ZXing, con acentos y eñes |
+| Historial y favoritos de QR (sin duplicados, ajuste para no guardar, vaciar conserva favoritos, sin contenido en los registros) | ✅ | A2DataTest + captura 70 |
+| Pantalla del lector: escanear con la cámara real | ⏳ | Usa el mismo escáner de Play Services que Documentos (ya probado en el Redmi en versiones anteriores); **la pantalla nueva no se ha probado en el móvil** |
+| Generador de QR (pantalla, compartir imagen) | 🟡 | Captura 71 revisada; compartir la imagen **sin probar en el móvil** |
+| Calculadora, porcentajes, IVA, repartir y unidades | ✅ | CalculatorsTest (8) + capturas 72–74 |
+| Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | 🟡 | TimersTest + A2DataTest + captura 75; **el sonido del aviso con la app cerrada sin probar en el Redmi** |
+| QR desde fotos de la galería, monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
 

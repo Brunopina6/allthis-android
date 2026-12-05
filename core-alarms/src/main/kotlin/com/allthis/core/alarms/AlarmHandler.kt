@@ -133,6 +133,8 @@ internal object AlarmHandler {
         val hidden = tasksProtected(data, t)
         val uri = { a: String -> android.net.Uri.parse("allthis://$a/$taskId") }
         val extras: Intent.() -> Unit = { putExtra(AlarmContract.EXTRA_TASK_ID, taskId) }
+        // Temporizador (A2): abre Temporizadores y no ofrece «Posponer» (el temporizador y su aviso irían descuadrados).
+        val timer = t.ownerModule == ModuleIds.TIMERS
         val shown = AllThisNotifications.show(
             context,
             AllThisNotifications.Content(
@@ -140,11 +142,13 @@ internal object AlarmHandler {
                 title = if (hidden) "Recordatorio protegido" else t.title,
                 text = if (hidden) "Abre AllThis para ver el detalle" else listOfNotNull(placeText, t.notes.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Recordatorio" },
                 alarm = false, vibrate = true, soundUri = null,
-                contentIntent = AlarmContract.openApp(context, uri("tasks")) { putExtra(AlarmContract.EXTRA_OPEN_TASKS, true) },
+                contentIntent = if (timer) AlarmContract.openApp(context, uri("timers")) { putExtra("com.allthis.OPEN_MODULE", ModuleIds.TIMERS) }
+                    else AlarmContract.openApp(context, uri("tasks")) { putExtra(AlarmContract.EXTRA_OPEN_TASKS, true) },
                 actions = listOf(
                     AllThisNotifications.Action("Hecho", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_DONE, uri("taskdone"), extras)),
+                ) + (if (timer) emptyList() else listOf(
                     AllThisNotifications.Action("Posponer ${prefs.snoozeMinutes} min", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_SNOOZE, uri("tasksnooze"), extras)),
-                ) + if (nags) listOf(AllThisNotifications.Action("Dejar de insistir", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_PAUSE, uri("taskpause"), extras))) else emptyList(),
+                )) + if (nags) listOf(AllThisNotifications.Action("Dejar de insistir", AlarmContract.actionBroadcast(context, AlarmContract.ACTION_TASK_PAUSE, uri("taskpause"), extras))) else emptyList(),
                 hideOnLockScreen = prefs.hideSensitiveOnLockScreen,
                 modules = taskModules(t),
             ),

@@ -44,6 +44,8 @@ data class UserPrefs(
     val quietEnabled: Boolean = true,
     val quietStart: Int = 22 * 60,
     val quietEnd: Int = 8 * 60,
+    /** Guardar en el historial los códigos QR leídos (A2). Los creados solo se guardan si el usuario lo pide. */
+    val qrHistory: Boolean = true,
     /** Resumen diario (desactivado hasta que el usuario lo activa). */
     val summaryMorning: Boolean = false,
     val summaryMorningMinute: Int = 8 * 60,
@@ -73,6 +75,7 @@ class PreferencesRepository(private val context: Context) {
         val quietEnabled = booleanPreferencesKey("quiet_enabled")
         val quietStart = intPreferencesKey("quiet_start")
         val quietEnd = intPreferencesKey("quiet_end")
+        val qrHistory = booleanPreferencesKey("qr_history")
         val sumMorning = booleanPreferencesKey("summary_morning")
         val sumMorningMin = intPreferencesKey("summary_morning_minute")
         val sumEvening = booleanPreferencesKey("summary_evening")
@@ -100,6 +103,7 @@ class PreferencesRepository(private val context: Context) {
             quietEnabled = p[K.quietEnabled] ?: true,
             quietStart = p[K.quietStart] ?: (22 * 60),
             quietEnd = p[K.quietEnd] ?: (8 * 60),
+            qrHistory = p[K.qrHistory] ?: true,
             summaryMorning = p[K.sumMorning] ?: false,
             summaryMorningMinute = p[K.sumMorningMin] ?: (8 * 60),
             summaryEvening = p[K.sumEvening] ?: false,
@@ -159,6 +163,8 @@ class PreferencesRepository(private val context: Context) {
 
     suspend fun setSimpleMode(v: Boolean) = context.allThisPrefs.edit { it[K.simpleMode] = v }
     suspend fun setSimpleNodes(ids: List<String>) = context.allThisPrefs.edit { it[K.simpleNodes] = ids.joinToString(",") }
+    suspend fun setQrHistory(v: Boolean) = context.allThisPrefs.edit { it[K.qrHistory] = v }
+
     suspend fun setQuietHours(enabled: Boolean, start: Int, end: Int) = context.allThisPrefs.edit {
         it[K.quietEnabled] = enabled; it[K.quietStart] = start.coerceIn(0, 1439); it[K.quietEnd] = end.coerceIn(0, 1439)
     }

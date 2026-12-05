@@ -149,4 +149,18 @@ class HomeTilesTest {
                 assertTrue(node, n in NodeTree.usableChildren(NodeIds.AREA_AGENDA, emptySet()))
             }
     }
+
+    @Test fun nodosDeA2EstanEnHerramientasYAbrenSuPantalla() {
+        listOf("tools.qr" to ModuleIds.QR, "tools.qrgen" to ModuleIds.QRGEN, "tools.calc" to ModuleIds.CALC, "tools.timers" to ModuleIds.TIMERS)
+            .forEach { (node, module) ->
+                val n = NodeTree.byId(node)!!
+                assertEquals(node, NodeIds.AREA_TOOLS, n.parent)
+                assertEquals(node, module, n.target?.moduleId)
+                assertEquals(node, ":feature-tools", ModuleCatalog.byId(module)!!.gradleModule)
+                assertTrue(node, n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, emptySet()))
+            }
+        // Desactivar el lector oculta solo su subnodo, no el resto de herramientas.
+        val rest = NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.QR)).map { it.id }
+        assertFalse("tools.qr" in rest); assertTrue("tools.timers" in rest)
+    }
 }

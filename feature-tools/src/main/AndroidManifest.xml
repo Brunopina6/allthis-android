@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- Solo para compartir la imagen de un QR creado: carpeta temporal de la caché, permisos por URI. -->
+        <provider
+            android:name="com.allthis.feature.tools.ToolsFileProvider"
+            android:authorities="${applicationId}.tools"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/tools_file_paths" />
+        </provider>
+    </application>
+</manifest>

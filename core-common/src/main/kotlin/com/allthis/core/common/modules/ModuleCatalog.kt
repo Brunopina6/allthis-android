@@ -43,6 +43,10 @@ object ModuleIds {
     const val ERRANDS = "errands"
     const val ROUTINES = "routines"
     const val SUMMARY = "summary"
+    const val QR = "qrtools"
+    const val QRGEN = "qrgen"
+    const val CALC = "calc"
+    const val TIMERS = "timers"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -79,6 +83,11 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.LASTTIME, "NODE-ULT", "¿Cuándo fue la última vez?", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.ERRANDS, "NODE-GES", "Gestiones pendientes", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.SUMMARY, "NODE-RES", "Resumen diario", ":feature-planner", 8, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
+        // Ampliación A2 (Herramientas)
+        ModuleDescriptor(ModuleIds.QR, "NODE-QR", "Lector de códigos QR", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
+        ModuleDescriptor(ModuleIds.QRGEN, "NODE-QRG", "Generar códigos QR", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
+        ModuleDescriptor(ModuleIds.CALC, "NODE-CNV", "Calculadoras y conversores", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.TIMERS, "NODE-TMP", "Temporizadores", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

@@ -189,13 +189,19 @@ object NodeTree {
 
         // ---- Herramientas ----
         area(NodeIds.AREA_TOOLS, "AREA-HER", "Herramientas"),
-        sub("tools.qr", "NODE-QR", "Leer códigos QR", NodeIds.AREA_TOOLS, I, listOf("Vista previa antes de abrir nada"),
-            listOf("Códigos de barras", "Historial y favoritos", "Desde fotos", "Ajustes rápidos"), ModuleIds.DOCUMENTS, NodeTarget(ModuleIds.DOCUMENTS, "qr"), ":feature-documents", "0.2.0", listOf("system.scan")),
-        sub("tools.qrgen", "NODE-QRG", "Generar códigos QR", NodeIds.AREA_TOOLS, P, planned = listOf("Wi-Fi, contacto, web, evento")),
+        sub("tools.qr", "NODE-QR", "Leer códigos QR", NodeIds.AREA_TOOLS, I,
+            listOf("Vista previa antes de abrir nada", "QR y códigos de barras", "Historial y favoritos", "Contraseñas Wi-Fi ocultas", "Ver como QR y compartir"),
+            listOf("Desde fotos de la galería"), ModuleIds.QR, NodeTarget(ModuleIds.QR), ":feature-tools", "0.9.0", listOf("system.scan")),
+        sub("tools.qrgen", "NODE-QRG", "Generar códigos QR", NodeIds.AREA_TOOLS, I,
+            listOf("Web, Wi-Fi, texto y contacto", "Correo, teléfono, SMS y evento", "Compartir la imagen", "Guardar en el historial"),
+            moduleId = ModuleIds.QRGEN, target = NodeTarget(ModuleIds.QRGEN), gradle = ":feature-tools", version = "0.9.0", dependsOn = listOf("system.scan")),
         sub("tools.pdf", "NODE-PDF", "Herramientas PDF e imágenes", NodeIds.AREA_TOOLS, P, planned = listOf("Unir, dividir, comprimir", "Quitar ubicación de fotos")),
         sub("tools.translate", "NODE-TRD", "Traductor", NodeIds.AREA_TOOLS, P, planned = listOf("Texto, fotos y cámara sin conexión")),
-        sub("tools.calc", "NODE-CNV", "Calculadoras y conversores", NodeIds.AREA_TOOLS, P, planned = listOf("Científica, %, IVA, reparto", "Unidades y monedas")),
-        sub("tools.timers", "NODE-TMP", "Temporizadores", NodeIds.AREA_TOOLS, P, planned = listOf("Varios a la vez", "Pomodoro")),
+        sub("tools.calc", "NODE-CNV", "Calculadoras y conversores", NodeIds.AREA_TOOLS, I,
+            listOf("Calculadora básica y científica", "Porcentajes y descuentos", "IVA", "Repartir la cuenta", "Unidades (longitud, peso, volumen, temperatura, consumo…)"),
+            listOf("Monedas con tipos oficiales"), ModuleIds.CALC, NodeTarget(ModuleIds.CALC), ":feature-tools", "0.9.0"),
+        sub("tools.timers", "NODE-TMP", "Temporizadores", NodeIds.AREA_TOOLS, I, listOf("Varios a la vez", "Pomodoro", "Aviso con la app cerrada", "Pausar y +1 minuto"),
+            moduleId = ModuleIds.TIMERS, target = NodeTarget(ModuleIds.TIMERS), gradle = ":feature-tools", version = "0.9.0", dependsOn = listOf("system.alarms")),
         sub("tools.nfc", "NODE-NFC", "Etiquetas NFC", NodeIds.AREA_TOOLS, P, planned = listOf("Abrir una ficha al acercar el móvil")),
 
         // ---- Automatizaciones ----

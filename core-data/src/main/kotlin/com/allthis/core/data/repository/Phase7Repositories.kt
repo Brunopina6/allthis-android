@@ -37,7 +37,7 @@ private fun LocalDate.at(hour: Int): Long = atTime(LocalTime.of(hour, 0)).atZone
 private fun LocalDateTime.millis(): Long = atZone(zone()).toInstant().toEpochMilli()
 
 /** Aviso con dueño (se oculta si el módulo está protegido). Null si ya no hace falta: borra el anterior. */
-private suspend fun ownedReminder(
+internal suspend fun ownedReminder(
     tasks: TaskRepository, clock: Clock, owner: String, existing: Long?, dueAt: Long?, title: String, notes: String, demo: Boolean,
 ): Long? {
     if (dueAt == null) { existing?.let { tasks.delete(it) }; return null }

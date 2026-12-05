@@ -65,6 +65,6 @@ class SettingsViewModel(private val data: AllThisData = AllThisData.get) : ViewM
         if (i >= 0 && i != j) { order.removeAt(i); order.add(j, id); data.prefs.setTileOrder(order) }
     }
     fun loadDemo() = viewModelScope.launch { data.demo.seed(); message.value = "Datos de ejemplo añadidos" }
-    fun removeDemo() = viewModelScope.launch { data.demo7.removeDemo(); data.demo6.removeDemo(); data.demo.removeDemo(); data.demo4.removeDemo(); data.demo5.removeDemo(); message.value = "Datos de ejemplo eliminados" }
+    fun removeDemo() = viewModelScope.launch { data.demoA2.removeDemo(); data.demo7.removeDemo(); data.demo6.removeDemo(); data.demo.removeDemo(); data.demo4.removeDemo(); data.demo5.removeDemo(); message.value = "Datos de ejemplo eliminados" }
     fun rescheduleAll() = viewModelScope.launch { data.scheduler.rescheduleAll(); refreshDiagnostics(); message.value = "Alarmas reprogramadas" }
 }

@@ -124,7 +124,7 @@ class DailySummaryBuilder(
     }
 
     companion object {
-        private val OWN_SECTIONS = setOf(ModuleIds.ERRANDS, ModuleIds.LASTTIME, ModuleIds.ROUTINES)
+        private val OWN_SECTIONS = setOf(ModuleIds.ERRANDS, ModuleIds.LASTTIME, ModuleIds.ROUTINES, ModuleIds.TIMERS)
 
         /** Texto corto para la notificación: el primer elemento de cada apartado. */
         fun short(blocks: List<SummaryBlock>): String =

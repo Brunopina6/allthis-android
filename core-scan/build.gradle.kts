@@ -19,4 +19,6 @@ dependencies {
     // Escáner de documentos y de códigos: interfaz de Google Play Services, sin permiso de cámara en AllThis.
     implementation(libs.mlkit.document.scanner)
     implementation(libs.mlkit.code.scanner)
+    // Generar códigos QR en el propio móvil.
+    implementation(libs.zxing.core)
 }

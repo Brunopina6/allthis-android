@@ -1,5 +1,43 @@
 # Changelog
 
+## 0.9.0-a2 – 2026-12-05
+Bloque A2 de la ampliación (Herramientas sin conexión). Todo funciona en el móvil, sin red ni servicios de pago.
+- Base de datos v8 (migración 7→8 no destructiva, solo tablas nuevas): `qr_history` y `tool_timers`. Ambas entran en las copias de seguridad.
+- Nuevo módulo **`feature-tools`** con cuatro subnodos de Herramientas.
+- **Lector de códigos QR** (NODE-QR):
+  - QR y códigos de barras, con historial y favoritos, filtros (todo, favoritos, leídos, creados) y búsqueda;
+  - poner nombre a un código, «Ver como QR» y compartir la imagen;
+  - las contraseñas Wi-Fi se muestran ocultas y se copian como dato sensible;
+  - nunca se abre nada sin confirmar (solo enlaces http/https);
+  - ajuste para no guardar los códigos leídos; «Vaciar historial» conserva los favoritos;
+  - también guarda en el historial lo leído desde Documentos.
+- **Crear códigos QR** (NODE-QRG):
+  - tipos: web, Wi-Fi, texto, contacto (vCard), correo, teléfono, SMS y evento;
+  - vista previa al momento y avisos si faltan datos;
+  - se puede compartir como imagen PNG o guardar en el historial;
+  - generado en el móvil con ZXing core (Apache 2.0); solo se aceptan enlaces http/https.
+- **Calculadoras y conversores** (NODE-CNV):
+  - calculadora básica y científica (paréntesis, potencias, %, raíces, trigonometría en grados o radianes, logaritmos), con su propio analizador, sin eval;
+  - porcentajes y descuentos;
+  - IVA del 21, 10, 4 y 0 %, desde la base o desde el total;
+  - repartir la cuenta, con propina y céntimos que cuadran exactos;
+  - unidades: longitud, peso, volumen, superficie, velocidad, temperatura, datos, tiempo y consumo (l/100 km, km/l, mpg).
+- **Temporizadores** (NODE-TMP):
+  - varios a la vez y pomodoro (concentración, descanso y descanso largo por rondas);
+  - pausar, +1 minuto y reiniciar;
+  - al terminar avisa el nodo de alarmas aunque la app esté cerrada (tarea con dueño). El aviso abre Temporizadores, no ofrece «Posponer», y «Hecho» lo da por terminado sin dejar tareas sueltas en Recordatorios;
+  - advierte si faltan el permiso de notificaciones o el de alarmas exactas.
+- Añadir rápido: «Leer código QR» abre el nuevo lector y hay un acceso nuevo a «Temporizador».
+- Copias de seguridad: corregido que en Windows (pruebas) las fotos se quedaran fuera por el separador de rutas. En Android no cambia nada.
+- Pruebas nuevas:
+  - QrCodesTest (10, con lectura de vuelta del QR generado);
+  - CalculatorsTest (8);
+  - TimersTest (2);
+  - A2DataTest (11, con base de datos real);
+  - 1 del árbol;
+  - MigrationTest v7→v8 y v1→v8 (se ejecutan en la CI de Linux);
+  - A2ScreenshotTest (6 capturas, 70–75).
+
 ## 0.8.0-a1 – 2026-12-05
 Bloque A1 de la ampliación (Agenda y base de uso). Todo funciona en el móvil, sin cuentas ni servicios de pago.
 - Base de datos v7 (migración 6→7 no destructiva): tablas nuevas para «última vez», gestiones y rutinas, y columnas de insistencia en las tareas. Todo entra en las copias de seguridad y en el buscador.

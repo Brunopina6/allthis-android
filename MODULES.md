@@ -36,6 +36,7 @@
 | core-ai (NODE-AI) | Android | Motor LiteRT-LM, catálogo y descarga de modelos, asistente (organizar, preguntar, mi día) | Implementado; motor real sin probar en dispositivo |
 | feature-ai (NODE-AI) | Feature | Pantalla de IA local: consentimiento, modelos, organizar, preguntar, mi día | Implementado |
 | feature-planner (NODE-RUT, NODE-GES, NODE-ULT, NODE-RES) | Feature | Agenda ampliada (A1): rutinas, gestiones pendientes, «¿cuándo fue la última vez?» y resumen diario | Implementado |
+| feature-tools (NODE-QR, NODE-QRG, NODE-CNV, NODE-TMP) | Feature | Herramientas (A2): lector QR con historial, generador QR, calculadoras y conversores, temporizadores y pomodoro. Depende de core-scan (servicio), nunca de otro feature | Implementado |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Nodos principales en Inicio (0.7.1)

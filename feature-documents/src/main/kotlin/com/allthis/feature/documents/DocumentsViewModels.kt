@@ -115,6 +115,11 @@ class DocumentsViewModel(private val data: AllThisData = AllThisData.get) : View
         _opened.value = data.documents.createLink(u, title)
     }
 
+    /** Toda lectura pasa al historial de códigos (Herramientas › Lector QR), si el usuario no lo ha desactivado. */
+    fun recordQr(r: QrResult) = viewModelScope.launch {
+        runCatching { data.qrHistory.record(r.raw, r.kind.name, r.format, com.allthis.core.data.model.QrSource.SCAN) }
+    }
+
     fun saveQr(r: QrResult) = viewModelScope.launch {
         val url = r.safeUrl
         if (url != null) { data.documents.createLink(url, "", DocumentCategory.LINKS); _message.value = "Enlace guardado en Archivos" }

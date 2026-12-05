@@ -147,6 +147,18 @@ object AllThisIcons {
     val Inventory = Icons.Outlined.Inventory2
     val Delivery = Icons.Outlined.LocalShipping
     val Warranty = Icons.Outlined.VerifiedUser
+    // A2: herramientas
+    val Timer = Icons.Outlined.Timer
+    val Play = Icons.Outlined.PlayArrow
+    val Pause = Icons.Outlined.Pause
+    val QrCreate = Icons.Outlined.QrCode2
+    val Wifi = Icons.Outlined.Wifi
+    val Contact = Icons.Outlined.ContactPage
+    val Mail = Icons.Outlined.Mail
+    val Phone = Icons.Outlined.Phone
+    val Sms = Icons.Outlined.Sms
+    val Swap = Icons.Outlined.SwapVert
+    val Tools = Icons.Outlined.HomeRepairService
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

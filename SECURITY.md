@@ -19,6 +19,13 @@
 - **IA local (0.7.0):** desactivada hasta que el usuario da su consentimiento. Todo el proceso es en el móvil (LiteRT-LM); no hay ninguna API remota. El modelo se descarga de una revisión fija de Hugging Face y se rechaza si su SHA-256 no coincide. «Preguntar» usa el buscador local y nunca pasa al modelo datos de módulos protegidos sin desbloquear. No se guardan preguntas ni respuestas; los diagnósticos solo registran contadores y tiempos.
 - Si el teléfono deja de tener bloqueo de pantalla, AllThis **no deja al usuario fuera de sus datos**: avisa y desactiva la protección.
 - Ventana segura opcional (FLAG_SECURE): oculta la app en Recientes y bloquea capturas.
+- **Herramientas (A2, 0.9.0):**
+  - El historial de QR solo guarda el texto del código; el registro de diagnóstico no guarda su contenido.
+  - Las contraseñas Wi-Fi se muestran ocultas y se copian marcadas como sensibles (Android no las enseña en la vista previa del portapapeles).
+  - Riesgo conocido: esas contraseñas quedan en la base de datos sin cifrado propio hasta SQLCipher (fase 8). Se puede no guardar las lecturas desde el ajuste del lector.
+  - El generador solo acepta enlaces http/https.
+  - La imagen del QR para compartir se escribe en una carpeta temporal de la caché (`qr-share/`) y se expone solo con un FileProvider propio y permiso temporal.
+  - Los temporizadores usan el mismo sistema de avisos que los recordatorios.
 
 - **Salud (fase 6):** solo local; se recomienda protegerla con huella (la app lo sugiere pero nunca cambia el ajuste sola). Los avisos de toma y de citas se ocultan si Salud está protegida y bloqueada. El buscador solo indexa títulos (no notas) y se oculta con el módulo bloqueado. El registro de diagnóstico no guarda nombres de medicamentos. AllThis no da consejos médicos ni calcula dosis.
 - **Exportar inventario (fase 6):** el CSV se guarda donde elija el usuario (selector del sistema); los textos que empiezan por = + - @ se neutralizan para que una hoja de cálculo no los ejecute como fórmula.

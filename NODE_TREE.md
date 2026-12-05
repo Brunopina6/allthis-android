@@ -10,7 +10,7 @@ La fuente única es [`NodeTree.kt`](core-common/src/main/kotlin/com/allthis/core
 - **Inicio solo muestra áreas.** Un área aparece si tiene algún subnodo disponible con su módulo activado. Si todos sus subnodos abren la misma pantalla (Trabajo, Finanzas, Salud…), el acceso entra directo; si no, abre la pantalla del área.
 - **Fijar.** Desde la pantalla del área, la chincheta fija un subnodo en Inicio (p. ej. Gasolineras), que abre directamente su pestaña. La preferencia es `pinned_nodes`, va en las copias, y quitar un fijado no toca ningún dato.
 - **Activar y desactivar.** Se sigue haciendo por nodo de `ModuleCatalog` (Ajustes › Módulos, ahora agrupado por área). Desactivar oculta todos los subnodos de ese módulo y nunca borra datos. La protección con huella también sigue por módulo.
-- **La jerarquía es funcional, no de Gradle.** Varios subnodos pueden vivir en el mismo módulo Gradle (las cuatro pestañas de `feature-mobility`), y un módulo puede alimentar a dos áreas (el lector QR vive en `feature-documents` pero cuelga de Herramientas). Sigue vigente la regla de módulos: ningún `feature-*` depende de otro.
+- **La jerarquía es funcional, no de Gradle.** Varios subnodos pueden vivir en el mismo módulo Gradle (las cuatro pestañas de `feature-mobility`), y un módulo puede alimentar a dos áreas (Documentos también abre el escáner QR, y lo leído va al historial del lector de Herramientas). Sigue vigente la regla de módulos: ningún `feature-*` depende de otro.
 - **Servicios compartidos.** OCR, mapas, alarmas, ubicación, búsqueda, IA, copias y seguridad son un único servicio para todos. Un dato tiene una sola fuente: por ejemplo, el repostaje enlaza con el gasto del banco en vez de duplicarlo.
 - **Nada simulado.** Los subnodos `PLANNED` salen como «Pronto» en la pantalla del área: no abren nada ni se pueden fijar. Un área sin nada disponible (Viajes, Correo) no sale en Inicio.
 - **Diagnóstico.** Ajustes › Diagnóstico muestra el árbol: por cada subnodo, su código, ON/OFF/PREVISTO, versión, errores recientes y permisos que faltan. Los errores se cuentan con su código y con el de su módulo, y el registro no guarda textos del usuario.
@@ -85,8 +85,11 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ⏳ **Limpieza de publicidad** NODE-MLI: primero modo simulación; solo mueve a la papelera del proveedor y nunca borra definitivamente.
 
 ### Herramientas (AREA-HER)
-- ✅ **Leer códigos QR** NODE-QR (`documents`, `qr`): vista previa antes de abrir. ⏳ Códigos de barras, historial, desde fotos.
-- ⏳ **Generar QR** NODE-QRG · ⏳ **PDF e imágenes** NODE-PDF · ⏳ **Traductor** NODE-TRD · ⏳ **Calculadoras y conversores** NODE-CNV · ⏳ **Temporizadores** NODE-TMP · ⏳ **Etiquetas NFC** NODE-NFC.
+- ✅ **Leer códigos QR** NODE-QR (`qrtools`, `:feature-tools`, 0.9.0): vista previa antes de abrir, QR y códigos de barras, historial y favoritos, contraseñas Wi-Fi ocultas, «Ver como QR». ⏳ Desde fotos de la galería. (El lector de Documentos sigue y también guarda en este historial.)
+- ✅ **Generar códigos QR** NODE-QRG (`qrgen`): web, Wi-Fi, texto, contacto, correo, teléfono, SMS y evento; compartir imagen; guardar en el historial.
+- ✅ **Calculadoras y conversores** NODE-CNV (`calc`): básica y científica, porcentajes, IVA, repartir la cuenta, unidades. ⏳ Monedas con tipos oficiales.
+- ✅ **Temporizadores** NODE-TMP (`timers`): varios a la vez, pomodoro, aviso con la app cerrada (depende de NODE-ALM).
+- ⏳ **PDF e imágenes** NODE-PDF · ⏳ **Traductor** NODE-TRD · ⏳ **Etiquetas NFC** NODE-NFC.
 
 ### Automatizaciones (AREA-AUT)
 - ✅ **Lugares y avisos por ubicación** NODE-LOC (`places`).
