@@ -333,6 +333,8 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
                         applyData(hashing) {
                             // Se comprueba dentro de la transacción: si no coincide, no se aplica nada.
                             if (hashing.hex() != exp!!.sha256) throw BackupException("La copia cambió durante la restauración")
+                            // Cada tabla debe tener tantas filas como dice el índice de la copia; si no, no se aplica nada.
+                            verifyCounts(manifest)
                         }
                         committed = true
                         File(staging, COMMITTED).writeText(manifest.createdAt.toString())
@@ -403,6 +405,18 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
         }
         staging.deleteRecursively()
         oldDir.deleteRecursively()
+    }
+
+/** Comprueba, dentro de la transacción de restauración, que cada tabla tiene las filas que indica la copia. */
+    private fun verifyCounts(manifest: BackupManifest) {
+        val db = data.database.openHelper.writableDatabase
+        val wrong = manifest.tables.filter { (t, _) -> t in TABLES }.mapNotNull { (t, expected) ->
+            val got = db.query("SELECT COUNT(*) FROM `$t`").use { c -> if (c.moveToFirst()) c.getInt(0) else -1 }
+            if (got != expected) "$t ($got de $expected)" else null
+        }
+        if (wrong.isNotEmpty()) {
+            throw BackupException("La copia no se ha podido restaurar entera (${wrong.size} tipos de datos incompletos); no se ha cambiado nada")
+        }
     }
 
     /** Sustituye las tablas dentro de una transacción. [beforeCommit] puede abortarla lanzando una excepción. */

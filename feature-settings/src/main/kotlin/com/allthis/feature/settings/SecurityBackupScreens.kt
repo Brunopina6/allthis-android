@@ -193,7 +193,7 @@ fun BackupScreen(onBack: () -> Unit, restoreLocal: Boolean = false, vm: BackupVi
                 NavRow(AllThisIcons.Restore, "Restaurar desde un archivo…", "Copia .allthis de este u otro teléfono", AllThisColors.PeachContainer, AllThisColors.Peach) { openLauncher.launch(arrayOf("*/*")) }
                 local?.let { l ->
                     HorizontalDivider(color = AllThisColors.Outline)
-                    NavRow(AllThisIcons.Restore, "Restaurar la copia interna", "Del ${formatWhen(l.createdAt)} · ${formatBytes(l.sizeBytes)}", AllThisColors.TealContainer, AllThisColors.Teal) {
+                    NavRow(AllThisIcons.Restore, "Restaurar la última copia de este móvil", "Hecha el ${formatWhen(l.createdAt)} · ${formatBytes(l.sizeBytes)}", AllThisColors.TealContainer, AllThisColors.Teal) {
                         vm.startRestore(RestoreSource.Local(l.file))
                     }
                 }
@@ -244,6 +244,9 @@ private fun PasswordForm(onSave: (String, String) -> String?, onCancel: (() -> U
 private fun ManifestSummary(m: BackupManifest) {
     val parts = listOf(
         "events" to "acontecimientos", "tasks" to "tareas", "notes" to "notas", "documents" to "documentos", "inbox_items" to "ideas en la bandeja",
+        "family_members" to "personas de la familia", "family_event_links" to "fechas familiares", "fin_transactions" to "movimientos",
+        "work_days" to "días de trabajo", "vehicles" to "vehículos", "shopping_items" to "productos de la compra", "health_meds" to "medicamentos",
+        "home_items" to "cosas del hogar", "orders" to "pedidos", "routines" to "rutinas", "qr_history" to "códigos QR",
     ).mapNotNull { (t, label) -> m.count(t).takeIf { it > 0 }?.let { "$it $label" } }
     Text("Copia del ${formatWhen(m.createdAt)}", style = MaterialTheme.typography.titleMedium)
     Text(

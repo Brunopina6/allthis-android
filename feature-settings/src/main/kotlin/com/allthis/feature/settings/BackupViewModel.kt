@@ -127,14 +127,17 @@ class BackupViewModel(private val data: AllThisData = AllThisData.get) : ViewMod
         _busy.value = "Exportando copia cifrada…"
         try {
             withContext(Dispatchers.IO) {
+                // La misma copia queda también como «última copia de este móvil»: exportar y restaurar nunca usan copias distintas.
+                AutoBackup.perform(data, engine, repo)
+                val local = AutoBackup.latestLocal(ctx) ?: throw BackupException("No se pudo crear la copia")
                 val out = ctx.contentResolver.openOutputStream(uri, "w") ?: throw BackupException("No se pudo escribir en ese destino")
-                out.buffered(64 * 1024).use { engine.export(it, BackupKey.Password(pwd.toCharArray())) { p -> _busy.value = "Exportando… ${(p.fraction * 100).toInt()} %" } }
+                out.buffered(64 * 1024).use { o -> local.file.inputStream().use { it.copyTo(o, 64 * 1024) } }
             }
             _message.value = "Copia exportada. Guárdala junto a tu contraseña de recuperación (por separado)"
         } catch (e: Exception) {
             runCatching { DocumentsContract.deleteDocument(ctx.contentResolver, uri) }
             _message.value = (e as? BackupException)?.message ?: "No se pudo exportar la copia"
-        } finally { _busy.value = null }
+        } finally { _busy.value = null; refresh() }
     }
 
     fun startRestore(source: RestoreSource) { _restore.value = RestoreState.AskPassword(source) }

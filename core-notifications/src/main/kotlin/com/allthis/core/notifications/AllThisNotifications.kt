@@ -39,6 +39,8 @@ object AllThisNotifications {
         val category: String = NotificationCompat.CATEGORY_REMINDER,
         /** Módulos de los que depende el contenido: si luego se protege alguno, la notificación ya visible se oculta. */
         val modules: List<String> = emptyList(),
+        /** Texto en la pantalla de bloqueo cuando se oculta el contenido; si es null, uno genérico según el tipo. */
+        val publicText: String? = null,
     )
 
     /** Extras guardados en cada notificación para poder ocultarla después (no contienen datos del usuario). */
@@ -104,7 +106,7 @@ object AllThisNotifications {
             .setSmallIcon(R.drawable.ic_stat_allthis)
             .setColor(SAGE)
             .setContentTitle("AllThis")
-            .setContentText(if (c.alarm) "Alarma de un acontecimiento" else "Tienes un aviso")
+            .setContentText(c.publicText ?: if (c.alarm) "Alarma de un acontecimiento" else "Tienes un aviso")
             .build()
         val b = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_stat_allthis)

@@ -106,3 +106,15 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **Probado automáticamente:** QrImageReaderTest 5/5, QrCodesTest 10/10 y NodeTreeTest 9/9. El resto de la batería en verde salvo MigrationTest, el fallo conocido de Windows.
 - **Probado visualmente:** captura 70 regenerada y revisada.
 - **Probado en dispositivo real:** no; el Redmi se desconectó a las 11:20.
+
+### 0.9.3 (5-dic, mediodía): copias y sonido de los temporizadores, a partir de lo que vio el propietario
+- **Lo que vio el propietario:**
+  - el temporizador de prueba de las 11:10 no se oyó;
+  - tras hacer una copia y restaurar, no volvieron los cumpleaños de Familia (en la app real 0.6.0).
+- **Sonido:** el aviso de fin usaba el canal de recordatorios (sonido de notificación, que no suena en silencio). Ahora usa el canal de alarmas (USAGE_ALARM) y suena hasta «Hecho». Probado automáticamente con 2 pruebas nuevas en ProtectedNotificationsTest; los recordatorios normales siguen igual. **Sin probar en el Redmi.**
+- **Copias:**
+  - las tablas de Familia sí estaban en la copia desde 0.6.0; una prueba nueva confirma que persona, cumpleaños y avisos se restauran completos;
+  - causa más probable: «Exportar copia…» no actualizaba la copia interna, y «Restaurar la copia interna» devolvía una anterior;
+  - corregido: exportar actualiza también la copia del móvil, el resumen enseña más tipos de datos y la restauración comprueba los recuentos de cada tabla antes de confirmar. **Sin confirmar con el propietario qué botón usó.**
+- **La app real sigue en 0.6.0** y no recibe estos arreglos sin una versión firmada con la clave de pruebas, que no está en este PC. Para recuperar los cumpleaños puede usar «Deshacer la última restauración» en Copias de seguridad.
+- **Pruebas:** batería completa en Windows en verde salvo MigrationTest, el fallo conocido. BackupEngineTest 8/8 y ProtectedNotificationsTest 5/5.

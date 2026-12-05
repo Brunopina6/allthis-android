@@ -134,6 +134,8 @@ internal object AlarmHandler {
         val uri = { a: String -> android.net.Uri.parse("allthis://$a/$taskId") }
         val extras: Intent.() -> Unit = { putExtra(AlarmContract.EXTRA_TASK_ID, taskId) }
         // Temporizador (A2): abre Temporizadores y no ofrece «Posponer» (el temporizador y su aviso irían descuadrados).
+        // Suena como una alarma (canal de alarmas, también con el móvil en silencio) y sigue sonando hasta «Hecho»:
+        // con el canal de recordatorios no se oyó en el Redmi (5-dic).
         val timer = t.ownerModule == ModuleIds.TIMERS
         val shown = AllThisNotifications.show(
             context,
@@ -141,7 +143,8 @@ internal object AlarmHandler {
                 id = AlarmContract.notificationIdForTask(taskId),
                 title = if (hidden) "Recordatorio protegido" else t.title,
                 text = if (hidden) "Abre AllThis para ver el detalle" else listOfNotNull(placeText, t.notes.takeIf { it.isNotBlank() }).joinToString(" · ").ifEmpty { "Recordatorio" },
-                alarm = false, vibrate = true, soundUri = null,
+                alarm = timer, vibrate = true, soundUri = null,
+                publicText = if (timer) "Ha terminado un temporizador" else null,
                 contentIntent = if (timer) AlarmContract.openApp(context, uri("timers")) { putExtra("com.allthis.OPEN_MODULE", ModuleIds.TIMERS) }
                     else AlarmContract.openApp(context, uri("tasks")) { putExtra(AlarmContract.EXTRA_OPEN_TASKS, true) },
                 actions = listOf(

@@ -292,4 +292,24 @@ class BackupEngineTest {
             c.moveToFirst(); assertTrue("el título de la bóveda sigue cifrado tras restaurar", c.getString(0).startsWith("enc1:"))
         }
     }
+
+    /** Caso visto por el propietario (5-dic): tras restaurar no aparecían los cumpleaños de Familia. Datos ficticios. */
+    @Test fun `familia con cumpleanos se restaura completa`(): Unit = runBlocking {
+        val id = data.family.saveMember(com.allthis.core.data.model.FamilyMember(name = "Prima Prueba", birthDate = java.time.LocalDate.of(1990, 3, 14)))
+        val before = data.family.observeMembers().first().single()
+        val eventId = before.birthdayEventId!!
+        assertEquals("Cumpleaños de Prima Prueba", data.events.get(eventId)!!.title)
+        val backup = export()
+        val manifest = engine.inspect({ backup.inputStream() }, pwd)
+        assertEquals(1, manifest.count("family_members"))
+        assertEquals(1, manifest.count("family_event_links"))
+        wipeAndReplaceWithOtherData()
+        engine.restore({ backup.inputStream() }, pwd)
+        val after = data.family.observeMembers().first().single()
+        assertEquals(id, after.id)
+        assertEquals(java.time.LocalDate.of(1990, 3, 14), after.birthDate)
+        assertEquals(eventId, after.birthdayEventId)
+        assertEquals("Cumpleaños de Prima Prueba", data.events.get(eventId)!!.title)
+        assertEquals(2, data.events.getAlerts(eventId).size)
+    }
 }

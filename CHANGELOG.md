@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.3 – 2026-12-05
+Correcciones a partir de lo que vio el propietario en el Redmi.
+- **Copias de seguridad:**
+  - «Exportar copia…» también actualiza la copia del móvil. Así «Restaurar la última copia de este móvil» ya no puede devolver una copia más antigua que la exportada; probablemente por eso no volvieron los cumpleaños de Familia.
+  - Antes de restaurar, el resumen incluye personas de la familia, fechas familiares, movimientos, días de trabajo, vehículos, compra, medicamentos, hogar, pedidos, rutinas y códigos QR, además de la fecha de la copia.
+  - Al restaurar, se comprueba que cada tipo de datos tenga tantos registros como la copia. Si falta alguno, no se cambia nada y se avisa.
+  - Prueba nueva: una persona con cumpleaños, su cuenta atrás y sus avisos se restauran completos.
+- **Temporizadores:** el aviso de fin suena como una alarma (canal «Alarmas sonoras», también con el móvil en silencio) y sigue sonando hasta pulsar «Hecho». En la pantalla de bloqueo dice «Ha terminado un temporizador». Antes usaba el canal de recordatorios y en el Redmi no se oyó.
+
 ## 0.9.2-a2b – 2026-12-05
 - **Leer un código desde una foto** (lector de QR › «Desde una foto»):
   - usa el selector de fotos de Android, sin permisos de almacenamiento;

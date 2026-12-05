@@ -129,4 +129,28 @@ class ProtectedNotificationsTest {
         val own = data.tasks.save(TaskItem(title = "Llamar al taller ficticio", kind = TaskKind.TASK))
         assertFalse(data.tasks.observeTasks().first().first { it.id == own }.masked)
     }
+
+    /** El aviso de un temporizador suena como una alarma: en el Redmi, con el canal de recordatorios, no se oyó (5-dic). */
+    @Test fun `el fin de un temporizador suena por el canal de alarmas hasta pulsar Hecho`(): Unit = runBlocking {
+        val id = data.timers.save(com.allthis.core.data.model.ToolTimer(label = "Pasta Ficticia", durationSec = 60))
+        data.timers.start(id)
+        val taskId = data.timers.get(id)!!.taskId!!
+        AlarmHandler.showTask(ctx, taskId, null)
+        val n = shown(AlarmContract.notificationIdForTask(taskId))!!
+        assertEquals(AllThisNotifications.CHANNEL_ALARMS, n.channelId)
+        assertEquals(NotificationCompat.CATEGORY_ALARM, n.category)
+        assertTrue("debe seguir sonando hasta atenderlo", n.flags and Notification.FLAG_INSISTENT != 0)
+        assertEquals(listOf("Hecho"), n.actions.map { it.title.toString() })
+        assertEquals("Ha terminado un temporizador", n.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        val ch = nm.getNotificationChannel(AllThisNotifications.CHANNEL_ALARMS)
+        assertEquals(android.media.AudioAttributes.USAGE_ALARM, ch.audioAttributes.usage)
+    }
+
+    @Test fun `un recordatorio normal sigue por el canal de recordatorios`(): Unit = runBlocking {
+        val id = data.tasks.save(TaskItem(title = "Recordatorio Ficticio", kind = TaskKind.REMINDER, dueAt = now + 60_000, hasTime = true, notify = true))
+        AlarmHandler.showTask(ctx, id, null)
+        val n = shown(AlarmContract.notificationIdForTask(id))!!
+        assertEquals(AllThisNotifications.CHANNEL_REMINDERS, n.channelId)
+        assertEquals(0, n.flags and Notification.FLAG_INSISTENT)
+    }
 }
