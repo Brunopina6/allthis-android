@@ -70,7 +70,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Google Drive API / OAuth | 🟡 | Implementado en 0.9.4. 5-dic: proyecto `allthis-516813` publicado en producción, cliente Android solo para `com.allthis.app.debug`; falta el de `com.allthis.app` y probar subida y restauración reales |
 | DB v4 y migración 3→4 | ✅ | MigrationTest |
 | Finanzas: movimientos, categorías, clasificación aprendida, duplicados | ✅ | MoneyAndNotificationsTest, Phase4DataTest |
-| Detección por avisos (Kutxabank, KutxabankPay, Google Wallet, genérico) | 🟡 | Analizadores y servicio probados en JVM; 0.9.5: aviso «Gasto anotado», preselección de apps, «Probar un aviso», sugerencia en Finanzas (CaptureNoticeTest, NotificationTesterTest). **Formatos sin verificar con avisos reales** |
+| Detección por avisos (Kutxabank, KutxabankPay, Google Wallet, genérico) | 🟡 | Analizadores y servicio probados en JVM; 0.9.5: aviso «Gasto anotado», preselección de apps, «Probar un aviso», sugerencia en Finanzas (CaptureNoticeTest, NotificationTesterTest). En el Redmi (5-dic, ADB por Wi-Fi) «Probar un aviso» lee bien un aviso ficticio de Wallet (importe, comercio, tarjeta). **Formatos sin verificar con avisos reales** |
 | Gráficos y estadísticas | 🟡 | CalculationsTest + capturas 28 |
 | Presupuestos con cápsulas animadas y alertas | ✅ | Phase4DataTest + captura 30 |
 | Tickets con OCR, historial y comparación de precios | 🟡 | OcrParsersTest + captura 31; OCR real sin dispositivo |
