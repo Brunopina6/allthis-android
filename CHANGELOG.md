@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.5 – 2026-12-05
+- **Pagos con el móvil en Finanzas (NODE-BNK):**
+  - Finanzas › Resumen sugiere «¿Pagas con el móvil?» con un botón «Activarlo» (se puede cerrar con «Ahora no»);
+  - al dar el consentimiento, Google Wallet y Kutxabank/KutxabankPay quedan marcados solos si están instalados (se pueden desmarcar);
+  - aviso discreto, sin vibración, cada vez que se anota un movimiento: «Gasto anotado: 4,80 € · Mercadona — Ya está en Finanzas y en tus gráficos». También avisa si falta el comercio o si parece una compra repetida. Si Finanzas está protegido, no muestra importes ni comercios. Se puede desactivar;
+  - «Probar un aviso»: pega el título y el texto de un aviso real y AllThis dice qué anotaría, sin guardar nada. Sirve para comprobar el formato de tu banco.
+  - El formato real de los avisos de Google Wallet y Kutxabank sigue **sin verificar con avisos reales**.
+- **Google Drive:** AllThis está registrada en Google Cloud y **publicada** (en producción). Ya no sale «Acceso bloqueado» para cuentas que no sean de prueba. Web pública con política de privacidad y condiciones: https://brunopina6.github.io/.
+
 ## 0.9.4 – 2026-12-05
 - **Copias en Google Drive (nodo nuevo NODE-NUB, `core-cloud`):**
   - en Copias de seguridad › Google Drive, «Conectar con Google» pide permiso con la pantalla de Google (AllThis nunca ve tu contraseña);

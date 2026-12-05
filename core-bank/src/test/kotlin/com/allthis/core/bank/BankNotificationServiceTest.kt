@@ -107,12 +107,13 @@ class BankNotificationServiceTest {
 
     @Test fun repeated_notification_counts_once(): Unit = runBlocking {
         settings.setEnabled(true, now); settings.setPackage(kutxa, true)
+        val before = settings.current().captured // los contadores se guardan entre pruebas
         val s = service()
         s.handle(raw("Compra en FARMACIA PRUEBA por 7,20 EUR", key = "same"))
         s.handle(raw("Compra en FARMACIA PRUEBA por 7,20 EUR", key = "same"))
         val l = data.finance.observeTransactions().first()
         assertEquals(1, l.size)
         assertEquals(TxStatus.CONFIRMED, l.single().status)
-        assertEquals(1, settings.current().captured)
+        assertEquals(before + 1, settings.current().captured)
     }
 }

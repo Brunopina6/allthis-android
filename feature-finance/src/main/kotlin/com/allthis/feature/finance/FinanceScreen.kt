@@ -55,6 +55,7 @@ import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.EventPalettes
+import kotlinx.coroutines.launch
 import com.allthis.core.finance.FinanceStats
 import com.allthis.core.finance.Money
 import com.allthis.core.finance.TxStatus
@@ -89,6 +90,12 @@ fun FinanceScreen(actions: FinanceActions, target: FinanceTarget? = null, vm: Fi
     val busy by vm.busy.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(FinTab.OVERVIEW) }
     var bank by rememberSaveable { mutableStateOf(false) }
+    // Sugerencia de activar la detección de pagos (se oculta al activarla o al cerrarla).
+    val bankContext = androidx.compose.ui.platform.LocalContext.current
+    val bankSettings = remember { com.allthis.core.bank.BankNotificationSettings(bankContext.applicationContext) }
+    val bankPrefs by bankSettings.prefs.collectAsStateWithLifecycle(com.allthis.core.bank.BankDetectionPrefs(tipDismissed = true))
+    val bankScope = androidx.compose.runtime.rememberCoroutineScope()
+    val showBankTip = !bankPrefs.enabled && !bankPrefs.tipDismissed
     var editTx by remember { mutableStateOf<FinTransaction?>(null) }
     var loanId by rememberSaveable { mutableStateOf<Long?>(null) }
     var subscriptionId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -145,7 +152,7 @@ fun FinanceScreen(actions: FinanceActions, target: FinanceTarget? = null, vm: Fi
             }
             LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 when (tab) {
-                    FinTab.OVERVIEW -> overview(state, onAdd = { editTx = newTx() }, onBank = { bank = true }, onDemoHint = {}, vm = vm)
+                    FinTab.OVERVIEW -> overview(state, onAdd = { editTx = newTx() }, onBank = { bank = true }, onDemoHint = {}, vm = vm, bankTip = showBankTip, onDismissBankTip = { bankScope.launch { bankSettings.dismissTip() } })
                     FinTab.MOVES -> moves(state, onEdit = { editTx = it }, onAdd = { editTx = newTx() }, vm = vm)
                     FinTab.BUDGETS -> budgetsTab(state, vm)
                     FinTab.RECEIPTS -> receiptsTab(state, vm, busy, onOpenReceipt = { receiptId = it })
@@ -165,7 +172,7 @@ private fun newTx() = FinTransaction(amountCents = 0, occurredAt = System.curren
 
 // ------------------------------------------------------------------ Resumen
 
-private fun LazyListScope.overview(state: com.allthis.feature.finance.FinanceState, onAdd: () -> Unit, onBank: () -> Unit, onDemoHint: () -> Unit, vm: FinanceViewModel) {
+private fun LazyListScope.overview(state: com.allthis.feature.finance.FinanceState, onAdd: () -> Unit, onBank: () -> Unit, onDemoHint: () -> Unit, vm: FinanceViewModel, bankTip: Boolean = false, onDismissBankTip: () -> Unit = {}) {
     val today = LocalDate.now()
     val ym = YearMonth.from(today)
     if (state.loaded && state.transactions.isEmpty()) {
@@ -192,6 +199,23 @@ private fun LazyListScope.overview(state: com.allthis.feature.finance.FinanceSta
             }
             state.summary(today).forEach { Text("• $it", Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
             Row(Modifier.padding(top = 10.dp)) { PrimaryButton("Añadir", onAdd, icon = AllThisIcons.Add) }
+        }
+    }
+    if (bankTip) item {
+        AllThisCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(AllThisIcons.Bank, AllThisColors.TealContainer, AllThisColors.Teal, size = 40.dp)
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text("¿Pagas con el móvil?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold))
+                    Text("AllThis puede anotar solo cada pago de Google Wallet o de tu banco, y verlo al momento en tus gráficos.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                }
+            }
+            Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                PrimaryButton("Activarlo", onBank, icon = AllThisIcons.Bank)
+                SubtleButton("Ahora no", onDismissBankTip)
+            }
         }
     }
     val byCat = FinanceStats.byCategory(state.facts, ym.atDay(1), today)

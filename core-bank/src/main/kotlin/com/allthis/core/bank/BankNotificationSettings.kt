@@ -33,6 +33,10 @@ data class BankDetectionPrefs(
     val ignored: Int = 0,
     val discardedSensitive: Int = 0,
     val lastCaptureAt: Long? = null,
+    /** Aviso discreto de AllThis («Gasto anotado: 4,80 € · Mercadona») cada vez que se anota un movimiento. */
+    val notifyCaptured: Boolean = true,
+    /** El usuario cerró la sugerencia de activarlo en Finanzas. */
+    val tipDismissed: Boolean = false,
 )
 
 data class InstalledApp(val packageName: String, val label: String, val knownProfile: String?)
@@ -46,10 +50,12 @@ class BankNotificationSettings(private val context: Context) {
         val ignored = intPreferencesKey("ignored")
         val sensitive = intPreferencesKey("sensitive")
         val last = longPreferencesKey("last_capture")
+        val notify = booleanPreferencesKey("notify_captured")
+        val tip = booleanPreferencesKey("tip_dismissed")
     }
 
     val prefs: Flow<BankDetectionPrefs> = context.bankStore.data.map { p ->
-        BankDetectionPrefs(p[K.enabled] ?: false, p[K.consent], p[K.packages] ?: emptySet(), p[K.captured] ?: 0, p[K.ignored] ?: 0, p[K.sensitive] ?: 0, p[K.last])
+        BankDetectionPrefs(p[K.enabled] ?: false, p[K.consent], p[K.packages] ?: emptySet(), p[K.captured] ?: 0, p[K.ignored] ?: 0, p[K.sensitive] ?: 0, p[K.last], p[K.notify] ?: true, p[K.tip] ?: false)
     }
 
     suspend fun current() = prefs.first()
@@ -63,6 +69,26 @@ class BankNotificationSettings(private val context: Context) {
     suspend fun setPackage(pkg: String, selected: Boolean) = context.bankStore.edit {
         val cur = it[K.packages] ?: emptySet()
         it[K.packages] = if (selected) cur + pkg else cur - pkg
+    }
+
+    suspend fun setNotifyCaptured(v: Boolean) = context.bankStore.edit { it[K.notify] = v }
+
+    suspend fun dismissTip() = context.bankStore.edit { it[K.tip] = true }
+
+    /**
+     * Marca las apps instaladas con perfil conocido (Google Wallet, Kutxabank…) si el usuario aún no ha elegido ninguna.
+     * Devuelve los nombres marcados para decírselo; se pueden desmarcar en la lista.
+     */
+    suspend fun preselectKnownApps(installed: List<InstalledApp> = installedApps()): List<String> {
+        val known = installed.filter { it.knownProfile != null }
+        var added = emptyList<String>()
+        context.bankStore.edit {
+            if ((it[K.packages] ?: emptySet()).isEmpty() && known.isNotEmpty()) {
+                it[K.packages] = known.map(InstalledApp::packageName).toSet()
+                added = known.map(InstalledApp::label)
+            }
+        }
+        return added
     }
 
     internal suspend fun count(captured: Boolean = false, ignored: Boolean = false, sensitive: Boolean = false, now: Long = System.currentTimeMillis()) = context.bankStore.edit {

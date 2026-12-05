@@ -54,6 +54,7 @@ class BankNotificationService : NotificationListenerService() {
                 if (res !is IngestResult.Repeated) settings.count(captured = true)
                 val outcome = when (res) { is IngestResult.Saved -> "saved status=${res.status}"; is IngestResult.Repeated -> "repeated"; is IngestResult.PossibleDuplicate -> "possible duplicate" }
                 data.diagnostics.log("NODE-BNK", "INFO", "notification from profile=${r.op.profile}: $outcome")
+                if (p.notifyCaptured) runCatching { CaptureNotifier.notify(applicationContext, data, r.op, res) }
             }
         }
     }

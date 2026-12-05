@@ -50,6 +50,13 @@ ZIP dentro de un flujo cifrado `SecureStream` (core-security):
 5. Mientras la app esté «en pruebas», añadir las cuentas de prueba (máx. 100). Para producción, enviar a verificación de marca.
 6. Solo entonces implementar en un nodo nuevo (`core-cloud`): `AuthorizationClient.authorize()` con `drive.appdata`, subir la misma copia `.allthis` ya cifrada (nunca datos en claro), rotación y restauración desde la lista. Sin credenciales dentro del código ni del repositorio.
 
+### Estado de la configuración (2026-12-05)
+- Proyecto de Google Cloud `allthis-516813` (gratuito, sin facturación). Google Drive API habilitada. Ámbito único `drive.appdata` (no sensible).
+- Cliente OAuth **Android** creado solo para la app de prueba `com.allthis.app.debug` (SHA-1 de la clave debug de este PC). Falta el de `com.allthis.app` con la SHA-1 de la clave de pruebas (no está en este PC) y, si se publica en Play, la de firma de Play.
+- Web pública (repositorio `Brunopina6/brunopina6.github.io`, GitHub Pages): página principal `https://brunopina6.github.io/`, política de privacidad `/privacidad.html`, condiciones `/condiciones.html`. Dominio `brunopina6.github.io` verificado en Search Console (archivo `google34ddcebc98f2b0e7.html`: no borrarlo) y añadido como dominio autorizado.
+- Sin logotipo a propósito: subirlo obliga a enviar la marca a verificación.
+- Estado de publicación: **En producción** (tipo externo). El Centro de verificación indica que no hace falta verificación porque no se piden permisos sensibles ni restringidos. Cualquier comprador conecta su propia cuenta de Google; no hay lista de usuarios de prueba.
+
 ## Si se pierde la contraseña
 Las copias no se pueden abrir: ni AllThis ni nadie puede recuperarlas. El teléfono original sigue funcionando y puede crear una nueva contraseña (las copias nuevas usarán la nueva).
 

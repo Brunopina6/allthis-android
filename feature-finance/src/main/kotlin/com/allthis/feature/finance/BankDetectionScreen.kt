@@ -1,6 +1,8 @@
 package com.allthis.feature.finance
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -40,6 +42,9 @@ import com.allthis.core.bank.BankDetectionPrefs
 import com.allthis.core.bank.BankNotificationSettings
 import com.allthis.core.bank.InstalledApp
 import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.component.IconBadge
 import com.allthis.core.designsystem.component.PrimaryButton
 import com.allthis.core.designsystem.component.ScreenTopBar
@@ -48,7 +53,13 @@ import com.allthis.core.designsystem.component.SubtleButton
 import com.allthis.core.designsystem.component.SwitchRow
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.finance.BankNotificationParser
 import com.allthis.core.finance.BankProfiles
+import com.allthis.core.finance.Money
+import com.allthis.core.finance.ParseOutcome
+import com.allthis.core.finance.RawNotification
+import com.allthis.core.finance.TxStatus
+import com.allthis.core.finance.TxType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -67,6 +78,7 @@ fun BankDetectionScreen(onBack: () -> Unit) {
     var access by remember { mutableStateOf(settings.systemAccessGranted()) }
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var askConsent by remember { mutableStateOf(false) }
+    var preselected by remember { mutableStateOf<List<String>?>(null) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Al volver de los ajustes del sistema se comprueba de nuevo el permiso.
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { access = settings.systemAccessGranted() } }
@@ -109,13 +121,19 @@ fun BankDetectionScreen(onBack: () -> Unit) {
                         }, Modifier.padding(top = 8.dp), icon = AllThisIcons.OpenExternal)
                         Text("Capturados ${prefs.captured} · ignorados ${prefs.ignored} · descartados por seguridad ${prefs.discardedSensitive}",
                             Modifier.padding(top = 8.dp), style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkMuted)
+                        preselected?.let {
+                            Text("Hemos marcado ${it.joinToString(" y ")}. Puedes cambiarlo en la lista de abajo.",
+                                Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep)
+                        }
+                        SwitchRow("Avisarme de cada movimiento anotado", prefs.notifyCaptured, { scope.launch { settings.setNotifyCaptured(it) } },
+                            subtitle = "Un aviso sin vibración: «Gasto anotado: 4,80 € · Mercadona»")
                     }
                 }
             }
             if (prefs.enabled) {
                 item {
                     Text("Apps cuyos avisos se leen", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Kutxabank y Google Wallet tienen lectura específica; el formato exacto de sus avisos aún no se ha verificado con avisos reales. Otras apps usan la lectura genérica.",
+                    Text("Kutxabank y Google Wallet tienen lectura específica; el formato exacto de sus avisos aún no se ha verificado con avisos reales. Otras apps usan la lectura genérica. Si un pago no aparece, compruébalo abajo con «Probar un aviso».",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 }
                 if (apps.isEmpty()) item { Text("Buscando apps instaladas…", color = AllThisColors.InkMuted) }
@@ -140,6 +158,7 @@ fun BankDetectionScreen(onBack: () -> Unit) {
                     }
                 }
             }
+            item { NotificationTester() }
         }
     }
     if (askConsent) AlertDialog(
@@ -151,8 +170,79 @@ fun BankDetectionScreen(onBack: () -> Unit) {
                     "No se envían a ningún sitio y puedes desactivarlo cuando quieras (también retirando el permiso en Android).",
             )
         },
-        confirmButton = { TextButton({ askConsent = false; scope.launch { settings.setEnabled(true) } }) { Text("Acepto") } },
+        confirmButton = {
+            TextButton({
+                askConsent = false
+                scope.launch {
+                    settings.setEnabled(true)
+                    // Google Wallet, Kutxabank… quedan marcados si están instalados y aún no se había elegido ninguna app.
+                    val added = withContext(Dispatchers.Default) { settings.preselectKnownApps() }
+                    if (added.isNotEmpty()) preselected = added
+                }
+            }) { Text("Acepto") }
+        },
         dismissButton = { TextButton({ askConsent = false }) { Text("Ahora no") } },
         containerColor = AllThisColors.Background,
     )
+}
+
+/**
+ * «Probar un aviso»: el usuario copia el texto de un aviso real de su banco o cartera y ve qué anotaría AllThis.
+ * Todo ocurre en memoria: no se guarda el texto ni se crea ningún movimiento.
+ */
+@Composable
+private fun NotificationTester() {
+    val profiles = listOf(BankProfiles.GOOGLE_WALLET, BankProfiles.KUTXABANK, BankProfiles.GENERIC)
+    var profile by remember { mutableStateOf(BankProfiles.GOOGLE_WALLET) }
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<List<String>?>(null) }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionHeader(AllThisIcons.Search, "Probar un aviso")
+        Text("Copia aquí el título y el texto de un aviso de tu banco o de Google Wallet para ver qué anotaría AllThis. No se guarda nada.",
+            Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            profiles.forEach { p ->
+                val sel = p == profile
+                Pill(if (p == BankProfiles.GENERIC) "Otra app" else p.name, Modifier.pressable { profile = p; result = null },
+                    if (sel) AllThisColors.SageContainer else AllThisColors.Surface, if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft, if (sel) AllThisIcons.Check else null)
+            }
+        }
+        AllThisTextField(title, { title = it; result = null }, "Título del aviso", Modifier.fillMaxWidth().padding(top = 8.dp), placeholder = "Mercadona")
+        AllThisTextField(body, { body = it; result = null }, "Texto del aviso", Modifier.fillMaxWidth().padding(top = 6.dp), singleLine = false, minLines = 2, placeholder = "23,45 € con Visa •••• 1234")
+        Row(Modifier.padding(top = 10.dp)) {
+            PrimaryButton("Probar", {
+                val pkg = profile.packages.firstOrNull() ?: "generic.test"
+                result = describeParse(BankNotificationParser.parse(RawNotification(pkg, title.trim(), body.trim(), postedAt = System.currentTimeMillis())))
+            }, enabled = title.isNotBlank() || body.isNotBlank(), icon = AllThisIcons.Check)
+        }
+        result?.forEach { Text(it, Modifier.padding(top = 6.dp), style = MaterialTheme.typography.bodyMedium) }
+    }
+}
+
+/** Explica en palabras qué haría AllThis con un aviso (sin guardarlo). */
+internal fun describeParse(outcome: ParseOutcome): List<String> = when (outcome) {
+    is ParseOutcome.Sensitive -> listOf("Se descartaría: parece contener un código o una clave. Por seguridad no se lee.")
+    is ParseOutcome.Ignored -> listOf(
+        when (outcome.reason) {
+            "sin importe" -> "No se anotaría: no se encuentra un importe (por ejemplo «4,80 €»)."
+            "informativo" -> "No se anotaría: parece un aviso informativo (saldo, promoción…), no un pago."
+            "importe cero" -> "No se anotaría: el importe es cero."
+            else -> "No se anotaría: el aviso está vacío."
+        },
+    )
+    is ParseOutcome.Operation -> {
+        val op = outcome.op
+        val kind = when (op.type) { TxType.INCOME -> "Ingreso"; TxType.REFUND -> "Devolución"; TxType.TRANSFER -> "Traspaso"; else -> "Gasto" }
+        buildList {
+            add("Se anotaría: $kind de ${Money.format(op.amountCents, op.currency)}")
+            add(op.merchant?.let { "Comercio: $it" } ?: "Comercio: no aparece en el aviso → quedaría «por revisar»")
+            op.cardLast4?.let { add("Tarjeta acabada en $it") }
+            when (op.status) {
+                TxStatus.PENDING -> add("Estado: pendiente de confirmar")
+                TxStatus.CANCELLED -> add("Estado: anulada (no cuenta en tus gastos)")
+                else -> {}
+            }
+        }
+    }
 }

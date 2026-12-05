@@ -67,10 +67,10 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Claves: nunca sustituir una clave ilegible; PBKDF2 600 000 | ✅ | SecureStreamTest, BackupEngineTest |
 | Copias formato 2 sin datos sensibles en claro | ✅ | BackupEngineTest |
 | SQLCipher | ⏳ | Evaluado; migración segura documentada para fase 8 |
-| Google Drive API / OAuth | 🟡 | Implementado en 0.9.4 (AuthorizationClient + Drive v3 appDataFolder); pendiente el cliente OAuth del propietario |
+| Google Drive API / OAuth | 🟡 | Implementado en 0.9.4. 5-dic: proyecto `allthis-516813` publicado en producción, cliente Android solo para `com.allthis.app.debug`; falta el de `com.allthis.app` y probar subida y restauración reales |
 | DB v4 y migración 3→4 | ✅ | MigrationTest |
 | Finanzas: movimientos, categorías, clasificación aprendida, duplicados | ✅ | MoneyAndNotificationsTest, Phase4DataTest |
-| Detección por avisos (Kutxabank, KutxabankPay, Google Wallet, genérico) | 🟡 | Analizadores y servicio probados en JVM; **formatos sin verificar con avisos reales** |
+| Detección por avisos (Kutxabank, KutxabankPay, Google Wallet, genérico) | 🟡 | Analizadores y servicio probados en JVM; 0.9.5: aviso «Gasto anotado», preselección de apps, «Probar un aviso», sugerencia en Finanzas (CaptureNoticeTest, NotificationTesterTest). **Formatos sin verificar con avisos reales** |
 | Gráficos y estadísticas | 🟡 | CalculationsTest + capturas 28 |
 | Presupuestos con cápsulas animadas y alertas | ✅ | Phase4DataTest + captura 30 |
 | Tickets con OCR, historial y comparación de precios | 🟡 | OcrParsersTest + captura 31; OCR real sin dispositivo |
