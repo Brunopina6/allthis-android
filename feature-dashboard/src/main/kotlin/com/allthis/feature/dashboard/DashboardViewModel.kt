@@ -76,5 +76,7 @@ class DashboardViewModel(private val data: AllThisData = AllThisData.get) : View
 
     /** Completar es SIEMPRE una acción manual del usuario. */
     fun toggleTask(id: Long, done: Boolean) = viewModelScope.launch { data.tasks.setDone(id, done) }
+    /** Vista previa del diseño nuevo de Inicio (se activa y desactiva desde el menú; no cambia ningún dato). */
+    fun setHomePreview(v: Boolean) = viewModelScope.launch { data.prefs.setHomePreview(v) }
     fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed(); data.demo6.seed(); data.demo7.seed(); data.demoA2.seed() }
 }

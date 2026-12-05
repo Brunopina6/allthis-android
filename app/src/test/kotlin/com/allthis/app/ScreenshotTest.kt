@@ -35,6 +35,14 @@ class ScreenshotTest {
 
     @Test fun emptyHome() = shot("00_inicio_vacio")
 
+    /** Vista previa del diseño nuevo de Inicio (propuesta, pendiente del visto bueno). */
+    @Test fun homePreview() {
+        runBlocking { AllThisData.get.demo.seed(); AllThisData.get.prefs.setHomePreview(true) }
+        compose.waitUntil(5_000) { compose.onAllNodesWithText("Diseño nuevo en prueba").fetchSemanticsNodes().isNotEmpty() }
+        shot("01b_inicio_disenio_nuevo")
+        runBlocking { AllThisData.get.prefs.setHomePreview(false) }
+    }
+
     @Test fun fullTour() {
         runBlocking { AllThisData.get.demo.seed() }
         shot("01_inicio")

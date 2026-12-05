@@ -55,6 +55,8 @@ data class UserPrefs(
     val summaryOff: Set<String> = emptySet(),
     val hideSensitiveOnLockScreen: Boolean = true,
     val onboardingDone: Boolean = false,
+    /** Vista previa del nuevo diseño de Inicio (propuesta pendiente del visto bueno del propietario). */
+    val homePreview: Boolean = false,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -83,6 +85,7 @@ class PreferencesRepository(private val context: Context) {
         val sumOff = stringSetPreferencesKey("summary_off")
         val sensitive = booleanPreferencesKey("hide_sensitive")
         val onboarding = booleanPreferencesKey("onboarding_done")
+        val homePreview = booleanPreferencesKey("home_preview")
     }
 
     val prefs: Flow<UserPrefs> = context.allThisPrefs.data.map { p ->
@@ -111,6 +114,7 @@ class PreferencesRepository(private val context: Context) {
             summaryOff = p[K.sumOff] ?: emptySet(),
             hideSensitiveOnLockScreen = p[K.sensitive] ?: true,
             onboardingDone = p[K.onboarding] ?: false,
+            homePreview = p[K.homePreview] ?: false,
         )
     }
 
@@ -129,6 +133,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setSnoozeMinutes(v: Int) = context.allThisPrefs.edit { it[K.snooze] = v.coerceIn(1, 240) }
     suspend fun setHideSensitive(v: Boolean) = context.allThisPrefs.edit { it[K.sensitive] = v }
     suspend fun setOnboardingDone() = context.allThisPrefs.edit { it[K.onboarding] = true }
+    suspend fun setHomePreview(v: Boolean) = context.allThisPrefs.edit { it[K.homePreview] = v }
 
     /** Desactivar un módulo NO borra sus datos: solo lo oculta. */
     suspend fun setModuleEnabled(id: String, enabled: Boolean) = context.allThisPrefs.edit {

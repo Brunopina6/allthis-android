@@ -188,3 +188,5 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Mantenimiento por km: el aviso se adelanta a menos de 500 km, una sola vez y solo el último de cada tipo | ✅ | A3DataTest (2 nuevas) |
 | Etapas en el Redmi | ✅ | 5-dic, «Coche de prueba» (ITV 1-6-2027, seguro 3-1-2027): recordatorios «La ITV … vence en 3 meses» (1-3-2027 10:00) y «El seguro … vence en 15 días» (19-12-2026 10:00), con alarma exacta programada. El sonido de una etapa no se puede forzar hoy (salen a las 10:00) |
 | Aparcamiento por Bluetooth, coste por km, documentación con OCR, trayectos | ⏳ | Pendientes (ROADMAP.md) |
+
+| Diseño nuevo de Inicio (propuesta) | 🟡 | 0.9.10: vista previa opcional desde el menú ⋮ (preferencia `home_preview`, desactivada por defecto); captura 01b. **Pendiente del visto bueno del propietario** antes de hacerlo el diseño normal |

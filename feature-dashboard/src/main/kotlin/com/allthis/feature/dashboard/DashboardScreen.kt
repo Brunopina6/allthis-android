@@ -96,6 +96,8 @@ data class DashboardActions(
     val openSettings: () -> Unit = {},
     val openCustomize: () -> Unit = {},
     val openDiagnostics: () -> Unit = {},
+    val createNote: () -> Unit = { openModule(ModuleIds.NOTES) },
+    val createExpense: () -> Unit = { openModule(ModuleIds.FINANCES) },
 )
 
 /**
@@ -108,11 +110,11 @@ data class RestoreOffer(val createdAt: Long?, val onRestore: () -> Unit, val onD
 fun DashboardScreen(actions: DashboardActions, restoreOffer: RestoreOffer? = null, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val now by rememberNow(60_000)
-    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer)
+    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer, onTogglePreview = { vm.setHomePreview(it) })
 }
 
 @Composable
-private fun RestoreOfferCard(offer: RestoreOffer) {
+internal fun RestoreOfferCard(offer: RestoreOffer) {
     val fmt = java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM yyyy, HH:mm", java.util.Locale.forLanguageTag("es"))
     val at = offer.createdAt
     AllThisCard(Modifier.fillMaxWidth()) {
@@ -143,8 +145,10 @@ fun DashboardContent(
     onToggleTask: (Long, Boolean) -> Unit,
     onLoadDemo: () -> Unit,
     restoreOffer: RestoreOffer? = null,
+    onTogglePreview: (Boolean) -> Unit = {},
 ) {
     val zone = ZoneId.systemDefault()
+    val preview = state.prefs.homePreview
     val today = DateText.local(now, zone).toLocalDate()
     var showAttention by remember { mutableStateOf(false) }
     val attention = remember(state, now) { attentionItems(state, now, today, zone) }
@@ -157,7 +161,11 @@ fun DashboardContent(
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { Header(attention.isNotEmpty(), { showAttention = true }, actions) }
+            item { Header(attention.isNotEmpty(), { showAttention = true }, actions, preview, onTogglePreview) }
+            if (preview) {
+                previewHome(state, now, today, zone, actions, onToggleTask, onLoadDemo, restoreOffer) { onTogglePreview(false) }
+                return@LazyColumn
+            }
             if (!state.isEmpty && state.loaded) item(key = "greeting") { GreetingCard(state, now, today, zone) }
             item { SearchBar(actions.openSearch) }
             // La invitación a Google Drive (sin copia local) solo con Inicio vacío, no sobre datos de ejemplo.
@@ -202,10 +210,14 @@ private fun BackgroundSwoosh() {
 }
 
 @Composable
-private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions) {
+private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions, preview: Boolean = false, onTogglePreview: (Boolean) -> Unit = {}) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         AllThisWordmark(Modifier.weight(1f))
+        // En el diseño nuevo el buscador pasa a un icono junto a la campana.
+        if (preview) Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick = actions.openSearch), contentAlignment = Alignment.Center) {
+            Icon(AllThisIcons.Search, "Buscar en AllThis", tint = AllThisColors.Ink, modifier = Modifier.size(26.dp))
+        }
         Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick = onBell), contentAlignment = Alignment.Center) {
             Icon(AllThisIcons.Bell, "Necesita tu atención", tint = AllThisColors.Ink, modifier = Modifier.size(28.dp))
             if (hasAttention) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp).clip(CircleShape).background(AllThisColors.BadgeDot).border(1.5.dp, Color.White, CircleShape))
@@ -216,6 +228,7 @@ private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: Dashboard
             }
             DropdownMenu(menu, { menu = false }, containerColor = AllThisColors.Surface) {
                 DropdownMenuItem({ Text("Personalizar inicio") }, { menu = false; actions.openCustomize() }, leadingIcon = { Icon(AllThisIcons.Tune, null) })
+                DropdownMenuItem({ Text(if (preview) "Volver al diseño actual" else "Ver diseño nuevo (prueba)") }, { menu = false; onTogglePreview(!preview) }, leadingIcon = { Icon(AllThisIcons.AI, null) })
                 DropdownMenuItem({ Text("Ajustes") }, { menu = false; actions.openSettings() }, leadingIcon = { Icon(AllThisIcons.Settings, null) })
                 DropdownMenuItem({ Text("Diagnóstico") }, { menu = false; actions.openDiagnostics() }, leadingIcon = { Icon(AllThisIcons.Diagnostics, null) })
             }
@@ -253,7 +266,7 @@ private fun GreetingCard(state: DashboardState, now: Long, today: LocalDate, zon
 }
 
 @Composable
-private fun SearchBar(onClick: () -> Unit) {
+internal fun SearchBar(onClick: () -> Unit) {
     val shape = RoundedCornerShape(18.dp)
     Row(
         Modifier.fillMaxWidth().softShadow(4.dp, shape).clip(shape).background(AllThisColors.Surface)
@@ -267,7 +280,7 @@ private fun SearchBar(onClick: () -> Unit) {
 }
 
 @Composable
-private fun WelcomeCard(onCreate: () -> Unit, onDemo: () -> Unit) {
+internal fun WelcomeCard(onCreate: () -> Unit, onDemo: () -> Unit) {
     AllThisCard(Modifier.fillMaxWidth()) {
         Text("Bienvenido a AllThis", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
         Spacer(Modifier.height(4.dp))
@@ -281,7 +294,7 @@ private fun WelcomeCard(onCreate: () -> Unit, onDemo: () -> Unit) {
 // ---------------- Hoy ----------------
 
 @Composable
-private fun TodayCard(tasks: List<TaskItem>, today: LocalDate, zone: ZoneId, onToggle: (Long, Boolean) -> Unit, actions: DashboardActions) {
+internal fun TodayCard(tasks: List<TaskItem>, today: LocalDate, zone: ZoneId, onToggle: (Long, Boolean) -> Unit, actions: DashboardActions) {
     val todays = tasks.filter { t -> t.dueAt?.let { DateText.local(it, zone).toLocalDate() == today } == true }
     val overdue = tasks.filter { t -> !t.done && t.dueAt?.let { DateText.local(it, zone).toLocalDate().isBefore(today) } == true }
     val taskRows = (overdue + todays.filter { it.kind == TaskKind.TASK }).sortedWith(compareBy({ it.done }, { it.dueAt }))
@@ -448,7 +461,7 @@ private fun HeroCountdown(e: CountdownEvent, now: Long, onClick: () -> Unit) {
  * Al desbloquear con huella/PIN se muestran durante la sesión.
  */
 @Composable
-private fun LockedContentCard(locked: Set<String>) {
+internal fun LockedContentCard(locked: Set<String>) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     var error by remember { mutableStateOf<String?>(null) }
@@ -472,7 +485,7 @@ private fun LockedContentCard(locked: Set<String>) {
 }
 
 @Composable
-private fun FinanceGlanceCard(g: FinanceGlance, onOpen: () -> Unit) {
+internal fun FinanceGlanceCard(g: FinanceGlance, onOpen: () -> Unit) {
     AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
@@ -520,7 +533,7 @@ private fun tileLabel(t: HomeTile) = when (t.id) {
 }
 
 @Composable
-private fun ModuleGrid(tiles: List<HomeTile>, onClick: (HomeTile) -> Unit) {
+internal fun ModuleGrid(tiles: List<HomeTile>, onClick: (HomeTile) -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         tiles.chunked(4).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

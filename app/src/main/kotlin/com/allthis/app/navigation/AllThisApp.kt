@@ -8,6 +8,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -192,6 +193,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     val appLocked = security == null || (security.appLock && UnlockSession.APP !in unlocked)
     val protectedModules = security?.protectedModules.orEmpty()
     val restoreOffer = rememberRestoreOffer(onRestore = { hasLocal -> nav.navigate(Routes.backup(restoreLocal = hasLocal)) })
+    // Vista previa del diseño nuevo (pendiente del visto bueno): barra inferior flotante.
+    val homePreview by remember { com.allthis.core.data.AllThisData.get.prefs.prefs.let { p -> kotlinx.coroutines.flow.flow { p.collect { emit(it.homePreview) } } } }.collectAsStateWithLifecycle(false)
 
     /** Envuelve la pantalla de un módulo protegido con huella. */
     @Composable
@@ -290,6 +293,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openSettings = { nav.navigateTab(Routes.PROFILE) },
                         openCustomize = { nav.navigate(Routes.CUSTOMIZE) },
                         openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
+                        createNote = { nav.navigate(Routes.note(0)) },
+                        createExpense = { nav.navigate(Routes.finance("new", 0)) },
                     ),
                 )
             }
@@ -423,7 +428,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back, versionName = versionName) }
         }
         if (route in tabs.map { it.route }) {
-            BottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
+            if (homePreview) FloatingBottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
+            else BottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
         }
         if (appLocked) AppLockOverlay(loading = security == null)
     }
@@ -601,4 +607,34 @@ private fun rememberRestoreOffer(onRestore: (hasLocal: Boolean) -> Unit): Restor
         offer = null
         scope.launch { com.allthis.core.backup.BackupSettingsRepository(context).setDismissed(true) }
     })
+}
+
+/** Barra inferior del diseño nuevo (vista previa): una cápsula flotante con iconos; el texto queda para lectores de pantalla. */
+@Composable
+private fun FloatingBottomBar(current: String?, modifier: Modifier, onTab: (String) -> Unit, onAdd: () -> Unit) {
+    val shape = RoundedCornerShape(36.dp)
+    Row(
+        modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(70.dp)
+            .softShadow(16.dp, shape).clip(shape).background(AllThisColors.Surface).border(1.dp, AllThisColors.Outline, shape).padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.take(2).forEach { FloatingTab(it, current == it.route, Modifier.weight(1f)) { onTab(it.route) } }
+        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+            Box(
+                Modifier.size(54.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0xFF6E9E70), AllThisColors.SageDark))).pressable(onClick = onAdd),
+                contentAlignment = Alignment.Center,
+            ) { Icon(AllThisIcons.Add, "Añadir", tint = Color.White, modifier = Modifier.size(30.dp)) }
+        }
+        tabs.drop(2).forEach { FloatingTab(it, current == it.route, Modifier.weight(1f)) { onTab(it.route) } }
+    }
+}
+
+@Composable
+private fun FloatingTab(tab: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    Box(modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).pressable(onClick = onClick), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(width = 52.dp, height = 40.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) AllThisColors.SageContainer else Color.Transparent),
+            contentAlignment = Alignment.Center,
+        ) { Icon(if (selected) tab.selectedIcon else tab.icon, tab.label, tint = if (selected) AllThisColors.SageDark else AllThisColors.InkSoft, modifier = Modifier.size(26.dp)) }
+    }
 }

@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.10 – 2026-12-05
+- **Vista previa del diseño nuevo de Inicio (no es el definitivo).** Menú ⋮ de Inicio → «Ver diseño nuevo (prueba)»: saludo con anillo de lo hecho hoy, botones rápidos (Tarea, Gasto, Nota, Cuenta atrás), las dos cuentas atrás más cercanas en fichas de color, buscador como icono junto a la campana y barra inferior flotante. «Volver al actual» lo deja como estaba; no cambia ningún dato. Pendiente del visto bueno del propietario. Captura 01b_inicio_disenio_nuevo.
+
 ## 0.9.9 – 2026-12-05
 - **Recarga eléctrica más clara:** al entrar busca sola desde tu ubicación (como Gasolineras; antes se quedaba en «¿Dónde buscamos?» hasta tocar un botón), el mapa aparece primero y los filtros se pliegan en una línea de resumen («Cualquier potencia · todos los conectores · 25 km»). Comprobado en el Redmi: encuentra los puntos cercanos y los muestra en el mapa.
 
