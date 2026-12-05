@@ -108,7 +108,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 |---|---|---|
 | Prueba de la 0.5.0 en el Redmi: Inicio sin «…», cápsula (141 días → 61 %, «Medidor sobre 365 días (1 año)»), Calendario con 4 modos, Compra, Movilidad, Finanzas, Trabajo, Recordatorios | ✅ | Capturas locales (no versionadas: contienen datos personales). Sin crashes ni ANR de AllThis |
 | Gasolineras con precios oficiales | ✅ | Nueva dirección del Ministerio **verificada con descarga real** (11 576 estaciones); en el móvil la 0.5.0 daba «503» |
-| Puntos de recarga | ✅ | Overpass **verificado con descarga real** (44 puntos en Madrid); respaldo entre servidores y reintento (en el móvil la 0.5.0 daba «502») |
+| Puntos de recarga | ✅ | Overpass **verificado con descarga real** (44 puntos en Madrid); respaldo entre servidores y reintento (en el móvil la 0.5.0 daba «502»). 5-dic: el propietario indica que no funciona; Overpass saturado (502) y servidores alternativos rotos. 0.9.8: 4 rondas con espera creciente y caché por zona en el móvil (Phase5DataTest); pendiente de probar en el Redmi |
 | Horizontal: contenido bajo la barra de navegación / Inicio bajo la barra de estado | ✅ | Márgenes seguros; **la APK corregida no se ha instalado en el Redmi**: falta la clave de pruebas en este PC |
 | Aviso protegido al proteger Finanzas | ⏳ | Pendiente de autorización del propietario (cambia un ajuste de seguridad) |
 

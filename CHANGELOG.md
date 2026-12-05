@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.8 – 2026-12-05
+- **Puntos de recarga cuando OpenStreetMap está saturado.** Los servidores públicos de Overpass respondían «502, saturado» (comprobado el 5-dic: el principal a ratos, los alternativos rotos) y la búsqueda de cargadores fallaba. Ahora se hacen hasta 4 rondas por los servidores con esperas crecientes (3, 8 y 15 s) y cada zona descargada se guarda en el móvil: si no hay respuesta se muestran los últimos puntos de esa zona con el aviso «Se muestran los datos anteriores». Prueba nueva en Phase5DataTest. (La fuente oficial de la DGT, electrolineras.xml, también daba 502 ese día.)
+
 ## 0.9.7 – 2026-12-05
 - **El lector de avisos de pagos se reconecta al abrir AllThis.** Tras actualizar la app, Android (y sobre todo Xiaomi/MIUI) no volvía a arrancarlo aunque el acceso estuviera concedido: por eso un pago real con Google Wallet no se anotó (0 capturados, 0 ignorados). Ahora, si la detección está activada, la app pide la reconexión al arrancar y lo deja en Diagnóstico. Comprobado en el Redmi: tras instalar, el lector aparece conectado.
 

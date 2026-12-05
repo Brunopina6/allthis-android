@@ -228,33 +228,68 @@ class MobilityRepository(
         FuelData(snap, fuelFile.lastModified(), fromCache = true, stale = clock.now() - fuelFile.lastModified() > FRESH_MS)
     }.getOrNull()
 
-    /** Puntos de recarga cercanos (OpenStreetMap). Se guardan una hora por zona para no repetir consultas. */
+    /**
+     * Puntos de recarga cercanos (OpenStreetMap, vía Overpass). Se guardan una hora por zona para no repetir consultas.
+     * Los servidores públicos de Overpass se saturan a menudo (502/504 al instante): se reintenta con esperas crecientes
+     * y, si aun así no responden, se muestran los últimos puntos descargados de esa zona (guardados en el móvil) con su fecha.
+     */
     suspend fun chargers(center: LatLon, radiusKm: Double, force: Boolean = false): ChargerData = withContext(Dispatchers.IO) {
         val key = String.format(java.util.Locale.US, "%.2f,%.2f,%d", center.lat, center.lon, radiusKm.toInt())
         val now = clock.now()
-        val cached = synchronized(chargerMemory) { chargerMemory[key] }
+        val cached = synchronized(chargerMemory) { chargerMemory[key] } ?: readChargerCache(center, radiusKm)
         if (!force && cached != null && now - cached.downloadedAt < 60 * 60_000L) return@withContext cached.copy(fromCache = true)
         try {
-            // Los servidores públicos de Overpass se saturan a menudo: si uno falla se prueba el siguiente.
             val query = Overpass.chargersQuery(center, (radiusKm * 1000).toInt())
             var last: Exception? = null
+            var raw: String? = null
             var found: List<ChargingPoint>? = null
-            for (url in Overpass.SERVERS) {
-                try { found = fetcher().postForm(url, "data", query).reader(Charsets.UTF_8).use { Overpass.parse(it) }; break } catch (e: Exception) { last = e }
-            }
-            // Todos saturados: Overpass pide reintentar tras una espera. Un único reintento al principal.
-            if (found == null && last !is java.net.UnknownHostException && last !is java.net.ConnectException) {
-                kotlinx.coroutines.delay(RETRY_MS)
-                try { found = fetcher().postForm(Overpass.URL, "data", query).reader(Charsets.UTF_8).use { Overpass.parse(it) } } catch (e: Exception) { last = e }
+            attempts@ for (wait in chargerBackoffMs) {
+                if (wait > 0) kotlinx.coroutines.delay(wait)
+                for (url in Overpass.SERVERS) {
+                    try {
+                        val text = fetcher().postForm(url, "data", query).reader(Charsets.UTF_8).use { it.readText() }
+                        found = Overpass.parse(text.reader()); raw = text
+                        break@attempts
+                    } catch (e: Exception) { last = e }
+                }
+                // Sin Internet no tiene sentido esperar.
+                if (last is java.net.UnknownHostException || last is java.net.ConnectException) break
             }
             val pts = found ?: throw (last ?: java.io.IOException("Sin servidores"))
             diagnostics.log("NODE-MOV", "INFO", "chargers downloaded count=${pts.size}")
+            raw?.let { writeChargerCache(center, radiusKm, it) }
             ChargerData(pts, now, fromCache = false).also { synchronized(chargerMemory) { chargerMemory[key] = it } }
         } catch (e: Exception) {
             diagnostics.log("NODE-MOV", "WARN", "chargers download failed ${e.javaClass.simpleName}")
             cached?.copy(fromCache = true, error = message(e)) ?: ChargerData(emptyList(), 0, fromCache = false, error = message(e))
         }
     }
+
+    /** Esperas entre rondas; las pruebas las ponen a 0. */
+    internal var chargerBackoffMs: LongArray = CHARGER_BACKOFF_MS
+
+    private val chargerDir get() = File(cacheDir, "mobility/chargers")
+
+    /** Guarda la última respuesta de cada zona (centro y radio en el nombre). Como mucho [CHARGER_FILES] zonas. */
+    private fun writeChargerCache(center: LatLon, radiusKm: Double, json: String) = runCatching {
+        chargerDir.mkdirs()
+        val name = String.format(java.util.Locale.US, "%.4f_%.4f_%.1f.json.gz", center.lat, center.lon, radiusKm)
+        java.util.zip.GZIPOutputStream(File(chargerDir, name).outputStream()).writer(Charsets.UTF_8).use { it.write(json) }
+        chargerDir.listFiles().orEmpty().sortedByDescending { it.lastModified() }.drop(CHARGER_FILES).forEach { it.delete() }
+    }
+
+    /** Zona guardada que cubre la búsqueda (su círculo contiene el actual), la más reciente. */
+    private fun readChargerCache(center: LatLon, radiusKm: Double): ChargerData? = runCatching {
+        chargerDir.listFiles().orEmpty().mapNotNull { f ->
+            val p = f.name.removeSuffix(".json.gz").split('_')
+            val c = LatLon(p.getOrNull(0)?.toDoubleOrNull() ?: return@mapNotNull null, p.getOrNull(1)?.toDoubleOrNull() ?: return@mapNotNull null)
+            val r = p.getOrNull(2)?.toDoubleOrNull() ?: return@mapNotNull null
+            f.takeIf { com.allthis.core.mobility.Geo.distanceMeters(c, center) / 1000 + radiusKm <= r + 0.5 }
+        }.maxByOrNull { it.lastModified() }?.let { f ->
+            val pts = GZIPInputStream(f.inputStream()).reader(Charsets.UTF_8).use { Overpass.parse(it) }
+            ChargerData(pts, f.lastModified(), fromCache = true)
+        }
+    }.getOrNull()
 
     private fun message(e: Exception) = when (e) {
         is java.net.UnknownHostException, is java.net.ConnectException -> "Sin conexión a Internet"
@@ -287,7 +322,12 @@ class MobilityRepository(
     suspend fun recordUserPrice(kind: String, externalId: String, product: String, priceMilli: Long, day: LocalDate) =
         dao.insertPrices(listOf(MobPriceEntity(0, kind, externalId, product, priceMilli, day.toString(), "USER")))
 
-    companion object { const val FRESH_MS = 30 * 60_000L; const val RETRY_MS = 4_000L }
+    companion object {
+        const val FRESH_MS = 30 * 60_000L
+        /** Esperas antes de cada ronda de servidores (Overpass responde 502 al instante cuando está lleno). */
+        val CHARGER_BACKOFF_MS = longArrayOf(0, 3_000, 8_000, 15_000)
+        const val CHARGER_FILES = 20
+    }
 }
 
 // =====================================================================================================

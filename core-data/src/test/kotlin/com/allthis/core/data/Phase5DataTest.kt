@@ -216,6 +216,20 @@ class Phase5DataTest {
         assertEquals("El servicio está saturado o en mantenimiento", data.mobility.fuel(force = true).error)
     }
 
+    @Test fun `Overpass saturado, se reintenta y si no responde se muestran los puntos guardados de la zona`(): Unit = runBlocking {
+        data.mobility.chargerBackoffMs = longArrayOf(0, 0, 0)
+        val ok = data.mobility.chargers(LatLon(43.263, -2.935), 5.0)
+        assertTrue(ok.points.isNotEmpty())
+        asked.clear(); failing += Overpass.SERVERS
+        // Otra búsqueda dentro de la misma zona (no está en memoria): se lee lo guardado en el móvil.
+        val saved = data.mobility.chargers(LatLon(43.264, -2.936), 4.0, force = true)
+        assertEquals("3 rondas por los 3 servidores", 9, asked.size)
+        assertEquals(ok.points.size, saved.points.size); assertNotNull(saved.error); assertTrue(saved.fromCache)
+        // Fuera de la zona guardada no se inventa nada.
+        val far = data.mobility.chargers(LatLon(40.0, -3.0), 5.0, force = true)
+        assertTrue(far.points.isEmpty()); assertNotNull(far.error)
+    }
+
     // ---------------- Buscador y demo
     @Test fun `buscador encuentra vehículos y la compra, y la demo se elimina por completo`(): Unit = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
