@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.7 – 2026-12-05
+- **El lector de avisos de pagos se reconecta al abrir AllThis.** Tras actualizar la app, Android (y sobre todo Xiaomi/MIUI) no volvía a arrancarlo aunque el acceso estuviera concedido: por eso un pago real con Google Wallet no se anotó (0 capturados, 0 ignorados). Ahora, si la detección está activada, la app pide la reconexión al arrancar y lo deja en Diagnóstico. Comprobado en el Redmi: tras instalar, el lector aparece conectado.
+
 ## 0.9.6 – 2026-12-05
 - **Nombre «AllThis» con letra de firma** (Mrs Saint Delafield, SIL Open Font License, incluida en la app; licencia en `core-designsystem/licenses/`) en Inicio y en Perfil, elegida por el propietario.
 - **Pagos con Revolut:** Revolut pasa a ser app conocida (se marca sola al activar la detección si está instalada). Su aviso «Has gastado 3,80 € · Saldo de…» ya no se descarta como informativo por la palabra «saldo», y se leen avisos en inglés («€4.50 at …»). Formato de Wallet con tarjeta Revolut («COMERCIO — 3,80 € con Revolut Visa ••1234») comprobado con el aviso real del propietario (en las pruebas, con datos ficticios). Si Wallet y Revolut avisan de la misma compra, la segunda queda como «posible duplicado».

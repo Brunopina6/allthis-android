@@ -106,6 +106,15 @@ class BankNotificationSettings(private val context: Context) {
     /** ¿Ha concedido el usuario el «acceso a notificaciones» en los ajustes de Android? */
     fun systemAccessGranted(): Boolean = NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
 
+    /**
+     * Si la detección está activada y Android concede el acceso, pide al sistema que vuelva a conectar el lector.
+     * Tras actualizar la app (o si Xiaomi/MIUI lo cortó) Android no siempre lo reconecta solo: se llama al abrir AllThis.
+     */
+    suspend fun ensureConnected(): Boolean {
+        if (!current().enabled || !systemAccessGranted()) return false
+        return runCatching { android.service.notification.NotificationListenerService.requestRebind(component()) }.isSuccess
+    }
+
     /** Pantalla del sistema donde el usuario concede o retira el acceso. */
     fun systemSettingsIntent(): Intent {
         val i = if (android.os.Build.VERSION.SDK_INT >= 30) {

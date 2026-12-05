@@ -47,6 +47,14 @@ class AllThisApplication : Application(), Configuration.Provider {
         // Cada copia correcta se sube también a Google Drive si el usuario lo ha conectado (NODE-NUB).
         com.allthis.core.cloud.CloudHooks.install(this)
         appScope.launch { runCatching { AutoBackup.schedule(this@AllThisApplication, BackupSettingsRepository(this@AllThisApplication).current()) } }
+        // Lector de avisos de pagos (NODE-BNK): tras una actualización Android no siempre lo reconecta solo.
+        appScope.launch {
+            runCatching {
+                if (com.allthis.core.bank.BankNotificationSettings(this@AllThisApplication).ensureConnected()) {
+                    data.diagnostics.log("NODE-BNK", "INFO", "rebind requested at app start")
+                }
+            }
+        }
         Alarms.start(this)
         // Geovallas de domicilio y recordatorios por ubicación: se mantienen al día con los lugares y avisos.
         com.allthis.core.location.PlaceGeofences.watch(this, appScope)
