@@ -302,6 +302,8 @@ class GarageRepository(
     private val diagnostics: DiagnosticsRepository,
     private val zone: ZoneId = ZoneId.systemDefault(),
 ) {
+    companion object { /** Margen con el que se avisa antes de llegar a los km del próximo mantenimiento. */ const val KM_MARGIN = 500 }
+
     fun observeVehicles(): Flow<List<Vehicle>> = dao.observeVehicles().map { l -> l.map { it.toModel() } }
     fun observeLogs(): Flow<List<VehicleLog>> = dao.observeLogs().map { l -> l.map { it.toModel() } }
     suspend fun vehicle(id: Long): Vehicle? = dao.vehicle(id)?.toModel()
@@ -429,9 +431,39 @@ class GarageRepository(
         val id = dao.upsertLog(log.copy(reminderTaskId = reminder, transactionId = txId).toEntity(prev?.createdAt ?: now, now)).let { if (l.id != 0L) l.id else it }
         // El cuentakilómetros del vehículo avanza con el dato más alto registrado.
         if (log.odometerKm != null && (v.odometerKm ?: 0) < log.odometerKm) dao.upsertVehicle(dao.vehicle(v.id)!!.copy(odometerKm = log.odometerKm, updatedAt = now))
+        log.odometerKm?.let { km -> checkKmDue(v, km) }
         if (log.kind == VehicleLogKind.ITV && log.nextDate != null) saveVehicle(v.copy(itvDue = log.nextDate))
         diagnostics.log("NODE-MOV", "INFO", "vehicle log saved #$id kind=${log.kind}")
         return id
+    }
+
+    /**
+     * A3: mantenimiento por kilómetros. Si el cuentakilómetros llega a menos de [KM_MARGIN] km del «próximo a los X km»
+     * de un mantenimiento (solo el último de cada tipo), su recordatorio se adelanta a ahora, una sola vez.
+     * Si no tenía recordatorio (solo por km), se crea. Devuelve cuántos avisos se han adelantado.
+     */
+    suspend fun checkKmDue(v: Vehicle, km: Int): Int {
+        val now = clock.now()
+        val latest = dao.logsOf(v.id).map { it.toModel() }
+            .filter { it.kind in setOf(VehicleLogKind.MAINTENANCE, VehicleLogKind.REPAIR) }
+            .groupBy { maintenanceLabel(it).lowercase() }
+            .mapNotNull { (_, l) -> l.maxWithOrNull(compareBy<VehicleLog>({ it.date }, { it.id })) }
+            .filter { it.nextKm != null && km >= it.nextKm - KM_MARGIN }
+        var moved = 0
+        for (l in latest) {
+            val prev = l.reminderTaskId?.let { tasks.get(it) }
+            if (prev != null && (prev.done || (prev.dueAt ?: 0) <= now)) continue
+            val title = "${maintenanceLabel(l)} · ${v.title}"
+            val notes = "Llevas $km km; toca a los ${l.nextKm} km" + (l.nextDate?.let { " o el ${fmt(it)}" } ?: "") + "."
+            val id = tasks.save((prev ?: TaskItem(title = "", kind = TaskKind.REMINDER)).copy(
+                title = title, notes = notes, dueAt = now + 60_000, hasTime = true, notify = !l.isDemo, done = false,
+                ownerModule = ModuleIds.MOBILITY, isDemo = l.isDemo, masked = false,
+            ))
+            if (prev == null) dao.upsertLog(l.copy(reminderTaskId = id).toEntity(dao.log(l.id)?.createdAt ?: now, now))
+            moved++
+        }
+        if (moved > 0) diagnostics.log("NODE-MOV", "INFO", "km reminders moved: $moved")
+        return moved
     }
 
     suspend fun deleteLog(id: Long) {

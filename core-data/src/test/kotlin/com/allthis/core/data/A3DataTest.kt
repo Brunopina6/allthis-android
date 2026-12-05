@@ -125,4 +125,38 @@ class A3DataTest {
         assertNull(data.garage.vehicle(id)!!.itvTaskId)
         assertNull(data.tasks.get(v.itvTaskId!!))
     }
+
+    @Test fun `el mantenimiento por km se adelanta al acercarse a los km y solo una vez`(): Unit = runBlocking {
+        val v = data.garage.saveVehicle(Vehicle(name = "Coche Prueba"))
+        // Cambio de aceite a los 10 000 km: próximo a los 25 000 km o dentro de un año.
+        val oil = data.garage.saveLog(VehicleLog(vehicleId = v, kind = VehicleLogKind.MAINTENANCE, title = "Aceite", date = today, odometerKm = 10_000, nextKm = 25_000, nextDate = today.plusYears(1)), toFinance = false)
+        val taskId = data.garage.log(oil)!!.reminderTaskId!!
+        assertTrue(data.tasks.get(taskId)!!.dueAt!! > now + 300L * 86_400_000)
+        // Repostaje a 24 000 km: aún lejos (más de 500 km), no cambia.
+        data.garage.saveLog(VehicleLog(vehicleId = v, kind = VehicleLogKind.FUEL, date = today, odometerKm = 24_000), toFinance = false)
+        assertTrue(data.tasks.get(taskId)!!.dueAt!! > now + 300L * 86_400_000)
+        // A 24 600 km (a menos de 500): el aviso pasa a ahora y suena.
+        data.garage.saveLog(VehicleLog(vehicleId = v, kind = VehicleLogKind.FUEL, date = today, odometerKm = 24_600), toFinance = false)
+        val t = data.tasks.get(taskId)!!
+        assertEquals(now + 60_000, t.dueAt)
+        assertTrue(t.notify)
+        assertTrue(t.notes.contains("24600 km") && t.notes.contains("25000 km"))
+        // Más tarde, otro repostaje no lo vuelve a mover (ya avisó).
+        now += 3_600_000
+        assertEquals(0, data.garage.checkKmDue(data.garage.vehicle(v)!!, 24_900))
+    }
+
+    @Test fun `solo cuenta el ultimo mantenimiento de cada tipo y se crea aviso si solo habia km`(): Unit = runBlocking {
+        val v = data.garage.saveVehicle(Vehicle(name = "Coche Prueba"))
+        val old = data.garage.saveLog(VehicleLog(vehicleId = v, kind = VehicleLogKind.MAINTENANCE, title = "Neumáticos", date = today.minusYears(3), odometerKm = 5_000, nextKm = 20_000), toFinance = false)
+        val new = data.garage.saveLog(VehicleLog(vehicleId = v, kind = VehicleLogKind.MAINTENANCE, title = "Neumáticos", date = today.minusDays(5), odometerKm = 21_000, nextKm = 60_000), toFinance = false)
+        assertNull(data.garage.log(new)!!.reminderTaskId)
+        assertEquals(0, data.garage.checkKmDue(data.garage.vehicle(v)!!, 22_000))
+        assertNull(data.garage.log(old)!!.reminderTaskId)
+        // Al llegar cerca de los 60 000 km se crea el aviso del último cambio.
+        assertEquals(1, data.garage.checkKmDue(data.garage.vehicle(v)!!, 59_700))
+        val task = data.tasks.get(data.garage.log(new)!!.reminderTaskId!!)!!
+        assertEquals(ModuleIds.MOBILITY, task.ownerModule)
+        assertFalse(task.done)
+    }
 }

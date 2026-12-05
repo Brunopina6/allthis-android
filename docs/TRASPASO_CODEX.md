@@ -53,6 +53,20 @@ AllThis es una app Android (Kotlin, Jetpack Compose, Room, WorkManager) para org
   - **Resumen diario** de mañana y de noche. Lo arman reglas locales, sin IA ni red. No muestra módulos desactivados o protegidos.
   - El selector de hora usa entrada por teclado en pantallas bajas (`AdaptiveTimePicker` y `TimePill` en core-designsystem). En horizontal se cortaba el reloj.
   - Datos de ejemplo de A1 en `Phase7Demo`, marcados `isDemo` y sin avisos.
+- **0.9.0-a2, bloque A2 (en parte), sesión nocturna del 5 de diciembre:**
+  - Base de datos v8: `qr_history` y `tool_timers`, migración 7→8 no destructiva.
+  - Módulo nuevo **`feature-tools`**, con cuatro pantallas:
+    - lector de QR con historial y favoritos;
+    - generador de QR de 8 tipos, con ZXing core 3.5.3;
+    - calculadoras (científica, %, IVA, repartir la cuenta y unidades), con un analizador propio en `core-organize/Calculators.kt`;
+    - temporizadores y pomodoro. Su aviso es una tarea con dueño `TIMERS`.
+  - Pendiente: QR desde la galería, monedas, PDF, grabadora y traductor.
+- **0.9.1-a3, bloque A3 (en parte):**
+  - `core-organize/Expiry.kt`: etapas de aviso de la ITV (6, 3, 2 y 1 mes, 15 y 7 días, 2 días, el día antes y el mismo día) y del seguro (desde 1 mes antes).
+  - Un solo recordatorio por vehículo y vencimiento que avanza de etapa (`GarageRepository.syncStaged`, `onTaskDone` y `refreshStages`; este último lo llama MaintenanceWorker).
+  - Mantenimiento por km (`checkKmDue`): si faltan menos de 500 km para el siguiente, se adelanta su aviso.
+  - Pendiente: aparcamiento por Bluetooth, coste por km, OCR de la documentación y trayectos.
+- El registro detallado de la noche está en `docs/NIGHTLY_PROGRESS.md`.
 
 ## 4. Pruebas
 - Pruebas nuevas de A1:
@@ -60,7 +74,10 @@ AllThis es una app Android (Kotlin, Jetpack Compose, Room, WorkManager) para org
   - `PlannerTest` (7);
   - `NodeTreeTest` (+3);
   - `A1ScreenshotTest`, con 5 capturas (`app/screenshots/65–69`, generadas con Roborazzi).
-- **En Windows siempre fallan** `MigrationTest` (la ruta de Room) y 3 casos de `BackupEngineTest`. Es un problema del entorno, no un error del código, y también pasa en commits antiguos. En Linux (CI) pasan todas, incluida la migración v6→v7.
+- **En Windows siempre falla `MigrationTest`.** La causa está comprobada: androidx.sqlite compara el nombre de la base de datos con lo que hay tras la última `/`, y en Windows la ruta usa barras invertidas. Es un problema del entorno, no del código. La referencia es la CI de Linux.
+- `BackupEngineTest` ya pasa en Windows: se corrigió `relativeToFiles`.
+- Las migraciones nuevas se pueden ensayar en Windows con `node:sqlite` (Node 24): crear el esquema N desde `schemas/…/N.json`, insertar datos, ejecutar el SQL de la migración e insertar en las tablas nuevas.
+- **Cuidado al escribir SQL desde scripts de shell:** en la noche del 5 se perdieron las comillas simples de unos INSERT de prueba y la CI falló.
 - Comandos:
   - `./gradlew testDebugUnitTest --continue` para los módulos Android;
   - `./gradlew :core-common:test :core-organize:test` para los módulos JVM;
@@ -77,9 +94,10 @@ AllThis es una app Android (Kotlin, Jetpack Compose, Room, WorkManager) para org
 - Sin permiso de alarmas exactas, los avisos llegan 3–7 minutos tarde (MIUI). El usuario no ha decidido si concederlo.
 - **Pendiente en el móvil:**
   - Pulsar «Hecho» en la notificación pendiente de «Prueba de aviso 3». MIUI no deja abrir la cortina de forma fiable con adb, y no hay que hacer capturas de la cortina porque muestra notificaciones privadas de otras apps.
-  - Instalar la APK 0.8.0 de la app de prueba (`app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`) y comprobar en el móvil:
-    - la migración v7 con datos reales de prueba;
-    - las pantallas de A1;
+  - Instalar la APK de prueba 0.9.1-a3 (`app/build/outputs/apk/debug/app-arm64-v8a-debug.apk`, con `adb install -r`; **nunca desinstalar**) y comprobar en el móvil:
+    - las migraciones v7 y v8 con los datos que ya tiene la app de prueba;
+    - las pantallas de A1, A2 y A3: lector y generador de QR, calculadoras, temporizadores, y los avisos de ITV y seguro en Mi garaje;
+    - que suene el aviso de un temporizador con la app cerrada;
     - que el aviso insista;
     - el resumen diario;
     - el selector de hora en horizontal.
@@ -87,8 +105,8 @@ AllThis es una app Android (Kotlin, Jetpack Compose, Room, WorkManager) para org
 - Privacidad en el móvil: no leer ni capturar notificaciones de otras apps, no pulsar «atrás» desde Inicio, no cambiar ajustes del sistema, borrar las capturas que no sean de AllThis y no crear datos de prueba sin avisar.
 
 ## 6. Siguiente trabajo (ROADMAP.md)
-- A2: herramientas sin conexión (QR premium, PDF, calculadoras, temporizadores).
-- A3: garaje ampliado.
+- A2 (resto): QR desde la galería, monedas, PDF, grabadora y traductor.
+- A3 (resto): aparcamiento por Bluetooth, coste por km, OCR de la documentación y trayectos.
 - A4: hogar y compras.
 - A5: personas y dinero.
 - A6: trabajo.

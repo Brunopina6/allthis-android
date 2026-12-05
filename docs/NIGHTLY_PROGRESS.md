@@ -60,4 +60,5 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **Pruebas:**
   - Probado automáticamente en Windows: ExpiryTest 4/4, A3DataTest 6/6 y Phase5DataTest 8/8. El resto de la batería en verde, salvo los 12 casos de MigrationTest del fallo conocido de Windows.
   - Probado en dispositivo real: **no** (móvil desconectado).
-- **Pendiente de A3:** aparcamiento por Bluetooth, mantenimiento y coste por km, documentación con OCR y trayectos.
+- **Añadido después (02:30–02:45):** mantenimiento por km. Al anotar kilómetros, el aviso de un mantenimiento se adelanta si faltan menos de 500 km para el siguiente. Pasa una sola vez y solo cuenta el último de cada tipo. Probado automáticamente: A3DataTest 8/8, Phase5DataTest 8/8.
+- **Pendiente de A3:** aparcamiento por Bluetooth, coste por km, documentación con OCR y trayectos.

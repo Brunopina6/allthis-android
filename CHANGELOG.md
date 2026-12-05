@@ -8,6 +8,7 @@ Bloque A3 de la ampliación (Mi garaje), primera parte. Sin cambios en la base d
   - Si una etapa pasa sin atenderla (móvil apagado, por ejemplo), el mantenimiento periódico la mueve a la siguiente que quede.
   - Al cambiar la fecha de la ITV se recalcula la etapa. Si ya no queda ninguna, el recordatorio queda en la fecha de vencimiento, sin sonar.
 - **Renovación del seguro:** el mismo sistema, desde 1 mes antes (1 mes, 15 y 7 días, 2 días, el día antes y el mismo día).
+- **Mantenimiento por kilómetros:** al anotar un repostaje, recarga o mantenimiento con kilómetros, si faltan menos de 500 km para el «próximo a los X km» de un mantenimiento, su aviso se adelanta a ese momento (una sola vez; solo cuenta el último de cada tipo). Si ese mantenimiento solo tenía kilómetros, se crea el aviso.
 - Nuevo `Expiry` en `core-organize`, con las etapas y su cálculo, reutilizable para otros vencimientos.
 
 ## 0.9.0-a2 – 2026-12-05

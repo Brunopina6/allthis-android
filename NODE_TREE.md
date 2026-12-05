@@ -54,7 +54,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ⏳ **Fichaje automático** NODE-FIC: centros con radio; propone la entrada y la salida, y el usuario confirma.
 
 ### Mi garaje (AREA-GAR)
-- ✅ **Vehículos** NODE-VEH (`mobility`, `GARAGE`): ITV, seguro, mantenimiento, consumo. ✅ Avisos escalonados de ITV (6 meses → mismo día) y de seguro (1 mes → mismo día), 0.9.1. ⏳ Mantenimiento por km; coste por km; documentación con OCR.
+- ✅ **Vehículos** NODE-VEH (`mobility`, `GARAGE`): ITV, seguro, mantenimiento, consumo. ✅ Avisos escalonados de ITV (6 meses → mismo día) y de seguro (1 mes → mismo día), 0.9.1. ✅ Aviso de mantenimiento al acercarse a los km. ⏳ coste por km; documentación con OCR.
 - ✅ **Gasolineras** NODE-GAS (`mobility`, `STATIONS`): precios oficiales y orden con colores. ⏳ Avisos de bajada; ahorro descontando el desplazamiento.
 - ✅ **Recarga eléctrica** NODE-RCG (`mobility`, `CHARGERS`).
 - ✅ **Calculadora de trayecto** NODE-CLC (`mobility`, `CALCULATOR`).

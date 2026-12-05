@@ -184,5 +184,6 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Etapas de aviso de ITV (6m, 3m, 2m, 1m, 15d, 7d, 2d, 1d, mismo día) y de seguro (desde 1 mes) | ✅ | ExpiryTest (4) |
 | Un solo recordatorio por vehículo que avanza de etapa con «Hecho», se recalcula al cambiar la fecha y no suena si ya no quedan etapas | ✅ | A3DataTest (6) + Phase5DataTest (8) |
 | Etapas pasadas sin atender avanzan en el mantenimiento periódico | ✅ | A3DataTest (refreshStages) |
+| Mantenimiento por km: el aviso se adelanta a menos de 500 km, una sola vez y solo el último de cada tipo | ✅ | A3DataTest (2 nuevas) |
 | Sonido de cada etapa en el Redmi | ⏳ | Usa la misma alarma de tareas ya probada; **sin probar en el móvil** |
-| Aparcamiento por Bluetooth, mantenimiento por km, coste por km, documentación con OCR, trayectos | ⏳ | Pendientes (ROADMAP.md) |
+| Aparcamiento por Bluetooth, coste por km, documentación con OCR, trayectos | ⏳ | Pendientes (ROADMAP.md) |
