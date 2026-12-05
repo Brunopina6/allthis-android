@@ -67,3 +67,17 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **Pre-release:** no se publica. A2 y A3 están a medias y el prompt solo permite pre-releases de bloques completos. La CI la publicaría firmada con la clave de pruebas si existiera `docs/releases/v<versión>.md`.
 - **CI de `b6f0684` (incluye el mantenimiento por km):** la primera ejecución se quedó colgada en «Pruebas» casi 2 horas, superando el límite de 60 min, sin registros. Era un fallo del ejecutor de GitHub: en local las pruebas de `:app` pasan en menos de 2 min. Se canceló y se relanzó la misma ejecución (47461219968): **en verde**.
 - **APK de prueba local:** `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk` (`com.allthis.app.debug`, 0.9.1-a3-debug, versionCode 12). SHA-256 `5d7dae79a6b84b1f205052f4526ca21a78b1dc2c24e137216b4324fafd802444`. Es una APK de depuración para pruebas, no una actualización de producción.
+
+### Prueba en el Redmi (5-dic, 10:53–10:58), a petición del propietario
+- Instalada la APK de prueba 0.9.1-a3 con `adb install -r` sobre `com.allthis.app.debug`, que estaba en 0.7.1-nodos (versionCode 9). **No se desinstaló nada.** La app real `com.allthis.app` sigue en 0.6.0-fase6, sin tocar.
+- **Migración en dispositivo real:** la base de datos pasó de v6 a v8 (dos migraciones seguidas): `user_version` 8, las 7 tareas conservadas e `integrity_check` correcto. Solo se leyeron versión y recuentos; la copia local se borró.
+- Arranque sin errores de la app en el registro (solo avisos del sistema MIUI).
+- **Probado visualmente en el móvil:**
+  - Inicio con las tareas de prueba;
+  - Herramientas con sus cuatro subnodos;
+  - calculadora: 12×(3+4) = 84;
+  - Temporizadores vacío, con el aviso de que falta el permiso de alarmas exactas;
+  - generador de QR: formulario Wi-Fi y QR de example.org generado al momento, sin guardar.
+- Observación: en la calculadora, «=» y «Copiar» quedan bajo la barra de navegación hasta desplazar. Se puede llegar desplazando, así que no es un error; queda como mejora de diseño.
+- No se crearon datos, ni se hicieron capturas fuera de AllThis, ni se tocaron ajustes. El volcado de pantalla temporal del móvil se borró.
+- **Pendiente en el móvil:** escanear con la cámara, compartir la imagen, sonido de un temporizador con la app cerrada (requiere crear uno; pedirlo al propietario), avisos de ITV (requieren un vehículo) y «Hecho» en «Prueba de aviso 3».

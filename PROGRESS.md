@@ -169,12 +169,12 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 ## Ampliación A2 (0.9.0-a2)
 | Área | Estado | Notas |
 |---|---|---|
-| Base de datos v8 (migración 7→8 no destructiva) y copias | ✅ | El SQL de la migración coincide con el esquema exportado por Room (comprobado por script). MigrationTest v7→v8 y v1→v8 escritas; pasan en la CI de Linux (run 47458747995, commit 96f721e); en Windows no se pueden ejecutar (fallo conocido de androidx.sqlite) |
+| Base de datos v8 (migración 7→8 no destructiva) y copias | ✅ | **En el Redmi** (5-dic): la app de prueba pasó de v6 (0.7.1) a v8 conservando sus 7 tareas; integrity_check ok. El SQL de la migración coincide con el esquema exportado por Room (comprobado por script). MigrationTest v7→v8 y v1→v8 escritas; pasan en la CI de Linux (run 47458747995, commit 96f721e); en Windows no se pueden ejecutar (fallo conocido de androidx.sqlite) |
 | Generar y leer de vuelta códigos QR (texto, web, Wi-Fi, contacto, correo, teléfono, SMS, evento) | ✅ | QrCodesTest (10): lo generado lo vuelve a leer el lector de ZXing, con acentos y eñes |
 | Historial y favoritos de QR (sin duplicados, ajuste para no guardar, vaciar conserva favoritos, sin contenido en los registros) | ✅ | A2DataTest + captura 70 |
 | Pantalla del lector: escanear con la cámara real | ⏳ | Usa el mismo escáner de Play Services que Documentos (ya probado en el Redmi en versiones anteriores); **la pantalla nueva no se ha probado en el móvil** |
-| Generador de QR (pantalla, compartir imagen) | 🟡 | Captura 71 revisada; compartir la imagen **sin probar en el móvil** |
-| Calculadora, porcentajes, IVA, repartir y unidades | ✅ | CalculatorsTest (8) + capturas 72–74 |
+| Generador de QR (pantalla, compartir imagen) | 🟡 | Captura 71 revisada. **En el Redmi** (5-dic) genera al momento el QR de example.org; compartir la imagen sin probar |
+| Calculadora, porcentajes, IVA, repartir y unidades | ✅ | CalculatorsTest (8) + capturas 72–74. **Probado en el Redmi** (5-dic): 12×(3+4) = 84 |
 | Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | 🟡 | TimersTest + A2DataTest + captura 75; **el sonido del aviso con la app cerrada sin probar en el Redmi** |
 | QR desde fotos de la galería, monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
 
