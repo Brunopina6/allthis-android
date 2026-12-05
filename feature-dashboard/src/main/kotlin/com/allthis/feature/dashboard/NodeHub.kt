@@ -150,7 +150,7 @@ fun NodeHubContent(areaId: String, p: UserPrefs, onBack: () -> Unit, openTarget:
         val planned = all.filter { it.status == ModuleStatus.PLANNED }
         LazyColumn(
             Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 40.dp),
+            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 4.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             items(usable, key = { it.id }) { n ->

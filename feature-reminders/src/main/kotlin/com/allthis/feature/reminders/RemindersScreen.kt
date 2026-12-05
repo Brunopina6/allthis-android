@@ -138,7 +138,7 @@ fun RemindersScreen(
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 110.dp).size(58.dp).softShadow(12.dp, CircleShape).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(AllThisColors.Sage, AllThisColors.SageDark))).pressable { editing = TaskItem(title = "") },
             contentAlignment = Alignment.Center,
-        ) { Icon(AllThisIcons.Add, "Nueva tarea", tint = Color.White, modifier = Modifier.size(28.dp)) }
+        ) { Icon(AllThisIcons.Add, "Nueva tarea", tint = AllThisColors.OnAccent, modifier = Modifier.size(28.dp)) }
     }
     editing?.let { t ->
         TaskEditorSheet(t, onDismiss = { editing = null }, onSave = { vm.save(it); editing = null }, onDelete = if (t.id != 0L) ({ vm.delete(t.id); editing = null }) else null)
@@ -152,9 +152,9 @@ private fun TaskLine(t: TaskItem, zone: ZoneId, today: LocalDate, onToggle: () -
         if (t.kind == TaskKind.TASK) {
             val shape = RoundedCornerShape(6.dp)
             Box(
-                Modifier.size(26.dp).clip(shape).background(if (t.done) AllThisColors.Sage else Color.White).border(1.6.dp, if (t.done) AllThisColors.Sage else AllThisColors.OutlineStrong, shape).pressable(onClick = onToggle),
+                Modifier.size(26.dp).clip(shape).background(if (t.done) AllThisColors.Sage else AllThisColors.Surface).border(1.6.dp, if (t.done) AllThisColors.Sage else AllThisColors.OutlineStrong, shape).pressable(onClick = onToggle),
                 contentAlignment = Alignment.Center,
-            ) { if (t.done) Icon(AllThisIcons.Check, "Completada", tint = Color.White, modifier = Modifier.size(18.dp)) }
+            ) { if (t.done) Icon(AllThisIcons.Check, "Completada", tint = AllThisColors.OnAccent, modifier = Modifier.size(18.dp)) }
         } else {
             Box(Modifier.size(26.dp).clip(CircleShape).pressable(onClick = onToggle), contentAlignment = Alignment.Center) {
                 Icon(if (t.done) AllThisIcons.Check else AllThisIcons.Bell, if (t.done) "Hecho. Tocar para reabrir" else "Marcar como hecho", tint = if (t.done) AllThisColors.Sage else AllThisColors.Bell)

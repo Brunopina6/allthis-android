@@ -57,8 +57,16 @@ data class UserPrefs(
     val onboardingDone: Boolean = false,
     /** Vista previa del nuevo diseño de Inicio (propuesta pendiente del visto bueno del propietario). */
     val homePreview: Boolean = false,
-    /** Paleta de la vista previa (HomePalettes: sand, sea, lavender, sage). */
-    val homePalette: String = "sand",
+    /** Paleta de la vista previa (HomePalettes: sage, sand, sea, lavender). */
+    val homePalette: String = "sage",
+    /** Tema de toda la app (AppThemes: classic, sage, terracotta, emerald, amethyst, blue, neon). */
+    val appTheme: String = "classic",
+    /** Tono elegido para cada tema («tema=tono;…»). */
+    val themeTints: String = "",
+    /** Nombre para el saludo de Inicio («Hola, …»). Solo se guarda en el móvil. */
+    val userName: String = "",
+    /** Foto de perfil elegida por el usuario (copia en los archivos privados de la app). */
+    val avatarPath: String? = null,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -89,6 +97,10 @@ class PreferencesRepository(private val context: Context) {
         val onboarding = booleanPreferencesKey("onboarding_done")
         val homePreview = booleanPreferencesKey("home_preview")
         val homePalette = stringPreferencesKey("home_palette")
+        val appTheme = stringPreferencesKey("app_theme")
+        val themeTints = stringPreferencesKey("theme_tints")
+        val userName = stringPreferencesKey("user_name")
+        val avatar = stringPreferencesKey("avatar_path")
     }
 
     val prefs: Flow<UserPrefs> = context.allThisPrefs.data.map { p ->
@@ -118,7 +130,12 @@ class PreferencesRepository(private val context: Context) {
             hideSensitiveOnLockScreen = p[K.sensitive] ?: true,
             onboardingDone = p[K.onboarding] ?: false,
             homePreview = p[K.homePreview] ?: false,
-            homePalette = p[K.homePalette] ?: "sand",
+            homePalette = p[K.homePalette] ?: "sage",
+            // Quien ya probaba el diseño nuevo (0.9.10–0.9.12) sigue en Salvia.
+            appTheme = p[K.appTheme] ?: if (p[K.homePreview] == true) "sage" else "classic",
+            themeTints = p[K.themeTints] ?: "",
+            userName = p[K.userName] ?: "",
+            avatarPath = p[K.avatar],
         )
     }
 
@@ -139,6 +156,10 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setOnboardingDone() = context.allThisPrefs.edit { it[K.onboarding] = true }
     suspend fun setHomePreview(v: Boolean) = context.allThisPrefs.edit { it[K.homePreview] = v }
     suspend fun setHomePalette(key: String) = context.allThisPrefs.edit { it[K.homePalette] = key }
+    suspend fun setAppTheme(key: String) = context.allThisPrefs.edit { it[K.appTheme] = key }
+    suspend fun setThemeTints(encoded: String) = context.allThisPrefs.edit { it[K.themeTints] = encoded }
+    suspend fun setUserName(name: String) = context.allThisPrefs.edit { it[K.userName] = name.trim().take(40) }
+    suspend fun setAvatarPath(path: String?) = context.allThisPrefs.edit { if (path == null) it.remove(K.avatar) else it[K.avatar] = path }
 
     /** Desactivar un módulo NO borra sus datos: solo lo oculta. */
     suspend fun setModuleEnabled(id: String, enabled: Boolean) = context.allThisPrefs.edit {

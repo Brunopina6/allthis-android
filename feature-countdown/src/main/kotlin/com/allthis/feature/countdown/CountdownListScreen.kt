@@ -85,7 +85,7 @@ fun CountdownListContent(
                         .background(Brush.verticalGradient(listOf(AllThisColors.Sage, AllThisColors.SageDark)))
                         .pressable(onClick = onCreate),
                     contentAlignment = Alignment.Center,
-                ) { Icon(AllThisIcons.Add, "Nueva cuenta atrás", tint = Color.White) }
+                ) { Icon(AllThisIcons.Add, "Nueva cuenta atrás", tint = AllThisColors.OnAccent) }
             }
         }
         item { TabRow(tab, onTab) }

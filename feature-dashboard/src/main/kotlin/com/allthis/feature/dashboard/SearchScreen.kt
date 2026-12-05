@@ -107,7 +107,9 @@ data class SearchActions(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SearchScreen(actions: SearchActions, vm: SearchViewModel = viewModel { SearchViewModel() }) {
+fun SearchScreen(actions: SearchActions, initialQuery: String = "", vm: SearchViewModel = viewModel { SearchViewModel() }) {
+    // Texto dictado desde Inicio: se busca directamente.
+    LaunchedEffect(initialQuery) { if (initialQuery.isNotBlank() && vm.query.value.isBlank()) vm.query.value = initialQuery }
     val q by vm.query.collectAsStateWithLifecycle()
     val filter by vm.filter.collectAsStateWithLifecycle()
     val results by vm.results.collectAsStateWithLifecycle()

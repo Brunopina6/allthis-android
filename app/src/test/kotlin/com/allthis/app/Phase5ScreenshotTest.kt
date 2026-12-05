@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -117,7 +118,9 @@ class Phase5ScreenshotTest {
     @Test fun places() {
         compose.onAllNodesWithText("Perfil").onFirst().performClick()
         compose.waitForIdle()
-        compose.onAllNodesWithText("Lugares y domicilio").onFirst().performScrollTo().performClick()
+        // Perfil es una lista perezosa: se desplaza hasta la fila antes de tocarla (con el selector de tema queda más abajo).
+        compose.onAllNodes(androidx.compose.ui.test.hasScrollAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasText("Lugares y domicilio"))
+        compose.onAllNodesWithText("Lugares y domicilio").onFirst().performClick()
         compose.waitForIdle()
         shot("48_lugares")
     }

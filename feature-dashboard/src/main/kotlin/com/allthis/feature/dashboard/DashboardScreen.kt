@@ -98,6 +98,14 @@ data class DashboardActions(
     val openDiagnostics: () -> Unit = {},
     val createNote: () -> Unit = { openModule(ModuleIds.NOTES) },
     val createExpense: () -> Unit = { openModule(ModuleIds.FINANCES) },
+    /** Abre la búsqueda con un texto (dictado). */
+    val searchFor: (String) -> Unit = { openSearch() },
+    /** Abre el lector de códigos QR con la cámara. */
+    val openScan: () -> Unit = { openModule(ModuleIds.QR) },
+    /** Todos los módulos (áreas). */
+    val openAreas: () -> Unit = {},
+    /** Abre la hoja «¿Qué quieres añadir?» (botón «+» de la cabecera en los temas sin «+» central). */
+    val quickAdd: () -> Unit = createEvent,
 )
 
 /**
@@ -110,7 +118,7 @@ data class RestoreOffer(val createdAt: Long?, val onRestore: () -> Unit, val onD
 fun DashboardScreen(actions: DashboardActions, restoreOffer: RestoreOffer? = null, vm: DashboardViewModel = viewModel { DashboardViewModel() }) {
     val state by vm.state.collectAsStateWithLifecycle()
     val now by rememberNow(60_000)
-    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer, onTogglePreview = { vm.setHomePreview(it) }, onPalette = { vm.setHomePalette(it) })
+    DashboardContent(state, now, actions, onToggleTask = vm::toggleTask, onLoadDemo = vm::loadDemo, restoreOffer = restoreOffer)
 }
 
 @Composable
@@ -145,29 +153,27 @@ fun DashboardContent(
     onToggleTask: (Long, Boolean) -> Unit,
     onLoadDemo: () -> Unit,
     restoreOffer: RestoreOffer? = null,
-    onTogglePreview: (Boolean) -> Unit = {},
-    onPalette: (String) -> Unit = {},
 ) {
     val zone = ZoneId.systemDefault()
-    val preview = state.prefs.homePreview
+    val theme = com.allthis.core.designsystem.theme.ThemeState.current
+    val themed = theme.layout != com.allthis.core.designsystem.theme.HomeLayout.CLASSIC
     val today = DateText.local(now, zone).toLocalDate()
     var showAttention by remember { mutableStateOf(false) }
     val attention = remember(state, now) { attentionItems(state, now, today, zone) }
 
-    val palette = com.allthis.core.designsystem.theme.HomePalettes.byKey(state.prefs.homePalette)
-    Box(Modifier.fillMaxSize().background(if (preview) palette.background else AllThisColors.Background)) {
-        BackgroundSwoosh()
+    Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
+        if (!themed) BackgroundSwoosh(theme.layout)
         LazyColumn(
             // El contenido nunca pasa por debajo de la barra de estado al deslizar.
             Modifier.fillMaxSize().statusBarsPadding(),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = if (themed) 140.dp else 120.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            item { Header(attention.isNotEmpty(), { showAttention = true }, actions, preview, onTogglePreview, if (preview) palette else null) }
-            if (preview) {
-                previewHome(state, now, today, zone, actions, onToggleTask, onLoadDemo, restoreOffer, palette, onPalette) { onTogglePreview(false) }
+            if (themed) {
+                themedHome(state, now, today, zone, actions, onToggleTask, onLoadDemo, restoreOffer, theme, attention.size) { showAttention = true }
                 return@LazyColumn
             }
+            item { Header(attention.isNotEmpty(), { showAttention = true }, actions) }
             if (!state.isEmpty && state.loaded) item(key = "greeting") { GreetingCard(state, now, today, zone) }
             item { SearchBar(actions.openSearch) }
             // La invitación a Google Drive (sin copia local) solo con Inicio vacío, no sobre datos de ejemplo.
@@ -198,28 +204,61 @@ fun DashboardContent(
 }
 
 @Composable
-private fun BackgroundSwoosh() {
-    Canvas(Modifier.fillMaxWidth().height(240.dp)) {
-        val p = Path().apply {
-            moveTo(size.width * 0.55f, size.height)
-            cubicTo(size.width * 0.62f, size.height * 0.55f, size.width * 0.72f, size.height * 0.2f, size.width * 0.82f, 0f)
-            lineTo(size.width, 0f); lineTo(size.width, size.height * 0.15f)
-            cubicTo(size.width * 0.86f, size.height * 0.35f, size.width * 0.74f, size.height * 0.6f, size.width * 0.62f, size.height)
-            close()
+private fun BackgroundSwoosh(layout: com.allthis.core.designsystem.theme.HomeLayout) {
+    val accent = AllThisColors.Sage
+    val top = AllThisColors.AccentTop
+    Canvas(Modifier.fillMaxWidth().height(if (layout == com.allthis.core.designsystem.theme.HomeLayout.TERRACOTTA) 330.dp else 260.dp)) {
+        val w = size.width; val h = size.height
+        when (layout) {
+            com.allthis.core.designsystem.theme.HomeLayout.TERRACOTTA -> {
+                // Cinta de tela que cae por la esquina superior derecha.
+                val band = Path().apply {
+                    moveTo(w * 0.56f, h * 0.30f)
+                    cubicTo(w * 0.70f, h * 0.10f, w * 0.86f, h * 0.18f, w, 0f)
+                    lineTo(w, h * 0.98f)
+                    cubicTo(w * 0.95f, h * 0.80f, w * 0.90f, h * 0.55f, w * 0.80f, h * 0.42f)
+                    cubicTo(w * 0.72f, h * 0.33f, w * 0.64f, h * 0.30f, w * 0.56f, h * 0.30f)
+                    close()
+                }
+                drawPath(band, Brush.linearGradient(listOf(top.copy(alpha = 0.85f), accent.copy(alpha = 0.95f), accent.copy(alpha = 0.7f)), start = Offset(w * 0.6f, 0f), end = Offset(w, h)))
+                val fold = Path().apply {
+                    moveTo(w * 0.62f, h * 0.31f)
+                    cubicTo(w * 0.76f, h * 0.28f, w * 0.88f, h * 0.45f, w * 0.97f, h * 0.9f)
+                }
+                drawPath(fold, Color.White.copy(alpha = 0.28f), style = androidx.compose.ui.graphics.drawscope.Stroke(3.dp.toPx()))
+            }
+            com.allthis.core.designsystem.theme.HomeLayout.BLUE -> {
+                val blob = Path().apply {
+                    moveTo(w, h * 0.16f)
+                    cubicTo(w * 0.86f, h * 0.20f, w * 0.74f, h * 0.42f, w * 0.76f, h * 0.70f)
+                    cubicTo(w * 0.78f, h * 0.92f, w * 0.92f, h * 0.98f, w, h * 0.92f)
+                    close()
+                }
+                drawPath(blob, Brush.linearGradient(listOf(top, accent), start = Offset(w * 0.75f, h * 0.2f), end = Offset(w, h)))
+            }
+            com.allthis.core.designsystem.theme.HomeLayout.AMETHYST, com.allthis.core.designsystem.theme.HomeLayout.NEON -> drawCircle(
+                Brush.radialGradient(listOf(accent.copy(alpha = 0.16f), Color.Transparent), center = Offset(w * 0.85f, h * 0.1f), radius = w * 0.7f),
+                radius = w * 0.7f, center = Offset(w * 0.85f, h * 0.1f),
+            )
+            com.allthis.core.designsystem.theme.HomeLayout.EMERALD -> Unit
+            else -> {
+                val p = Path().apply {
+                    moveTo(w * 0.55f, h)
+                    cubicTo(w * 0.62f, h * 0.55f, w * 0.72f, h * 0.2f, w * 0.82f, 0f)
+                    lineTo(w, 0f); lineTo(w, h * 0.15f)
+                    cubicTo(w * 0.86f, h * 0.35f, w * 0.74f, h * 0.6f, w * 0.62f, h)
+                    close()
+                }
+                drawPath(p, Brush.linearGradient(listOf(Color(0x14C9B89A), Color(0x05C9B89A)), start = Offset(w, 0f), end = Offset(w * 0.5f, h)))
+            }
         }
-        drawPath(p, Brush.linearGradient(listOf(Color(0x14C9B89A), Color(0x05C9B89A)), start = Offset(size.width, 0f), end = Offset(size.width * 0.5f, size.height)))
     }
 }
-
 @Composable
-private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions, preview: Boolean = false, onTogglePreview: (Boolean) -> Unit = {}, palette: com.allthis.core.designsystem.theme.HomePalette? = null) {
+private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: DashboardActions) {
     var menu by remember { mutableStateOf(false) }
     Row(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 12.dp, start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (palette != null) AllThisWordmark(Modifier.weight(1f), markColor = palette.accent, nameColor = palette.deep) else AllThisWordmark(Modifier.weight(1f))
-        // En el diseño nuevo el buscador pasa a un icono junto a la campana.
-        if (preview) Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick = actions.openSearch), contentAlignment = Alignment.Center) {
-            Icon(AllThisIcons.Search, "Buscar en AllThis", tint = AllThisColors.Ink, modifier = Modifier.size(26.dp))
-        }
+        AllThisWordmark(Modifier.weight(1f))
         Box(Modifier.size(48.dp).clip(CircleShape).pressable(onClick = onBell), contentAlignment = Alignment.Center) {
             Icon(AllThisIcons.Bell, "Necesita tu atención", tint = AllThisColors.Ink, modifier = Modifier.size(28.dp))
             if (hasAttention) Box(Modifier.align(Alignment.TopEnd).padding(top = 9.dp, end = 10.dp).size(10.dp).clip(CircleShape).background(AllThisColors.BadgeDot).border(1.5.dp, Color.White, CircleShape))
@@ -230,7 +269,7 @@ private fun Header(hasAttention: Boolean, onBell: () -> Unit, actions: Dashboard
             }
             DropdownMenu(menu, { menu = false }, containerColor = AllThisColors.Surface) {
                 DropdownMenuItem({ Text("Personalizar inicio") }, { menu = false; actions.openCustomize() }, leadingIcon = { Icon(AllThisIcons.Tune, null) })
-                DropdownMenuItem({ Text(if (preview) "Volver al diseño actual" else "Ver diseño nuevo (prueba)") }, { menu = false; onTogglePreview(!preview) }, leadingIcon = { Icon(AllThisIcons.AI, null) })
+                DropdownMenuItem({ Text("Elegir tema") }, { menu = false; actions.openSettings() }, leadingIcon = { Icon(AllThisIcons.AI, null) })
                 DropdownMenuItem({ Text("Ajustes") }, { menu = false; actions.openSettings() }, leadingIcon = { Icon(AllThisIcons.Settings, null) })
                 DropdownMenuItem({ Text("Diagnóstico") }, { menu = false; actions.openDiagnostics() }, leadingIcon = { Icon(AllThisIcons.Diagnostics, null) })
             }
@@ -517,7 +556,7 @@ internal fun budgetPalette(f: Float) = when {
 
 // ---------------- Módulos ----------------
 
-private fun tileLabel(t: HomeTile) = when (t.id) {
+internal fun tileLabel(t: HomeTile) = when (t.id) {
     "area.ai" -> "IA"
     "area.automations" -> "Automatizar"
     "area.tools" -> "Herramientas"

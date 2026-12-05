@@ -134,8 +134,8 @@ fun CountdownDetailContent(
                     Text("${DateText.weekdayLong(occ.toLocalDate())} · ${DateText.time(occ)}", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft)
                     Spacer(Modifier.height(10.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        if (e.isRecurring) Pill(e.recurrence.type.label, container = Color.White.copy(alpha = 0.7f), icon = AllThisIcons.Repeat)
-                        if (e.category.isNotBlank()) Pill(e.category, container = Color.White.copy(alpha = 0.7f))
+                        if (e.isRecurring) Pill(e.recurrence.type.label, container = AllThisColors.Surface.copy(alpha = 0.7f), icon = AllThisIcons.Repeat)
+                        if (e.category.isNotBlank()) Pill(e.category, container = AllThisColors.Surface.copy(alpha = 0.7f))
                     }
                 }
                 VerticalCapsule(progress, palette, Modifier.size(width = 104.dp, height = 236.dp))

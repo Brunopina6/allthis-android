@@ -113,7 +113,10 @@ object Routes {
     const val TASKS = "tasks?create={create}"
     const val NOTES = "notes"
     const val NOTE = "note/{id}"
-    const val SEARCH = "search"
+    const val SEARCH = "search?q={q}"
+    fun search(q: String = "") = if (q.isBlank()) "search" else "search?q=${android.net.Uri.encode(q)}"
+    const val AREAS = "areas"
+    const val STATS = "stats"
     const val CUSTOMIZE = "customize"
     const val MODULES = "modules"
     const val PERMISSIONS = "permissions"
@@ -193,10 +196,6 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     val appLocked = security == null || (security.appLock && UnlockSession.APP !in unlocked)
     val protectedModules = security?.protectedModules.orEmpty()
     val restoreOffer = rememberRestoreOffer(onRestore = { hasLocal -> nav.navigate(Routes.backup(restoreLocal = hasLocal)) })
-    // Vista previa del diseño nuevo (pendiente del visto bueno): barra inferior flotante.
-    val homeLook by remember { com.allthis.core.data.AllThisData.get.prefs.prefs.let { p -> kotlinx.coroutines.flow.flow { p.collect { emit(it.homePreview to it.homePalette) } } } }.collectAsStateWithLifecycle(false to "sand")
-    val homePreview = homeLook.first
-    val homePalette = com.allthis.core.designsystem.theme.HomePalettes.byKey(homeLook.second)
 
     /** Envuelve la pantalla de un módulo protegido con huella. */
     @Composable
@@ -205,6 +204,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     }
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
+    val layout = com.allthis.core.designsystem.theme.ThemeState.current.layout
+    val tabKey = currentTabKey(route, entry?.arguments?.getString("id"))
     var quickAdd by remember { mutableStateOf(false) }
 
     LaunchedEffect(deepLink) {
@@ -270,6 +271,27 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
     }
 
     // Márgenes seguros: los botones de Android y el recorte de pantalla nunca tapan contenido (también en horizontal).
+    val homeActions = DashboardActions(
+        openEvent = { nav.navigate(Routes.event(it)) },
+        openCountdowns = { nav.navigateTab(Routes.COUNTDOWNS) },
+        createEvent = { nav.navigate(Routes.eventEdit(0)) },
+        openTasks = { nav.navigate(Routes.tasks()) },
+        createTask = { nav.navigate(Routes.tasks(create = true)) },
+        openModule = openModule,
+        openTarget = openTarget,
+        openArea = { nav.navigate(Routes.node(it)) },
+        openSearch = { nav.navigate(Routes.search()) },
+        openCalendar = { nav.navigateTab(Routes.CALENDAR) },
+        openSettings = { nav.navigateTab(Routes.PROFILE) },
+        openCustomize = { nav.navigate(Routes.CUSTOMIZE) },
+        openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
+        createNote = { nav.navigate(Routes.note(0)) },
+        createExpense = { nav.navigate(Routes.finance("new", 0)) },
+        searchFor = { nav.navigate(Routes.search(it)) },
+        openScan = { nav.navigate(Routes.qr(scan = true)) },
+        openAreas = { nav.navigateTab(Routes.AREAS) },
+        quickAdd = { quickAdd = true },
+    )
     Box(Modifier.fillMaxSize().background(AllThisColors.Background).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
         NavHost(
             nav, startDestination = Routes.HOME, modifier = Modifier.fillMaxSize().navigationBarsPadding().then(if (appLocked) Modifier.clearAndSetSemantics {} else Modifier),
@@ -281,23 +303,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.HOME) {
                 DashboardScreen(
                     restoreOffer = restoreOffer,
-                    actions = DashboardActions(
-                        openEvent = { nav.navigate(Routes.event(it)) },
-                        openCountdowns = { nav.navigateTab(Routes.COUNTDOWNS) },
-                        createEvent = { nav.navigate(Routes.eventEdit(0)) },
-                        openTasks = { nav.navigate(Routes.tasks()) },
-                        createTask = { nav.navigate(Routes.tasks(create = true)) },
-                        openModule = openModule,
-                        openTarget = openTarget,
-                        openArea = { nav.navigate(Routes.node(it)) },
-                        openSearch = { nav.navigate(Routes.SEARCH) },
-                        openCalendar = { nav.navigateTab(Routes.CALENDAR) },
-                        openSettings = { nav.navigateTab(Routes.PROFILE) },
-                        openCustomize = { nav.navigate(Routes.CUSTOMIZE) },
-                        openDiagnostics = { nav.navigate(Routes.DIAGNOSTICS) },
-                        createNote = { nav.navigate(Routes.note(0)) },
-                        createExpense = { nav.navigate(Routes.finance("new", 0)) },
-                    ),
+                    actions = homeActions,
                 )
             }
             composable(Routes.CALENDAR) { Guard(ModuleIds.CALENDAR) { CalendarScreen(onOpenEvent = { nav.navigate(Routes.event(it)) }, onOpenTasks = { nav.navigate(Routes.tasks()) }) } }
@@ -341,7 +347,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.NOTE, listOf(navArgument("id") { type = NavType.LongType })) { e ->
                 Guard(ModuleIds.NOTES) { NoteEditorScreen(e.arguments?.getLong("id") ?: 0L, onBack = back) }
             }
-            composable(Routes.SEARCH) {
+            composable(Routes.SEARCH, listOf(navArgument("q") { type = NavType.StringType; defaultValue = "" })) { e ->
                 SearchScreen(
                     SearchActions(
                         onBack = back,
@@ -357,6 +363,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openPlaces = { nav.navigate(Routes.PLACES) },
                         openModule = openModule,
                     ),
+                    initialQuery = e.arguments?.getString("q").orEmpty(),
                 )
             }
             composable(Routes.INBOX) {
@@ -425,13 +432,16 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             }
             composable(Routes.SECURITY) { SecurityScreen(onBack = back) }
             composable(Routes.CUSTOMIZE) { CustomizeHomeScreen(onBack = back) }
+            composable(Routes.AREAS) { com.allthis.feature.dashboard.AreasScreen(homeActions, onManage = { nav.navigate(Routes.MODULES) }) }
+            composable(Routes.STATS) { com.allthis.feature.dashboard.StatsScreen(homeActions) }
             composable(Routes.MODULES) { ModulesScreen(onBack = back) }
             composable(Routes.PERMISSIONS) { PermissionsScreen(onBack = back) }
             composable(Routes.DIAGNOSTICS) { DiagnosticsScreen(onBack = back, versionName = versionName) }
         }
-        if (route in tabs.map { it.route }) {
-            if (homePreview) FloatingBottomBar(route, homePalette, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
-            else BottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
+        if (layout == com.allthis.core.designsystem.theme.HomeLayout.CLASSIC) {
+            if (route in tabs.map { it.route }) BottomBar(route, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
+        } else if (tabKey in tabsFor(layout).map { it.key }) {
+            ThemedBottomBar(layout, tabKey, Modifier.align(Alignment.BottomCenter), onTab = { nav.navigateTab(it) }, onAdd = { quickAdd = true })
         }
         if (appLocked) AppLockOverlay(loading = security == null)
     }
@@ -611,32 +621,3 @@ private fun rememberRestoreOffer(onRestore: (hasLocal: Boolean) -> Unit): Restor
     })
 }
 
-/** Barra inferior del diseño nuevo (vista previa): una cápsula flotante con iconos; el texto queda para lectores de pantalla. */
-@Composable
-private fun FloatingBottomBar(current: String?, palette: com.allthis.core.designsystem.theme.HomePalette, modifier: Modifier, onTab: (String) -> Unit, onAdd: () -> Unit) {
-    val shape = RoundedCornerShape(36.dp)
-    Row(
-        modifier.navigationBarsPadding().padding(horizontal = 16.dp, vertical = 10.dp).fillMaxWidth().height(70.dp)
-            .softShadow(16.dp, shape).clip(shape).background(AllThisColors.Surface).border(1.dp, AllThisColors.Outline, shape).padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        tabs.take(2).forEach { FloatingTab(it, current == it.route, palette, Modifier.weight(1f)) { onTab(it.route) } }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.size(54.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(palette.accentTop, palette.accent))).pressable(onClick = onAdd),
-                contentAlignment = Alignment.Center,
-            ) { Icon(AllThisIcons.Add, "Añadir", tint = Color.White, modifier = Modifier.size(30.dp)) }
-        }
-        tabs.drop(2).forEach { FloatingTab(it, current == it.route, palette, Modifier.weight(1f)) { onTab(it.route) } }
-    }
-}
-
-@Composable
-private fun FloatingTab(tab: Tab, selected: Boolean, palette: com.allthis.core.designsystem.theme.HomePalette, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(56.dp).clip(RoundedCornerShape(18.dp)).pressable(onClick = onClick), contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.size(width = 52.dp, height = 40.dp).clip(RoundedCornerShape(16.dp)).background(if (selected) palette.container else Color.Transparent),
-            contentAlignment = Alignment.Center,
-        ) { Icon(if (selected) tab.selectedIcon else tab.icon, tab.label, tint = if (selected) palette.deep else AllThisColors.InkSoft, modifier = Modifier.size(26.dp)) }
-    }
-}

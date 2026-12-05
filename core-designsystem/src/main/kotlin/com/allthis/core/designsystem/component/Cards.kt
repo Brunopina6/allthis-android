@@ -54,8 +54,8 @@ fun Modifier.softShadow(elevation: Dp = 10.dp, shape: Shape = RoundedCornerShape
     this.shadow(
         elevation = elevation,
         shape = shape,
-        ambientColor = Color(0xFF6B6250).copy(alpha = 0.10f),
-        spotColor = Color(0xFF6B6250).copy(alpha = 0.16f),
+        ambientColor = AllThisColors.Shadow.copy(alpha = if (AllThisColors.isDark) 0.45f else 0.10f),
+        spotColor = AllThisColors.Shadow.copy(alpha = if (AllThisColors.isDark) 0.6f else 0.16f),
     )
 
 /** Clic con escala y háptica configurable. */
@@ -161,7 +161,7 @@ fun ModuleTile(
             .softShadow(5.dp, shape)
             .clip(shape)
             .background(container)
-            .border(1.dp, Color.White.copy(alpha = 0.7f), shape)
+            .border(1.dp, AllThisColors.Surface.copy(alpha = 0.7f), shape)
             .pressable(onClick = onClick)
             .padding(vertical = 16.dp, horizontal = 6.dp),
         contentAlignment = Alignment.Center,
@@ -179,7 +179,7 @@ fun ModuleTile(
                 badge,
                 style = MaterialTheme.typography.labelSmall,
                 color = AllThisColors.InkSoft,
-                modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-10).dp).clip(RoundedCornerShape(Radii.pill)).background(Color.White.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
+                modifier = Modifier.align(Alignment.TopEnd).offset(x = 4.dp, y = (-10).dp).clip(RoundedCornerShape(Radii.pill)).background(AllThisColors.Surface.copy(alpha = 0.8f)).padding(horizontal = 6.dp, vertical = 2.dp),
             )
         }
     }

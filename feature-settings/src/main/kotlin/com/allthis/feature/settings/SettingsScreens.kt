@@ -85,7 +85,7 @@ import com.allthis.core.notifications.AllThisNotifications
 internal fun SettingsScaffold(title: String, onBack: (() -> Unit)?, icon: ImageVector? = null, content: androidx.compose.foundation.lazy.LazyListScope.() -> Unit) {
     LazyColumn(
         Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item { ScreenTopBar(title, onBack, icon = icon) }
@@ -123,7 +123,8 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
     SettingsScaffold("Perfil y ajustes", onBack, AllThisIcons.Profile) {
         item {
             AllThisCard(Modifier.fillMaxWidth()) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                val classic = com.allthis.core.designsystem.theme.ThemeState.current.layout == com.allthis.core.designsystem.theme.HomeLayout.CLASSIC
+                if (classic) Row(verticalAlignment = Alignment.CenterVertically) {
                     AllThisMark(size = 48.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
@@ -131,8 +132,20 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
                         Text("Menos en tu mente, más en tu vida.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                         Text("Versión $versionName · datos solo en este dispositivo", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
                     }
+                } else Column {
+                    // En los temas nuevos, el mismo logotipo que en Inicio.
+                    com.allthis.core.designsystem.component.AllThisThemeBrand(markSize = 32.dp, fontSize = 26.sp)
+                    Spacer(Modifier.size(6.dp))
+                    Text("Menos en tu mente, más en tu vida.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                    Text("Versión $versionName · datos solo en este móvil", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted, maxLines = 1)
                 }
             }
+        }
+        item {
+            ProfileSection(p, vm)
+        }
+        item {
+            ThemeSection(p, vm)
         }
         item {
             FormSection("Organización") {

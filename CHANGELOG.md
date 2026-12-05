@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.9.13 – 2026-12-06
+- **Seis temas para toda la app** (propuestas del propietario del 5-dic). Se eligen en Perfil › Tema:
+  - Salvia, Terracota, Esmeralda, Azul (claros).
+  - Amatista y Neón (oscuros, aprobados por el propietario).
+  - Clásico, que sigue disponible y es el de siempre.
+  - Cada tema cambia los colores de toda la app (calendario, ajustes, notas…) y, además, el diseño de Inicio y de la barra inferior como en su propuesta.
+- **Cuatro tonos por tema**, de la misma familia de color (p. ej. Terracota: Arcilla, Coral, Canela, Rosa tostado). Cambian el acento y el líquido de las cápsulas; cada tema recuerda el suyo.
+- **Cápsula de líquido en Inicio**, animada como las de siempre:
+  - se llena al aparecer;
+  - dos olas avanzan;
+  - las burbujas suben del fondo a la superficie;
+  - al 100 %, halo y destellos.
+  - Respeta «reducir animaciones» y «burbujas».
+- **Lo nuevo que pedían las propuestas, funcionando de verdad:**
+  - Tu nombre («Hola, Alex») y tu foto de perfil (se guarda solo en el móvil), en Perfil.
+  - Búsqueda por voz con el reconocedor del sistema.
+  - Lector QR desde el buscador.
+  - Pestañas Módulos, Notas, Tareas y Estadísticas: semana de tareas, cuentas atrás y gasto del mes, con tus datos.
+  - Iconos en la agenda.
+  - Foto de la cuenta atrás en Terracota, si le has puesto una.
+  - Botón «+» en la cabecera.
+- Revisado por un «diseñador jefe» en tres rondas hasta aprobar los seis temas: contraste en los oscuros, textos sin cortar, nada tapado por la barra.
+- Se retira la vista previa de prueba de 0.9.10–0.9.12 y sus capturas. Capturas nuevas en `app/screenshots/themes/`.
+
 ## 0.9.12 – 2026-12-05
 - **Vista previa de Inicio con estilo editorial (sigue en prueba).** Fecha en versalitas y saludo grande en serif sin caja, anillo fino con lo hecho hoy, accesos rápidos en círculos blancos con sombra suave, «Próximamente» con números grandes en serif y línea fina de progreso, y «Hoy» como lista limpia con casillas redondas, hora a la derecha y separadores finos. Un único color de acento por paleta; tarjetas blancas sin borde. Los controles de prueba se reducen a una línea discreta («DISEÑO EN PRUEBA», un punto por paleta y «Salir»). No cambia ningún dato. Capturas 01b–01e.
 

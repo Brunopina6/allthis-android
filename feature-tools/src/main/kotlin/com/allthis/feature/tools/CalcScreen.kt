@@ -155,7 +155,7 @@ private fun Calculator(vm: ToolsViewModel) {
 @Composable
 private fun Key(k: String, modifier: Modifier, small: Boolean = false, onClick: () -> Unit) {
     val (bg, fg) = when {
-        k == "=" -> AllThisColors.SageDark to Color.White
+        k == "=" -> AllThisColors.Sage to AllThisColors.OnAccent
         k == "C" || k == "⌫" -> AllThisColors.PinkContainer to AllThisColors.Pink
         k in listOf("÷", "×", "−", "+", "%", "^", "(", ")") -> AllThisColors.SageContainer to AllThisColors.SageDeep
         k.first().isLetter() || k == "√" || k == "π" -> AllThisColors.LavenderContainer to AllThisColors.Lavender

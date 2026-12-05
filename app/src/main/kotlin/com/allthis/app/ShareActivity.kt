@@ -29,12 +29,14 @@ class ShareActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        applyStoredTheme()
         val payload = SharePayload.from(intent)
         if (payload == null) {
             Toast.makeText(this, "No hay nada que guardar", Toast.LENGTH_SHORT).show()
             finish(); return
         }
         setContent {
+            FollowThemePrefs()
             val prefs by AllThisData.get.prefs.prefs.collectAsStateWithLifecycle(UserPrefs())
             AllThisTheme(
                 themeMode = runCatching { ThemeMode.valueOf(prefs.themeMode) }.getOrDefault(ThemeMode.LIGHT),

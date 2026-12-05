@@ -25,3 +25,10 @@ Contraste AA sobre fondo claro en texto principal; objetivos táctiles ≥ 48 dp
 - `AllThisCard` dentro de otra tarjeta (p. ej. dentro de `FormSection`) se funde con ella (`LocalInsideCard`): sin doble borde ni doble sombra.
 - `PrimaryButton`: degradado vertical `Sage → SageDark` con sombra salvia suave; deshabilitado, gris plano.
 - Inicio: tarjeta de saludo (buenos días / tardes / noches) con el resumen del día sobre degradado `SageContainer → TealContainer → BlueContainer`.
+
+## Temas (0.9.13, aprobados por el propietario el 5-dic)
+- `core-designsystem/.../theme/AppThemes.kt` define los temas: Salvia, Terracota, Esmeralda, Azul (claros), Amatista y Neón (oscuros, aprobados expresamente por el propietario) y Clásico (el de siempre, por defecto).
+- Todos los colores salen de `AllThisColors`, que lee el tema activo (`ThemeState`): no usar colores fijos (`Color.White`, `Color.Black`) para texto o fondos; usar `OnAccent`, `Surface`, `Ink`…
+- Cada tema tiene 4 tonos (`ThemeTints`): cambian el acento y el líquido; fondos y textos no cambian.
+- Inicio y la barra inferior cambian de distribución según `HomeLayout`; la cápsula de líquido es `LiquidPill` (animada como las cápsulas de siempre).
+- Los temas nuevos usan el logotipo «A» de dos trazos (Salvia, el círculo con la marca); la letra de firma se queda en el Clásico.

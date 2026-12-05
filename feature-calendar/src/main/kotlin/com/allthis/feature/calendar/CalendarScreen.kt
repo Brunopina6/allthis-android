@@ -168,7 +168,7 @@ fun CalendarScreen(onOpenEvent: (Long) -> Unit, onOpenTasks: () -> Unit, vm: Cal
     fun select(d: LocalDate) { selectedStr = d.toString(); monthStr = YearMonth.from(d).toString() }
 
     Box(Modifier.fillMaxSize().background(AllThisColors.Background)) {
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 120.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 130.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
             ScreenTopBar("Calendario", null, icon = AllThisIcons.Calendar) {
                 if (selected != today || YearMonth.from(today) != month) Pill("Hoy", Modifier.pressable { select(today) }, AllThisColors.SageContainer, AllThisColors.SageDeep)
@@ -324,7 +324,7 @@ private fun DayCell(d: LocalDate, isToday: Boolean, isSelected: Boolean, items: 
         Text("${d.dayOfMonth}", style = MaterialTheme.typography.bodyLarge.copy(fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal), color = if (isSelected) AllThisColors.SageDeep else AllThisColors.Ink)
         Row(horizontalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.height(6.dp)) {
             items.take(3).forEach { i ->
-                val c = when (i) { is AgendaItem.Event -> EventPalettes.byKey(i.event.colorKey).accent; is AgendaItem.Task -> AllThisColors.Lavender }
+                val c = when (i) { is AgendaItem.Event -> EventPalettes.byKey(i.event.colorKey).accent; is AgendaItem.Task -> AllThisColors.Sage }
                 Box(Modifier.size(5.dp).clip(CircleShape).background(c))
             }
         }
@@ -350,7 +350,7 @@ private fun AgendaRow(item: AgendaItem, onOpenEvent: (Long) -> Unit, onOpenTasks
         }
         is AgendaItem.Task -> AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp), onClick = onOpenTasks) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                IconBadge(if (item.task.done) AllThisIcons.Check else AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, size = 40.dp)
+                IconBadge(if (item.task.done) AllThisIcons.Check else AllThisIcons.Reminders, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
                 Spacer(Modifier.width(12.dp))
                 Text(item.task.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), color = if (item.task.done) AllThisColors.InkMuted else AllThisColors.Ink)
                 item.time?.let { Text(it, style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkSoft) }

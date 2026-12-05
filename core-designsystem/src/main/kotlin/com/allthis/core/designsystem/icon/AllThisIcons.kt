@@ -28,6 +28,12 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MoreHoriz
+import androidx.compose.material.icons.outlined.Videocam
+import androidx.compose.material.icons.outlined.FitnessCenter
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.TaskAlt
+import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.ui.graphics.vector.ImageVector
 
 /** Iconografía centralizada: línea redondeada coherente con el diseño oficial. */
@@ -42,6 +48,12 @@ object AllThisIcons {
     val Bell = Icons.Outlined.Notifications
     val BellActive = Icons.Outlined.NotificationsActive
     val More = Icons.Outlined.MoreVert
+    val MoreHoriz = Icons.Rounded.MoreHoriz
+    val Video = Icons.Outlined.Videocam
+    val Fitness = Icons.Outlined.FitnessCenter
+    val Modules = Icons.Outlined.GridView
+    val Tasks = Icons.Outlined.TaskAlt
+    val Dot = Icons.Outlined.Circle
     val Search = Icons.Outlined.Search
     val Today = Icons.AutoMirrored.Outlined.EventNote
     val Arrow = Icons.AutoMirrored.Outlined.ArrowForward

@@ -39,6 +39,35 @@ class SettingsViewModel(private val data: AllThisData = AllThisData.get) : ViewM
         snapshot.value = DiagnosticsSnapshot(events.size, active.size, db.taskDao().getAll().size, db.noteDao().getAll().size, planned)
     }
 
+    fun setAppTheme(key: String) = viewModelScope.launch { data.prefs.setAppTheme(key) }
+
+    /** Guarda el tono de un tema; cada tema recuerda el suyo. */
+    fun setThemeTint(stored: String, themeKey: String, tintKey: String) = viewModelScope.launch {
+        val map = com.allthis.core.designsystem.theme.ThemeTints.parse(stored).toMutableMap()
+        if (tintKey == "orig") map.remove(themeKey) else map[themeKey] = tintKey
+        data.prefs.setThemeTints(com.allthis.core.designsystem.theme.ThemeTints.encode(map))
+    }
+    fun setUserName(name: String) = viewModelScope.launch { data.prefs.setUserName(name) }
+
+    /** Copia la foto elegida a los archivos privados de AllThis (la original no se toca) y borra la anterior. */
+    fun setAvatar(context: android.content.Context, uri: android.net.Uri) = viewModelScope.launch {
+        val saved = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching {
+                val dir = java.io.File(context.filesDir, "profile").apply { mkdirs() }
+                val out = java.io.File(dir, "avatar-${System.currentTimeMillis()}.jpg")
+                context.contentResolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
+                dir.listFiles()?.filter { it != out }?.forEach { it.delete() }
+                out.absolutePath
+            }.getOrNull()
+        }
+        if (saved != null) data.prefs.setAvatarPath(saved) else message.value = "No se pudo usar esa foto"
+    }
+
+    fun removeAvatar(context: android.content.Context) = viewModelScope.launch {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { java.io.File(context.filesDir, "profile").listFiles()?.forEach { it.delete() } }
+        data.prefs.setAvatarPath(null)
+    }
+
     fun setAnimations(v: Boolean) = viewModelScope.launch { data.prefs.setAnimations(v) }
     fun setBubbles(v: Boolean) = viewModelScope.launch { data.prefs.setBubbles(v) }
     fun setHaptics(v: Boolean) = viewModelScope.launch { data.prefs.setHaptics(v) }

@@ -11,4 +11,5 @@ dependencies {
     api(libs.compose.material.icons)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.androidx.core.ktx)
 }

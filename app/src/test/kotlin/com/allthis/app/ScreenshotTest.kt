@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipeDown
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.allthis.core.data.AllThisData
 import com.github.takahirom.roborazzi.captureRoboImage
@@ -34,19 +37,6 @@ class ScreenshotTest {
     }
 
     @Test fun emptyHome() = shot("00_inicio_vacio")
-
-    /** Vista previa del diseño nuevo de Inicio (propuesta, pendiente del visto bueno). */
-    @Test fun homePreview() {
-        runBlocking { AllThisData.get.demo.seed(); AllThisData.get.prefs.setHomePreview(true) }
-        compose.waitUntil(5_000) { compose.onAllNodesWithText("DISEÑO EN PRUEBA").fetchSemanticsNodes().isNotEmpty() }
-        shot("01b_inicio_disenio_nuevo")
-        for ((key, name) in listOf("sea" to "01c_inicio_mar", "lavender" to "01d_inicio_lavanda", "sage" to "01e_inicio_salvia")) {
-            runBlocking { AllThisData.get.prefs.setHomePalette(key) }
-            shot(name)
-        }
-        runBlocking { AllThisData.get.prefs.setHomePalette("sand") }
-        runBlocking { AllThisData.get.prefs.setHomePreview(false) }
-    }
 
     @Test fun fullTour() {
         runBlocking { AllThisData.get.demo.seed() }

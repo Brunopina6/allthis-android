@@ -11,4 +11,5 @@ dependencies {
     implementation(project(":core-cloud"))
     implementation(project(":core-security"))
     implementation(libs.androidx.work.runtime)
+    implementation(libs.coil.compose)
 }

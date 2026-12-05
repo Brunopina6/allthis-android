@@ -122,7 +122,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
                 else Modifier,
             ),
         shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = Color.White),
+        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent, contentColor = AllThisColors.OnAccent),
         contentPadding = PaddingValues(horizontal = 22.dp),
     ) {
         if (icon != null) { Icon(icon, null, Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -148,7 +148,7 @@ fun SwitchRow(title: String, checked: Boolean, onChange: (Boolean) -> Unit, modi
         }
         Switch(
             checked = checked, onCheckedChange = onChange, enabled = enabled,
-            colors = SwitchDefaults.colors(checkedTrackColor = AllThisColors.Sage, checkedThumbColor = Color.White, uncheckedBorderColor = AllThisColors.OutlineStrong),
+            colors = SwitchDefaults.colors(checkedTrackColor = AllThisColors.Sage, checkedThumbColor = AllThisColors.OnAccent, uncheckedBorderColor = AllThisColors.OutlineStrong),
         )
     }
 }
@@ -190,12 +190,12 @@ fun FormSection(title: String, modifier: Modifier = Modifier, content: @Composab
 
 @Composable
 fun ScreenTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modifier, icon: ImageVector? = null, actions: @Composable () -> Unit = {}) {
-    Row(modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(modifier.fillMaxWidth().padding(start = if (onBack != null) 8.dp else 2.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
         if (onBack != null) {
             Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick = onBack), contentAlignment = Alignment.Center) {
                 Icon(androidx.compose.material.icons.Icons.AutoMirrored.Outlined.ArrowBack, "Volver", tint = AllThisColors.Ink)
             }
-        } else Spacer(Modifier.width(8.dp))
+        }
         if (icon != null) { Icon(icon, null, tint = AllThisColors.SageDark, modifier = Modifier.size(28.dp)); Spacer(Modifier.width(10.dp)) }
         Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
         actions()

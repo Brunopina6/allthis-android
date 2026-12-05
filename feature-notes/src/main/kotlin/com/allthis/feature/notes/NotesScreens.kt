@@ -119,7 +119,7 @@ fun NotesListScreen(onBack: (() -> Unit)?, onOpen: (Long) -> Unit, vm: NotesView
             Modifier.align(Alignment.BottomEnd).padding(end = 20.dp, bottom = 110.dp).size(58.dp).softShadow(12.dp, CircleShape).clip(CircleShape)
                 .background(Brush.verticalGradient(listOf(AllThisColors.Sage, AllThisColors.SageDark))).pressable { onOpen(0) },
             contentAlignment = Alignment.Center,
-        ) { Icon(AllThisIcons.Add, "Nueva nota", tint = Color.White, modifier = Modifier.size(28.dp)) }
+        ) { Icon(AllThisIcons.Add, "Nueva nota", tint = AllThisColors.OnAccent, modifier = Modifier.size(28.dp)) }
     }
 }
 
@@ -127,7 +127,7 @@ fun NotesListScreen(onBack: (() -> Unit)?, onOpen: (Long) -> Unit, vm: NotesView
 private fun NoteCard(n: Note, onClick: () -> Unit) {
     val pal = EventPalettes.byKey(n.colorKey)
     val shape = RoundedCornerShape(20.dp)
-    Column(Modifier.fillMaxWidth().softShadow(5.dp, shape).clip(shape).background(pal.container).border(1.dp, Color.White, shape).pressable(onClick = onClick).padding(14.dp)) {
+    Column(Modifier.fillMaxWidth().softShadow(5.dp, shape).clip(shape).background(pal.container).border(1.dp, AllThisColors.Surface.copy(alpha = 0.6f), shape).pressable(onClick = onClick).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(n.title.ifBlank { "Sin título" }, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), modifier = Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (n.pinned) Icon(AllThisIcons.Pin, "Fijada", tint = pal.accent, modifier = Modifier.size(16.dp))
@@ -179,7 +179,7 @@ fun NoteEditorScreen(id: Long, onBack: () -> Unit, vm: NoteEditorViewModel = vie
             BasicTextField(body, { body = it }, textStyle = MaterialTheme.typography.bodyLarge.copy(color = AllThisColors.Ink), cursorBrush = SolidColor(pal.accent),
                 decorationBox = { inner -> if (body.isEmpty()) Text("Escribe lo que no quieras olvidar…", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkMuted); inner() }, modifier = Modifier.fillMaxWidth().height(320.dp))
         }
-        Column(Modifier.fillMaxWidth().background(Color.White.copy(alpha = 0.6f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.fillMaxWidth().background(AllThisColors.Surface.copy(alpha = 0.6f)).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AllThisTextField(folder, { folder = it }, "Carpeta", Modifier.weight(1f), placeholder = "Casa", leading = AllThisIcons.Files)
                 AllThisTextField(tags, { tags = it }, "Etiquetas", Modifier.weight(1.4f), placeholder = "hogar, ideas")

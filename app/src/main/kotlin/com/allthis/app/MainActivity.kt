@@ -27,8 +27,10 @@ class MainActivity : androidx.fragment.app.FragmentActivity() {
             navigationBarStyle = SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT),
         )
         super.onCreate(savedInstanceState)
+        applyStoredTheme()
         pendingLink = DeepLink.from(intent)
         setContent {
+            FollowThemePrefs()
             val prefs by AllThisData.get.prefs.prefs.collectAsStateWithLifecycle(UserPrefs())
             val security by AllThisData.get.security.prefs.collectAsStateWithLifecycle(null)
             // Ventana segura: oculta AllThis en «Recientes» y evita capturas.

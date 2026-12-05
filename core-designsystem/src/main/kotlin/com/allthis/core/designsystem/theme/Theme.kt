@@ -1,6 +1,11 @@
 package com.allthis.core.designsystem.theme
 
-import androidx.compose.foundation.isSystemInDarkTheme
+import android.app.Activity
+import androidx.compose.material3.ColorScheme
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -20,58 +25,66 @@ data class VisualPrefs(
 
 val LocalVisualPrefs = staticCompositionLocalOf { VisualPrefs() }
 
-private val LightScheme = lightColorScheme(
-    primary = AllThisColors.Sage,
-    onPrimary = AllThisColors.Surface,
-    primaryContainer = AllThisColors.SageContainer,
-    onPrimaryContainer = AllThisColors.SageDeep,
-    secondary = AllThisColors.Lavender,
-    secondaryContainer = AllThisColors.LavenderContainer,
-    tertiary = AllThisColors.Blue,
-    tertiaryContainer = AllThisColors.BlueContainer,
-    background = AllThisColors.Background,
-    onBackground = AllThisColors.Ink,
-    surface = AllThisColors.Surface,
-    onSurface = AllThisColors.Ink,
-    surfaceVariant = AllThisColors.SurfaceSubtle,
-    onSurfaceVariant = AllThisColors.InkSoft,
-    surfaceContainerLowest = AllThisColors.Surface,
-    surfaceContainerLow = AllThisColors.Surface,
-    surfaceContainer = AllThisColors.Surface,
-    surfaceContainerHigh = AllThisColors.Surface,
-    surfaceContainerHighest = AllThisColors.SurfaceSubtle,
-    outline = AllThisColors.OutlineStrong,
-    outlineVariant = AllThisColors.Outline,
-    error = AllThisColors.Danger,
-)
+/** Esquema de Material construido con los colores del tema (botones, campos, menús y hojas lo usan). */
+private fun schemeOf(t: AppTheme): ColorScheme {
+    val base = if (t.isDark) darkColorScheme() else lightColorScheme()
+    return base.copy(
+        primary = t.accent,
+        onPrimary = t.onAccent,
+        primaryContainer = t.accentContainer,
+        onPrimaryContainer = t.accentDeep,
+        secondary = t.pastels.lavender,
+        secondaryContainer = t.pastels.lavenderC,
+        onSecondaryContainer = t.ink,
+        tertiary = t.pastels.blue,
+        tertiaryContainer = t.pastels.blueC,
+        background = t.background,
+        onBackground = t.ink,
+        surface = t.surface,
+        onSurface = t.ink,
+        surfaceVariant = t.surfaceSubtle,
+        onSurfaceVariant = t.inkSoft,
+        surfaceContainerLowest = t.surface,
+        surfaceContainerLow = t.surface,
+        surfaceContainer = t.surface,
+        surfaceContainerHigh = t.surface,
+        surfaceContainerHighest = t.surfaceSubtle,
+        inverseSurface = t.ink,
+        inverseOnSurface = t.background,
+        outline = t.outlineStrong,
+        outlineVariant = t.outline,
+        error = t.danger,
+        scrim = Color.Black.copy(alpha = 0.45f),
+    )
+}
 
-private val DarkScheme = darkColorScheme(
-    primary = AllThisColors.SageLight,
-    onPrimary = AllThisColors.SageDeep,
-    primaryContainer = AllThisColors.SageDark,
-    background = AllThisColors.DarkBackground,
-    surface = AllThisColors.DarkSurface,
-    onSurface = AllThisColors.DarkInk,
-    onBackground = AllThisColors.DarkInk,
-)
-
+/**
+ * Tema de AllThis. Los colores salen del tema activo ([ThemeState.current], que fija la actividad); [themeMode] se
+ * conserva por compatibilidad: los temas oscuros (Amatista, Neón) lo son por sí mismos.
+ */
 @Composable
 fun AllThisTheme(
-    themeMode: ThemeMode = ThemeMode.LIGHT,
+    @Suppress("UNUSED_PARAMETER") themeMode: ThemeMode = ThemeMode.LIGHT,
     visualPrefs: VisualPrefs = VisualPrefs(),
     content: @Composable () -> Unit,
 ) {
-    val dark = when (themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
+    val theme = ThemeState.current
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        WindowCompat.getInsetsController(window, view).apply {
+            isAppearanceLightStatusBars = !theme.isDark
+            isAppearanceLightNavigationBars = !theme.isDark
+        }
     }
     CompositionLocalProvider(LocalVisualPrefs provides visualPrefs) {
         MaterialTheme(
-            colorScheme = if (dark) DarkScheme else LightScheme,
+            colorScheme = schemeOf(theme),
             typography = AllThisTypography,
             shapes = AllThisShapes,
-            content = content,
-        )
+        ) {
+            // Texto e iconos sin color explícito siguen la tinta del tema (en los oscuros, nunca negro sobre oscuro).
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides theme.ink, content = content)
+        }
     }
 }
