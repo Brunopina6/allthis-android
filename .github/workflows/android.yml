@@ -110,10 +110,13 @@ jobs:
           if [ -z "$KS" ]; then
             echo "::error::Falta el secreto ALLTHIS_TEST_KEYSTORE_B64. Sin él la APK tendría otra firma y no actualizaría la app instalada."; exit 1; fi
           # tr: el secreto puede llevar saltos de línea de Windows si se creó desde PowerShell.
-          mkdir -p ~/.android && printf %s "$KS" | tr -d '\r\n ' | base64 -d > ~/.android/debug.keystore
+          # Se guarda aparte (no como ~/.android/debug.keystore, que Gradle ya creó al pasar las pruebas) y se pasa
+          # explícitamente con -Pallthis.testKeystore: así la release se firma seguro con la clave de pruebas.
+          printf %s "$KS" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/allthis-test.keystore"
+          echo "SIGN_ARG=-Pallthis.testKeystore=$RUNNER_TEMP/allthis-test.keystore" >> "$GITHUB_ENV"
 
       - name: Compilar APK
-        run: ./gradlew :app:assembleRelease
+        run: ./gradlew :app:assembleRelease $SIGN_ARG
 
       - name: Comprobar firma
         if: steps.mode.outputs.publish == 'true'
