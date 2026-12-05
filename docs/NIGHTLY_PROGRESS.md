@@ -128,3 +128,4 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **En el Redmi (0.9.4-debug):** saludo de Inicio visible; copia manual correcta (13:12, 5 KB); sección Google Drive visible; «Conectar con Google» abre la pantalla de permiso de Google; no elegí cuenta ni di permisos; al cancelar, la app dice «Conexión con Google cancelada».
 - **Sin probar:** subir y restaurar de verdad desde Drive (falta el cliente OAuth en Google Cloud).
 - **Pruebas:** batería completa en Windows en verde salvo MigrationTest (fallo conocido). Capturas Roborazzi regeneradas; Phase2ScreenshotTest ahora baja hasta el final antes de tocar un acceso (el saludo empuja la rejilla).
+- **CI de Linux en verde** para eb3fa39 (run 47518688312), incluida MigrationTest. Pre-release `prueba-0.9.4-debug` con la APK de prueba.
