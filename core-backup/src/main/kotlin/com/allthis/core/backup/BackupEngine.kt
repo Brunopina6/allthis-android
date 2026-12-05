@@ -188,11 +188,13 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
         }
     }
 
-    private fun relativeToFiles(path: String): String? {
-        val base = filesDir.absolutePath.trimEnd('/') + "/"
+    /** Ruta relativa a filesDir con separador '/' (en Android File.separatorChar ya es '/': no cambia nada). */
+    private fun relativeToFiles(raw: String): String? {
+        val path = raw.replace(File.separatorChar, '/')
+        val base = filesDir.absolutePath.replace(File.separatorChar, '/').trimEnd('/') + "/"
         return when {
             path.startsWith(base) -> path.removePrefix(base)
-            !path.startsWith("/") -> path
+            !File(raw).isAbsolute -> path
             else -> null // fuera del almacenamiento de la app: no se puede copiar
         }
     }

@@ -2,7 +2,7 @@
 
 ## Automáticas (194)
 
-En Windows, `core-database` MigrationTest y parte de `core-backup` BackupEngineTest fallan por rutas (ver KNOWN_ISSUES.md); usar Linux/CI o WSL para la batería completa.
+En Windows, `core-database` MigrationTest falla por una comprobación de ruta de la librería androidx.sqlite (ver KNOWN_ISSUES.md); usar Linux/CI o WSL para esa prueba. BackupEngineTest ya pasa en Windows.
 
 | Suite | Nº | Qué cubre |
 |---|---|---|
