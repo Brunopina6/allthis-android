@@ -118,3 +118,5 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
   - corregido: exportar actualiza también la copia del móvil, el resumen enseña más tipos de datos y la restauración comprueba los recuentos de cada tabla antes de confirmar. **Sin confirmar con el propietario qué botón usó.**
 - **La app real sigue en 0.6.0** y no recibe estos arreglos sin una versión firmada con la clave de pruebas, que no está en este PC. Para recuperar los cumpleaños puede usar «Deshacer la última restauración» en Copias de seguridad.
 - **Pruebas:** batería completa en Windows en verde salvo MigrationTest, el fallo conocido. BackupEngineTest 8/8 y ProtectedNotificationsTest 5/5.
+- **CI de Linux en verde** con `faa2f83` (run 47510694753; incluye 0.9.2 y 0.9.3).
+- **Pre-release `prueba-0.9.3-debug`** publicada a petición del propietario: APK de depuración ARM64 (`com.allthis.app.debug`), SHA-256 `9c9d891ee2051c4d8dc39040b956bf2f39c6588d99b09f12073f8addffdda50f`, marcada como prueba y no oficial. No se ha tocado ninguna release anterior.
