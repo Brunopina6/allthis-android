@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.12 – 2026-12-05
+- **Vista previa de Inicio con estilo editorial (sigue en prueba).** Fecha en versalitas y saludo grande en serif sin caja, anillo fino con lo hecho hoy, accesos rápidos en círculos blancos con sombra suave, «Próximamente» con números grandes en serif y línea fina de progreso, y «Hoy» como lista limpia con casillas redondas, hora a la derecha y separadores finos. Un único color de acento por paleta; tarjetas blancas sin borde. Los controles de prueba se reducen a una línea discreta («DISEÑO EN PRUEBA», un punto por paleta y «Salir»). No cambia ningún dato. Capturas 01b–01e.
+
 ## 0.9.11 – 2026-12-05
 - **Colores para comparar en la vista previa de Inicio.** En la franja «Diseño nuevo en prueba» se elige entre Arena (crema y terracota, la propuesta), Mar, Lavanda y Salvia (la actual). Todas claras y pastel, como pide DESIGN_SYSTEM.md; cambian el fondo, el logotipo, el saludo, los botones rápidos y la barra inferior. El resto de la app sigue en salvia hasta que el propietario elija. Capturas 01b–01e.
 
