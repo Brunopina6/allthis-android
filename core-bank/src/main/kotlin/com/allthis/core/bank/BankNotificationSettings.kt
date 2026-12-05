@@ -39,7 +39,13 @@ data class BankDetectionPrefs(
     val tipDismissed: Boolean = false,
 )
 
-data class InstalledApp(val packageName: String, val label: String, val knownProfile: String?)
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val knownProfile: String?,
+    /** Por su nombre parece un banco, tarjeta o cartera (sugerencia, no se marca sola). */
+    val suggested: Boolean = knownProfile != null,
+)
 
 class BankNotificationSettings(private val context: Context) {
     private object K {
@@ -111,7 +117,7 @@ class BankNotificationSettings(private val context: Context) {
 
     fun fallbackSettingsIntent(): Intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    /** Apps con icono en el escritorio; primero las que tienen un perfil conocido (Kutxabank, Google Wallet…). */
+    /** Apps con icono en el escritorio: primero las de perfil conocido (Kutxabank, Google Wallet, Revolut), luego las que parecen bancos o carteras. */
     fun installedApps(): List<InstalledApp> {
         val pm = context.packageManager
         val launcher = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
@@ -119,8 +125,8 @@ class BankNotificationSettings(private val context: Context) {
             .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
             .distinctBy { it.first }
             .filter { it.first != context.packageName }
-            .map { (pkg, label) -> InstalledApp(pkg, label, BankProfiles.forPackage(pkg).takeIf { p -> p != BankProfiles.GENERIC }?.name) }
-            .sortedWith(compareBy<InstalledApp> { it.knownProfile == null }.thenBy { it.label.lowercase() })
+            .map { (pkg, label) -> InstalledApp(pkg, label, BankProfiles.forPackage(pkg).takeIf { p -> p != BankProfiles.GENERIC }?.name, BankProfiles.looksLikePaymentApp(pkg, label)) }
+            .sortedWith(compareBy<InstalledApp> { it.knownProfile == null }.thenBy { !it.suggested }.thenBy { it.label.lowercase() })
     }
 
     private fun component() = ComponentName(context, BankNotificationService::class.java)

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.6 – 2026-12-05
+- **Nombre «AllThis» con letra de firma** (Mrs Saint Delafield, SIL Open Font License, incluida en la app; licencia en `core-designsystem/licenses/`) en Inicio y en Perfil, elegida por el propietario.
+- **Pagos con Revolut:** Revolut pasa a ser app conocida (se marca sola al activar la detección si está instalada). Su aviso «Has gastado 3,80 € · Saldo de…» ya no se descarta como informativo por la palabra «saldo», y se leen avisos en inglés («€4.50 at …»). Formato de Wallet con tarjeta Revolut («COMERCIO — 3,80 € con Revolut Visa ••1234») comprobado con el aviso real del propietario (en las pruebas, con datos ficticios). Si Wallet y Revolut avisan de la misma compra, la segunda queda como «posible duplicado».
+- **Busca los bancos del móvil:** en Detección automática, AllThis analiza las apps instaladas solo por su nombre (sin leer nada de ellas) y sugiere las que parecen bancos, tarjetas o carteras (BBVA, Santander, CaixaBank, ING, N26, PayPal, Samsung Pay…). «Marcar las sugeridas» las elige de una vez; las demás apps quedan en «Ver todas las apps». Pensado para que cada comprador lo active en su propio móvil.
+- **El lector de avisos se vuelve a conectar solo** si el sistema lo desconecta (MIUI lo hace para ahorrar batería), y lo apunta en el diagnóstico.
+- **Detección de pagos, diagnóstico:** el registro de diagnóstico apunta, sin el texto del aviso, por qué no se anota un pago: el motivo («sin importe», «informativo»…) o que avisó un banco o cartera conocidos que no están marcados (solo el nombre del paquete).
+
 ## 0.9.5 – 2026-12-05
 - **Pagos con el móvil en Finanzas (NODE-BNK):**
   - Finanzas › Resumen sugiere «¿Pagas con el móvil?» con un botón «Activarlo» (se puede cerrar con «Ahora no»);

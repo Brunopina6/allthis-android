@@ -1,5 +1,7 @@
 package com.allthis.app
 
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -81,6 +83,8 @@ class Phase3ScreenshotTest {
             data.documents.moveToVault(data.documents.createFromFile(d, "DNI (ambas caras)", DocumentCategory.IDENTITY))
         }
         compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Archivos"))
+        // Que la tarjeta no quede tapada por la barra inferior.
+        compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(startY = centerY, endY = centerY - 500f) }; compose.waitForIdle()
         compose.onNodeWithText("Archivos").performClick()
         compose.waitForIdle()
         compose.onAllNodesWithText("Documentos").onFirst().performClick(); compose.waitForIdle() // subnodo dentro del área

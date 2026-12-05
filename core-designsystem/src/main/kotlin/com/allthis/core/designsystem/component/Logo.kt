@@ -18,12 +18,14 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import com.allthis.core.designsystem.R
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.allthis.core.designsystem.theme.AllThisColors
 
@@ -59,22 +61,35 @@ fun AllThisMark(modifier: Modifier = Modifier, size: Dp = 40.dp, color: Color = 
     }
 }
 
+/** Letra de firma del nombre «AllThis» (Mrs Saint Delafield, SIL Open Font License; ver core-designsystem/licenses). */
+val AllThisScript = FontFamily(Font(R.font.mrs_saint_delafield))
+
+/** Nombre «AllThis» con la letra de firma, en verde salvia. La letra es fina: se dibuja más grande que un título normal. */
+@Composable
+fun AllThisName(modifier: Modifier = Modifier, fontSize: TextUnit = 46.sp, color: Color = AllThisColors.SageDeep) {
+    Text(
+        "AllThis",
+        modifier,
+        maxLines = 1,
+        softWrap = false,
+        style = TextStyle(
+            fontFamily = AllThisScript,
+            fontSize = fontSize,
+            lineHeight = fontSize * 1.25f,
+            color = color,
+            platformStyle = PlatformTextStyle(includeFontPadding = true),
+        ),
+    )
+}
+
 @Composable
 fun AllThisWordmark(
     modifier: Modifier = Modifier,
     markSize: Dp = 40.dp,
-    fontSize: TextUnit = 34.sp,
+    fontSize: TextUnit = 46.sp,
 ) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         AllThisMark(size = markSize)
-        Text(
-            "AllThis",
-            style = TextStyle(
-                fontSize = fontSize,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = (-0.02).em,
-                color = AllThisColors.SageDeep,
-            ),
-        )
+        AllThisName(fontSize = fontSize)
     }
 }

@@ -109,4 +109,44 @@ class MoneyAndNotificationsTest {
         assertEquals("alimentacion", Classifier.classify("MERCADONA GETXO", learned).categoryKey)
         assertEquals(Categories.TRANSFER, Classifier.classify("Traspaso", type = TxType.TRANSFER).categoryKey)
     }
+
+    /**
+     * Formato visto el 5-dic en el Redmi del propietario al pagar con Google Wallet y una tarjeta Revolut
+     * (comercio, importe y dígitos cambiados por FICTICIOS): Wallet y Revolut avisan los dos.
+     */
+    @Test fun walletWithRevolutCardAndRevolutNotice() {
+        val w = (BankNotificationParser.parse(n("com.google.android.apps.walletnfcrel", "CAFETERIA PRUEBA", "4,20 € con Revolut Visa ••1234")) as ParseOutcome.Operation).op
+        assertEquals(420L, w.amountCents)
+        assertEquals("1234", w.cardLast4)
+        assertEquals(TxStatus.CONFIRMED, w.status)
+        assertTrue(w.merchant!!.contains("Prueba", ignoreCase = true))
+
+        val rv = BankNotificationParser.parse(n("com.revolut.revolut", "Cafeteria Prueba", "\uD83D\uDECD\uFE0F Has gastado 4,20 € Saldo de EUR: 95,10 €", t0 + 2_000))
+        assertTrue("«saldo» no debe convertirlo en informativo: $rv", rv is ParseOutcome.Operation)
+        val r = (rv as ParseOutcome.Operation).op
+        assertEquals(420L, r.amountCents)
+        assertEquals("Cafeteria Prueba", r.merchant)
+        assertEquals("revolut", r.profile)
+
+        val snap = TxSnapshot(1, w.amountCents, w.currency, w.type, w.merchant, w.occurredAt, w.sourceApp, w.fingerprint, w.cardLast4, w.status)
+        assertTrue("la misma compra avisada por Wallet y Revolut", Deduplicator.decide(r, listOf(snap)) is DedupDecision.LikelyDuplicate)
+    }
+
+    @Test fun englishNoticeAtMerchant() {
+        val r = (BankNotificationParser.parse(n("com.revolut.revolut", "Revolut", "You paid €4.50 at Bakery Test")) as ParseOutcome.Operation).op
+        assertEquals(450L, r.amountCents)
+        assertEquals("Bakery Test", r.merchant)
+    }
+
+    @Test fun suggestsBankAndPaymentAppsByName() {
+        val yes = listOf(
+            "com.bbva.bbvacontigo" to "BBVA", "es.bancosantander.apps" to "Santander", "de.number26.android" to "N26",
+            "com.revolut.revolut" to "Revolut", "com.ejemplo.app" to "Mi Banco", "com.paypal.android.p2pmobile" to "PayPal",
+            "com.google.android.apps.walletnfcrel" to "Wallet", "www.ingdirect.nativeframe" to "ING", "com.samsung.android.spay" to "Samsung Pay",
+        )
+        yes.forEach { (p, l) -> assertTrue("$l debería sugerirse", BankProfiles.looksLikePaymentApp(p, l)) }
+        val no = listOf("com.whatsapp" to "WhatsApp", "com.spotify.music" to "Spotify", "com.android.chrome" to "Chrome",
+            "com.booking" to "Booking.com", "com.google.android.youtube" to "YouTube", "com.discord" to "Discord")
+        no.forEach { (p, l) -> assertTrue("$l no debería sugerirse", !BankProfiles.looksLikePaymentApp(p, l)) }
+    }
 }

@@ -10,6 +10,7 @@ Referencia oficial: `docs/design/01_Diseno_oficial.png` y `02_Menu_capsulas_hori
 
 ## Tipografía y medidas
 `Type.kt` y `Dimens.kt`. Títulos de sección 22 sp negrita, una línea. Radios grandes (24 dp tarjetas).
+- Nombre «AllThis» (`AllThisName` / `AllThisWordmark` en `Logo.kt`): letra de firma **Mrs Saint Delafield** (SIL OFL 1.1, `res/font/mrs_saint_delafield.ttf`, licencia en `core-designsystem/licenses/`), verde salvia oscuro, 46 sp en Inicio y 40 sp en Perfil. Solo para el nombre: el resto de la app mantiene la letra del sistema por legibilidad. Elegida por el propietario el 5-dic (0.9.6).
 
 ## Componentes
 - `AllThisCard`, `SectionHeader`, `Pill`, `ModuleTile`, `IconBadge`, `EmptyState`.

@@ -50,10 +50,32 @@ object BankProfiles {
         "google_wallet", "Google Wallet", setOf("com.google.android.apps.walletnfcrel"),
         "Pagos con el móvil. El aviso suele traer comercio e importe; pendiente de verificar con avisos reales.",
     )
+    val REVOLUT = BankProfile(
+        "revolut", "Revolut", setOf("com.revolut.revolut"),
+        "Avisa de los pagos con su tarjeta, también si pagas con Google Wallet. Formato pendiente de verificar con avisos reales.",
+    )
     val GENERIC = BankProfile("generic", "Otro banco o app de pagos", emptySet(), "Lectura genérica de avisos en español.")
-    val known = listOf(KUTXABANK, GOOGLE_WALLET)
+    val known = listOf(KUTXABANK, GOOGLE_WALLET, REVOLUT)
 
     fun forPackage(pkg: String): BankProfile = known.firstOrNull { pkg in it.packages } ?: GENERIC
+
+    // Palabras que suelen aparecer en el nombre o el paquete de apps de bancos y pagos (España y Europa).
+    private val contains = listOf("bank", "banco", "banca", "caixa", "kutxa", "cajamar", "cajarural", "ruralvia", "bbva", "santander",
+        "sabadell", "bankinter", "openbank", "unicaja", "abanca", "ibercaja", "imagin", "revolut", "number26", "transferwise",
+        "paypal", "wallet", "bizum", "bnext", "myinvestor", "traderepublic", "monese", "vivid", "lydia", "cetelem", "cofidis")
+    private val tokens = setOf("ing", "evo", "n26", "wise", "curve", "pay", "spay", "kutxabank", "plazo", "tarjeta", "tarjetas")
+
+    /**
+     * ¿Parece una app de banco, tarjeta o cartera? Solo mira el nombre visible y el paquete (no lee nada de la app).
+     * Es una SUGERENCIA para el usuario: nunca se marca sola, salvo los perfiles conocidos.
+     */
+    fun looksLikePaymentApp(pkg: String, label: String): Boolean {
+        if (forPackage(pkg) != GENERIC) return true
+        val hay = (pkg + " " + label).lowercase()
+        if (contains.any { it in hay.replace(" ", "") }) return true
+        val parts = Regex("[^a-z0-9]+").split(hay).filter { it.isNotEmpty() }
+        return parts.any { it in tokens || (it.length > 3 && (it.startsWith("pay") || it.endsWith("pay"))) }
+    }
 }
 
 /**
@@ -80,6 +102,8 @@ object BankNotificationParser {
         Regex("\\b(?:compra|pago|cargo|operaci[oó]n|has pagado|pagado|pagaste|gasto)\\b[^\\n]{0,40}?\\ben\\s+(.+?)(?=\\s+(?:por|con|el|de|a las|por importe|importe|fecha|\\d{1,2}[/:-])\\b|[.,;\\n(]|$)", RegexOption.IGNORE_CASE),
         Regex("\\ben\\s+([A-ZÁÉÍÓÚÑ0-9][A-ZÁÉÍÓÚÑ0-9 &'._*-]{2,40})(?=\\s+(?:por|con|el)\\b|[.,;\\n]|$)"),
         Regex("\\b(?:comercio|establecimiento|merchant)\\s*:?\\s+(.+?)(?=[.,;\\n]|$)", RegexOption.IGNORE_CASE),
+        // Avisos en inglés (Revolut y otras apps con el móvil en inglés): «€4.50 at Mercadona».
+        Regex("\\bat\\s+([A-ZÁÉÍÓÚÑ0-9][A-Za-zÁÉÍÓÚÑáéíóúñ0-9 &'._*-]{1,40}?)(?=\\s+(?:with|for|on|using)\\b|[.,;\\n(]|$)"),
         Regex("\\ba\\s+([A-ZÁÉÍÓÚÑ][A-ZÁÉÍÓÚÑ0-9 &'._*-]{2,40})(?=[.,;\\n]|$)"),
     )
 
@@ -97,11 +121,11 @@ object BankNotificationParser {
 
         // Avisos informativos sin operación (saldo, límites, promociones).
         if (Regex("\\b(saldo disponible|tu saldo|saldo actual|limite|promocion|oferta|gana|sorteo|financia)\\b").containsMatchIn(norm) &&
-            !Regex("\\b(compra|pago|cargo|has pagado|devolucion|abono|ingreso|transferencia)\\b").containsMatchIn(norm)
+            !Regex("\\b(compra|pago|cargo|has pagado|has gastado|gastado|devolucion|abono|ingreso|transferencia|paid|payment|spent)\\b").containsMatchIn(norm)
         ) return ParseOutcome.Ignored("informativo")
 
         val type = when {
-            Regex("\\b(devolucion|reembolso|abono de (?:la )?compra|te han devuelto|reintegro de compra)\\b").containsMatchIn(norm) -> TxType.REFUND
+            Regex("\\b(devolucion|reembolso|abono de (?:la )?compra|te han devuelto|reintegro de compra|refund|refunded)\\b").containsMatchIn(norm) -> TxType.REFUND
             Regex("\\b(traspaso|transferencia (?:entre|a) (?:tus|mis) cuentas|entre cuentas propias)\\b").containsMatchIn(norm) -> TxType.TRANSFER
             Regex("\\b(has recibido|ingreso|te han enviado|transferencia recibida|abono de nomina|nomina|bizum recibido|recibido)\\b").containsMatchIn(norm) -> TxType.INCOME
             cents < 0 -> TxType.EXPENSE
@@ -143,7 +167,7 @@ object BankNotificationParser {
             if (v != null) return v
         }
         // Carteras (Google Wallet): el título del aviso suele ser el comercio y el texto el importe.
-        if (profile == BankProfiles.GOOGLE_WALLET || profile == BankProfiles.GENERIC) {
+        if (profile == BankProfiles.GOOGLE_WALLET || profile == BankProfiles.REVOLUT || profile == BankProfiles.GENERIC) {
             val t = clean(title)
             if (t != null && findAmount(title) == null && !genericTitle(t)) return t
         }

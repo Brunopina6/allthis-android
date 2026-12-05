@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -126,7 +127,7 @@ fun SettingsScreen(onBack: (() -> Unit)?, actions: SettingsActions, versionName:
                     AllThisMark(size = 48.dp)
                     Spacer(Modifier.width(14.dp))
                     Column {
-                        Text("AllThis", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+                        com.allthis.core.designsystem.component.AllThisName(fontSize = 40.sp)
                         Text("Menos en tu mente, más en tu vida.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                         Text("Versión $versionName · datos solo en este dispositivo", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
                     }

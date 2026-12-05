@@ -79,6 +79,7 @@ fun BankDetectionScreen(onBack: () -> Unit) {
     var apps by remember { mutableStateOf<List<InstalledApp>>(emptyList()) }
     var askConsent by remember { mutableStateOf(false) }
     var preselected by remember { mutableStateOf<List<String>?>(null) }
+    var showAll by remember { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     // Al volver de los ajustes del sistema se comprueba de nuevo el permiso.
     LaunchedEffect(lifecycle) { lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { access = settings.systemAccessGranted() } }
@@ -133,21 +134,41 @@ fun BankDetectionScreen(onBack: () -> Unit) {
             if (prefs.enabled) {
                 item {
                     Text("Apps cuyos avisos se leen", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold))
-                    Text("Kutxabank y Google Wallet tienen lectura específica; el formato exacto de sus avisos aún no se ha verificado con avisos reales. Otras apps usan la lectura genérica. Si un pago no aparece, compruébalo abajo con «Probar un aviso».",
+                    Text("Kutxabank, Google Wallet y Revolut tienen lectura específica; las demás usan la lectura genérica. Solo se leen los avisos de las apps marcadas. Si un pago no aparece, compruébalo abajo con «Probar un aviso».",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 }
                 if (apps.isEmpty()) item { Text("Buscando apps instaladas…", color = AllThisColors.InkMuted) }
-                items(apps, key = { it.packageName }) { app ->
+                // Primero las que parecen bancos o carteras (análisis por nombre, sin leer nada de las apps); el resto, plegadas.
+                val suggestedApps = apps.filter { it.suggested }
+                val pendingSuggested = suggestedApps.filter { it.packageName !in prefs.packages }
+                if (apps.isNotEmpty()) item {
+                    Text(
+                        if (suggestedApps.isEmpty()) "No hemos encontrado apps de bancos o pagos. Búscala en «Ver todas las apps»."
+                        else "Hemos encontrado ${suggestedApps.size} ${if (suggestedApps.size == 1) "app que parece" else "apps que parecen"} de banco o de pagos.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    if (pendingSuggested.isNotEmpty()) PrimaryButton("Marcar las sugeridas (${pendingSuggested.size})", {
+                        scope.launch { pendingSuggested.forEach { settings.setPackage(it.packageName, true) } }
+                    }, Modifier.padding(top = 8.dp), icon = AllThisIcons.Check)
+                }
+                val shown = if (showAll) apps else apps.filter { it.suggested || it.packageName in prefs.packages }
+                items(shown, key = { it.packageName }) { app ->
                     val checked = app.packageName in prefs.packages
                     AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp), onClick = { scope.launch { settings.setPackage(app.packageName, !checked) } }) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(app.label, style = MaterialTheme.typography.titleSmall)
-                                Text(app.knownProfile?.let { "Perfil específico: $it" } ?: "Lectura genérica", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                                Text(
+                                    app.knownProfile?.let { "Perfil específico: $it" } ?: if (app.suggested) "Parece un banco o una app de pagos" else "Lectura genérica",
+                                    style = MaterialTheme.typography.bodySmall, color = if (app.suggested) AllThisColors.SageDeep else AllThisColors.InkSoft,
+                                )
                             }
                             Checkbox(checked, { scope.launch { settings.setPackage(app.packageName, it) } }, colors = CheckboxDefaults.colors(checkedColor = AllThisColors.Sage))
                         }
                     }
+                }
+                if (apps.isNotEmpty() && apps.size > shown.size || showAll) item {
+                    SubtleButton(if (showAll) "Ver solo las sugeridas" else "Ver todas las apps (${apps.size})", { showAll = !showAll })
                 }
                 // Apps elegidas que ya no están instaladas: se muestran para poder quitarlas.
                 val missing = prefs.packages.filter { p -> apps.isNotEmpty() && apps.none { it.packageName == p } }

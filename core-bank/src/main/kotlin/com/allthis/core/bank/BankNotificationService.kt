@@ -6,6 +6,7 @@ import android.service.notification.StatusBarNotification
 import com.allthis.core.data.AllThisData
 import com.allthis.core.data.repository.IngestResult
 import com.allthis.core.finance.BankNotificationParser
+import com.allthis.core.finance.BankProfiles
 import com.allthis.core.finance.ParseOutcome
 import com.allthis.core.finance.RawNotification
 import kotlinx.coroutines.CoroutineScope
@@ -41,14 +42,26 @@ class BankNotificationService : NotificationListenerService() {
     internal suspend fun handle(raw: RawNotification) {
         val settings = BankNotificationSettings(applicationContext)
         val p = settings.current()
-        if (!p.enabled || raw.packageName !in p.packages) return
+        if (!p.enabled) return
         val data = runCatching { AllThisData.get }.getOrNull() ?: return
+        if (raw.packageName !in p.packages) {
+            // Un banco o cartera conocidos avisan pero no están marcados: se anota solo el nombre del paquete (sin leer el aviso)
+            // para poder explicar al usuario por qué no se registró su pago.
+            if (BankProfiles.forPackage(raw.packageName) != BankProfiles.GENERIC) {
+                data.diagnostics.log("NODE-BNK", "INFO", "known payment app not selected: ${raw.packageName}")
+            }
+            return
+        }
         when (val r = BankNotificationParser.parse(raw)) {
             is ParseOutcome.Sensitive -> {
                 settings.count(sensitive = true)
                 data.diagnostics.log("NODE-BNK", "INFO", "notification discarded: sensitive content")
             }
-            is ParseOutcome.Ignored -> settings.count(ignored = true)
+            is ParseOutcome.Ignored -> {
+                settings.count(ignored = true)
+                // Solo el motivo y la app, nunca el texto: sirve para saber por qué un pago no se anotó.
+                data.diagnostics.log("NODE-BNK", "INFO", "notification ignored: ${r.reason} from ${raw.packageName}")
+            }
             is ParseOutcome.Operation -> {
                 val res = data.finance.ingest(r.op)
                 if (res !is IngestResult.Repeated) settings.count(captured = true)
@@ -57,6 +70,18 @@ class BankNotificationService : NotificationListenerService() {
                 if (p.notifyCaptured) runCatching { CaptureNotifier.notify(applicationContext, data, r.op, res) }
             }
         }
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        runCatching { AllThisData.get }.getOrNull()?.let { scope.launch { it.diagnostics.log("NODE-BNK", "INFO", "listener connected") } }
+    }
+
+    /** MIUI y otros sistemas desconectan el lector para ahorrar batería: se pide volver a conectarlo. */
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        runCatching { AllThisData.get }.getOrNull()?.let { scope.launch { it.diagnostics.log("NODE-BNK", "WARN", "listener disconnected: rebind requested") } }
+        runCatching { requestRebind(android.content.ComponentName(this, BankNotificationService::class.java)) }
     }
 
     override fun onDestroy() { scope.cancel(); super.onDestroy() }
