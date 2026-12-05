@@ -182,7 +182,13 @@ class BackupViewModel(private val data: AllThisData = AllThisData.get) : ViewMod
         val a = pendingCloud ?: CloudAction.CONNECT
         pendingCloud = null
         try {
-            if (!ok) { _message.value = "Conexión con Google cancelada"; return@launch }
+            if (!ok) {
+                // Google también cierra su pantalla así cuando rechaza la app (p. ej. sin registrar en Google Cloud):
+                // si trae el motivo, se muestra; si no, se explica la causa más probable.
+                val why = intent?.let { (DriveAuth.fromIntent(ctx, it) as? DriveAuth.Result.Failed)?.message }
+                _message.value = why ?: "Google no ha dado el permiso. Si no lo cancelaste tú, falta registrar esta versión de AllThis en Google Cloud (ver BACKUP_RESTORE.md)"
+                return@launch
+            }
             when (val r = DriveAuth.fromIntent(ctx, intent)) {
                 is DriveAuth.Result.Token -> runCloud(a, r.token)
                 is DriveAuth.Result.Failed -> _message.value = r.message
