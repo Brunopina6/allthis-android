@@ -65,3 +65,5 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 
 - **CI de Linux en verde** con `96f721e` (run 47458747995): pasa toda la batería, incluidas las migraciones v7→v8 y v1→v8.
 - **Pre-release:** no se publica. A2 y A3 están a medias y el prompt solo permite pre-releases de bloques completos. La CI la publicaría firmada con la clave de pruebas si existiera `docs/releases/v<versión>.md`.
+- **CI de `b6f0684` (incluye el mantenimiento por km):** la primera ejecución se quedó colgada en «Pruebas» casi 2 horas, superando el límite de 60 min, sin registros. Era un fallo del ejecutor de GitHub: en local las pruebas de `:app` pasan en menos de 2 min. Se canceló y se relanzó la misma ejecución (47461219968): **en verde**.
+- **APK de prueba local:** `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk` (`com.allthis.app.debug`, 0.9.1-a3-debug, versionCode 12). SHA-256 `5d7dae79a6b84b1f205052f4526ca21a78b1dc2c24e137216b4324fafd802444`. Es una APK de depuración para pruebas, no una actualización de producción.
