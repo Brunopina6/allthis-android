@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.9.1-a3 – 2026-12-05
+Bloque A3 de la ampliación (Mi garaje), primera parte. Sin cambios en la base de datos.
+- **Avisos escalonados de la ITV:** 6, 3, 2 y 1 mes antes, 15 y 7 días antes, 2 días antes, el día antes y el mismo día (a las 10:00).
+  - Es un solo recordatorio por vehículo que va pasando de etapa: no llena Recordatorios de tareas sueltas.
+  - «Hecho» en un aviso pasa a la siguiente etapa; en la última queda hecho.
+  - Si una etapa pasa sin atenderla (móvil apagado, por ejemplo), el mantenimiento periódico la mueve a la siguiente que quede.
+  - Al cambiar la fecha de la ITV se recalcula la etapa. Si ya no queda ninguna, el recordatorio queda en la fecha de vencimiento, sin sonar.
+- **Renovación del seguro:** el mismo sistema, desde 1 mes antes (1 mes, 15 y 7 días, 2 días, el día antes y el mismo día).
+- Nuevo `Expiry` en `core-organize`, con las etapas y su cálculo, reutilizable para otros vencimientos.
+
 ## 0.9.0-a2 – 2026-12-05
 Bloque A2 de la ampliación (Herramientas sin conexión). Todo funciona en el móvil, sin red ni servicios de pago.
 - Base de datos v8 (migración 7→8 no destructiva, solo tablas nuevas): `qr_history` y `tool_timers`. Ambas entran en las copias de seguridad.

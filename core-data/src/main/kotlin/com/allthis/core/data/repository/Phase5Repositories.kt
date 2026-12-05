@@ -61,6 +61,9 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import com.allthis.core.organize.Expiry
+import com.allthis.core.organize.ExpiryPlans
+import com.allthis.core.organize.ExpiryStage
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
@@ -318,12 +321,67 @@ class GarageRepository(
         ))
     }
 
+    /**
+     * A3: aviso escalonado de una caducidad (ITV, seguro). Un solo recordatorio que se coloca en la siguiente etapa
+     * (6 meses, 3, 2, 1, 15 días, 1 semana, 2 días, 1 día y el mismo día, a las 10:00). Si ya no queda ninguna etapa,
+     * queda el recordatorio del día del vencimiento (pasado y sin sonar) para que siga a la vista hasta que se resuelva.
+     */
+    private suspend fun syncStaged(existing: Long?, due: LocalDate?, stages: List<ExpiryStage>, what: String, notes: String, demo: Boolean): Long? {
+        if (due == null) { existing?.let { tasks.delete(it) }; return null }
+        val now = clock.now()
+        val next = Expiry.next(due, java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(), stages)
+        val dueAt = next?.at?.atZone(zone)?.toInstant()?.toEpochMilli() ?: at10(due)
+        val title = if (next == null) "$what: vencimiento el ${fmt(due)}" else "$what vence ${next.stage.label}"
+        val prev = existing?.let { tasks.get(it) }
+        return tasks.save((prev ?: TaskItem(title = "", kind = TaskKind.REMINDER)).copy(
+            title = title, notes = notes, dueAt = dueAt, hasTime = true, notify = dueAt > now, done = false,
+            ownerModule = ModuleIds.MOBILITY, isDemo = demo, masked = false,
+        ))
+    }
+
+    private suspend fun syncExpiries(v: Vehicle, prevItv: Long?, prevIns: Long?): Pair<Long?, Long?> {
+        val itv = syncStaged(prevItv, v.itvDue, ExpiryPlans.ITV, "La ITV de ${v.title}", "Vence el ${fmt(v.itvDue)}. Pide cita con antelación.", v.isDemo)
+        val ins = syncStaged(prevIns, v.insuranceRenewal, ExpiryPlans.RENEWAL, "El seguro de ${v.title}",
+            listOfNotNull("Vence el ${fmt(v.insuranceRenewal)}", v.insurer.ifBlank { null }, v.insuranceCents?.let { Money.format(it) }).joinToString(" · "), v.isDemo)
+        return itv to ins
+    }
+
+    /** «Hecho» en el aviso de una etapa: queda visto y se programa la siguiente etapa (si queda alguna). */
+    suspend fun onTaskDone(taskId: Long): Boolean {
+        val e = dao.vehicles().firstOrNull { it.itvTaskId == taskId || it.insuranceTaskId == taskId } ?: return false
+        val v = e.toModel()
+        val isItv = e.itvTaskId == taskId
+        val stages = if (isItv) ExpiryPlans.ITV else ExpiryPlans.RENEWAL
+        val due = if (isItv) v.itvDue else v.insuranceRenewal
+        if (due == null || Expiry.next(due, java.time.Instant.ofEpochMilli(clock.now()).atZone(zone).toLocalDateTime(), stages) == null) return true
+        val (itv, ins) = syncExpiries(v, if (isItv) taskId else null, if (isItv) null else taskId)
+        if ((if (isItv) itv else ins) != taskId) dao.upsertVehicle(v.copy(itvTaskId = itv, insuranceTaskId = ins).toEntity(e.createdAt, clock.now()))
+        diagnostics.log("NODE-MOV", "INFO", "expiry stage advanced #${v.id}")
+        return true
+    }
+
+    /**
+     * Red de seguridad (trabajo periódico): un aviso cuya etapa ya pasó sin tocarlo se mueve a la siguiente.
+     * Los que el usuario dio por hechos en la última etapa se respetan.
+     */
+    private suspend fun isStale(id: Long?, now: Long) = id != null && tasks.get(id)?.let { !it.done && (it.dueAt ?: 0) < now } == true
+
+    suspend fun refreshStages() {
+        val now = clock.now()
+        for (e in dao.vehicles()) {
+            if (e.archived) continue
+            if (isStale(e.itvTaskId, now) || isStale(e.insuranceTaskId, now)) {
+                val v = e.toModel()
+                val (itv, ins) = syncExpiries(v, e.itvTaskId, e.insuranceTaskId)
+                if (itv != e.itvTaskId || ins != e.insuranceTaskId) dao.upsertVehicle(v.copy(itvTaskId = itv, insuranceTaskId = ins).toEntity(e.createdAt, now))
+            }
+        }
+    }
+
     suspend fun saveVehicle(v: Vehicle): Long {
         val now = clock.now()
         val prev = if (v.id != 0L) dao.vehicle(v.id) else null
-        val itvTask = syncReminder(prev?.itvTaskId, v.itvDue, 15, "ITV de ${v.title}", "Vence el ${fmt(v.itvDue)}. Pide cita con antelación.", v.isDemo)
-        val insTask = syncReminder(prev?.insuranceTaskId, v.insuranceRenewal, 20, "Renovación del seguro de ${v.title}",
-            listOfNotNull("Vence el ${fmt(v.insuranceRenewal)}", v.insurer.ifBlank { null }, v.insuranceCents?.let { Money.format(it) }).joinToString(" · "), v.isDemo)
+        val (itvTask, insTask) = syncExpiries(v, prev?.itvTaskId, prev?.insuranceTaskId)
         val e = v.copy(itvTaskId = itvTask, insuranceTaskId = insTask).toEntity(prev?.createdAt ?: now, now)
         val id = dao.upsertVehicle(e).let { if (v.id != 0L) v.id else it }
         diagnostics.log("NODE-MOV", "INFO", if (prev == null) "vehicle created #$id" else "vehicle updated #$id")

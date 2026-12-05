@@ -87,7 +87,7 @@ class AllThisData private constructor(
 
     init {
         // «Hecho» en el aviso de una rutina o de «toca» lo registra su nodo.
-        tasks.onDone = { id -> if (!routines.onTaskDone(id) && !timers.onTaskDone(id)) lastTime.onTaskDone(id) }
+        tasks.onDone = { id -> if (!routines.onTaskDone(id) && !timers.onTaskDone(id) && !garage.onTaskDone(id)) lastTime.onTaskDone(id) }
     }
 
     companion object {

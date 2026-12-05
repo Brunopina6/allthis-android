@@ -46,3 +46,18 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - **APK de prueba:** `app/build/outputs/apk/debug/app-arm64-v8a-debug.apk` (`com.allthis.app.debug`, 0.9.0-a2-debug).
 - **Pendiente de A2:** QR desde fotos de la galería, monedas, PDF e imágenes, grabadora y traductor.
 
+- **CI de A2 (run 47457365085): en rojo.** Fallaron las dos pruebas nuevas de MigrationTest (v7→v8 y v1→v8) con SQLiteException. Causa: sus INSERT habían perdido las comillas simples al escribirlos desde un script. **No era un fallo de la migración.** Corregido en un commit aparte; antes de subirlo se ensayó en SQLite (Node 24): esquema 7 → datos → V8_SQL → datos nuevos.
+
+### Bloque A3 (primera parte): avisos escalonados de ITV y seguro (02:00–02:30), versión 0.9.1-a3 (versionCode 12)
+- **Implementado y compilado:**
+  - `Expiry` en `core-organize`, con las etapas de aviso: 6, 3, 2 y 1 mes, 15 y 7 días, 2 días, el día antes y el mismo día, a las 10:00;
+  - plan de la ITV con todas las etapas; plan del seguro desde 1 mes antes;
+  - `GarageRepository`: un solo recordatorio con dueño por vehículo y vencimiento, que avanza de etapa. «Hecho» pasa a la siguiente etapa. Si se cambia la fecha, se recalcula. Si ya no quedan etapas, queda en la fecha de vencimiento sin sonar;
+  - `MaintenanceWorker` (cada 12 h) adelanta las etapas pasadas sin atender.
+- **Sin cambios en la base de datos.**
+- **Decisión:** no crear 9 tareas sueltas por vehículo, que llenarían Recordatorios; un solo recordatorio que se mueve.
+- **Error durante el bloque:** una lambda llamaba a una función suspend y no compilaba. Corregido con una función privada.
+- **Pruebas:**
+  - Probado automáticamente en Windows: ExpiryTest 4/4, A3DataTest 6/6 y Phase5DataTest 8/8. El resto de la batería en verde, salvo los 12 casos de MigrationTest del fallo conocido de Windows.
+  - Probado en dispositivo real: **no** (móvil desconectado).
+- **Pendiente de A3:** aparcamiento por Bluetooth, mantenimiento y coste por km, documentación con OCR y trayectos.

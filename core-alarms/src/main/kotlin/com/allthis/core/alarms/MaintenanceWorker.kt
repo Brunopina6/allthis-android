@@ -17,6 +17,8 @@ class MaintenanceWorker(context: Context, params: WorkerParameters) : CoroutineW
         runCatching { data.health.refreshAllDoses() }
         // Siguiente aviso de cada rutina activa.
         runCatching { data.routines.refreshAll() }
+        // Avisos escalonados de ITV y seguro: etapas pasadas sin atender pasan a la siguiente (A3).
+        runCatching { data.garage.refreshStages() }
         data.scheduler.rescheduleAll()
         data.diagnostics.prune()
         Result.success()

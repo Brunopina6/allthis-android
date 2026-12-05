@@ -298,14 +298,14 @@ private fun VehicleEditor(initial: Vehicle?, vm: MobilityViewModel, onDone: (Lon
         item {
             FormSection("ITV y seguro") {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    OptionalDate("Próxima ITV (te aviso 15 días antes)", v.itvDue) { v = v.copy(itvDue = it) }
+                    OptionalDate("Próxima ITV (aviso 6, 3, 2 y 1 mes antes, 15 y 7 días, 2 días, el día antes y el mismo día)", v.itvDue) { v = v.copy(itvDue = it) }
                     if (v.itvDue == null && v.registeredOn != null) ItvRules.next(v.kind, v.registeredOn!!, null, today)?.let { est ->
                         SubtleButton("Usar estimación: ${dateText(est)}", { v = v.copy(itvDue = est) })
                     }
                     AllThisTextField(v.insurer, { v = v.copy(insurer = it) }, "Aseguradora")
                     AllThisTextField(v.policyNumber, { v = v.copy(policyNumber = it) }, "Nº de póliza")
                     AllThisTextField(insurance, { insurance = it }, "Prima anual (€)", number = true)
-                    OptionalDate("Renovación del seguro (te aviso 20 días antes)", v.insuranceRenewal) { v = v.copy(insuranceRenewal = it) }
+                    OptionalDate("Renovación del seguro (aviso 1 mes, 15 y 7 días, 2 días, el día antes y el mismo día)", v.insuranceRenewal) { v = v.copy(insuranceRenewal = it) }
                 }
             }
         }

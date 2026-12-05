@@ -150,7 +150,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | NODE_TREE.md, MODULES, ARCHITECTURE, ROADMAP con toda la ampliación | ✅ | |
 | Prueba en el Redmi (Android 16, 3,6 GB de RAM) como app aparte `com.allthis.app.debug` | 🟡 | Arranca; Inicio por áreas, pantalla de Agenda y de Mi garaje, Cuentas atrás y Gasolineras (precios oficiales reales, orden y colores) funcionan. La pantalla de IA detecta la RAM y recomienda el modelo ligero; **el modelo no se ha descargado todavía**. La app normal (0.6.0) no se ha actualizado: falta el secreto de la clave de pruebas |
 | «Inicio» volvía a la pantalla abierta desde un área (Agenda → Cuentas atrás → Inicio mostraba Cuentas atrás) | ✅ | Visto en el Redmi; corregido y comprobado en el Redmi; prueba `homeTabReturnsHomeAfterOpeningFromArea` |
-| Ampliación integral A1–A11 | 🟡 | A1 hecha (0.8.0, abajo). A2 en parte (0.9.0, abajo). A3–A11 pendientes; ver ROADMAP.md. La sección 32 del prompt llegó cortada |
+| Ampliación integral A1–A11 | 🟡 | A1 hecha (0.8.0, abajo). A2 en parte (0.9.0, abajo). A3 en parte (0.9.1, abajo). A4–A11 pendientes; ver ROADMAP.md. La sección 32 del prompt llegó cortada |
 
 ## Ampliación A1 (0.8.0-a1)
 | Área | Estado | Notas |
@@ -178,3 +178,11 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | 🟡 | TimersTest + A2DataTest + captura 75; **el sonido del aviso con la app cerrada sin probar en el Redmi** |
 | QR desde fotos de la galería, monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
 
+## Ampliación A3 (0.9.1-a3)
+| Área | Estado | Notas |
+|---|---|---|
+| Etapas de aviso de ITV (6m, 3m, 2m, 1m, 15d, 7d, 2d, 1d, mismo día) y de seguro (desde 1 mes) | ✅ | ExpiryTest (4) |
+| Un solo recordatorio por vehículo que avanza de etapa con «Hecho», se recalcula al cambiar la fecha y no suena si ya no quedan etapas | ✅ | A3DataTest (6) + Phase5DataTest (8) |
+| Etapas pasadas sin atender avanzan en el mantenimiento periódico | ✅ | A3DataTest (refreshStages) |
+| Sonido de cada etapa en el Redmi | ⏳ | Usa la misma alarma de tareas ya probada; **sin probar en el móvil** |
+| Aparcamiento por Bluetooth, mantenimiento por km, coste por km, documentación con OCR, trayectos | ⏳ | Pendientes (ROADMAP.md) |
