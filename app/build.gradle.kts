@@ -18,6 +18,20 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        // Clave de PRUEBAS (la de la app instalada en el móvil del propietario), siempre FUERA del repositorio.
+        // Se activa con `allthis.testKeystore=<ruta>` en ~/.gradle/gradle.properties. Es una clave de depuración estándar
+        // (alias androiddebugkey, contraseña android); se pueden cambiar con allthis.testKeystore.password / .alias.
+        providers.gradleProperty("allthis.testKeystore").orNull?.let { path ->
+            create("allthisTest") {
+                storeFile = file(path)
+                storePassword = providers.gradleProperty("allthis.testKeystore.password").getOrElse("android")
+                keyAlias = providers.gradleProperty("allthis.testKeystore.alias").getOrElse("androiddebugkey")
+                keyPassword = providers.gradleProperty("allthis.testKeystore.password").getOrElse("android")
+            }
+        }
+    }
+
     buildTypes {
         debug {
             applicationIdSuffix = ".debug"
@@ -29,7 +43,7 @@ android {
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             // Firma de producción: configurar keystore.properties (no versionado). Sin él se firma con la clave debug
             // SOLO para poder probar la APK optimizada; no publicar esa APK.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.findByName("allthisTest") ?: signingConfigs.getByName("debug")
         }
     }
     compileOptions {

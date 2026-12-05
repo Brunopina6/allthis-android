@@ -52,7 +52,7 @@ ZIP dentro de un flujo cifrado `SecureStream` (core-security):
 
 ### Estado de la configuración (2026-12-05)
 - Proyecto de Google Cloud `allthis-516813` (gratuito, sin facturación). Google Drive API habilitada. Ámbito único `drive.appdata` (no sensible).
-- Cliente OAuth **Android** creado solo para la app de prueba `com.allthis.app.debug` (SHA-1 de la clave debug de este PC). Falta el de `com.allthis.app` con la SHA-1 de la clave de pruebas (no está en este PC) y, si se publica en Play, la de firma de Play.
+- Clientes OAuth **Android**: «AllThis prueba (debug)» para `com.allthis.app.debug` (SHA-1 de la clave debug de este PC) y «AllThis (app real)» para `com.allthis.app` (SHA-1 `19:51:66:30:54:E6:04:B2:08:29:4D:49:41:7A:26:AA:26:9A:BF:29`, clave de pruebas). Si se publica en Play, añadir otro con la SHA-1 de firma de Play.
 - Web pública (repositorio `Brunopina6/brunopina6.github.io`, GitHub Pages): página principal `https://brunopina6.github.io/`, política de privacidad `/privacidad.html`, condiciones `/condiciones.html`. Dominio `brunopina6.github.io` verificado en Search Console (archivo `google34ddcebc98f2b0e7.html`: no borrarlo) y añadido como dominio autorizado.
 - Sin logotipo a propósito: subirlo obliga a enviar la marca a verificación.
 - Estado de publicación: **En producción** (tipo externo). El Centro de verificación indica que no hace falta verificación porque no se piden permisos sensibles ni restringidos. Cualquier comprador conecta su propia cuenta de Google; no hay lista de usuarios de prueba.
