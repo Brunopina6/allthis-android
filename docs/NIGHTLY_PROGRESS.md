@@ -62,3 +62,6 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
   - Probado en dispositivo real: **no** (móvil desconectado).
 - **Añadido después (02:30–02:45):** mantenimiento por km. Al anotar kilómetros, el aviso de un mantenimiento se adelanta si faltan menos de 500 km para el siguiente. Pasa una sola vez y solo cuenta el último de cada tipo. Probado automáticamente: A3DataTest 8/8, Phase5DataTest 8/8.
 - **Pendiente de A3:** aparcamiento por Bluetooth, coste por km, documentación con OCR y trayectos.
+
+- **CI de Linux en verde** con `96f721e` (run 47458747995): pasa toda la batería, incluidas las migraciones v7→v8 y v1→v8.
+- **Pre-release:** no se publica. A2 y A3 están a medias y el prompt solo permite pre-releases de bloques completos. La CI la publicaría firmada con la clave de pruebas si existiera `docs/releases/v<versión>.md`.

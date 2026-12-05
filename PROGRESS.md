@@ -169,7 +169,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 ## Ampliación A2 (0.9.0-a2)
 | Área | Estado | Notas |
 |---|---|---|
-| Base de datos v8 (migración 7→8 no destructiva) y copias | 🟡 | El SQL de la migración coincide con el esquema exportado por Room (comprobado por script). MigrationTest v7→v8 y v1→v8 escritas; en Windows no se pueden ejecutar (fallo conocido de androidx.sqlite), **pendiente de la CI de Linux** |
+| Base de datos v8 (migración 7→8 no destructiva) y copias | ✅ | El SQL de la migración coincide con el esquema exportado por Room (comprobado por script). MigrationTest v7→v8 y v1→v8 escritas; pasan en la CI de Linux (run 47458747995, commit 96f721e); en Windows no se pueden ejecutar (fallo conocido de androidx.sqlite) |
 | Generar y leer de vuelta códigos QR (texto, web, Wi-Fi, contacto, correo, teléfono, SMS, evento) | ✅ | QrCodesTest (10): lo generado lo vuelve a leer el lector de ZXing, con acentos y eñes |
 | Historial y favoritos de QR (sin duplicados, ajuste para no guardar, vaciar conserva favoritos, sin contenido en los registros) | ✅ | A2DataTest + captura 70 |
 | Pantalla del lector: escanear con la cámara real | ⏳ | Usa el mismo escáner de Play Services que Documentos (ya probado en el Redmi en versiones anteriores); **la pantalla nueva no se ha probado en el móvil** |
