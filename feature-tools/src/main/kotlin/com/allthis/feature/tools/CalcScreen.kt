@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -77,7 +78,7 @@ internal fun parseNumber(s: String): Double? = s.trim().replace(" ", "").replace
 fun CalcScreen(onBack: () -> Unit, vm: ToolsViewModel = viewModel { ToolsViewModel() }) {
     var tab by rememberSaveable { mutableStateOf(CalcTab.CALC) }
     val message by vm.message.collectAsStateWithLifecycle()
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         ScreenTopBar("Calculadoras y conversores", onBack, icon = AllThisIcons.Calculator)
         MessagePill(vm.message, message)
         Column(

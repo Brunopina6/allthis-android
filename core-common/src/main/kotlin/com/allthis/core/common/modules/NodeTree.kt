@@ -135,8 +135,8 @@ object NodeTree {
 
         // ---- Mi garaje ----
         area(NodeIds.AREA_GARAGE, "AREA-GAR", "Mi garaje"),
-        sub("garage.vehicles", "NODE-VEH", "Vehículos", NodeIds.AREA_GARAGE, I, listOf("Fichas", "ITV", "Seguro", "Mantenimiento", "Repostajes y consumo"),
-            listOf("Avisos de ITV configurables", "Mantenimiento por km", "Coste por km", "Documentación con OCR"),
+        sub("garage.vehicles", "NODE-VEH", "Vehículos", NodeIds.AREA_GARAGE, I, listOf("Fichas", "ITV", "Seguro", "Avisos de ITV y seguro por etapas", "Mantenimiento por fecha o km", "Repostajes y consumo"),
+            listOf("Coste por km", "Documentación con OCR"),
             ModuleIds.MOBILITY, NodeTarget(ModuleIds.MOBILITY, "GARAGE"), ":feature-mobility", "0.5.0"),
         sub("garage.fuel", "NODE-GAS", "Gasolineras", NodeIds.AREA_GARAGE, I, listOf("Precios oficiales", "Orden por precio con colores", "Mapa", "Favoritas"),
             listOf("Avisos de bajada", "Ahorro con el desplazamiento"), ModuleIds.MOBILITY, NodeTarget(ModuleIds.MOBILITY, "STATIONS"), ":feature-mobility", "0.6.0", listOf("system.maps")),

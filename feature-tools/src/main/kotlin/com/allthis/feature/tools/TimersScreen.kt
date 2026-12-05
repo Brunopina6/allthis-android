@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -76,7 +77,7 @@ fun TimersScreen(onBack: () -> Unit, vm: ToolsViewModel = viewModel { ToolsViewM
     val now by rememberNow(1_000L)
     BackHandler(enabled = editing != null) { editing = null }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         if (editing != null) {
             ScreenTopBar(if (editing!!.id == 0L) "Nuevo temporizador" else "Editar temporizador", { editing = null }, icon = AllThisIcons.Timer)
             TimerEditor(editing!!, onSave = { t -> vm.saveTimer(t) { editing = null } })

@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -118,7 +119,7 @@ fun QrScreen(onBack: () -> Unit, autoScan: Boolean = false, onCreate: () -> Unit
         when (filter) { QrFilter.ALL -> true; QrFilter.FAV -> it.favorite; QrFilter.SCAN -> it.source == QrSource.SCAN; QrFilter.CREATED -> it.source == QrSource.CREATED }
     }.filter { q.isEmpty() || it.label.lowercase().contains(q) || QrParse.preview(it.raw, kindOf(it)).lowercase().contains(q) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         ScreenTopBar("Lector de códigos QR", onBack, icon = AllThisIcons.Qr)
         MessagePill(vm.message, message)
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

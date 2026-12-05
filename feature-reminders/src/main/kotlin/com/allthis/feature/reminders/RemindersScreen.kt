@@ -157,7 +157,7 @@ private fun TaskLine(t: TaskItem, zone: ZoneId, today: LocalDate, onToggle: () -
             ) { if (t.done) Icon(AllThisIcons.Check, "Completada", tint = Color.White, modifier = Modifier.size(18.dp)) }
         } else {
             Box(Modifier.size(26.dp).clip(CircleShape).pressable(onClick = onToggle), contentAlignment = Alignment.Center) {
-                Icon(if (t.done) AllThisIcons.Check else AllThisIcons.Bell, null, tint = if (t.done) AllThisColors.Sage else AllThisColors.Bell)
+                Icon(if (t.done) AllThisIcons.Check else AllThisIcons.Bell, if (t.done) "Hecho. Tocar para reabrir" else "Marcar como hecho", tint = if (t.done) AllThisColors.Sage else AllThisColors.Bell)
             }
         }
         Spacer(Modifier.width(12.dp))

@@ -81,3 +81,22 @@ Leyenda: Implementado · Compilado · Probado automáticamente · Probado visual
 - Observación: en la calculadora, «=» y «Copiar» quedan bajo la barra de navegación hasta desplazar. Se puede llegar desplazando, así que no es un error; queda como mejora de diseño.
 - No se crearon datos, ni se hicieron capturas fuera de AllThis, ni se tocaron ajustes. El volcado de pantalla temporal del móvil se borró.
 - **Pendiente en el móvil:** escanear con la cámara, compartir la imagen, sonido de un temporizador con la app cerrada (requiere crear uno; pedirlo al propietario), avisos de ITV (requieren un vehículo) y «Hecho» en «Prueba de aviso 3».
+
+### Segunda prueba en el Redmi (5-dic, 11:00–11:20), con datos de prueba autorizados por el propietario
+- **Datos creados (app de prueba):** temporizador «Prueba» (1 min) y vehículo «Coche de prueba» (gasolina, ITV 1-6-2027, seguro 3-1-2027).
+- **Permiso concedido a petición del propietario:** alarmas exactas solo para `com.allthis.app.debug` (`appops set … SCHEDULE_EXACT_ALARM allow`). La app real no se ha tocado.
+- **Primer intento del temporizador:** la alarma saltó a las 11:04:49, unos 40 s tarde porque no había permiso de alarmas exactas. MIUI no dejó arrancar la app («proc frequent died»), porque se había matado a mano con `am kill`: el fallo venía de cómo se hizo la prueba, no de AllThis. Durante ese intento, un toque cayó por error en «Eliminar»; el diálogo no se confirmó y no se borró nada.
+- **Segundo intento** (con permiso, app en segundo plano con Inicio): alarma exacta a las 11:10:18 y notificación «Temporizador: Prueba» (importancia alta, solo «Hecho»).
+  - «Hecho» en la app reinicia el temporizador, quita el aviso y no deja tareas sueltas.
+  - Que suene de verdad lo tiene que confirmar el propietario: por adb no se puede oír.
+- **Garaje:** recordatorios en la etapa correcta (ITV a 3 meses, 1-3-2027 10:00; seguro a 15 días, 19-12-2026 10:00), con alarmas exactas programadas. Aparecen en Recordatorios › Próximas.
+- **«Prueba de aviso 3»:** marcada como hecha desde Recordatorios (su notificación ya no estaba en la barra).
+- **Compartir QR:** abre el menú de Android (ChooserActivity), se cerró sin enviar nada; el PNG compartido es válido (528×528).
+- **Encontrado y corregido:**
+  - Mi garaje seguía anunciando «Pronto: Avisos de ITV configurables · Mantenimiento por km», que ya están hechos;
+  - la campana de los recordatorios no tenía nombre para TalkBack;
+  - en Herramientas, el final de la pantalla quedaba bajo la barra de navegación.
+- No se hicieron capturas de la cortina ni del menú de compartir, ni se leyeron notificaciones de otras apps.
+- **Pendiente:**
+  - escanear con la cámara: el propietario puede apuntar el Redmi a un QR en la pantalla del PC;
+  - en MIUI, si la app se cierra a la fuerza o MIUI la mata, los avisos pueden perderse si AllThis no tiene «Inicio automático». Conviene documentarlo para el usuario.

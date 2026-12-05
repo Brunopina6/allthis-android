@@ -173,9 +173,9 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Generar y leer de vuelta códigos QR (texto, web, Wi-Fi, contacto, correo, teléfono, SMS, evento) | ✅ | QrCodesTest (10): lo generado lo vuelve a leer el lector de ZXing, con acentos y eñes |
 | Historial y favoritos de QR (sin duplicados, ajuste para no guardar, vaciar conserva favoritos, sin contenido en los registros) | ✅ | A2DataTest + captura 70 |
 | Pantalla del lector: escanear con la cámara real | ⏳ | Usa el mismo escáner de Play Services que Documentos (ya probado en el Redmi en versiones anteriores); **la pantalla nueva no se ha probado en el móvil** |
-| Generador de QR (pantalla, compartir imagen) | 🟡 | Captura 71 revisada. **En el Redmi** (5-dic) genera al momento el QR de example.org; compartir la imagen sin probar |
+| Generador de QR (pantalla, compartir imagen) | ✅ | Captura 71 revisada. **En el Redmi** (5-dic): QR de example.org al momento; «Compartir imagen» abre el menú de Android con un PNG válido de 528×528 (cerrado sin enviar) |
 | Calculadora, porcentajes, IVA, repartir y unidades | ✅ | CalculatorsTest (8) + capturas 72–74. **Probado en el Redmi** (5-dic): 12×(3+4) = 84 |
-| Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | 🟡 | TimersTest + A2DataTest + captura 75; **el sonido del aviso con la app cerrada sin probar en el Redmi** |
+| Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | ✅ | TimersTest + A2DataTest + captura 75. **En el Redmi** (5-dic), con alarmas exactas y la app en segundo plano: la alarma saltó a su hora (11:10:18), con notificación «Temporizador: Prueba», importancia alta y solo «Hecho». «Hecho» en la app reinicia el temporizador, quita el aviso y no deja tareas sueltas. Falta que el propietario confirme que lo oyó |
 | QR desde fotos de la galería, monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
 
 ## Ampliación A3 (0.9.1-a3)
@@ -185,5 +185,5 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Un solo recordatorio por vehículo que avanza de etapa con «Hecho», se recalcula al cambiar la fecha y no suena si ya no quedan etapas | ✅ | A3DataTest (6) + Phase5DataTest (8) |
 | Etapas pasadas sin atender avanzan en el mantenimiento periódico | ✅ | A3DataTest (refreshStages) |
 | Mantenimiento por km: el aviso se adelanta a menos de 500 km, una sola vez y solo el último de cada tipo | ✅ | A3DataTest (2 nuevas) |
-| Sonido de cada etapa en el Redmi | ⏳ | Usa la misma alarma de tareas ya probada; **sin probar en el móvil** |
+| Etapas en el Redmi | ✅ | 5-dic, «Coche de prueba» (ITV 1-6-2027, seguro 3-1-2027): recordatorios «La ITV … vence en 3 meses» (1-3-2027 10:00) y «El seguro … vence en 15 días» (19-12-2026 10:00), con alarma exacta programada. El sonido de una etapa no se puede forzar hoy (salen a las 10:00) |
 | Aparcamiento por Bluetooth, coste por km, documentación con OCR, trayectos | ⏳ | Pendientes (ROADMAP.md) |
