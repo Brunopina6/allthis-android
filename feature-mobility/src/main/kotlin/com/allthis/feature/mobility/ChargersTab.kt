@@ -64,14 +64,29 @@ internal fun ChargersTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
     val f by vm.chargerFilters.collectAsStateWithLifecycle()
     val results by vm.chargerResults.collectAsStateWithLifecycle()
     val favorites by vm.favorites.collectAsStateWithLifecycle()
-    var showMap by rememberSaveable { mutableStateOf(false) }
+    var showMap by rememberSaveable { mutableStateOf(true) }
+    var showFilters by rememberSaveable { mutableStateOf(false) }
     val context = LocalContext.current
     val favIds = favorites.filter { it.kind == "EV" }.map { it.externalId }.toSet()
     LaunchedEffect(origin) { if (origin != null) vm.loadChargers() }
+    // Igual que en Gasolineras: al entrar sin punto de partida (sin domicilio) se busca desde tu ubicación.
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(400); if (vm.origin.value == null) locate() }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 40.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         item { OriginBar(vm, locate, openPlaces) }
         item {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                SubtleButton(if (showFilters) "Ocultar filtros" else "Filtros", { showFilters = !showFilters }, icon = AllThisIcons.Tune)
+                Spacer(Modifier.weight(1f))
+                SubtleButton(if (showMap) "Solo lista" else "Mapa", { showMap = !showMap }, icon = if (showMap) AllThisIcons.List else AllThisIcons.Map)
+                SubtleButton("Actualizar", { vm.loadChargers(force = true) }, icon = AllThisIcons.Refresh)
+            }
+        }
+        if (!showFilters) item {
+            Text(listOf(if (f.minKw == 0) "Cualquier potencia" else "≥ ${f.minKw} kW", CONNECTORS.first { it.first == f.connector }.second.let { if (f.connector == null) "todos los conectores" else it },
+                "${f.radiusKm.coerceAtMost(25)} km").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        }
+        if (showFilters) item {
             AllThisCard(Modifier.fillMaxWidth()) {
                 Text("Potencia mínima", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
                 ChoiceChips(POWERS, f.minKw, { if (it == 0) "Cualquiera" else "≥ $it kW" }, { vm.setChargerFilters(f.copy(minKw = it)) })
@@ -83,13 +98,6 @@ internal fun ChargersTab(vm: MobilityViewModel, locate: () -> Unit, openPlaces: 
                 ChoiceChips(RADII.filter { it <= 25 }, f.radiusKm.coerceAtMost(25), { "$it km" }, { vm.setChargerFilters(f.copy(radiusKm = it)) })
                 SwitchRow("Ordenar por precio por kWh", f.sortByPrice, { vm.setChargerFilters(f.copy(sortByPrice = it)) }, subtitle = "Solo cuando el punto publica su tarifa")
                 SwitchRow("Incluir puntos privados o de clientes", f.includePrivate, { vm.setChargerFilters(f.copy(includePrivate = it)) })
-            }
-        }
-        item {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Spacer(Modifier.weight(1f))
-                SubtleButton(if (showMap) "Lista" else "Mapa", { showMap = !showMap }, icon = if (showMap) AllThisIcons.List else AllThisIcons.Map)
-                SubtleButton("Actualizar", { vm.loadChargers(force = true) }, icon = AllThisIcons.Refresh)
             }
         }
         data?.error?.let { e -> item { Pill(if (data!!.downloadedAt > 0) "$e. Se muestran los datos anteriores." else "$e. Inténtalo más tarde.", container = AllThisColors.YellowContainer, content = AllThisColors.Yellow, icon = AllThisIcons.Warning) } }

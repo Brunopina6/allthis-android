@@ -3,6 +3,7 @@ package com.allthis.app
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -95,7 +96,8 @@ class Phase5ScreenshotTest {
         compose.waitUntil(8_000) { compose.onAllNodesWithContentDescription("Gasolinera", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("43_gasolineras")
         tab("Recarga")
-        compose.waitUntil(8_000) { compose.onAllNodesWithText("kW", substring = true).fetchSemanticsNodes().size > 2 }
+        compose.onNodeWithText("Solo lista").performClick(); compose.waitForIdle() // el mapa (vacío en Robolectric) va primero
+        compose.waitUntil(8_000) { compose.onAllNodesWithText("kW", substring = true).fetchSemanticsNodes().isNotEmpty() }
         shot("44_recarga")
         tab("Calculadora")
         shot("45_calculadora")

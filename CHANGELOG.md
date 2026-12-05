@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.9 – 2026-12-05
+- **Recarga eléctrica más clara:** al entrar busca sola desde tu ubicación (como Gasolineras; antes se quedaba en «¿Dónde buscamos?» hasta tocar un botón), el mapa aparece primero y los filtros se pliegan en una línea de resumen («Cualquier potencia · todos los conectores · 25 km»). Comprobado en el Redmi: encuentra los puntos cercanos y los muestra en el mapa.
+
 ## 0.9.8 – 2026-12-05
 - **Puntos de recarga cuando OpenStreetMap está saturado.** Los servidores públicos de Overpass respondían «502, saturado» (comprobado el 5-dic: el principal a ratos, los alternativos rotos) y la búsqueda de cargadores fallaba. Ahora se hacen hasta 4 rondas por los servidores con esperas crecientes (3, 8 y 15 s) y cada zona descargada se guarda en el móvil: si no hay respuesta se muestran los últimos puntos de esa zona con el aviso «Se muestran los datos anteriores». Prueba nueva en Phase5DataTest. (La fuente oficial de la DGT, electrolineras.xml, también daba 502 ese día.)
 
