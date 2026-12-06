@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.9.14 – 2026-12-06
+- **Conversor de monedas** (Herramientas › Calculadoras › Monedas): tipos de referencia oficiales del Banco Central Europeo, gratuitos y sin clave. Se descargan como mucho cada 6 h y se guardan para usarlos sin Internet, siempre con su fecha. Aviso de que el banco aplica su propio cambio.
+- **PDF e imágenes** (Herramientas), todo en el móvil y sin tocar los originales:
+  - Unir varios PDF en el orden que elijas, sin perder texto ni calidad.
+  - Sacar páginas a un PDF nuevo («1-3, 5, 8-»).
+  - Comprimir PDF escaneados (buena calidad o más ligero); si no se reduce, no se crea nada.
+  - Quitar la ubicación GPS de las fotos: copia en Imágenes/AllThis.
+- **Buscar:** botones de búsqueda por voz y de lector QR dentro del buscador, con cualquier tema.
+- **Corregido:** la cápsula de Inicio contaba periodos de 24 h («49 días») y Estadísticas días de calendario («en 50 días»); ahora las dos cuentan días de calendario.
+- Librería nueva: PDFBox-Android 2.0.27.0 (Apache 2.0). La APK crece unos 6 MB.
+
 ## 0.9.13 – 2026-12-06
 - **Seis temas para toda la app** (propuestas del propietario del 5-dic). Se eligen en Perfil › Tema:
   - Salvia, Terracota, Esmeralda, Azul (claros).

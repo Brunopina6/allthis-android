@@ -177,7 +177,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Calculadora, porcentajes, IVA, repartir y unidades | ✅ | CalculatorsTest (8) + capturas 72–74. **Probado en el Redmi** (5-dic): 12×(3+4) = 84 |
 | Temporizadores y pomodoro (estado, aviso como tarea con dueño, pausar, +1 min, «Hecho» desde el aviso) | ✅ | TimersTest + A2DataTest + captura 75. **En el Redmi** (5-dic), con alarmas exactas y la app en segundo plano: la alarma saltó a su hora (11:10:18), con notificación «Temporizador: Prueba», importancia alta y solo «Hecho». «Hecho» en la app reinicia el temporizador, quita el aviso y no deja tareas sueltas. Con 0.9.1 no se oyó (canal de recordatorios); **con 0.9.3 (canal de alarmas) el propietario confirma que suena** (5-dic) |
 | Leer un código desde una foto (0.9.2) | ✅ | QrImageReaderTest (5): QR dentro de una foto mayor, Wi-Fi con acentos, invertido, EAN-13 y sin código. Captura 70. **Sin probar en el Redmi** |
-| Monedas, PDF e imágenes, grabadora, traductor | ⏳ | Pendientes (ROADMAP.md) |
+| Monedas (BCE) y PDF e imágenes | 🟡 | 0.9.14: CurrencyTest (5), PageRangesTest (3), PdfOpsTest (6: unir, sacar páginas, PDF no válido, quitar GPS de un JPEG), capturas 76 y 77. En el Redmi (6-dic) Monedas descarga los tipos reales del BCE del 4-dic (1 EUR = 1,08 USD). **Unir, sacar, comprimir y quitar ubicación sin probar en el Redmi** (necesitan archivos del propietario); comprimir no tiene prueba automática (PdfRenderer no funciona en Robolectric). Grabadora y traductor siguen pendientes |
 
 ## Ampliación A3 (0.9.1-a3)
 | Área | Estado | Notas |
@@ -190,3 +190,4 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Aparcamiento por Bluetooth, coste por km, documentación con OCR, trayectos | ⏳ | Pendientes (ROADMAP.md) |
 
 | Temas de toda la app (propuestas del 5-dic) | ✅ | 0.9.13: Salvia, Terracota, Esmeralda, Amatista, Azul y Neón (+ Clásico), 4 tonos cada uno, cápsula de líquido animada, nombre y foto, voz, QR, pestañas Módulos/Notas/Tareas/Estadísticas. ThemesScreenshotTest (12 pruebas, 37 capturas en app/screenshots/themes). Aprobado por el diseñador jefe en 3 rondas. Sustituye a la vista previa de 0.9.10–0.9.12 |
+| Buscador: voz y QR con cualquier tema; días de la cápsula | ✅ | 0.9.14: probado en el Redmi el 6-dic (Inicio y Estadísticas dicen «50 días»; botones «Buscar por voz» y «Leer un código QR» en Buscar). El escáner de Google se abre desde Herramientas; leer un código real con la cámara sigue sin probar |

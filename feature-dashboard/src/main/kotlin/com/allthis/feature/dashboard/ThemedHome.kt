@@ -189,9 +189,14 @@ internal fun LazyListScope.themedHome(
 
 private fun remainingParts(e: CountdownEvent, now: Long): Pair<String, String> {
     val r = CountdownMath.remaining(e.targetAt, now)
+    // Días de calendario, como en Estadísticas y el resumen («en 50 días»), no periodos de 24 h.
+    val zone = java.time.ZoneId.systemDefault()
+    val calendarDays = java.time.temporal.ChronoUnit.DAYS.between(
+        DateText.local(now, zone).toLocalDate(), DateText.local(e.targetAt, zone).toLocalDate(),
+    )
     return when {
         r.reached -> "¡Hoy!" to ""
-        r.days >= 1 -> "${r.days}" to DateText.plural(r.days, "día", "días")
+        calendarDays >= 1 -> "$calendarDays" to DateText.plural(calendarDays, "día", "días")
         r.hours >= 1 -> "${r.hours}" to "h"
         else -> "${r.minutes}" to "min"
     }

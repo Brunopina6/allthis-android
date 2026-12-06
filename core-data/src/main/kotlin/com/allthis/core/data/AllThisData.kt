@@ -53,6 +53,8 @@ class AllThisData private constructor(
     /** Red sustituible en pruebas (nunca se descargan datos reales en los tests). */
     @Volatile var dataFetcher: com.allthis.core.data.repository.DataFetcher = com.allthis.core.data.repository.HttpDataFetcher("AllThis/0.7 (Android; app personal)")
     val mobility = com.allthis.core.data.repository.MobilityRepository(context.cacheDir, database.garageDao(), clock, diagnostics) { dataFetcher }
+    /** A2 · Monedas: tipos oficiales del BCE (caché de 6 h). */
+    val currency = com.allthis.core.data.repository.CurrencyRepository(context.cacheDir, clock, diagnostics) { dataFetcher }
     val garage = com.allthis.core.data.repository.GarageRepository(database.garageDao(), tasks, finance, clock, diagnostics)
     val shopping = com.allthis.core.data.repository.ShoppingRepository(database.shoppingDao(), finance, clock, diagnostics)
     val family = com.allthis.core.data.repository.FamilyRepository(database.familyDao(), events, clock, diagnostics)

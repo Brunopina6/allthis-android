@@ -114,4 +114,27 @@ class A2ScreenshotTest {
         waitText("Estudio (ejemplo)")
         shot("75_temporizadores")
     }
+
+    @Test fun monedas() {
+        val previous = data.dataFetcher
+        data.dataFetcher = object : com.allthis.core.data.repository.DataFetcher {
+            override fun get(url: String) = javaClass.classLoader!!.getResourceAsStream("bce_ficticio.xml")
+            override fun postForm(url: String, field: String, value: String) = throw java.io.IOException("sin red en pruebas")
+        }
+        try {
+            openTools("Calculadoras y conversores")
+            compose.onAllNodesWithText("Monedas").onFirst().performClick()
+            compose.waitForIdle()
+            waitText("110,00 USD")
+            waitText("Tipos del BCE del 4 de diciembre de 2026")
+            shot("76_monedas")
+        } finally { data.dataFetcher = previous }
+    }
+
+    @Test fun pdfEImagenes() {
+        openTools("PDF e imágenes")
+        waitText("Unir varios PDF")
+        waitText("Quitar la ubicación de las fotos")
+        shot("77_pdf_e_imagenes")
+    }
 }

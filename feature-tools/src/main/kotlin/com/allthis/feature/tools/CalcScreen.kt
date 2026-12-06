@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,7 +62,7 @@ import java.math.RoundingMode
 import java.text.NumberFormat
 import java.util.Locale
 
-private enum class CalcTab(val label: String) { CALC("Calculadora"), PERCENT("Porcentajes"), VAT("IVA"), SPLIT("Repartir"), UNITS("Unidades") }
+private enum class CalcTab(val label: String) { CALC("Calculadora"), PERCENT("Porcentajes"), VAT("IVA"), SPLIT("Repartir"), UNITS("Unidades"), MONEY("Monedas") }
 
 private val es = Locale.forLanguageTag("es-ES")
 internal fun money(cents: Long): String = NumberFormat.getCurrencyInstance(es).format(BigDecimal(cents).movePointLeft(2))
@@ -92,6 +93,7 @@ fun CalcScreen(onBack: () -> Unit, vm: ToolsViewModel = viewModel { ToolsViewMod
                 CalcTab.VAT -> VatTab()
                 CalcTab.SPLIT -> SplitTab()
                 CalcTab.UNITS -> UnitsTab()
+                CalcTab.MONEY -> CurrencyTab(vm)
             }
         }
     }
@@ -302,4 +304,95 @@ private fun UnitsTab() {
         }
     }
     if (group == UnitGroup.VOLUME) Text("Cucharada = 15 ml y cucharadita = 5 ml (medidas de cocina habituales).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+}
+
+// ---------------------------------------------------------------- monedas (BCE)
+
+/** Conversor con los tipos de referencia del BCE. Sin Internet usa los últimos descargados y lo dice. */
+@Composable
+private fun CurrencyTab(vm: ToolsViewModel) {
+    val data by vm.currency.collectAsStateWithLifecycle()
+    val loading by vm.currencyLoading.collectAsStateWithLifecycle()
+    androidx.compose.runtime.LaunchedEffect(Unit) { if (vm.currency.value == null) vm.loadRates() }
+    var amount by rememberSaveable { mutableStateOf("100") }
+    var from by rememberSaveable { mutableStateOf("EUR") }
+    var to by rememberSaveable { mutableStateOf("USD") }
+    var picking by rememberSaveable { mutableStateOf<String?>(null) } // "from" | "to"
+    val table = data?.table
+    val v = parseNumber(amount)?.let { BigDecimal.valueOf(it) }
+    FormSection("Convertir") {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AllThisTextField(amount, { amount = it }, "Cantidad en $from", number = true, leading = AllThisIcons.Wallet)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                CurrencyButton(from, Modifier.weight(1f)) { picking = "from" }
+                IconAction(AllThisIcons.Swap, "Intercambiar monedas", AllThisColors.SageDark) { val f = from; from = to; to = f }
+                CurrencyButton(to, Modifier.weight(1f)) { picking = "to" }
+            }
+        }
+    }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            val result = if (table != null && v != null) table.convert(v, from, to) else null
+            Text(
+                result?.let { fmt(com.allthis.core.finance.EcbRates.display(it)) + " " + to } ?: if (table == null) "—" else "Escribe una cantidad",
+                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink,
+                modifier = Modifier.semantics { contentDescription = "Resultado" },
+            )
+            table?.unit(from, to)?.let { Text("1 $from = ${fmt(com.allthis.core.finance.EcbRates.display(it))} $to", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+            table?.unit(to, from)?.let { Text("1 $to = ${fmt(com.allthis.core.finance.EcbRates.display(it))} $from", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+        }
+    }
+    val d = data
+    val status = when {
+        loading && table == null -> "Descargando los tipos del BCE…"
+        table == null -> (d?.error ?: "Sin tipos") + ". Hace falta Internet la primera vez."
+        else -> "Tipos del BCE del ${table.date.format(java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM 'de' yyyy", es))}" +
+            (d?.error?.let { " · $it: se usan los últimos guardados" } ?: "")
+    }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(status, style = MaterialTheme.typography.bodySmall, color = if (d?.error != null) AllThisColors.Peach else AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+        SubtleButton(if (loading) "Actualizando…" else "Actualizar", { vm.loadRates(force = true) }, icon = AllThisIcons.Refresh)
+    }
+    NoteCard("Son los tipos de referencia oficiales del Banco Central Europeo, que se publican los días laborables. Tu banco o tu tarjeta aplican su propio cambio y comisiones, así que el importe final puede variar.")
+    picking?.let { which ->
+        CurrencyPicker(table?.currencies ?: listOf("EUR"), onDismiss = { picking = null }) { c -> if (which == "from") from = c else to = c; picking = null }
+    }
+}
+
+private fun fmt(v: BigDecimal): String = NumberFormat.getNumberInstance(es).apply { maximumFractionDigits = v.scale().coerceAtLeast(0); minimumFractionDigits = minOf(2, v.scale().coerceAtLeast(0)) }.format(v)
+
+@Composable
+private fun CurrencyButton(code: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(
+        modifier.clip(RoundedCornerShape(16.dp)).background(AllThisColors.SageContainer).pressable(onClick = onClick)
+            .semantics { role = Role.Button; contentDescription = "Moneda $code, ${com.allthis.core.finance.CurrencyNames.name(code)}. Cambiar" }
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+    ) {
+        Text(code, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep)
+        Text(com.allthis.core.finance.CurrencyNames.name(code), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+private fun CurrencyPicker(codes: List<String>, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val common = com.allthis.core.finance.CurrencyNames.common.filter { it in codes }
+    val rest = codes.filter { it !in common }.sortedBy { com.allthis.core.finance.CurrencyNames.name(it) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = { SubtleButton("Cerrar", onDismiss) },
+        title = { Text("Elige una moneda") },
+        text = {
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.height(420.dp)) {
+                items(common + rest, key = { it }) { c ->
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable { onPick(c) }.padding(horizontal = 8.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(c, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.SageDeep, modifier = Modifier.width(52.dp))
+                        Text(com.allthis.core.finance.CurrencyNames.name(c), style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+                    }
+                }
+            }
+        },
+    )
 }

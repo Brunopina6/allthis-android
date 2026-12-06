@@ -15,6 +15,9 @@ import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
+import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
@@ -171,6 +174,9 @@ object AllThisIcons {
     val Phone = Icons.Outlined.Phone
     val Sms = Icons.Outlined.Sms
     val Swap = Icons.Outlined.SwapVert
+    val ArrowUp = Icons.Outlined.KeyboardArrowUp
+    val Compress = Icons.Outlined.Compress
+    val LocationOff = Icons.Outlined.LocationOff
     val Tools = Icons.Outlined.HomeRepairService
 }
 

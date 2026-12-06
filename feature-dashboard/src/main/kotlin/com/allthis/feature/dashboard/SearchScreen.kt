@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -103,6 +104,8 @@ data class SearchActions(
     val openPlaces: () -> Unit = {},
     /** Fase 6: abre el módulo (familia, salud, hogar, pedidos). */
     val openModule: (String) -> Unit = {},
+    /** Abre el lector de códigos QR con la cámara. */
+    val openScan: (() -> Unit)? = null,
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -153,8 +156,16 @@ fun SearchScreen(actions: SearchActions, initialQuery: String = "", vm: SearchVi
         }
     }
     Column(Modifier.fillMaxSize().background(AllThisColors.Background).statusBarsPadding().imePadding()) {
+        val voice = rememberVoiceSearch { vm.query.value = it }
         ScreenTopBar("Buscar", actions.onBack, icon = AllThisIcons.Search)
-        AllThisTextField(q, { vm.query.value = it }, "Buscar en AllThis", Modifier.padding(horizontal = 16.dp).focusRequester(focus), leading = AllThisIcons.Search, placeholder = "Ej.: factura lavadora, nómina julio, cumpleaños 2027…")
+        AllThisTextField(q, { vm.query.value = it }, "Buscar en AllThis", Modifier.padding(horizontal = 16.dp).focusRequester(focus), leading = AllThisIcons.Search, placeholder = "Ej.: factura lavadora, nómina julio, cumpleaños 2027…",
+            trailing = {
+                Row {
+                    IconButton(onClick = voice) { Icon(AllThisIcons.Mic, "Buscar por voz", tint = AllThisColors.Sage) }
+                    actions.openScan?.let { scan -> IconButton(onClick = scan) { Icon(AllThisIcons.Qr, "Leer un código QR", tint = AllThisColors.Sage) } }
+                }
+            },
+        )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterPill("Todo", filter == null) { vm.filter.value = null }
             SearchCategory.entries.forEach { c -> FilterPill(shortLabel(c), filter == c) { vm.filter.value = if (filter == c) null else c } }

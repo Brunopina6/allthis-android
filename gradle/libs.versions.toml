@@ -20,6 +20,7 @@ mlkitText = "16.0.1"
 mlkitDocScanner = "16.0.0"
 mlkitCodeScanner = "16.1.0"
 exifinterface = "1.4.1"
+pdfbox = "2.0.27.0"
 zxing = "3.5.3"
 biometric = "1.1.0"
 fragment = "1.8.9"
@@ -74,6 +75,7 @@ play-services-location = { module = "com.google.android.gms:play-services-locati
 # Permiso de Google Drive (AuthorizationClient de Google Identity Services). Gratuito.
 play-services-auth = { module = "com.google.android.gms:play-services-auth", version.ref = "playServicesAuth" }
 androidx-exifinterface = { module = "androidx.exifinterface:exifinterface", version.ref = "exifinterface" }
+pdfbox-android = { module = "com.tom-roush:pdfbox-android", version.ref = "pdfbox" }
 # Generador de QR sin conexión (Apache 2.0, solo Java, sin servicios).
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }

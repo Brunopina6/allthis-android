@@ -150,6 +150,7 @@ object Routes {
     const val QRGEN = "qrgen"
     const val CALC = "calc"
     const val TIMERS = "timers"
+    const val PDF = "pdftools"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -259,6 +260,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.QRGEN -> nav.navigate(Routes.QRGEN)
             ModuleIds.CALC -> nav.navigate(Routes.CALC)
             ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS)
+            ModuleIds.PDF -> nav.navigate(Routes.PDF)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -362,6 +364,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                         openShopping = { nav.navigate(Routes.SHOPPING) },
                         openPlaces = { nav.navigate(Routes.PLACES) },
                         openModule = openModule,
+                        openScan = { nav.navigate(Routes.qr(scan = true)) },
                     ),
                     initialQuery = e.arguments?.getString("q").orEmpty(),
                 )
@@ -422,6 +425,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.QRGEN) { Guard(ModuleIds.QRGEN) { com.allthis.feature.tools.QrGenScreen(onBack = back) } }
             composable(Routes.CALC) { Guard(ModuleIds.CALC) { com.allthis.feature.tools.CalcScreen(onBack = back) } }
             composable(Routes.TIMERS) { Guard(ModuleIds.TIMERS) { com.allthis.feature.tools.TimersScreen(onBack = back) } }
+            composable(Routes.PDF) { Guard(ModuleIds.PDF) { com.allthis.feature.tools.PdfToolsScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

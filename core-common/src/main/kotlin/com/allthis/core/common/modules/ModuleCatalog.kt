@@ -47,6 +47,7 @@ object ModuleIds {
     const val QRGEN = "qrgen"
     const val CALC = "calc"
     const val TIMERS = "timers"
+    const val PDF = "pdftools"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -88,6 +89,7 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.QRGEN, "NODE-QRG", "Generar códigos QR", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf("scan")),
         ModuleDescriptor(ModuleIds.CALC, "NODE-CNV", "Calculadoras y conversores", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.TIMERS, "NODE-TMP", "Temporizadores", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
+        ModuleDescriptor(ModuleIds.PDF, "NODE-PDF", "PDF e imágenes", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

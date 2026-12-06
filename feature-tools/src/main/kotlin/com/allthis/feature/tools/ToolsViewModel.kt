@@ -45,6 +45,15 @@ class ToolsViewModel(private val data: AllThisData = AllThisData.get) : ViewMode
         else { data.inbox.capture(r.raw, split = false); message.value = "Texto del código guardado en tu bandeja" }
     }
 
+    // ------------------------------------------------------------------ monedas (tipos oficiales del BCE)
+    val currency = MutableStateFlow<com.allthis.core.data.repository.CurrencyData?>(null)
+    val currencyLoading = MutableStateFlow(false)
+    fun loadRates(force: Boolean = false) {
+        if (currencyLoading.value) return
+        currencyLoading.value = true
+        viewModelScope.launch { try { currency.value = data.currency.rates(force) } finally { currencyLoading.value = false } }
+    }
+
     // ------------------------------------------------------------------ temporizadores
     fun saveTimer(t: ToolTimer, done: () -> Unit) = act(if (t.id == 0L) "Temporizador creado" else "Cambios guardados", "No se pudo guardar") { data.timers.save(t); done() }
     fun start(id: Long) = act(null, "No se pudo poner en marcha") { data.timers.start(id) }

@@ -82,6 +82,8 @@ fun AllThisTextField(
     isError: Boolean = false,
     /** Teclado numérico para importes y cantidades. */
     number: Boolean = false,
+    /** Botones a la derecha del campo (dictado, lector QR…). */
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     OutlinedTextField(
         visualTransformation = if (password) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
@@ -93,6 +95,7 @@ fun AllThisTextField(
         label = { Text(label) },
         placeholder = placeholder?.let { { Text(it, color = AllThisColors.InkMuted) } },
         leadingIcon = leading?.let { { Icon(it, null, tint = AllThisColors.InkSoft) } },
+        trailingIcon = trailing,
         singleLine = singleLine,
         minLines = minLines,
         shape = RoundedCornerShape(Radii.md),
