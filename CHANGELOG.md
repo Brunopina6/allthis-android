@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.15 – 2026-12-06
+- **Widget de escritorio «AllThis · Hoy»** (A10): la próxima cuenta atrás con su barra de progreso y lo que tienes para hoy (incluido lo vencido), con los colores de tu tema. Tocarlo abre la cuenta atrás o las tareas; el «+» abre «Añadir». Misma privacidad que las notificaciones: lo de módulos protegidos sale oculto y, si AllThis tiene bloqueo, el widget no enseña ningún título. Se repinta al cambiar los datos y cada 30 min.
+- **Traductor sin conexión** (Herramientas › Traductor): más de 50 idiomas con Google ML Kit (gratuito). Detecta el idioma, lee el texto de una foto con el OCR del móvil, copia y comparte. Cada idioma (~30 MB) se descarga una vez y solo si lo pides (con Wi-Fi o ahora); se pueden borrar. Los textos no salen del móvil.
+- La APK pesa unos 60 MB (el traductor sin conexión añade 16 MB; se quitan 4 MB de tablas criptográficas que no se usan).
+
 ## 0.9.14 – 2026-12-06
 - **Conversor de monedas** (Herramientas › Calculadoras › Monedas): tipos de referencia oficiales del Banco Central Europeo, gratuitos y sin clave. Se descargan como mucho cada 6 h y se guardan para usarlos sin Internet, siempre con su fecha. Aviso de que el banco aplica su propio cambio.
 - **PDF e imágenes** (Herramientas), todo en el móvil y sin tocar los originales:

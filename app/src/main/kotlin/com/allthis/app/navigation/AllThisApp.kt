@@ -151,6 +151,7 @@ object Routes {
     const val CALC = "calc"
     const val TIMERS = "timers"
     const val PDF = "pdftools"
+    const val TRANSLATE = "translate"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -167,6 +168,8 @@ sealed interface DeepLink {
     data class Event(val id: Long) : DeepLink
     data object Tasks : DeepLink
     data class Module(val id: String) : DeepLink
+    /** Botón «+» del widget: abre «Añadir». */
+    data object QuickAdd : DeepLink
 
     companion object {
         fun from(intent: Intent?): DeepLink? {
@@ -174,6 +177,7 @@ sealed interface DeepLink {
             val ev = intent.getLongExtra("com.allthis.OPEN_EVENT", -1)
             if (ev > 0) return Event(ev)
             if (intent.getBooleanExtra("com.allthis.OPEN_TASKS", false)) return Tasks
+            if (intent.getBooleanExtra("com.allthis.QUICK_ADD", false)) return QuickAdd
             intent.getStringExtra("com.allthis.OPEN_MODULE")?.let { return Module(it) }
             return null
         }
@@ -213,6 +217,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
         when (deepLink) {
             is DeepLink.Event -> nav.navigate(Routes.event(deepLink.id)) { launchSingleTop = true }
             DeepLink.Tasks -> nav.navigate(Routes.tasks()) { launchSingleTop = true }
+            DeepLink.QuickAdd -> quickAdd = true
             is DeepLink.Module -> when (deepLink.id) {
                 ModuleIds.FINANCES -> nav.navigate(Routes.finance()) { launchSingleTop = true }
                 ModuleIds.WORK -> nav.navigate(Routes.work()) { launchSingleTop = true }
@@ -261,6 +266,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.CALC -> nav.navigate(Routes.CALC)
             ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS)
             ModuleIds.PDF -> nav.navigate(Routes.PDF)
+            ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -426,6 +432,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.CALC) { Guard(ModuleIds.CALC) { com.allthis.feature.tools.CalcScreen(onBack = back) } }
             composable(Routes.TIMERS) { Guard(ModuleIds.TIMERS) { com.allthis.feature.tools.TimersScreen(onBack = back) } }
             composable(Routes.PDF) { Guard(ModuleIds.PDF) { com.allthis.feature.tools.PdfToolsScreen(onBack = back) } }
+            composable(Routes.TRANSLATE) { Guard(ModuleIds.TRANSLATE) { com.allthis.feature.tools.TranslateScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

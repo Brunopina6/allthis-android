@@ -137,4 +137,12 @@ class A2ScreenshotTest {
         waitText("Quitar la ubicación de las fotos")
         shot("77_pdf_e_imagenes")
     }
+
+    @Test fun traductor() {
+        openTools("Traductor")
+        waitText("Detectar idioma")
+        compose.onAllNodes(hasSetTextAction()).onFirst().performTextInput("Where is the train station?")
+        compose.waitForIdle()
+        shot("78_traductor")
+    }
 }

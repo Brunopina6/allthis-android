@@ -18,6 +18,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Compress
 import androidx.compose.material.icons.outlined.LocationOff
+import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowLeft
@@ -177,6 +178,7 @@ object AllThisIcons {
     val ArrowUp = Icons.Outlined.KeyboardArrowUp
     val Compress = Icons.Outlined.Compress
     val LocationOff = Icons.Outlined.LocationOff
+    val Translate = Icons.Outlined.Translate
     val Tools = Icons.Outlined.HomeRepairService
 }
 

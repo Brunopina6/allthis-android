@@ -24,6 +24,18 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Widget de escritorio (A10): misma privacidad que las notificaciones. -->
+        <receiver
+            android:name=".widget.AllThisWidgetReceiver"
+            android:exported="true"
+            android:label="@string/widget_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/allthis_widget_info" />
+        </receiver>
         <activity
             android:name=".ShareActivity"
             android:exported="true"

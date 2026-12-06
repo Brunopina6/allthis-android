@@ -109,7 +109,7 @@ internal fun nodeStyle(id: String): TileStyle {
         "tools.qr" -> s(AllThisIcons.Qr, c.LavenderContainer, c.Lavender)
         "tools.qrgen" -> s(AllThisIcons.QrCreate, c.PeachContainer, c.Peach)
         "tools.pdf" -> s(AllThisIcons.Pdf, c.PinkContainer, c.Pink)
-        "tools.translate" -> s(AllThisIcons.Text, c.BlueContainer, c.Blue)
+        "tools.translate" -> s(AllThisIcons.Translate, c.BlueContainer, c.Blue)
         "tools.calc" -> s(AllThisIcons.Calculator, c.YellowContainer, c.Yellow)
         "tools.timers" -> s(AllThisIcons.Timer, c.TealContainer, c.Teal)
         "tools.nfc" -> s(AllThisIcons.Link, c.SageContainer, c.Sage)

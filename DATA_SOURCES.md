@@ -15,6 +15,7 @@
 - **Mapas:** teselas estándar de OpenStreetMap con osmdroid, agente de usuario propio y atribución visible.
 - **Ubicación:** solo en el teléfono (Fused Location y geovallas de Google Play Services). No se envía a ningún servidor de AllThis; a la API de recarga solo va el centro de la búsqueda.
 - **Ejemplos de la fase 5:** `Phase5Demo` (vehículo y lista de la compra ficticios, `isDemo`). Nunca hay precios ni puntos de recarga de ejemplo.
+- **Traductor (0.9.15):** modelos de traducción de Google ML Kit (gratuitos), descargados de los servidores de Google solo cuando el usuario pulsa «Descargar»; la detección de idioma va incluida en la APK. El texto se traduce en el móvil y no se envía a ningún sitio.
 - **Tipos de cambio (0.9.14):** XML diario público del Banco Central Europeo (`www.ecb.europa.eu/stats/eurofxref/eurofxref-daily.xml`), gratuito y sin clave. Solo se descarga al abrir Monedas, como mucho cada 6 h; se guarda en la caché y se muestra su fecha. No se envía ningún dato del usuario.
 - Fuera de lo anterior, AllThis no usa APIs de red. Ninguna fuente tiene coste.
 - **Modelos de IA (0.7.0):** solo si el usuario activa la IA y pulsa «Descargar». Archivos `.litertlm` del repositorio público `litert-community` de Hugging Face (Qwen3 0,6B y Gemma 4 E2B, Apache 2.0), revisión fija y SHA-256 comprobado. Es una descarga sin datos del usuario; todo lo que procesa la IA se queda en el móvil.

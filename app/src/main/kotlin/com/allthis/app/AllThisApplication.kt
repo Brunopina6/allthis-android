@@ -11,6 +11,7 @@ import com.allthis.core.scan.OcrWorker
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -42,6 +43,15 @@ class AllThisApplication : Application(), Configuration.Provider {
         appScope.launch {
             data.security.prefs.map { it.protectedModules }.distinctUntilChanged().collect {
                 runCatching { Alarms.refreshProtectedNotifications(this@AllThisApplication) }
+            }
+        }
+        // Widget de escritorio: se repinta cuando cambian cuentas atrás, tareas, tema o bloqueo (con un respiro de 1 s).
+        appScope.launch {
+            @OptIn(kotlinx.coroutines.FlowPreview::class)
+            kotlinx.coroutines.flow.combine(
+                data.events.observeEvents(), data.tasks.observeTasks(), data.prefs.prefs, data.security.prefs,
+            ) { _, _, _, _ -> Unit }.debounce(1_000).collect {
+                runCatching { com.allthis.app.widget.AllThisWidget.refresh(this@AllThisApplication) }
             }
         }
         // Cada copia correcta se sube también a Google Drive si el usuario lo ha conectado (NODE-NUB).
