@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.17 – 2026-12-06
+- **Corregido · Grabadora:** las notas de voz no se oían al escucharlas en algunos Xiaomi. Ahora se reproducen como audio multimedia (con el volumen multimedia), piden el foco de audio y muestran una barra de progreso; si el volumen multimedia está a cero, se avisa.
+- **Grabadora · «Convertir en texto»:** transcribe cada nota con el reconocimiento de voz **sin conexión** de Android (Android 13 o posterior). El audio no sale del móvil y no se usa ningún servicio en línea. Si falta el español sin conexión, Android lo descarga y se avisa. El texto se guarda junto a la nota (se renombra y se borra con ella) y se puede copiar o compartir.
+- Grabadora: medidor de nivel del micrófono mientras grabas, para ver que está captando la voz.
+
 ## 0.9.16 – 2026-12-06
 - **Grabadora** (Mi mente › Grabadora): notas de voz para grabar, escuchar, renombrar, compartir y borrar (con confirmación). Se guardan solo en la carpeta privada de AllThis; todavía no entran en las copias de seguridad (se avisa en pantalla). Pide el permiso de micrófono solo al pulsar «grabar». La transcripción local queda pendiente.
 - **Atajos del icono** (A10): al mantener pulsado AllThis, «Añadir», «Buscar», «Leer QR» y «Traducir».

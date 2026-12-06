@@ -25,7 +25,7 @@
   - Riesgo conocido: esas contraseñas quedan en la base de datos sin cifrado propio hasta SQLCipher (fase 8). Se puede no guardar las lecturas desde el ajuste del lector.
   - El generador solo acepta enlaces http/https.
   - La imagen del QR para compartir se escribe en una carpeta temporal de la caché (`qr-share/`) y se expone solo con un FileProvider propio y permiso temporal.
-  - **Grabadora (0.9.16):** permiso `RECORD_AUDIO`, pedido solo al pulsar «grabar»; el micrófono solo se usa mientras se graba. Las notas de voz están en `filesDir/recordings/` y solo se exponen con el FileProvider de Herramientas cuando el usuario las comparte.
+  - **Grabadora (0.9.16):** permiso `RECORD_AUDIO`, pedido solo al pulsar «grabar»; el micrófono solo se usa mientras se graba. Las notas de voz están en `filesDir/recordings/` y solo se exponen con el FileProvider de Herramientas cuando el usuario las comparte. Transcripción (0.9.17): solo con `SpeechRecognizer.createOnDeviceSpeechRecognizer` (reconocimiento en el dispositivo); si no existe, no se transcribe, nunca se envía el audio a un servicio en línea. El texto se guarda en el mismo directorio privado (`.txt`).
   - **PDF e imágenes (0.9.14):** los archivos los elige el usuario con el selector del sistema; los resultados se escriben donde él decide. Las fotos sin ubicación se guardan como copias nuevas en Imágenes/AllThis; los originales no se modifican.
   - Los temporizadores usan el mismo sistema de avisos que los recordatorios.
 

@@ -5,6 +5,9 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaPlayer
 import android.media.MediaRecorder
@@ -30,13 +33,16 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -62,6 +68,7 @@ import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.io.File
@@ -69,14 +76,14 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 /** Nota de voz guardada en la carpeta privada de AllThis. */
-data class VoiceNote(val file: File, val title: String, val durationMs: Long, val createdAt: Long)
+data class VoiceNote(val file: File, val title: String, val durationMs: Long, val createdAt: Long, val transcript: String? = null)
 
 /** Archivos de la grabadora (A2/«Mi mente»): solo en el almacenamiento privado de la app. */
 object VoiceNotes {
     fun dir(context: Context) = File(context.filesDir, "recordings").apply { mkdirs() }
 
     fun list(context: Context): List<VoiceNote> = dir(context).listFiles { f -> f.extension == "m4a" && f.length() > 0 }.orEmpty()
-        .map { f -> VoiceNote(f, f.nameWithoutExtension, duration(f), f.lastModified()) }
+        .map { f -> VoiceNote(f, f.nameWithoutExtension, duration(f), f.lastModified(), VoiceTranscriber.read(f)) }
         .sortedByDescending { it.createdAt }
 
     fun duration(f: File): Long = runCatching {
@@ -98,8 +105,14 @@ object VoiceNotes {
         val clean = safeName(name) ?: return false
         val target = File(dir(context), "$clean.m4a")
         if (target.exists()) return false
-        return note.file.renameTo(target)
+        val text = VoiceTranscriber.transcriptFile(note.file)
+        if (!note.file.renameTo(target)) return false
+        if (text.exists()) text.renameTo(VoiceTranscriber.transcriptFile(target))
+        return true
     }
+
+    /** Borra la nota y su transcripción. */
+    fun delete(note: VoiceNote) { note.file.delete(); VoiceTranscriber.transcriptFile(note.file).delete() }
 
     fun time(ms: Long): String { val s = ms / 1000; return "%d:%02d".format(s / 60, s % 60) }
 }
@@ -119,9 +132,47 @@ fun RecorderScreen(onBack: () -> Unit) {
     var playing by remember { mutableStateOf<File?>(null) }
     var renaming by remember { mutableStateOf<VoiceNote?>(null) }
     var deleting by remember { mutableStateOf<VoiceNote?>(null) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var level by remember { mutableFloatStateOf(0f) }
+    var transcribing by remember { mutableStateOf<File?>(null) }
+    val scope = rememberCoroutineScope()
+    val audio = remember { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
+    val attrs = remember { AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build() }
+    var focus by remember { mutableStateOf<AudioFocusRequest?>(null) }
+    val canTranscribe = remember { VoiceTranscriber.supported(context) }
     fun reload() { notes = VoiceNotes.list(context) }
 
-    fun stopPlayer() { runCatching { player?.stop() }; player?.release(); player = null; playing = null }
+    fun stopPlayer() {
+        runCatching { player?.stop() }; player?.release(); player = null; playing = null; progress = 0f
+        focus?.let { audio.abandonAudioFocusRequest(it) }; focus = null
+    }
+    fun play(n: VoiceNote) {
+        stopPlayer()
+        if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) message.value = "El volumen multimedia está a cero: súbelo para oír la nota"
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT).setAudioAttributes(attrs)
+            .setOnAudioFocusChangeListener { if (it == AudioManager.AUDIOFOCUS_LOSS || it == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) stopPlayer() }.build()
+        audio.requestAudioFocus(req); focus = req
+        runCatching {
+            MediaPlayer().apply {
+                setAudioAttributes(attrs)
+                setDataSource(n.file.absolutePath)
+                setOnCompletionListener { stopPlayer() }
+                setOnErrorListener { _, _, _ -> stopPlayer(); message.value = "No se pudo reproducir"; true }
+                prepare(); start()
+            }
+        }.onSuccess { player = it; playing = n.file }.onFailure { stopPlayer(); message.value = "No se pudo reproducir esta nota" }
+    }
+    fun transcribe(n: VoiceNote) {
+        if (transcribing != null) return
+        stopPlayer()
+        transcribing = n.file
+        scope.launch {
+            runCatching { VoiceTranscriber.transcribe(context, n.file) }
+                .onSuccess { message.value = "Transcripción lista" }
+                .onFailure { message.value = (it as? TranscribeError)?.message ?: "No se pudo transcribir" }
+            transcribing = null; reload()
+        }
+    }
     fun start() {
         stopPlayer()
         val f = VoiceNotes.newFile(context)
@@ -149,8 +200,22 @@ fun RecorderScreen(onBack: () -> Unit) {
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) start() else message.value = "Sin permiso de micrófono no se puede grabar"
     }
-    LaunchedEffect(recorder) { while (recorder != null) { elapsed = SystemClock.elapsedRealtime() - recStart; delay(250) } }
-    DisposableEffect(Unit) { onDispose { recorder?.let { runCatching { it.stop() }; it.release() }; player?.release() } }
+    LaunchedEffect(recorder) {
+        while (recorder != null) {
+            elapsed = SystemClock.elapsedRealtime() - recStart
+            level = (runCatching { recorder?.maxAmplitude ?: 0 }.getOrDefault(0) / 12_000f).coerceIn(0f, 1f)
+            delay(150)
+        }
+        level = 0f
+    }
+    LaunchedEffect(player) {
+        while (player != null) {
+            val p = player ?: break
+            progress = runCatching { p.currentPosition.toFloat() / p.duration.coerceAtLeast(1) }.getOrDefault(0f)
+            delay(200)
+        }
+    }
+    DisposableEffect(Unit) { onDispose { recorder?.let { runCatching { it.stop() }; it.release() }; player?.release(); focus?.let { audio.abandonAudioFocusRequest(it) } } }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding().navigationBarsPadding()) {
         ScreenTopBar("Grabadora", onBack, icon = AllThisIcons.Mic)
@@ -176,6 +241,10 @@ fun RecorderScreen(onBack: () -> Unit) {
                         if (rec) Box(Modifier.size(28.dp).clip(androidx.compose.foundation.shape.RoundedCornerShape(6.dp)).background(AllThisColors.Surface))
                         else Icon(AllThisIcons.Mic, null, tint = AllThisColors.Surface, modifier = Modifier.size(38.dp))
                     }
+                    if (rec) {
+                        // Nivel del micrófono: si no se mueve al hablar, el micrófono no está captando sonido.
+                        LinearProgressIndicator(progress = { level }, modifier = Modifier.fillMaxWidth(0.7f).semantics { contentDescription = "Nivel del micrófono" }, color = AllThisColors.Peach, trackColor = AllThisColors.Outline)
+                    }
                     Text(if (rec) "Toca para parar y guardar" else "Toca para empezar", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                 }
             }
@@ -185,14 +254,10 @@ fun RecorderScreen(onBack: () -> Unit) {
             notes.forEach { n ->
                 val isPlaying = playing == n.file
                 AllThisCard(Modifier.fillMaxWidth()) {
+                  Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconAction(if (isPlaying) AllThisIcons.Pause else AllThisIcons.Play, if (isPlaying) "Pausar ${n.title}" else "Escuchar ${n.title}", AllThisColors.SageDark) {
-                            if (isPlaying) stopPlayer() else {
-                                stopPlayer()
-                                runCatching {
-                                    MediaPlayer().apply { setDataSource(n.file.absolutePath); setOnCompletionListener { stopPlayer() }; prepare(); start() }
-                                }.onSuccess { player = it; playing = n.file }.onFailure { message.value = "No se pudo reproducir" }
-                            }
+                        IconAction(if (isPlaying) AllThisIcons.Pause else AllThisIcons.Play, if (isPlaying) "Parar ${n.title}" else "Escuchar ${n.title}", AllThisColors.SageDark) {
+                            if (isPlaying) stopPlayer() else play(n)
                         }
                         Spacer(Modifier.width(8.dp))
                         Column(Modifier.weight(1f)) {
@@ -203,9 +268,33 @@ fun RecorderScreen(onBack: () -> Unit) {
                         IconAction(AllThisIcons.Share, "Compartir ${n.title}") { share(context, n) }
                         IconAction(AllThisIcons.Delete, "Borrar ${n.title}", AllThisColors.Peach) { deleting = n }
                     }
+                    if (isPlaying) {
+                        LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth(), color = AllThisColors.SageDark, trackColor = AllThisColors.Outline)
+                    }
+                    val t = n.transcript
+                    when {
+                        transcribing == n.file -> Row(verticalAlignment = Alignment.CenterVertically) {
+                            LinearProgressIndicator(Modifier.weight(1f), color = AllThisColors.Blue, trackColor = AllThisColors.Outline)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Transcribiendo…", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                        t != null -> Column {
+                            Text(t, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                IconAction(AllThisIcons.Copy, "Copiar el texto de ${n.title}") {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText(n.title, t)); message.value = "Texto copiado"
+                                }
+                                IconAction(AllThisIcons.Share, "Compartir el texto de ${n.title}") { shareText(context, n.title, t) }
+                                IconAction(AllThisIcons.Text, "Volver a transcribir ${n.title}") { if (canTranscribe) transcribe(n) }
+                            }
+                        }
+                        canTranscribe -> SubtleButton("Convertir en texto", { transcribe(n) })
+                    }
+                  }
                 }
             }
-            NoteCard("Las notas de voz se guardan solo en este móvil, en la carpeta privada de AllThis. Todavía no entran en las copias de seguridad: compártelas si quieres guardarlas en otro sitio. AllThis solo usa el micrófono mientras grabas.")
+            NoteCard("Las notas de voz se guardan solo en este móvil, en la carpeta privada de AllThis. Todavía no entran en las copias de seguridad: compártelas si quieres guardarlas en otro sitio. AllThis solo usa el micrófono mientras grabas. «Convertir en texto» usa el reconocimiento de voz sin conexión de Android: el audio no sale del móvil.")
         }
     }
     renaming?.let { n ->
@@ -228,7 +317,7 @@ fun RecorderScreen(onBack: () -> Unit) {
             text = { Text("Se borrará de este móvil y no se puede recuperar.") },
             confirmButton = { PrimaryButton("Borrar", {
                 if (n.file == playing) stopPlayer()
-                n.file.delete(); deleting = null; reload(); message.value = "Nota de voz borrada"
+                VoiceNotes.delete(n); deleting = null; reload(); message.value = "Nota de voz borrada"
             }) },
             dismissButton = { SubtleButton("Cancelar", { deleting = null }) },
         )
@@ -244,3 +333,8 @@ private fun share(context: Context, n: VoiceNote) {
 
 @Composable
 private fun MutableStateFlow<String?>.collectAsStateWithLifecycleCompat() = collectAsStateWithLifecycle()
+
+private fun shareText(context: Context, title: String, text: String) {
+    val i = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT, title).putExtra(Intent.EXTRA_TEXT, text)
+    context.startActivity(Intent.createChooser(i, "Compartir texto").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}
