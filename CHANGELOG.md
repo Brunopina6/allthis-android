@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.9.18 – 2026-12-06
+- **Registros personales** (A4 y A5, módulo nuevo `feature-records`), cada uno como subnodo de su área y protegible con huella:
+  - **Hogar › Objetos prestados:** qué, a quién y cuándo; fecha de devolución con aviso a las 10:00 («Hecho» en el aviso lo marca devuelto); los atrasados salen arriba.
+  - **Hogar › Dónde guardé las cosas:** lugar, tipo de sitio (cajón, caja, armario…) y etiquetas, con buscador propio.
+  - **Hogar › Plantas y jardín:** cada cuántos días se riega, «Regar» con historial y aviso del próximo riego.
+  - **Familia › Mascotas:** ficha de cada mascota con vacunas, desparasitaciones y veterinario, cada cita con su aviso.
+  - **Familia › Regalos y relaciones:** personas con su fecha, ideas de regalo con precio y estado (idea, comprado, dado) y «último contacto», que se marca en la tarjeta si pasan más de 30 días (sin notificación).
+  - **Finanzas › Dinero prestado y gastos compartidos:** quién te debe y a quién debes, saldo por persona y «saldado».
+  - **Viajes:** fechas, presupuesto y cuánto sale por día, notas de reservas y lista de equipaje con casillas.
+  - **Mi mente › Diario y recuerdos:** entradas con etiquetas, línea temporal y «Tal día como hoy» (hace 1, 2 y 5 años).
+  - **Agenda › Objetivos y hábitos:** hábitos con una marca por día, racha actual y mejor racha; objetivos con progreso.
+- **Salud › Ciclo menstrual:** días de regla con flujo, síntomas y estado de ánimo; días de relaciones con «con/sin protección» opcional; calendario del mes con la regla anotada, la próxima prevista y los días fértiles. La previsión usa la media de los últimos ciclos (28 días si hay menos de dos), fase lútea de 14 días y ventana fértil de 5 días antes a 1 después de la ovulación. **Son estimaciones y no sirven como método anticonceptivo** (se dice en pantalla).
+  - Privacidad: todo es local y entra en las copias cifradas; el módulo se puede proteger con huella; no sale en el buscador, ni en el widget, ni en el resumen diario; el aviso opcional del día antes dice solo «Recordatorio de AllThis» salvo que elijas ver el detalle.
+- Los registros salen en el buscador («Registros»); se ocultan si alguno de sus módulos está bloqueado.
+- Datos de ejemplo (marcados como ejemplo y eliminables desde Ajustes) para todos los registros y el ciclo.
+- Base de datos v9: tablas `life_records`, `life_record_logs` y `cycle_days` (migración 8→9 que solo crea tablas; no toca nada existente). Entran en las copias de seguridad.
+
 ## 0.9.17 – 2026-12-06
 - **Corregido · Grabadora:** las notas de voz no se oían al escucharlas en algunos Xiaomi. Ahora se reproducen como audio multimedia (con el volumen multimedia), piden el foco de audio y muestran una barra de progreso; si el volumen multimedia está a cero, se avisa.
 - **Grabadora · «Convertir en texto»:** transcribe cada nota con el reconocimiento de voz **sin conexión** de Android (Android 13 o posterior). El audio no sale del móvil y no se usa ningún servicio en línea. Si falta el español sin conexión, Android lo descarga y se avisa. El texto se guarda junto a la nota (se renombra y se borra con ella) y se puede copiar o compartir.

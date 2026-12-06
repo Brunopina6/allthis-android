@@ -4,7 +4,7 @@
 |---|---|---|---|
 | core-common | JVM | CountdownMath, Recurrence, AlertOffset, CyclePolicy, DateText, TextNormalizer, ModuleCatalog, **NodeTree** (árbol área → subnodo → función) y HomeTiles | Implementado y probado |
 | core-designsystem | Android/Compose | Tema, colores pastel, tipografía, logo, tarjetas, inputs, cápsulas horizontal/vertical, confeti | Implementado |
-| core-database | Android | Room v6 (migraciones 1→2→3→4→5→6 manuales, no destructivas). Fase 6: family_*, health_*, home_*, orders. Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
+| core-database | Android | Room v9 (migraciones 1→…→9 manuales, no destructivas). 0.9.18: life_records, life_record_logs y cycle_days. Fase 6: family_*, health_*, home_*, orders. Fase 4: fin_* (categorías, reglas de comercio, movimientos, presupuestos, tickets y líneas, suscripciones y precios, préstamos y eventos) y work_* (empleos, tipos de turno, días, horas extra, nóminas, ausencias). Anteriores: events, event_alerts, event_cycles, tasks, notes (+folder), diagnostic_log, stored_files, documents, inbox_items, search_index (FTS4), search_history. Migración 1→2 manual. Esquemas en `schemas/` | Implementado y probado |
 | core-data | Android | Modelos, repositorios (eventos, tareas, notas, documentos, bandeja, búsqueda FTS, ICS), FileStore, SearchIndexer, AlertPlanner, preferencias, DemoSeeder | Implementado y probado |
 | core-security | Android | SecureStream (AES-256-GCM por bloques), SecretStore/VaultCipher (Keystore), DeviceAuth (huella/PIN), UnlockSession | Implementado y probado |
 | core-backup | Android | BackupEngine (exportar/verificar/restaurar/deshacer), AutoBackup + BackupWorker, ajustes de copia | Implementado y probado |
@@ -29,7 +29,7 @@
 | core-location (NODE-LOC) | Android/Compose | Ubicación puntual, geovallas, aviso al salir de casa, recordatorios por lugar, pantalla «Lugares y domicilio» | Implementado y probado (sin dispositivo) |
 | feature-mobility | Feature | Gasolineras, recarga, calculadora, Mi garaje (ITV, seguro, mantenimiento, consumo) | Implementado |
 | feature-shopping | Feature | Lista de la compra inteligente | Implementado |
-| core-organize (NODE-ORG) | JVM | Plazos de devolución y garantía, mantenimiento del hogar, horarios de toma, cumpleaños, CSV | Implementado y probado |
+| core-organize (NODE-ORG) | JVM | Plazos de devolución y garantía, mantenimiento del hogar, horarios de toma, cumpleaños, CSV; 0.9.18: Records (préstamos, riego, saldos por persona, rachas, objetivos, viajes, recuerdos) y Cycle (previsión del ciclo) | Implementado y probado |
 | feature-family (NODE-FAM) | Feature | Personas, cumpleaños y acontecimientos familiares (sobre el calendario) | Implementado |
 | feature-health (NODE-SAL) | Feature | Medicación (solo recordatorios), citas e historial; protegible | Implementado |
 | feature-home (NODE-HOG) | Feature | Inventario, garantías, mantenimiento e historial del hogar, CSV | Implementado |
@@ -38,6 +38,7 @@
 | feature-ai (NODE-AI) | Feature | Pantalla de IA local: consentimiento, modelos, organizar, preguntar, mi día | Implementado |
 | feature-planner (NODE-RUT, NODE-GES, NODE-ULT, NODE-RES) | Feature | Agenda ampliada (A1): rutinas, gestiones pendientes, «¿cuándo fue la última vez?» y resumen diario | Implementado |
 | feature-tools (NODE-QR, NODE-QRG, NODE-CNV, NODE-TMP) | Feature | Herramientas (A2): lector QR con historial, generador QR, calculadoras y conversores, temporizadores y pomodoro. Depende de core-scan (servicio), nunca de otro feature | Implementado |
+| feature-records (NODE-PRS, NODE-DON, NODE-PLA, NODE-MAS, NODE-REG, NODE-PRE, NODE-VIA, NODE-DIA, NODE-OBJ, NODE-CIC) | Feature | Registros personales (A4/A5) sobre un modelo común (`life_records` + `life_record_logs`): objetos prestados, dónde guardé, plantas, mascotas, regalos, dinero prestado, viajes, diario, objetivos y hábitos; y el ciclo menstrual (`cycle_days`). Sin dependencias de otros feature | Implementado y probado (sin dispositivo) |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Nodos principales en Inicio (0.7.1)

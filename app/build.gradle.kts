@@ -13,8 +13,8 @@ android {
         applicationId = "com.allthis.app"
         minSdk = 26
         targetSdk = 36
-        versionCode = 28
-        versionName = "0.9.17"
+        versionCode = 29
+        versionName = "0.9.18"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -98,6 +98,7 @@ dependencies {
     implementation(project(":feature-ai"))
     implementation(project(":feature-planner"))
     implementation(project(":feature-tools"))
+    implementation(project(":feature-records"))
     testImplementation(project(":core-ai"))
     implementation(project(":core-location"))
     implementation(project(":core-maps"))

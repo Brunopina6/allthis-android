@@ -50,6 +50,17 @@ object ModuleIds {
     const val PDF = "pdftools"
     const val TRANSLATE = "translate"
     const val RECORDER = "recorder"
+    // 0.9.18: registros personales y ciclo menstrual
+    const val LENT = "lent"
+    const val WHEREIS = "whereis"
+    const val PLANTS = "plants"
+    const val PETS = "pets"
+    const val GIFTS = "gifts"
+    const val DEBTS = "debts"
+    const val TRIPS = "trips"
+    const val JOURNAL = "journal"
+    const val GOALS = "goals"
+    const val CYCLE = "cycle"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -94,6 +105,17 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.PDF, "NODE-PDF", "PDF e imágenes", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.TRANSLATE, "NODE-TRD", "Traductor", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.RECORDER, "NODE-GRA", "Grabadora", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
+        // 0.9.18: registros personales (un solo módulo Gradle, un nodo por tipo para activarlo o protegerlo por separado)
+        ModuleDescriptor(ModuleIds.LENT, "NODE-PRS", "Objetos prestados", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.WHEREIS, "NODE-DON", "Dónde guardé las cosas", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.PLANTS, "NODE-PLA", "Plantas y jardín", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.PETS, "NODE-MAS", "Mascotas", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.GIFTS, "NODE-REG", "Regalos y relaciones", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.DEBTS, "NODE-PRE", "Dinero prestado y gastos compartidos", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.TRIPS, "NODE-VIA", "Viajes", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.JOURNAL, "NODE-DIA", "Diario y recuerdos", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.GOALS, "NODE-OBJ", "Objetivos y hábitos", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.CYCLE, "NODE-CIC", "Ciclo menstrual", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

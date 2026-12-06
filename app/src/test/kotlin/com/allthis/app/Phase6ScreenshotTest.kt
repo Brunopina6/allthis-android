@@ -1,12 +1,14 @@
 package com.allthis.app
 
 import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -47,10 +49,15 @@ class Phase6ScreenshotTest {
         compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
 
-    private fun openTile(label: String) {
+    private fun openTile(label: String, sub: String? = null) {
         repeat(3) { compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }; compose.waitForIdle() }
         compose.onAllNodesWithText(label).onFirst().performClick()
         compose.waitForIdle()
+        if (sub != null) { // 0.9.18: el área tiene varios subnodos y abre su pantalla
+            compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(sub))
+            compose.onAllNodesWithText(sub).onFirst().performClick()
+            compose.waitForIdle()
+        }
     }
 
     private fun waitText(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
@@ -63,7 +70,7 @@ class Phase6ScreenshotTest {
     }
 
     @Test fun family() {
-        openTile("Familia")
+        openTile("Familia", "Personas y acontecimientos")
         waitText("Persona de ejemplo")
         shot("49_familia_personas")
         tab("Acontecimientos")
@@ -72,7 +79,7 @@ class Phase6ScreenshotTest {
     }
 
     @Test fun health() {
-        openTile("Salud")
+        openTile("Salud", "Medicación, citas e historial")
         waitText("Medicamento de ejemplo")
         shot("51_salud_medicacion")
         tab("Citas")
@@ -81,7 +88,7 @@ class Phase6ScreenshotTest {
     }
 
     @Test fun home() {
-        openTile("Hogar")
+        openTile("Hogar", "Inventario y mantenimiento")
         waitText("Lavadora de ejemplo")
         shot("53_hogar_inventario")
         tab("Mantenimiento")

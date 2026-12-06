@@ -57,6 +57,9 @@ import com.allthis.core.database.entity.TaskEntity
         com.allthis.core.database.entity.RoutineRunEntity::class,
         // v8: historial de QR y temporizadores (A2)
         com.allthis.core.database.entity.QrHistoryEntity::class, com.allthis.core.database.entity.ToolTimerEntity::class,
+        // v9: registros personales y ciclo menstrual (0.9.18)
+        com.allthis.core.database.entity.LifeRecordEntity::class, com.allthis.core.database.entity.LifeRecordLogEntity::class,
+        com.allthis.core.database.entity.CycleDayEntity::class,
     ],
     version = AllThisDatabase.VERSION,
     exportSchema = true,
@@ -84,9 +87,11 @@ abstract class AllThisDatabase : RoomDatabase() {
     abstract fun routineDao(): com.allthis.core.database.dao.RoutineDao
     abstract fun qrHistoryDao(): com.allthis.core.database.dao.QrHistoryDao
     abstract fun timerDao(): com.allthis.core.database.dao.TimerDao
+    abstract fun lifeRecordDao(): com.allthis.core.database.dao.LifeRecordDao
+    abstract fun cycleDao(): com.allthis.core.database.dao.CycleDao
 
     companion object {
-        const val VERSION = 8
+        const val VERSION = 9
         const val NAME = "allthis.db"
 
         fun create(context: Context): AllThisDatabase =
@@ -95,7 +100,7 @@ abstract class AllThisDatabase : RoomDatabase() {
                 .addMigrations(*MIGRATIONS)
                 .build()
 
-        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4, Migrations.M4_5, Migrations.M5_6, Migrations.M6_7, Migrations.M7_8)
+        val MIGRATIONS: Array<Migration> get() = arrayOf(Migrations.M1_2, Migrations.M2_3, Migrations.M3_4, Migrations.M4_5, Migrations.M5_6, Migrations.M6_7, Migrations.M7_8, Migrations.M8_9)
 
         fun inMemory(context: Context): AllThisDatabase =
             Room.inMemoryDatabaseBuilder(context, AllThisDatabase::class.java).allowMainThreadQueries().build()

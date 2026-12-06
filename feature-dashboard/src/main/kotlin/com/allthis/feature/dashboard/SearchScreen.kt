@@ -140,6 +140,8 @@ fun SearchScreen(actions: SearchActions, initialQuery: String = "", vm: SearchVi
             SearchCategory.ERRANDS -> actions.openModule(com.allthis.core.common.modules.ModuleIds.ERRANDS)
             SearchCategory.LASTTIME -> actions.openModule(com.allthis.core.common.modules.ModuleIds.LASTTIME)
             SearchCategory.ROUTINES -> actions.openModule(com.allthis.core.common.modules.ModuleIds.ROUTINES)
+            // Registros personales: [kind] es el nodo que lo abre (objetos prestados, plantas, viajes…).
+            SearchCategory.RECORDS -> hit.kind?.let { actions.openModule(it) }
         }
     }
     val locked by vm.locked.collectAsStateWithLifecycle()
@@ -235,6 +237,7 @@ fun SearchScreen(actions: SearchActions, initialQuery: String = "", vm: SearchVi
                                     SearchCategory.ERRANDS -> IconBadge(AllThisIcons.Files, AllThisColors.PeachContainer, AllThisColors.Peach, size = 38.dp)
                                     SearchCategory.LASTTIME -> IconBadge(AllThisIcons.Reminders, AllThisColors.TealContainer, AllThisColors.Teal, size = 38.dp)
                                     SearchCategory.ROUTINES -> IconBadge(AllThisIcons.Reminders, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 38.dp)
+                                    SearchCategory.RECORDS -> { val st = nodeStyle(recordNode(h.kind)); IconBadge(st.icon, st.container, st.accent, size = 38.dp) }
                                 }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
@@ -257,7 +260,7 @@ private fun shortLabel(c: SearchCategory) = when (c) {
     SearchCategory.FINANCE -> "Finanzas"; SearchCategory.WORK -> "Trabajo"
     SearchCategory.MOBILITY -> "Garaje"; SearchCategory.SHOPPING -> "Compra"; SearchCategory.PLACES -> "Lugares"
     SearchCategory.FAMILY -> "Familia"; SearchCategory.HEALTH -> "Salud"; SearchCategory.HOME -> "Hogar"; SearchCategory.ORDERS -> "Pedidos"
-    SearchCategory.ERRANDS -> "Gestiones"; SearchCategory.LASTTIME -> "Última vez"; SearchCategory.ROUTINES -> "Rutinas"
+    SearchCategory.ERRANDS -> "Gestiones"; SearchCategory.LASTTIME -> "Última vez"; SearchCategory.ROUTINES -> "Rutinas"; SearchCategory.RECORDS -> "Registros"
 }
 
 private fun financeIcon(kind: String?) = when (kind) {
@@ -268,3 +271,7 @@ private fun financeIcon(kind: String?) = when (kind) {
 private fun FilterPill(label: String, selected: Boolean, onClick: () -> Unit) {
     Pill(label, Modifier.pressable(onClick = onClick), if (selected) AllThisColors.SageContainer else AllThisColors.Surface, if (selected) AllThisColors.SageDeep else AllThisColors.InkSoft, if (selected) AllThisIcons.Check else null)
 }
+
+/** Subnodo del árbol de un nodo de registros (para usar su mismo icono y color). */
+private fun recordNode(moduleId: String?) =
+    com.allthis.core.common.modules.NodeTree.all.firstOrNull { it.kind == com.allthis.core.common.modules.NodeKind.SUBNODE && it.moduleId == moduleId }?.id ?: ""

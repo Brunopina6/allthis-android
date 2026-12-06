@@ -55,6 +55,24 @@ object Migrations {
         }
     }
 
+    /** v9 (0.9.18): registros personales y ciclo menstrual. Solo tablas e índices nuevos; no se toca ningún dato. */
+    val M8_9 = object : Migration(8, 9) {
+        override fun migrate(db: SupportSQLiteDatabase) {
+            V9_SQL.forEach { db.execSQL(it) }
+        }
+    }
+
+    internal val V9_SQL = listOf(
+        "CREATE TABLE IF NOT EXISTS `life_records` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `kind` TEXT NOT NULL, `parentId` INTEGER, `title` TEXT NOT NULL, `person` TEXT NOT NULL, `place` TEXT NOT NULL, `status` TEXT NOT NULL, `note` TEXT NOT NULL, `tags` TEXT NOT NULL, `amountCents` INTEGER, `direction` TEXT NOT NULL, `date` TEXT, `endDate` TEXT, `everyDays` INTEGER, `target` INTEGER, `progress` INTEGER, `unit` TEXT NOT NULL, `done` INTEGER NOT NULL, `doneAt` TEXT, `notify` INTEGER NOT NULL, `reminderTaskId` INTEGER, `sortOrder` INTEGER NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, FOREIGN KEY(`parentId`) REFERENCES `life_records`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_life_records_kind` ON `life_records` (`kind`)",
+        "CREATE INDEX IF NOT EXISTS `index_life_records_parentId` ON `life_records` (`parentId`)",
+        "CREATE TABLE IF NOT EXISTS `life_record_logs` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `recordId` INTEGER NOT NULL, `date` TEXT NOT NULL, `note` TEXT NOT NULL, `value` INTEGER, `createdAt` INTEGER NOT NULL, FOREIGN KEY(`recordId`) REFERENCES `life_records`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE INDEX IF NOT EXISTS `index_life_record_logs_recordId` ON `life_record_logs` (`recordId`)",
+        "CREATE INDEX IF NOT EXISTS `index_life_record_logs_recordId_date` ON `life_record_logs` (`recordId`, `date`)",
+        "CREATE TABLE IF NOT EXISTS `cycle_days` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `date` TEXT NOT NULL, `flow` TEXT NOT NULL, `symptoms` TEXT NOT NULL, `mood` TEXT NOT NULL, `sex` INTEGER NOT NULL, `protection` TEXT NOT NULL, `note` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",
+        "CREATE UNIQUE INDEX IF NOT EXISTS `index_cycle_days_date` ON `cycle_days` (`date`)",
+    )
+
     /** v8 (A2): solo tablas nuevas; no se toca ningún dato existente. */
     internal val V8_SQL = listOf(
         "CREATE TABLE IF NOT EXISTS `qr_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `raw` TEXT NOT NULL, `kind` TEXT NOT NULL, `format` TEXT NOT NULL, `source` TEXT NOT NULL, `favorite` INTEGER NOT NULL, `label` TEXT NOT NULL, `isDemo` INTEGER NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL)",

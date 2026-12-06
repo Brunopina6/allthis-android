@@ -82,8 +82,8 @@ class NodeTreeTest {
         assertEquals(4, NodeTree.usableChildren(NodeIds.AREA_GARAGE, emptySet()).size)
         assertTrue(NodeTree.usableChildren(NodeIds.AREA_GARAGE, setOf(ModuleIds.MOBILITY)).isEmpty())
         // El subnodo del banco abre Finanzas: si Finanzas está apagado, tampoco se ofrece.
-        assertTrue(NodeTree.usableChildren(NodeIds.AREA_FINANCE, setOf(ModuleIds.FINANCES)).isEmpty())
-        assertTrue(NodeTree.usableChildren(NodeIds.AREA_TRAVEL, emptySet()).isEmpty())
+        assertEquals(listOf("finance.lent"), NodeTree.usableChildren(NodeIds.AREA_FINANCE, setOf(ModuleIds.FINANCES)).map { it.id })
+        assertTrue(NodeTree.usableChildren(NodeIds.AREA_MAIL, emptySet()).isEmpty())
         assertFalse(NodeTree.homeAreas.any { it.id == NodeIds.AREA_SYSTEM })
     }
 }
@@ -92,7 +92,7 @@ class HomeTilesTest {
     @Test fun inicioMuestraAreasConContenidoYNadaPrevisto() {
         val ids = HomeTiles.build(emptySet(), emptyList(), emptyList()).map { it.id }
         assertTrue(NodeIds.AREA_GARAGE in ids)
-        assertFalse(NodeIds.AREA_TRAVEL in ids)
+        assertTrue("Viajes ya tiene contenido (0.9.18)", NodeIds.AREA_TRAVEL in ids)
         assertFalse(NodeIds.AREA_MAIL in ids)
         assertFalse(NodeIds.AREA_SYSTEM in ids)
     }
@@ -100,8 +100,9 @@ class HomeTilesTest {
     @Test fun areaConUnSoloDestinoAbreDirectoYConVariosAbreElArea() {
         val tiles = HomeTiles.build(emptySet(), emptyList(), emptyList()).associateBy { it.id }
         assertEquals(NodeTarget(ModuleIds.WORK), tiles.getValue(NodeIds.AREA_WORK).open)
-        // Finanzas y el banco abren la misma pantalla: se entra directo.
-        assertEquals(NodeTarget(ModuleIds.FINANCES), tiles.getValue(NodeIds.AREA_FINANCE).open)
+        // Finanzas y el banco abren la misma pantalla; desde 0.9.18 también está «Dinero prestado»: se abre el área.
+        assertEquals(null, tiles.getValue(NodeIds.AREA_FINANCE).open)
+        assertEquals(NodeTarget(ModuleIds.FINANCES), HomeTiles.build(setOf(ModuleIds.DEBTS), emptyList(), emptyList()).single { it.id == NodeIds.AREA_FINANCE }.open)
         assertEquals(null, tiles.getValue(NodeIds.AREA_GARAGE).open)
     }
 
@@ -162,5 +163,29 @@ class HomeTilesTest {
         // Desactivar el lector oculta solo su subnodo, no el resto de herramientas.
         val rest = NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.QR)).map { it.id }
         assertFalse("tools.qr" in rest); assertTrue("tools.timers" in rest)
+    }
+}
+
+class RecordNodesTest {
+    @Test fun registrosPersonalesEstanImplementadosYAbrenSuPantalla() {
+        listOf(
+            "home.lent" to ModuleIds.LENT, "home.whereis" to ModuleIds.WHEREIS, "home.plants" to ModuleIds.PLANTS,
+            "family.pets" to ModuleIds.PETS, "family.gifts" to ModuleIds.GIFTS, "finance.lent" to ModuleIds.DEBTS,
+            "travel.trips" to ModuleIds.TRIPS, "mind.journal" to ModuleIds.JOURNAL, "agenda.goals" to ModuleIds.GOALS,
+            "health.cycle" to ModuleIds.CYCLE,
+        ).forEach { (node, module) ->
+            val n = NodeTree.byId(node)!!
+            assertEquals(node, ModuleStatus.IMPLEMENTED, n.status)
+            assertEquals(node, module, n.target?.moduleId)
+            assertEquals(node, "0.9.18", n.version)
+            assertEquals(node, ":feature-records", ModuleCatalog.byId(module)!!.gradleModule)
+            assertTrue(node, n in NodeTree.usableChildren(n.parent!!, emptySet()))
+        }
+        // Desactivar un registro oculta solo su subnodo.
+        val home = NodeTree.usableChildren(NodeIds.AREA_HOME, setOf(ModuleIds.PLANTS)).map { it.id }
+        assertFalse("home.plants" in home); assertTrue("home.lent" in home)
+        // El ciclo menstrual cuelga de Salud y se puede proteger con huella (sale en Inicio y no está previsto).
+        assertEquals(NodeIds.AREA_HEALTH, NodeTree.byId("health.cycle")!!.parent)
+        assertTrue(ModuleCatalog.byId(ModuleIds.CYCLE)!!.showOnHome)
     }
 }

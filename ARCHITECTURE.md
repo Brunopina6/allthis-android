@@ -11,6 +11,14 @@ app ──► feature-* ──► core-data ──► core-database
  └──► core-location ──► core-maps, core-alarms, core-data   (feature-mobility usa core-maps y core-location)
 ```
 
+## Registros personales y ciclo menstrual (0.9.18)
+- **Modelo común:** `life_records` (un registro con `kind`, `parentId` opcional con borrado en cascada, persona, lugar, estado, importe en céntimos, fechas, periodicidad, objetivo/progreso, `notify`, `reminderTaskId` e `isDemo`) y `life_record_logs` (historial por fecha: riegos, marcas de hábito, progreso). `RecordKind` (core-data) dice a qué módulo pertenece cada tipo y qué tipo padre necesita (cita → mascota, idea → persona, equipaje → viaje).
+- **Lógica pura** en core-organize: `Records.kt` (préstamos, riego, saldos por persona, rachas, objetivos, viajes, «tal día como hoy», contacto) y `Cycle.kt` (`CycleMath`: periodos, duración media de los últimos 6 ciclos plausibles, 28 por defecto con menos de 2, fase lútea 14, ventana fértil −5..+1, retrasos).
+- **Avisos:** son tareas con dueño (`ownedReminder`, `ownerModule` = id del módulo), así que respetan la protección de módulos. «Hecho» en el aviso vuelve a `RecordRepository.onTaskDone` (riega la planta, marca devuelto el préstamo o hecha la cita).
+- **Ciclo:** `cycle_days` (un día por fecha, índice único). `CycleRepository` borra el día que se queda vacío y su único aviso usa un título genérico salvo que el usuario elija el detalle. Las tareas del ciclo se excluyen del widget y del resumen diario y el ciclo no se indexa en el buscador.
+- **UI:** `feature-records` con `RecordsScreen(moduleId)` (una lista por módulo sobre un editor genérico) y `CycleScreen`; rutas `records/{module}` y `cycle`, cada una con `Guard(módulo)`.
+- **Copias:** las tres tablas entran en `BackupEngine` (los padres se exportan antes que los hijos).
+
 ## Árbol de nodos (0.7.1)
 - Jerarquía funcional **nodo principal (área) → subnodo → funcionalidad** en `core-common` (`NodeTree`, JVM, probado). Es independiente de los módulos Gradle: un módulo puede tener varios subnodos (las pestañas de Movilidad) y un subnodo puede abrir una acción concreta de un módulo (el lector QR de Documentos).
 - `ModuleCatalog` sigue gobernando la activación, la protección y los códigos de diagnóstico, y no se ha cambiado ningún id: las preferencias y las copias existentes siguen valiendo.

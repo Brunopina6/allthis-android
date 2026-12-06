@@ -181,4 +181,31 @@ class MigrationTest {
         val db = helper.runMigrationsAndValidate("mig18.db", 8, true, *AllThisDatabase.MIGRATIONS)
         db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
     }
+
+    @Test fun `v8 a v9 conserva los datos y crea registros personales y ciclo`() {
+        helper.createDatabase("mig9.db", 8).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt,nagMax,nagEscalate,nagCount,nagPaused) VALUES (7,'Llamar','','REMINDER',1,0,1,0,0,0,0,12,0,0,0)")
+            execSQL("INSERT INTO qr_history (id,raw,kind,format,source,favorite,label,isDemo,createdAt,updatedAt) VALUES (3,'hola','TEXT','QR','SCAN',1,'',0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig9.db", 9, true, Migrations.M8_9)
+        db.query("SELECT title FROM tasks WHERE id = 7").use { it.moveToFirst(); assertEquals("Llamar", it.getString(0)) }
+        db.query("SELECT raw FROM qr_history WHERE id = 3").use { it.moveToFirst(); assertEquals("hola", it.getString(0)) }
+        db.execSQL("INSERT INTO life_records (id,kind,title,person,place,status,note,tags,direction,unit,done,notify,sortOrder,isDemo,createdAt,updatedAt) VALUES (1,'TRIP','Lisboa','','','','','','','',0,0,0,0,0,0)")
+        db.execSQL("INSERT INTO life_records (id,kind,parentId,title,person,place,status,note,tags,direction,unit,done,notify,sortOrder,isDemo,createdAt,updatedAt) VALUES (2,'PACK_ITEM',1,'Cargador','','','','','','','',0,0,0,0,0,0)")
+        db.execSQL("INSERT INTO life_record_logs (recordId,date,note,createdAt) VALUES (1,'2026-12-06','',0)")
+        db.execSQL("INSERT INTO cycle_days (date,flow,symptoms,mood,sex,protection,note,isDemo,createdAt,updatedAt) VALUES ('2026-12-01','MEDIUM','','',0,'','',0,0,0)")
+        db.query("SELECT COUNT(*) FROM life_records WHERE parentId = 1").use { it.moveToFirst(); assertEquals(1, it.getInt(0)) }
+        db.query("SELECT flow FROM cycle_days").use { it.moveToFirst(); assertEquals("MEDIUM", it.getString(0)) }
+    }
+
+    @Test fun `v1 a v9 en cadena`() {
+        helper.createDatabase("mig19.db", 1).apply {
+            execSQL("INSERT INTO tasks (id,title,notes,kind,hasTime,priority,notify,done,isDemo,createdAt,updatedAt) VALUES (1,'Pan','','TASK',0,0,0,0,0,0,0)")
+            close()
+        }
+        val db = helper.runMigrationsAndValidate("mig19.db", 9, true, *AllThisDatabase.MIGRATIONS)
+        db.query("SELECT title FROM tasks").use { it.moveToFirst(); assertEquals("Pan", it.getString(0)) }
+        db.query("SELECT COUNT(*) FROM life_records").use { it.moveToFirst(); assertEquals(0, it.getInt(0)) }
+    }
 }

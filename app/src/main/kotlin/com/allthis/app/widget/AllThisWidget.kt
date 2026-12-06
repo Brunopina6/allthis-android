@@ -66,7 +66,8 @@ class AllThisWidget : GlanceAppWidget() {
             val theme = runCatching { data.prefs.current().resolvedTheme() }.getOrDefault(AppThemes.Classic)
             val appLock = runCatching { data.security.prefs.first().appLock }.getOrDefault(true)
             val model = WidgetContent.build(
-                data.events.observeEvents().first(), data.tasks.observeTasks().first(),
+                // El aviso del ciclo menstrual nunca sale en el widget (dato de salud sensible).
+                data.events.observeEvents().first(), data.tasks.observeTasks().first().filter { it.ownerModule != com.allthis.core.common.modules.ModuleIds.CYCLE },
                 System.currentTimeMillis(), ZoneId.systemDefault(), appLock,
             )
             return model to theme

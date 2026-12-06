@@ -69,9 +69,12 @@ class AllThisData private constructor(
     // Ampliación A2 (Herramientas)
     val qrHistory = com.allthis.core.data.repository.QrHistoryRepository(database.qrHistoryDao(), clock, diagnostics) { prefs.current().qrHistory }
     val timers = com.allthis.core.data.repository.TimerRepository(database.timerDao(), tasks, clock, diagnostics)
+    // 0.9.18: registros personales y ciclo menstrual
+    val records = com.allthis.core.data.repository.RecordRepository(database.lifeRecordDao(), tasks, clock, diagnostics)
+    val cycle by lazy { com.allthis.core.data.repository.CycleRepository(database.cycleDao(), tasks, prefs, clock, diagnostics) }
     val summary = com.allthis.core.data.repository.DailySummaryBuilder(tasks, events, routines, errands, lastTime, shopping, finance)
     val search = SearchRepository(database.searchDao(), clock)
-    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places, family, health, home, orders, errands, lastTime, routines)
+    val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places, family, health, home, orders, errands, lastTime, routines, records)
     val ics = IcsService(events, tasks, clock, diagnostics)
     val prefs = PreferencesRepository(context.applicationContext)
     /** Ajustes de seguridad del dispositivo: nunca se incluyen en las copias. */
@@ -83,13 +86,14 @@ class AllThisData private constructor(
     val demo5 = Phase5Demo(garage, shopping, database.garageDao(), database.shoppingDao(), database.placeDao(), tasks)
     val demo7 = Phase7Demo(lastTime, errands, routines)
     val demoA2 = A2Demo(qrHistory, timers, database.qrHistoryDao())
+    val demoRecords by lazy { RecordsDemo(records, cycle, clock) }
     val demo6 = Phase6Demo(family, health, home, orders, database.familyDao(), database.healthDao(), database.homeDao(), database.orderDao())
     val demo = DemoSeeder(events, tasks, notes, database.eventDao(), database.taskDao(), database.noteDao(), clock, inbox, database.inboxDao())
     val scheduler: ReminderScheduler get() = schedulerProvider()
 
     init {
         // «Hecho» en el aviso de una rutina o de «toca» lo registra su nodo.
-        tasks.onDone = { id -> if (!routines.onTaskDone(id) && !timers.onTaskDone(id) && !garage.onTaskDone(id)) lastTime.onTaskDone(id) }
+        tasks.onDone = { id -> if (!routines.onTaskDone(id) && !timers.onTaskDone(id) && !garage.onTaskDone(id) && !records.onTaskDone(id)) lastTime.onTaskDone(id) }
     }
 
     companion object {

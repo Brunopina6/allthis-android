@@ -57,11 +57,16 @@ class Phase4ScreenshotTest {
         compose.onRoot().captureRoboImage("screenshots/$name.png")
     }
 
-    private fun openTile(label: String) {
+    private fun openTile(label: String, sub: String? = null) {
         // Hasta el final: así la rejilla queda por encima de la barra inferior y el toque llega al acceso.
         repeat(3) { compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }; compose.waitForIdle() }
         compose.onAllNodesWithText(label).onFirst().performClick()
         compose.waitForIdle()
+        if (sub != null) { // 0.9.18: el área tiene varios subnodos y abre su pantalla
+            compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(sub))
+            compose.onAllNodesWithText(sub).onFirst().performClick()
+            compose.waitForIdle()
+        }
     }
 
     private fun tab(label: String) {
@@ -71,7 +76,7 @@ class Phase4ScreenshotTest {
 
     @Test fun finance() {
         shot("27_inicio_finanzas")
-        openTile("Finanzas")
+        openTile("Finanzas", "Gastos, ingresos y presupuestos")
         shot("28_finanzas_resumen")
         tab("Movimientos"); shot("29_finanzas_movimientos")
         tab("Presupuestos"); shot("30_finanzas_presupuestos")
@@ -85,7 +90,7 @@ class Phase4ScreenshotTest {
     }
 
     @Test fun bankDetection() {
-        openTile("Finanzas")
+        openTile("Finanzas", "Gastos, ingresos y presupuestos")
         compose.onNodeWithContentDescriptionSafe("Detección automática de gastos")
         shot("35_deteccion_bancaria")
     }

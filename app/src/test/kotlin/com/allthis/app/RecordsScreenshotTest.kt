@@ -1,0 +1,121 @@
+package com.allthis.app
+
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.allthis.core.data.AllThisData
+import com.allthis.core.security.UnlockSession
+import com.github.takahirom.roborazzi.captureRoboImage
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** Capturas de los registros personales y el ciclo menstrual (0.9.18) con datos de EJEMPLO ficticios. */
+@RunWith(AndroidJUnit4::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w400dp-h880dp-xxhdpi")
+class RecordsScreenshotTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+    private val data get() = AllThisData.get
+
+    @Before fun seed() { runBlocking { data.demoRecords.seed() } }
+
+    @After fun tearDown() {
+        runBlocking { data.demoRecords.removeDemo() }
+        UnlockSession.lockAll()
+    }
+
+    private fun shot(name: String) {
+        compose.waitForIdle()
+        compose.mainClock.advanceTimeBy(2_500)
+        compose.onRoot().captureRoboImage("screenshots/$name.png")
+    }
+
+    private fun waitText(text: String) = compose.waitUntil(5_000) { compose.onAllNodesWithText(text, substring = true).fetchSemanticsNodes().isNotEmpty() }
+
+    /** Inicio → área → subnodo (si el área tiene uno solo, se abre directamente). */
+    private fun open(area: String, sub: String?) {
+        repeat(3) { compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp() }; compose.waitForIdle() }
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(area))
+        compose.onAllNodesWithText(area).onFirst().performClick()
+        compose.waitForIdle()
+        if (sub != null) {
+            compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(sub))
+            compose.onAllNodesWithText(sub).onFirst().performClick()
+            compose.waitForIdle()
+        }
+    }
+
+    @Test fun objetosPrestados() {
+        open("Hogar", "Objetos prestados")
+        waitText("Taladro (ejemplo)")
+        shot("79_objetos_prestados")
+    }
+
+    @Test fun plantas() {
+        open("Hogar", "Plantas y jardín")
+        waitText("Potus (ejemplo)")
+        shot("80_plantas")
+    }
+
+    @Test fun dineroPrestado() {
+        open("Finanzas", "Dinero prestado y gastos compartidos")
+        waitText("Saldo por persona")
+        shot("81_dinero_prestado")
+    }
+
+    @Test fun viajes() {
+        open("Viajes", null)
+        waitText("Lisboa (ejemplo)")
+        shot("82_viajes")
+    }
+
+    @Test fun diario() {
+        open("Mi mente", "Diario y recuerdos")
+        waitText("Tal día como hoy")
+        shot("83_diario")
+    }
+
+    @Test fun objetivosYHabitos() {
+        open("Agenda", "Objetivos y hábitos")
+        waitText("Leer 20 minutos (ejemplo)")
+        shot("84_objetivos_habitos")
+    }
+
+    @Test fun cicloMenstrual() {
+        open("Salud", "Ciclo menstrual")
+        waitText("Días fértiles (estimado)")
+        shot("85_ciclo_menstrual")
+    }
+
+    @Test fun mascotas() {
+        open("Familia", "Mascotas")
+        waitText("Vacuna trivalente")
+        shot("86_mascotas")
+    }
+
+    @Test fun regalos() {
+        open("Familia", "Regalos y relaciones")
+        waitText("Libro de fotografía")
+        shot("87_regalos")
+    }
+
+    @Test fun dondeGuarde() {
+        open("Hogar", "Dónde guardé las cosas")
+        waitText("Pasaportes (ejemplo)")
+        shot("88_donde_guarde")
+    }
+}

@@ -1,0 +1,136 @@
+package com.allthis.core.data.model
+
+import com.allthis.core.common.modules.ModuleIds
+import com.allthis.core.database.entity.CycleDayEntity
+import com.allthis.core.database.entity.LifeRecordEntity
+import com.allthis.core.database.entity.LifeRecordLogEntity
+import com.allthis.core.organize.CycleFlow
+import java.time.LocalDate
+
+// =====================================================================================================
+// 0.9.18 · Registros personales (un modelo para todos) y ciclo menstrual.
+// =====================================================================================================
+
+/** Qué es un registro y a qué nodo pertenece (activación, protección con huella y diagnóstico). */
+enum class RecordKind(val moduleId: String, val code: String, val parent: RecordKind? = null) {
+    LENT(ModuleIds.LENT, "NODE-PRS"),
+    STORED(ModuleIds.WHEREIS, "NODE-DON"),
+    PLANT(ModuleIds.PLANTS, "NODE-PLA"),
+    PET(ModuleIds.PETS, "NODE-MAS"),
+    PET_EVENT(ModuleIds.PETS, "NODE-MAS", PET),
+    GIFT_PERSON(ModuleIds.GIFTS, "NODE-REG"),
+    GIFT_IDEA(ModuleIds.GIFTS, "NODE-REG", GIFT_PERSON),
+    DEBT(ModuleIds.DEBTS, "NODE-PRE"),
+    TRIP(ModuleIds.TRIPS, "NODE-VIA"),
+    PACK_ITEM(ModuleIds.TRIPS, "NODE-VIA", TRIP),
+    JOURNAL(ModuleIds.JOURNAL, "NODE-DIA"),
+    HABIT(ModuleIds.GOALS, "NODE-OBJ"),
+    GOAL(ModuleIds.GOALS, "NODE-OBJ");
+
+    companion object {
+        fun ofModule(moduleId: String): List<RecordKind> = entries.filter { it.moduleId == moduleId }
+        fun parse(key: String): RecordKind? = runCatching { valueOf(key) }.getOrNull()
+    }
+}
+
+/** Dónde se guarda un objeto («Dónde guardé las cosas»). */
+enum class StorageSpot(val label: String) { CLOSET("Armario"), DRAWER("Cajón"), BOX("Caja"), SHELF("Estante"), OTHER("Otro sitio") }
+
+/** Estado de una idea de regalo. */
+enum class GiftStatus(val label: String) { IDEA("Idea"), BOUGHT("Comprado"), GIVEN("Dado") }
+
+/** Cita de una mascota. */
+enum class PetEventKind(val label: String) { VACCINE("Vacuna"), VET("Veterinario"), DEWORM("Desparasitación"), OTHER("Otro") }
+
+/** Dirección de un apunte de dinero. */
+enum class DebtDirection(val label: String) { OWED_TO_ME("Me deben"), I_OWE("Debo") }
+
+data class LifeRecord(
+    val id: Long = 0,
+    val kind: RecordKind,
+    val parentId: Long? = null,
+    val title: String,
+    val person: String = "",
+    val place: String = "",
+    val status: String = "",
+    val note: String = "",
+    val tags: List<String> = emptyList(),
+    val amountCents: Long? = null,
+    val direction: DebtDirection? = null,
+    val date: LocalDate? = null,
+    val endDate: LocalDate? = null,
+    val everyDays: Int? = null,
+    val target: Long? = null,
+    val progress: Long? = null,
+    val unit: String = "",
+    val done: Boolean = false,
+    val doneAt: LocalDate? = null,
+    val notify: Boolean = false,
+    val reminderTaskId: Long? = null,
+    val sortOrder: Int = 0,
+    val isDemo: Boolean = false,
+    val createdAt: Long = 0,
+)
+
+data class RecordLog(val id: Long = 0, val recordId: Long, val date: LocalDate, val note: String = "", val value: Long? = null)
+
+private fun String?.toDate(): LocalDate? = this?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+
+fun LifeRecordEntity.toModel(): LifeRecord? {
+    val k = RecordKind.parse(kind) ?: return null // tipos de una versión futura se ignoran sin borrarlos
+    return LifeRecord(
+        id, k, parentId, title, person, place, status, note,
+        tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }, amountCents,
+        direction.takeIf { it.isNotBlank() }?.let { runCatching { DebtDirection.valueOf(it) }.getOrNull() },
+        date.toDate(), endDate.toDate(), everyDays, target, progress, unit, done, doneAt.toDate(), notify, reminderTaskId, sortOrder, isDemo, createdAt,
+    )
+}
+
+fun LifeRecord.toEntity(createdAt: Long, updatedAt: Long) = LifeRecordEntity(
+    id, kind.name, parentId, title, person, place, status, note, tags.joinToString(",") { it.replace(",", " ").trim() }, amountCents,
+    direction?.name ?: "", date?.toString(), endDate?.toString(), everyDays, target, progress, unit, done, doneAt?.toString(), notify,
+    reminderTaskId, sortOrder, isDemo, createdAt, updatedAt,
+)
+
+fun LifeRecordLogEntity.toModel() = RecordLog(id, recordId, LocalDate.parse(date), note, value)
+
+// ---------------- Ciclo menstrual ----------------
+
+enum class CycleSymptom(val label: String) {
+    CRAMPS("Dolor abdominal"), HEADACHE("Dolor de cabeza"), BLOATING("Hinchazón"), BREASTS("Pecho sensible"),
+    ACNE("Acné"), BACKACHE("Dolor de espalda"), NAUSEA("Náuseas"), TIRED("Cansancio"), CRAVINGS("Antojos"),
+}
+
+enum class CycleMood(val label: String) { GOOD("Bien"), CALM("Tranquila"), SENSITIVE("Sensible"), IRRITABLE("Irritable"), SAD("Triste"), ANXIOUS("Ansiosa") }
+
+enum class Protection(val label: String) { PROTECTED("Con protección"), UNPROTECTED("Sin protección") }
+
+data class CycleDay(
+    val date: LocalDate,
+    val flow: CycleFlow = CycleFlow.NONE,
+    val symptoms: Set<CycleSymptom> = emptySet(),
+    val mood: CycleMood? = null,
+    val sex: Boolean = false,
+    /** Solo si hubo relaciones; null = sin indicar. */
+    val protection: Protection? = null,
+    val note: String = "",
+    val isDemo: Boolean = false,
+) {
+    /** Un día sin nada anotado no se guarda (y si existía, se borra al dejarlo vacío). */
+    val isEmpty get() = flow == CycleFlow.NONE && symptoms.isEmpty() && mood == null && !sex && note.isBlank()
+}
+
+fun CycleDayEntity.toModel() = CycleDay(
+    LocalDate.parse(date),
+    runCatching { CycleFlow.valueOf(flow) }.getOrDefault(CycleFlow.NONE),
+    symptoms.split(',').mapNotNull { s -> runCatching { CycleSymptom.valueOf(s.trim()) }.getOrNull() }.toSet(),
+    mood.takeIf { it.isNotBlank() }?.let { runCatching { CycleMood.valueOf(it) }.getOrNull() },
+    sex,
+    protection.takeIf { it.isNotBlank() }?.let { runCatching { Protection.valueOf(it) }.getOrNull() },
+    note, isDemo,
+)
+
+fun CycleDay.toEntity(id: Long, createdAt: Long, updatedAt: Long) = CycleDayEntity(
+    id, date.toString(), flow.name, symptoms.joinToString(",") { it.name }, mood?.name ?: "", sex,
+    if (sex) protection?.name ?: "" else "", note, isDemo, createdAt, updatedAt,
+)

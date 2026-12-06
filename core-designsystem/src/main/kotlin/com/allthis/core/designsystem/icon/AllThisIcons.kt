@@ -180,6 +180,20 @@ object AllThisIcons {
     val LocationOff = Icons.Outlined.LocationOff
     val Translate = Icons.Outlined.Translate
     val Tools = Icons.Outlined.HomeRepairService
+    // 0.9.18: registros personales y ciclo menstrual
+    val Plant = Icons.Outlined.LocalFlorist
+    val Water = Icons.Outlined.WaterDrop
+    val Pet = Icons.Outlined.Pets
+    val Gift = Icons.Outlined.CardGiftcard
+    val Flight = Icons.Outlined.FlightTakeoff
+    val Luggage = Icons.Outlined.Luggage
+    val Journal = Icons.Outlined.AutoStories
+    val Flag = Icons.Outlined.Flag
+    val Handshake = Icons.Outlined.Handshake
+    val Box = Icons.Outlined.Inventory
+    val Cycle = Icons.Outlined.Spa
+    val Heart = Icons.Outlined.FavoriteBorder
+    val Vaccine = Icons.Outlined.Vaccines
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

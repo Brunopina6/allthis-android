@@ -38,6 +38,8 @@ enum class SearchCategory(val label: String, val modules: List<String>) {
     ERRANDS("Gestiones", listOf(ModuleIds.ERRANDS)),
     LASTTIME("Última vez", listOf(ModuleIds.LASTTIME)),
     ROUTINES("Rutinas", listOf(ModuleIds.ROUTINES)),
+    /** 0.9.18. El ciclo menstrual NO se indexa nunca. Si cualquiera de estos nodos está bloqueado se ocultan todos. */
+    RECORDS("Registros personales", listOf(ModuleIds.LENT, ModuleIds.WHEREIS, ModuleIds.PLANTS, ModuleIds.PETS, ModuleIds.GIFTS, ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS)),
 }
 
 /** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
@@ -179,6 +181,7 @@ class SearchIndexer(
     private val errands: ErrandRepository? = null,
     private val lastTime: LastTimeRepository? = null,
     private val routines: RoutineRepository? = null,
+    private val records: RecordRepository? = null,
 ) {
     private suspend fun replace(type: String, rows: List<SearchIndexEntity>) { dao.replaceType(type, rows); search.onIndexed() }
 
@@ -280,6 +283,21 @@ class SearchIndexer(
                         SearchIndexEntity(type = SearchCategory.ROUTINES.name, refId = it.id, title = it.name,
                             subtitle = listOf(it.timeText, it.kind.label).joinToString(" · "),
                             content = text(it.name, it.kind.label, it.steps.joinToString(" ") { s -> s.title }, "rutina habito"), dateAt = null, colorKey = null, kind = "routine")
+                    })
+                }
+            }
+        }
+        records?.let { r ->
+            scope.launch {
+                val zone = ZoneId.systemDefault()
+                r.observeAll().collect { l ->
+                    val byId = l.associateBy { it.id }
+                    replace(SearchCategory.RECORDS.name, l.map {
+                        val parent = it.parentId?.let { p -> byId[p]?.title }
+                        SearchIndexEntity(type = SearchCategory.RECORDS.name, refId = it.id, title = it.title,
+                            subtitle = listOfNotNull(recordLabel(it.kind), parent, it.person.ifBlank { null }, it.place.ifBlank { null }).joinToString(" · "),
+                            content = text(it.title, it.person, it.place, it.note, it.tags.joinToString(" "), parent, recordLabel(it.kind)),
+                            dateAt = ms(it.date, zone), colorKey = null, kind = it.kind.moduleId)
                     })
                 }
             }
@@ -424,4 +442,20 @@ class SearchIndexer(
             }
         }.collect { replace(SearchCategory.WORK.name, it) }
     }
+}
+
+private fun recordLabel(k: com.allthis.core.data.model.RecordKind) = when (k) {
+    com.allthis.core.data.model.RecordKind.LENT -> "Objeto prestado"
+    com.allthis.core.data.model.RecordKind.STORED -> "Dónde está guardado"
+    com.allthis.core.data.model.RecordKind.PLANT -> "Planta"
+    com.allthis.core.data.model.RecordKind.PET -> "Mascota"
+    com.allthis.core.data.model.RecordKind.PET_EVENT -> "Vacuna o veterinario"
+    com.allthis.core.data.model.RecordKind.GIFT_PERSON -> "Regalos"
+    com.allthis.core.data.model.RecordKind.GIFT_IDEA -> "Idea de regalo"
+    com.allthis.core.data.model.RecordKind.DEBT -> "Dinero prestado"
+    com.allthis.core.data.model.RecordKind.TRIP -> "Viaje"
+    com.allthis.core.data.model.RecordKind.PACK_ITEM -> "Equipaje"
+    com.allthis.core.data.model.RecordKind.JOURNAL -> "Diario"
+    com.allthis.core.data.model.RecordKind.HABIT -> "Hábito"
+    com.allthis.core.data.model.RecordKind.GOAL -> "Objetivo"
 }

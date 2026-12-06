@@ -67,6 +67,10 @@ data class UserPrefs(
     val userName: String = "",
     /** Foto de perfil elegida por el usuario (copia en los archivos privados de la app). */
     val avatarPath: String? = null,
+    /** Ciclo menstrual (0.9.18): aviso el día antes del próximo periodo estimado. Desactivado por defecto. */
+    val cycleReminder: Boolean = false,
+    /** El aviso dice de qué se trata; si no, solo «Recordatorio de AllThis». Desactivado por defecto. */
+    val cycleReminderDetail: Boolean = false,
 )
 
 class PreferencesRepository(private val context: Context) {
@@ -101,6 +105,8 @@ class PreferencesRepository(private val context: Context) {
         val themeTints = stringPreferencesKey("theme_tints")
         val userName = stringPreferencesKey("user_name")
         val avatar = stringPreferencesKey("avatar_path")
+        val cycleReminder = booleanPreferencesKey("cycle_reminder")
+        val cycleReminderDetail = booleanPreferencesKey("cycle_reminder_detail")
     }
 
     val prefs: Flow<UserPrefs> = context.allThisPrefs.data.map { p ->
@@ -136,6 +142,8 @@ class PreferencesRepository(private val context: Context) {
             themeTints = p[K.themeTints] ?: "",
             userName = p[K.userName] ?: "",
             avatarPath = p[K.avatar],
+            cycleReminder = p[K.cycleReminder] ?: false,
+            cycleReminderDetail = p[K.cycleReminderDetail] ?: false,
         )
     }
 
@@ -195,6 +203,7 @@ class PreferencesRepository(private val context: Context) {
     suspend fun setSimpleMode(v: Boolean) = context.allThisPrefs.edit { it[K.simpleMode] = v }
     suspend fun setSimpleNodes(ids: List<String>) = context.allThisPrefs.edit { it[K.simpleNodes] = ids.joinToString(",") }
     suspend fun setQrHistory(v: Boolean) = context.allThisPrefs.edit { it[K.qrHistory] = v }
+    suspend fun setCycleReminder(on: Boolean, detail: Boolean) = context.allThisPrefs.edit { it[K.cycleReminder] = on; it[K.cycleReminderDetail] = detail }
 
     suspend fun setQuietHours(enabled: Boolean, start: Int, end: Int) = context.allThisPrefs.edit {
         it[K.quietEnabled] = enabled; it[K.quietStart] = start.coerceIn(0, 1439); it[K.quietEnd] = end.coerceIn(0, 1439)

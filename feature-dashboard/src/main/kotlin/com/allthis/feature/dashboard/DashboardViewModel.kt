@@ -79,5 +79,5 @@ class DashboardViewModel(private val data: AllThisData = AllThisData.get) : View
     /** Vista previa del diseño nuevo de Inicio (se activa y desactiva desde el menú; no cambia ningún dato). */
     fun setHomePreview(v: Boolean) = viewModelScope.launch { data.prefs.setHomePreview(v) }
     fun setHomePalette(key: String) = viewModelScope.launch { data.prefs.setHomePalette(key) }
-    fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed(); data.demo6.seed(); data.demo7.seed(); data.demoA2.seed() }
+    fun loadDemo() = viewModelScope.launch { data.demo.seed(); data.demo4.seed(); data.demo5.seed(); data.demo6.seed(); data.demo7.seed(); data.demoA2.seed(); data.demoRecords.seed() }
 }

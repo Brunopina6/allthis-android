@@ -153,6 +153,10 @@ object Routes {
     const val PDF = "pdftools"
     const val TRANSLATE = "translate"
     const val RECORDER = "recorder"
+    // 0.9.18: registros personales (una ruta para todos) y ciclo menstrual
+    const val RECORDS = "records/{module}"
+    fun records(moduleId: String) = "records/$moduleId"
+    const val CYCLE = "cycle"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -274,6 +278,9 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.PDF -> nav.navigate(Routes.PDF)
             ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE)
             ModuleIds.RECORDER -> nav.navigate(Routes.RECORDER)
+            ModuleIds.LENT, ModuleIds.WHEREIS, ModuleIds.PLANTS, ModuleIds.PETS, ModuleIds.GIFTS,
+            ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS -> nav.navigate(Routes.records(id))
+            ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -441,6 +448,12 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.PDF) { Guard(ModuleIds.PDF) { com.allthis.feature.tools.PdfToolsScreen(onBack = back) } }
             composable(Routes.TRANSLATE) { Guard(ModuleIds.TRANSLATE) { com.allthis.feature.tools.TranslateScreen(onBack = back) } }
             composable(Routes.RECORDER) { Guard(ModuleIds.RECORDER) { com.allthis.feature.tools.RecorderScreen(onBack = back) } }
+            composable(Routes.RECORDS, arguments = listOf(navArgument("module") { type = NavType.StringType })) { e ->
+                val module = e.arguments?.getString("module").orEmpty()
+                // Cada registro se protege con su propio nodo (p. ej. solo el diario).
+                Guard(module) { com.allthis.feature.records.RecordsScreen(module, onBack = back) }
+            }
+            composable(Routes.CYCLE) { Guard(ModuleIds.CYCLE) { com.allthis.feature.records.CycleScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

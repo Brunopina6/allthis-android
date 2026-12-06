@@ -56,7 +56,8 @@ class DailySummaryBuilder(
         fun ms(d: LocalDate) = d.atStartOfDay(zone).toInstant().toEpochMilli()
         fun local(ms: Long) = Instant.ofEpochMilli(ms).atZone(zone).toLocalDateTime()
         val visible = SummarySection.entries.filter { kind in it.kinds && it.module !in hidden && it.name !in off }
-        val raw = if (visible.any { it.module == ModuleIds.REMINDERS }) tasks.allRaw().filter { it.ownerModule == null || it.ownerModule !in hidden } else emptyList()
+        // El aviso del ciclo menstrual nunca sale en el resumen (dato de salud sensible).
+        val raw = if (visible.any { it.module == ModuleIds.REMINDERS }) tasks.allRaw().filter { (it.ownerModule == null || it.ownerModule !in hidden) && it.ownerModule != ModuleIds.CYCLE } else emptyList()
         // Los avisos de gestiones, «ya toca» y rutinas tienen su propio apartado: no se repiten como tareas.
         val plain = raw.filter { it.ownerModule !in OWN_SECTIONS }
         val blocks = mutableListOf<SummaryBlock>()

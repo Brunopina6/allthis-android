@@ -119,7 +119,9 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
             w.beginObject().name("tables").beginArray()
             for (table in TABLES) {
                 w.beginObject().name("name").value(table)
-                db.query("SELECT * FROM `$table`").use { c ->
+                // life_records se referencia a sí misma (parentId): los padres van antes que sus hijos.
+                val order = if (table == "life_records") " ORDER BY parentId IS NOT NULL, id" else ""
+                db.query("SELECT * FROM `$table`$order").use { c ->
                     val cols = c.columnNames.toList()
                     w.name("columns").beginArray(); cols.forEach { w.value(it) }; w.endArray()
                     w.name("rows").beginArray()
@@ -285,7 +287,7 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
         listOf("events", "tasks", "notes", "documents", "inbox_items", "fin_transactions", "fin_budgets", "fin_receipts", "fin_subscriptions", "fin_loans",
             "work_jobs", "work_overtime", "work_payslips", "work_absences", "places", "vehicles", "vehicle_logs", "shopping_items",
             "family_members", "health_meds", "health_appointments", "health_records", "home_items", "home_maintenance", "home_logs", "orders",
-            "last_time_items", "errands", "routines").any { t ->
+            "last_time_items", "errands", "routines", "life_records", "cycle_days").any { t ->
             db.query("SELECT COUNT(*) FROM `$t` WHERE isDemo = 0").use { it.moveToFirst() && it.getInt(0) > 0 }
         }
     }
@@ -573,6 +575,8 @@ class BackupEngine(private val data: AllThisData, private val appVersion: String
             "last_time_items", "last_time_logs", "errands", "errand_logs", "routines", "routine_steps", "routine_runs",
             // A2: historial de QR y temporizadores.
             "qr_history", "tool_timers",
+            // 0.9.18: registros personales (padres antes que su historial) y ciclo menstrual.
+            "life_records", "life_record_logs", "cycle_days",
         )
         private val LEGACY_VAULT_FIELDS = listOf("description", "ocrText")
         private val FILE_DIRS = listOf("store", "photos", FileStore.VAULT_DIR)
