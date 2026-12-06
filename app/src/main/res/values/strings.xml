@@ -3,4 +3,5 @@
     <string name="share_label">Guardar en AllThis</string>
     <string name="widget_description">Tu próxima cuenta atrás y lo que tienes hoy</string>
     <string name="widget_label">AllThis · Hoy</string>
+    <string name="tile_label">Añadir a AllThis</string>
 </resources>

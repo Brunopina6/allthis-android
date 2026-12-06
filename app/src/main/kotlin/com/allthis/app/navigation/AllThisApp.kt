@@ -152,6 +152,7 @@ object Routes {
     const val TIMERS = "timers"
     const val PDF = "pdftools"
     const val TRANSLATE = "translate"
+    const val RECORDER = "recorder"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -231,6 +232,11 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.SUMMARY -> nav.navigate(Routes.SUMMARY) { launchSingleTop = true }
                 ModuleIds.ROUTINES -> nav.navigate(Routes.ROUTINES) { launchSingleTop = true }
                 ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS) { launchSingleTop = true }
+                // Atajos del icono y del panel de ajustes rápidos.
+                ModuleIds.QR -> nav.navigate(Routes.qr(scan = true)) { launchSingleTop = true }
+                ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE) { launchSingleTop = true }
+                ModuleIds.SEARCH -> nav.navigate(Routes.search()) { launchSingleTop = true }
+                ModuleIds.CALC -> nav.navigate(Routes.CALC) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -267,6 +273,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS)
             ModuleIds.PDF -> nav.navigate(Routes.PDF)
             ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE)
+            ModuleIds.RECORDER -> nav.navigate(Routes.RECORDER)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -433,6 +440,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.TIMERS) { Guard(ModuleIds.TIMERS) { com.allthis.feature.tools.TimersScreen(onBack = back) } }
             composable(Routes.PDF) { Guard(ModuleIds.PDF) { com.allthis.feature.tools.PdfToolsScreen(onBack = back) } }
             composable(Routes.TRANSLATE) { Guard(ModuleIds.TRANSLATE) { com.allthis.feature.tools.TranslateScreen(onBack = back) } }
+            composable(Routes.RECORDER) { Guard(ModuleIds.RECORDER) { com.allthis.feature.tools.RecorderScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

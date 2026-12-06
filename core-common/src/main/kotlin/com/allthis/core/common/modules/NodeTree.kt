@@ -109,7 +109,8 @@ object NodeTree {
             moduleId = ModuleIds.NOTES, target = NodeTarget(ModuleIds.NOTES), gradle = ":feature-notes", version = "0.1.0"),
         sub("mind.journal", "NODE-DIA", "Diario y recuerdos", NodeIds.AREA_MIND, P, planned = listOf("Diario", "Línea temporal", "Hace 1, 2 y 5 años")),
         sub("mind.screenshots", "NODE-CAP", "Capturas inteligentes", NodeIds.AREA_MIND, P, planned = listOf("OCR local de capturas", "Convertir en tareas o eventos")),
-        sub("mind.recorder", "NODE-GRA", "Grabadora", NodeIds.AREA_MIND, P, planned = listOf("Notas de voz", "Transcripción local")),
+        sub("mind.recorder", "NODE-GRA", "Grabadora", NodeIds.AREA_MIND, I, listOf("Notas de voz", "Escuchar, renombrar y compartir"), listOf("Transcripción local"),
+            ModuleIds.RECORDER, NodeTarget(ModuleIds.RECORDER), ":feature-tools", "0.9.16"),
 
         // ---- Archivos ----
         area(NodeIds.AREA_FILES, "AREA-ARC", "Archivos"),

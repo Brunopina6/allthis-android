@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.16 – 2026-12-06
+- **Grabadora** (Mi mente › Grabadora): notas de voz para grabar, escuchar, renombrar, compartir y borrar (con confirmación). Se guardan solo en la carpeta privada de AllThis; todavía no entran en las copias de seguridad (se avisa en pantalla). Pide el permiso de micrófono solo al pulsar «grabar». La transcripción local queda pendiente.
+- **Atajos del icono** (A10): al mantener pulsado AllThis, «Añadir», «Buscar», «Leer QR» y «Traducir».
+- **Botón de ajustes rápidos «Añadir a AllThis»** (A10): se añade desde el panel de ajustes rápidos; con el móvil bloqueado, primero pide desbloquear.
+
 ## 0.9.15 – 2026-12-06
 - **Widget de escritorio «AllThis · Hoy»** (A10): la próxima cuenta atrás con su barra de progreso y lo que tienes para hoy (incluido lo vencido), con los colores de tu tema. Tocarlo abre la cuenta atrás o las tareas; el «+» abre «Añadir». Misma privacidad que las notificaciones: lo de módulos protegidos sale oculto y, si AllThis tiene bloqueo, el widget no enseña ningún título. Se repinta al cambiar los datos y cada 30 min.
 - **Traductor sin conexión** (Herramientas › Traductor): más de 50 idiomas con Google ML Kit (gratuito). Detecta el idioma, lee el texto de una foto con el OCR del móvil, copia y comparte. Cada idioma (~30 MB) se descarga una vez y solo si lo pides (con Wi-Fi o ahora); se pueden borrar. Los textos no salen del móvil.

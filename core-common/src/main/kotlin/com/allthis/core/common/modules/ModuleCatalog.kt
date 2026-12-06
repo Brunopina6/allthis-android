@@ -49,6 +49,7 @@ object ModuleIds {
     const val TIMERS = "timers"
     const val PDF = "pdftools"
     const val TRANSLATE = "translate"
+    const val RECORDER = "recorder"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -92,6 +93,7 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.TIMERS, "NODE-TMP", "Temporizadores", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS)),
         ModuleDescriptor(ModuleIds.PDF, "NODE-PDF", "PDF e imágenes", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.TRANSLATE, "NODE-TRD", "Traductor", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.RECORDER, "NODE-GRA", "Grabadora", ":feature-tools", 9, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

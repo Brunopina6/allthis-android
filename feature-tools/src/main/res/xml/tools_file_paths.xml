@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Carpetas temporales de la caché: imágenes de QR para compartir. -->
+<!-- Imágenes de QR para compartir (caché) y notas de voz que el usuario decide compartir. -->
 <paths>
     <cache-path name="qr-share" path="qr-share/" />
+    <files-path name="recordings" path="recordings/" />
 </paths>

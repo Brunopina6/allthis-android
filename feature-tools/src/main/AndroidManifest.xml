@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Solo la grabadora lo pide, al pulsar «grabar». -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
     <application>
         <!-- Solo para compartir la imagen de un QR creado: carpeta temporal de la caché, permisos por URI. -->
         <provider

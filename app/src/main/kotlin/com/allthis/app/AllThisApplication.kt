@@ -45,6 +45,8 @@ class AllThisApplication : Application(), Configuration.Provider {
                 runCatching { Alarms.refreshProtectedNotifications(this@AllThisApplication) }
             }
         }
+        // Atajos al mantener pulsado el icono (A10).
+        QuickAccess.installShortcuts(this)
         // Widget de escritorio: se repinta cuando cambian cuentas atrás, tareas, tema o bloqueo (con un respiro de 1 s).
         appScope.launch {
             @OptIn(kotlinx.coroutines.FlowPreview::class)
