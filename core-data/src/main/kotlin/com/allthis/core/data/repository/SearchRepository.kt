@@ -38,8 +38,12 @@ enum class SearchCategory(val label: String, val modules: List<String>) {
     ERRANDS("Gestiones", listOf(ModuleIds.ERRANDS)),
     LASTTIME("Última vez", listOf(ModuleIds.LASTTIME)),
     ROUTINES("Rutinas", listOf(ModuleIds.ROUTINES)),
-    /** 0.9.18. El ciclo menstrual NO se indexa nunca. Si cualquiera de estos nodos está bloqueado se ocultan todos. */
-    RECORDS("Registros personales", listOf(ModuleIds.LENT, ModuleIds.WHEREIS, ModuleIds.PLANTS, ModuleIds.PETS, ModuleIds.GIFTS, ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS)),
+    /**
+     * 0.9.18. El ciclo menstrual y (0.9.19) la ficha de emergencia NO se indexan nunca. Si cualquiera de estos nodos está
+     * bloqueado se ocultan todos.
+     */
+    RECORDS("Registros personales", listOf(ModuleIds.LENT, ModuleIds.WHEREIS, ModuleIds.PLANTS, ModuleIds.PETS, ModuleIds.GIFTS, ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS,
+        ModuleIds.PANTRY, ModuleIds.WISHLIST)),
 }
 
 /** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
@@ -292,7 +296,8 @@ class SearchIndexer(
                 val zone = ZoneId.systemDefault()
                 r.observeAll().collect { l ->
                     val byId = l.associateBy { it.id }
-                    replace(SearchCategory.RECORDS.name, l.map {
+                    // La ficha de emergencia (datos de salud) nunca entra en el buscador.
+                    replace(SearchCategory.RECORDS.name, l.filter { it.kind != com.allthis.core.data.model.RecordKind.EMERGENCY }.map {
                         val parent = it.parentId?.let { p -> byId[p]?.title }
                         SearchIndexEntity(type = SearchCategory.RECORDS.name, refId = it.id, title = it.title,
                             subtitle = listOfNotNull(recordLabel(it.kind), parent, it.person.ifBlank { null }, it.place.ifBlank { null }).joinToString(" · "),
@@ -458,4 +463,10 @@ private fun recordLabel(k: com.allthis.core.data.model.RecordKind) = when (k) {
     com.allthis.core.data.model.RecordKind.JOURNAL -> "Diario"
     com.allthis.core.data.model.RecordKind.HABIT -> "Hábito"
     com.allthis.core.data.model.RecordKind.GOAL -> "Objetivo"
+    com.allthis.core.data.model.RecordKind.PANTRY -> "Despensa"
+    com.allthis.core.data.model.RecordKind.WISH -> "Lista de deseos"
+    com.allthis.core.data.model.RecordKind.EMERGENCY -> "Ficha de emergencia" // no se indexa; solo por completar
+    com.allthis.core.data.model.RecordKind.SPLIT_GROUP -> "Reparto entre varios"
+    com.allthis.core.data.model.RecordKind.SPLIT_EXPENSE -> "Gasto compartido"
+    com.allthis.core.data.model.RecordKind.ITINERARY -> "Itinerario"
 }

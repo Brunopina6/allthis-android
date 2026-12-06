@@ -119,7 +119,7 @@ object NodeTree {
         sub("files.documents", "NODE-DOC", "Documentos", NodeIds.AREA_FILES, I, listOf("Importar y enlaces", "Categorías y caducidades", "OCR local", "Bóveda cifrada"),
             moduleId = ModuleIds.DOCUMENTS, target = NodeTarget(ModuleIds.DOCUMENTS), gradle = ":feature-documents", version = "0.3.0", dependsOn = listOf("system.scan")),
         sub("files.scanner", "NODE-ESC", "Escanear a PDF", NodeIds.AREA_FILES, I, listOf("Escáner de documentos de Google"),
-            listOf("Unir, dividir y reordenar PDF", "Firma visual"), ModuleIds.DOCUMENTS, NodeTarget(ModuleIds.DOCUMENTS, "scan"), ":feature-documents", "0.2.0", listOf("system.scan")),
+            listOf("Unir, dividir y reordenar PDF desde el escáner"), ModuleIds.DOCUMENTS, NodeTarget(ModuleIds.DOCUMENTS, "scan"), ":feature-documents", "0.2.0", listOf("system.scan")),
 
         // ---- Finanzas ----
         area(NodeIds.AREA_FINANCE, "AREA-FIN", "Finanzas"),
@@ -128,8 +128,9 @@ object NodeTree {
             moduleId = ModuleIds.FINANCES, target = NodeTarget(ModuleIds.FINANCES), gradle = ":feature-finance", version = "0.4.0", dependsOn = listOf("system.scan")),
         sub("finance.bank", "NODE-BNK", "Gastos desde avisos del banco", NodeIds.AREA_FINANCE, I, listOf("Kutxabank, Google Wallet y genérico", "Duplicados"),
             moduleId = "bank", target = NodeTarget(ModuleIds.FINANCES), gradle = ":core-bank", version = "0.4.0", dependsOn = listOf("finance.main")),
-        sub("finance.lent", "NODE-PRE", "Dinero prestado y gastos compartidos", NodeIds.AREA_FINANCE, I, listOf("Me deben y debo", "Saldo por persona", "Marcar devuelto"),
-            listOf("Repartos entre varios"), ModuleIds.DEBTS, NodeTarget(ModuleIds.DEBTS), ":feature-records", "0.9.18"),
+        sub("finance.lent", "NODE-PRE", "Dinero prestado y gastos compartidos", NodeIds.AREA_FINANCE, I,
+            listOf("Me deben y debo", "Saldo por persona", "Marcar devuelto", "Repartos entre varios", "Quién paga a quién con el mínimo de pagos"),
+            emptyList(), ModuleIds.DEBTS, NodeTarget(ModuleIds.DEBTS), ":feature-records", "0.9.19"),
 
         // ---- Trabajo ----
         area(NodeIds.AREA_WORK, "AREA-TRA", "Trabajo"),
@@ -160,7 +161,9 @@ object NodeTree {
         sub("home.lent", "NODE-PRS", "Objetos prestados", NodeIds.AREA_HOME, I, listOf("Qué, a quién y cuándo", "Aviso de devolución", "Marcar devuelto"),
             moduleId = ModuleIds.LENT, target = NodeTarget(ModuleIds.LENT), gradle = ":feature-records", version = "0.9.18", dependsOn = listOf("system.alarms")),
         sub("home.supplies", "NODE-SUM", "Suministros", NodeIds.AREA_HOME, P, planned = listOf("Luz, gas y agua", "Precio de la luz", "Lecturas con OCR")),
-        sub("home.pantry", "NODE-DES", "Despensa y recetas", NodeIds.AREA_HOME, P, planned = listOf("Caducidades", "Recetas y menú semanal")),
+        sub("home.pantry", "NODE-DES", "Despensa y caducidades", NodeIds.AREA_HOME, I,
+            listOf("Nevera, congelador y despensa", "Cantidad y unidad", "Orden por caducidad con colores", "Aviso el día antes de caducar", "Gastado o tirado"),
+            listOf("Recetas y menú semanal"), ModuleIds.PANTRY, NodeTarget(ModuleIds.PANTRY), ":feature-records", "0.9.19", listOf("system.alarms")),
         sub("home.plants", "NODE-PLA", "Plantas y jardín", NodeIds.AREA_HOME, I, listOf("Riego cada N días con aviso", "«Regada hoy» e historial"),
             listOf("Abonado y poda"), ModuleIds.PLANTS, NodeTarget(ModuleIds.PLANTS), ":feature-records", "0.9.18", listOf("system.alarms")),
 
@@ -170,7 +173,9 @@ object NodeTree {
             moduleId = ModuleIds.SHOPPING, target = NodeTarget(ModuleIds.SHOPPING), gradle = ":feature-shopping", version = "0.5.0", dependsOn = listOf("system.places")),
         sub("shopping.orders", "NODE-PED", "Pedidos, devoluciones y garantías", NodeIds.AREA_SHOPPING, I, listOf("Plazos de devolución", "Garantías", "Gasto a Finanzas"),
             moduleId = ModuleIds.ORDERS, target = NodeTarget(ModuleIds.ORDERS), gradle = ":feature-orders", version = "0.6.0"),
-        sub("shopping.prices", "NODE-PRC", "Precios y deseos", NodeIds.AREA_SHOPPING, P, planned = listOf("Comparar supermercados", "Lista de deseos con precio objetivo")),
+        sub("shopping.prices", "NODE-PRC", "Precios y deseos", NodeIds.AREA_SHOPPING, I,
+            listOf("Lista de deseos con precio objetivo", "Precio actualizado a mano e historial", "Marca cuando llega al precio", "Comprado"),
+            listOf("Comparar supermercados"), ModuleIds.WISHLIST, NodeTarget(ModuleIds.WISHLIST), ":feature-records", "0.9.19"),
 
         // ---- Familia y personas ----
         area(NodeIds.AREA_FAMILY, "AREA-FAM", "Familia"),
@@ -186,15 +191,18 @@ object NodeTree {
         // ---- Salud ----
         area(NodeIds.AREA_HEALTH, "AREA-SAL", "Salud"),
         sub("health.main", "NODE-SAL", "Medicación, citas e historial", NodeIds.AREA_HEALTH, I, listOf("Avisos de toma", "Citas", "Informes, vacunas y alergias"),
-            listOf("Ficha de emergencia"), ModuleIds.HEALTH, NodeTarget(ModuleIds.HEALTH), ":feature-health", "0.6.0", listOf("system.alarms")),
+            emptyList(), ModuleIds.HEALTH, NodeTarget(ModuleIds.HEALTH), ":feature-health", "0.6.0", listOf("system.alarms")),
+        sub("health.emergency", "NODE-EME", "Ficha de emergencia", NodeIds.AREA_HEALTH, I,
+            listOf("Grupo sanguíneo, alergias, enfermedades y medicación", "Contactos y médicos con botón de llamar", "Fuera del buscador y del widget"),
+            emptyList(), ModuleIds.EMERGENCY, NodeTarget(ModuleIds.EMERGENCY), ":feature-records", "0.9.19"),
         sub("health.cycle", "NODE-CIC", "Ciclo menstrual", NodeIds.AREA_HEALTH, I,
             listOf("Días de periodo e intensidad", "Síntomas y estado de ánimo", "Relaciones sexuales (con o sin protección)", "Calendario con estimación del próximo periodo y días fértiles"),
             listOf("Exportar informe para la consulta"), ModuleIds.CYCLE, NodeTarget(ModuleIds.CYCLE), ":feature-records", "0.9.18"),
 
         // ---- Viajes (0.9.18) y correo (previsto) ----
         area(NodeIds.AREA_TRAVEL, "AREA-VIA", "Viajes"),
-        sub("travel.trips", "NODE-VIA", "Viajes", NodeIds.AREA_TRAVEL, I, listOf("Destino y fechas", "Presupuesto", "Lista de equipaje", "Notas de reservas"),
-            listOf("Billetes desde el correo"), ModuleIds.TRIPS, NodeTarget(ModuleIds.TRIPS), ":feature-records", "0.9.18"),
+        sub("travel.trips", "NODE-VIA", "Viajes", NodeIds.AREA_TRAVEL, I, listOf("Destino y fechas", "Presupuesto", "Lista de equipaje", "Notas de reservas", "Itinerario por días"),
+            listOf("Billetes desde el correo"), ModuleIds.TRIPS, NodeTarget(ModuleIds.TRIPS), ":feature-records", "0.9.19"),
         area(NodeIds.AREA_MAIL, "AREA-COR", "Correo", P),
         sub("mail.accounts", "NODE-MAI", "Cuentas de correo", NodeIds.AREA_MAIL, P, planned = listOf("Gmail, Outlook, iCloud e IMAP", "Sincronización incremental")),
         sub("mail.classify", "NODE-MCL", "Clasificación y nóminas", NodeIds.AREA_MAIL, P, planned = listOf("Nóminas y facturas automáticas", "Pedidos y citas")),
@@ -209,7 +217,7 @@ object NodeTree {
             listOf("Web, Wi-Fi, texto y contacto", "Correo, teléfono, SMS y evento", "Compartir la imagen", "Guardar en el historial"),
             moduleId = ModuleIds.QRGEN, target = NodeTarget(ModuleIds.QRGEN), gradle = ":feature-tools", version = "0.9.0", dependsOn = listOf("system.scan")),
         sub("tools.pdf", "NODE-PDF", "PDF e imágenes", NodeIds.AREA_TOOLS, I,
-            listOf("Unir varios PDF", "Sacar páginas", "Comprimir", "Quitar la ubicación de las fotos"), listOf("Firma visual"),
+            listOf("Unir varios PDF", "Sacar páginas", "Comprimir", "Firma visual", "Quitar la ubicación de las fotos"), emptyList(),
             ModuleIds.PDF, NodeTarget(ModuleIds.PDF), ":feature-tools", "0.9.14"),
         sub("tools.translate", "NODE-TRD", "Traductor", NodeIds.AREA_TOOLS, I,
             listOf("Sin conexión tras descargar cada idioma", "Detecta el idioma", "Texto de una foto", "Más de 50 idiomas"), listOf("Cámara en directo"),
@@ -258,6 +266,7 @@ object NodeTree {
         "health.main" to listOf(NodePermission.NOTIFICATIONS, NodePermission.EXACT_ALARMS),
         "home.lent" to listOf(NodePermission.NOTIFICATIONS),
         "home.plants" to listOf(NodePermission.NOTIFICATIONS),
+        "home.pantry" to listOf(NodePermission.NOTIFICATIONS),
         "family.pets" to listOf(NodePermission.NOTIFICATIONS),
         "health.cycle" to listOf(NodePermission.NOTIFICATIONS, NodePermission.DEVICE_LOCK),
         "garage.fuel" to listOf(NodePermission.LOCATION),

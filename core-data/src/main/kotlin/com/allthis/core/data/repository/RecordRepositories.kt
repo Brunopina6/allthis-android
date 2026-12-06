@@ -4,6 +4,8 @@ import com.allthis.core.common.modules.ModuleIds
 import com.allthis.core.data.Clock
 import com.allthis.core.data.model.CycleDay
 import com.allthis.core.data.model.LifeRecord
+import com.allthis.core.data.model.PantryEnd
+import com.allthis.core.data.model.PantrySpot
 import com.allthis.core.data.model.PetEventKind
 import com.allthis.core.data.model.RecordKind
 import com.allthis.core.data.model.RecordLog
@@ -15,6 +17,7 @@ import com.allthis.core.database.dao.LifeRecordDao
 import com.allthis.core.database.entity.LifeRecordLogEntity
 import com.allthis.core.organize.CycleForecast
 import com.allthis.core.organize.CycleMath
+import com.allthis.core.organize.Pantry
 import com.allthis.core.organize.Watering
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -58,12 +61,24 @@ class RecordRepository(
     suspend fun save(input: LifeRecord): Long {
         require(input.title.isNotBlank()) { "Escribe un nombre" }
         input.kind.parent?.let { p -> require(input.parentId != null && dao.get(input.parentId)?.kind == p.name) { "Falta el registro principal" } }
+        when (input.kind) {
+            RecordKind.SPLIT_GROUP -> require(input.tags.map { it.trim().lowercase() }.filter { it.isNotEmpty() }.distinct().size >= 2) { "Añade al menos dos participantes" }
+            RecordKind.SPLIT_EXPENSE -> {
+                require(input.person.isNotBlank()) { "Elige quién pagó" }
+                require((input.amountCents ?: 0) > 0) { "Escribe un importe válido" }
+            }
+            else -> Unit
+        }
         val now = clock.now()
         val prev = if (input.id != 0L) dao.get(input.id) else null
         val order = if (prev == null) (dao.byKinds(listOf(input.kind.name)).maxOfOrNull { it.sortOrder } ?: -1) + 1 else input.sortOrder
         val r = input.copy(title = input.title.trim(), person = input.person.trim(), place = input.place.trim(), note = input.note.trim(), sortOrder = order,
             reminderTaskId = prev?.reminderTaskId)
         val id = dao.upsert(r.toEntity(prev?.createdAt ?: now, now)).let { if (input.id != 0L) input.id else it }
+        // Lista de deseos: cada precio nuevo queda en el historial (para ver el mínimo anotado).
+        if (r.kind == RecordKind.WISH && r.amountCents != null && r.amountCents != prev?.amountCents) {
+            dao.upsertLog(LifeRecordLogEntity(recordId = id, date = now.day().toString(), note = "Precio", value = r.amountCents, createdAt = now))
+        }
         sync(id)
         diagnostics.log(input.kind.code, "INFO", if (prev == null) "record created ${input.kind} #$id" else "record updated ${input.kind} #$id")
         return id
@@ -128,12 +143,29 @@ class RecordRepository(
         addLog(personId, date, "Contacto")
     }
 
-    /** «Hecho» en el aviso: devuelto, regada hoy o cita hecha. */
+    /** Despensa: el producto se ha gastado o se ha tirado (queda anotado en su historial). */
+    suspend fun finishPantry(id: Long, end: PantryEnd, on: LocalDate = clock.now().day()) {
+        val e = dao.get(id) ?: return
+        if (e.kind != RecordKind.PANTRY.name) return
+        setDone(id, true, on)
+        addLog(id, on, end.label)
+    }
+
+    /** Lista de deseos: precio actual escrito a mano (no se consulta ninguna web). Queda en el historial de precios. */
+    suspend fun updatePrice(id: Long, cents: Long, on: LocalDate = clock.now().day()) {
+        require(cents > 0) { "Escribe un precio válido" }
+        val e = dao.get(id) ?: return
+        dao.upsert(e.copy(amountCents = cents, updatedAt = clock.now()))
+        addLog(id, on, "Precio", cents)
+    }
+
+    /** «Hecho» en el aviso: devuelto, regada hoy, cita hecha o producto gastado. */
     suspend fun onTaskDone(taskId: Long): Boolean {
         val e = dao.byTask(taskId) ?: return false
         when (RecordKind.parse(e.kind)) {
             RecordKind.PLANT -> water(e.id)
             RecordKind.LENT, RecordKind.PET_EVENT -> setDone(e.id, true)
+            RecordKind.PANTRY -> finishPantry(e.id, PantryEnd.USED)
             else -> return false
         }
         diagnostics.log(RecordKind.parse(e.kind)?.code ?: "NODE-REC", "INFO", "done from notification #${e.id}")
@@ -161,6 +193,11 @@ class RecordRepository(
                 val pet = r.parentId?.let { dao.get(it) }?.title.orEmpty()
                 val label = runCatching { PetEventKind.valueOf(r.status).label }.getOrDefault("Cita")
                 Triple(r.date?.takeIf { r.notify && !r.done }?.at10(), "$label: ${r.title}", pet.ifBlank { "Mascotas" })
+            }
+            RecordKind.PANTRY -> {
+                val day = Pantry.reminderDay(r.date, today)?.takeIf { r.notify && !r.done }
+                val spot = PantrySpot.entries.firstOrNull { it.name == r.status }?.label
+                Triple(day?.at10(), if (day != null && day == r.date) "Caduca hoy: ${r.title}" else "Caduca mañana: ${r.title}", spot ?: "Despensa")
             }
             else -> Triple(null, "", "")
         }

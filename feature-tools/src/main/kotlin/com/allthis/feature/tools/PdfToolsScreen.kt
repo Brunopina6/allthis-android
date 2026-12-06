@@ -37,7 +37,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import com.allthis.core.designsystem.component.ChoiceChips
 import com.allthis.core.designsystem.component.PrimaryButton
 import com.allthis.core.designsystem.component.ScreenTopBar
 import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.organize.PageRanges
@@ -55,6 +58,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
@@ -68,7 +73,7 @@ internal fun sizeText(bytes: Long): String = when {
     else -> "$bytes B"
 }
 
-/** A2 · PDF e imágenes: unir, sacar páginas, comprimir y quitar la ubicación de las fotos. Todo en el móvil. */
+/** A2 · PDF e imágenes: unir, sacar páginas, comprimir, firmar y quitar la ubicación de las fotos. Todo en el móvil. */
 @Composable
 fun PdfToolsScreen(onBack: () -> Unit) {
     val context = LocalContext.current
@@ -135,6 +140,28 @@ fun PdfToolsScreen(onBack: () -> Unit) {
     var quality by rememberSaveable { mutableStateOf(Quality.GOOD) }
     val pickCompress = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
         if (u != null) toCompress = PickedPdf(u, PdfOps.displayName(context, u) ?: "documento.pdf", PdfOps.size(context, u))
+    }
+    // ---------------- firmar
+    var toSign by remember { mutableStateOf<PickedPdf?>(null) }
+    var signPages by remember { mutableStateOf<Int?>(null) }
+    var signPage by rememberSaveable { mutableStateOf("") }
+    var spot by rememberSaveable { mutableStateOf(SignSpot.BOTTOM_RIGHT) }
+    var signSize by rememberSaveable { mutableStateOf(SignSize.MEDIUM) }
+    var addDate by rememberSaveable { mutableStateOf(true) }
+    val strokes = remember { mutableStateListOf<List<Offset>>() }
+    val strokeDp = 3.dp
+    val strokePx = with(LocalDensity.current) { strokeDp.toPx() }
+    val pickSign = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { u ->
+        if (u == null) return@rememberLauncherForActivityResult
+        toSign = PickedPdf(u, PdfOps.displayName(context, u) ?: "documento.pdf", PdfOps.size(context, u)); signPages = null; signPage = ""
+        scope.launch {
+            signPages = withContext(Dispatchers.IO) {
+                PdfOps.init(context)
+                runCatching { context.contentResolver.openInputStream(u)!!.use { PdfOps.pageCount(it) } }
+                    .onFailure { e -> message.value = (e as? PdfToolError)?.message ?: "No se pudo abrir ese PDF" }.getOrNull()
+            }
+            signPages?.let { signPage = it.toString() } // por defecto, la última página
+        }
     }
     // ---------------- fotos
     val pickPhotos = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(30)) { uris ->
@@ -226,6 +253,36 @@ fun PdfToolsScreen(onBack: () -> Unit) {
                             } else "De ${before?.let { sizeText(it) } ?: "?"} a ${sizeText(f.length())}. Elige dónde guardarlo."
                         }
                     }, enabled = p != null && busy == null)
+                }
+            }
+            ToolCard(AllThisIcons.Edit, "Firmar un PDF", "Dibuja tu firma y colócala en una página. El texto del PDF se mantiene y el original no cambia.") {
+                val p = toSign
+                if (p != null) Text(p.name + (signPages?.let { " · $it ${if (it == 1) "página" else "páginas"}" } ?: ""), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                SubtleButton(if (p == null) "Elegir PDF" else "Cambiar", { pickSign.launch(arrayOf("application/pdf")) }, icon = AllThisIcons.Add)
+                if (p != null && signPages != null) {
+                    SignaturePad(strokes, strokeDp)
+                    if (strokes.isNotEmpty()) SubtleButton("Borrar la firma", { strokes.clear() }, icon = AllThisIcons.Close)
+                    AllThisTextField(signPage, { signPage = it.filter(Char::isDigit).take(5) }, "Página", number = true, supporting = "De 1 a $signPages")
+                    ChoiceChips(SignSpot.entries.toList(), spot, { it.label }, { spot = it })
+                    ChoiceChips(SignSize.entries.toList(), signSize, { it.label }, { signSize = it })
+                    val today = LocalDate.now().format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
+                    SwitchRow("Añadir la fecha debajo", addDate, { addDate = it }, subtitle = "«Firmado el $today»")
+                    PrimaryButton("Firmar", {
+                        val src = toSign ?: return@PrimaryButton
+                        val n = signPage.toIntOrNull()
+                        if (n == null || n !in 1..(signPages ?: 0)) { message.value = "Elige una página entre 1 y $signPages"; return@PrimaryButton }
+                        val bmp = PdfSign.render(strokes.map { s -> s.map { it.x to it.y } }, strokePx)
+                        if (bmp == null) { message.value = "Dibuja primero tu firma"; return@PrimaryButton }
+                        val text = if (addDate) "Firmado el $today" else null
+                        val sp = spot; val sz = signSize
+                        produce("Firmando…", src.name.substringBeforeLast('.') + "-firmado.pdf") { f ->
+                            try {
+                                f.outputStream().use { out -> context.contentResolver.openInputStream(src.uri)!!.use { PdfSign.sign(it, n - 1, bmp, sp, sz, text, out) } }
+                            } finally { bmp.recycle() }
+                            "Firma colocada en la página $n. Elige dónde guardar el PDF."
+                        }
+                    }, Modifier.fillMaxWidth(), enabled = strokes.isNotEmpty() && busy == null)
+                    Text("Es una firma de imagen, como firmar a mano un papel. No es una firma electrónica con certificado.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 }
             }
             ToolCard(AllThisIcons.LocationOff, "Quitar la ubicación de las fotos", "Hace una copia de cada foto sin los datos de GPS, en Imágenes/AllThis. Las fotos originales no se tocan.") {

@@ -279,7 +279,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE)
             ModuleIds.RECORDER -> nav.navigate(Routes.RECORDER)
             ModuleIds.LENT, ModuleIds.WHEREIS, ModuleIds.PLANTS, ModuleIds.PETS, ModuleIds.GIFTS,
-            ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS -> nav.navigate(Routes.records(id))
+            ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS,
+            ModuleIds.PANTRY, ModuleIds.WISHLIST, ModuleIds.EMERGENCY -> nav.navigate(Routes.records(id))
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
         }
     }

@@ -69,6 +69,7 @@ import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.finance.Money
+import com.allthis.core.organize.Itinerary
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import java.time.LocalDate
@@ -252,19 +253,61 @@ internal data class EditorSpec(
     val noteLines: Int = 2,
     val notifyLabel: String? = null,
     val notifySubtitle: String? = null,
+    // ---- 0.9.19
+    /** [LifeRecord.status] fijo para los nuevos (p. ej. el apartado de la ficha de emergencia) cuando no hay opciones. */
+    val fixedStatus: String? = null,
+    val tagsLabel: String = "Etiquetas",
+    val tagsPlaceholder: String = "papeles, viaje, invierno",
+    val tagsSupporting: String = "Separadas por comas",
+    /** Si no está vacío, las etiquetas se eligen de esta lista (varias a la vez) en lugar de escribirlas. */
+    val tagOptions: List<String> = emptyList(),
+    /** Si no está vacío, [LifeRecord.person] se elige de esta lista (p. ej. quién pagó). */
+    val personOptions: List<String> = emptyList(),
+    /** Cantidad ([LifeRecord.progress]) y unidad. */
+    val quantity: Boolean = false,
+    /** Segundo importe en euros guardado en [LifeRecord.target] (céntimos), p. ej. el precio objetivo. */
+    val targetMoneyLabel: String? = null,
+    /** Hora opcional «HH:mm» guardada en [LifeRecord.unit]. */
+    val time: Boolean = false,
+    /** Título del apartado de importes (por defecto «Importe»). */
+    val amountSection: String? = null,
 )
+
+private fun moneyText(cents: Long) = Money.format(cents, decimals = true).filter { it.isDigit() || it == ',' || it == '.' || it == '-' }
+
+/** Varias opciones a la vez; ninguna marcada se interpreta según el contexto (p. ej. «entre todos»). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MultiChips(options: List<String>, selected: Set<String>, onToggle: (String) -> Unit) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { o ->
+            val sel = o in selected
+            Row(
+                Modifier.clip(RoundedCornerShape(50)).background(if (sel) AllThisColors.SageContainer else AllThisColors.SurfaceSubtle)
+                    .semantics { role = Role.Checkbox }.pressable { onToggle(o) }.padding(horizontal = 14.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (sel) { Icon(AllThisIcons.Check, null, tint = AllThisColors.SageDeep, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(4.dp)) }
+                Text(o, style = MaterialTheme.typography.labelLarge, color = if (sel) AllThisColors.SageDeep else AllThisColors.InkSoft)
+            }
+        }
+    }
+}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long?, today: LocalDate, onCancel: () -> Unit, onSave: (LifeRecord) -> Unit) {
     var title by rememberSaveable { mutableStateOf(initial?.title ?: "") }
-    var person by rememberSaveable { mutableStateOf(initial?.person ?: "") }
+    var person by rememberSaveable { mutableStateOf(initial?.person?.ifBlank { null } ?: spec.personOptions.firstOrNull() ?: "") }
     var place by rememberSaveable { mutableStateOf(initial?.place ?: "") }
     var status by rememberSaveable { mutableStateOf(initial?.status?.ifBlank { null } ?: spec.statusOptions.firstOrNull()?.first ?: "") }
     var tags by rememberSaveable { mutableStateOf(initial?.tags?.joinToString(", ") ?: "") }
     var date by rememberSaveable { mutableStateOf(initial?.date ?: if (spec.dateRequired) today else null) }
     var endDate by rememberSaveable { mutableStateOf(initial?.endDate) }
     var amount by rememberSaveable { mutableStateOf(initial?.amountCents?.let { Money.format(it, decimals = true).replace("€", "").replace(" ", "").trim() } ?: "") }
+    var targetMoney by rememberSaveable { mutableStateOf(if (spec.targetMoneyLabel != null) initial?.target?.let { moneyText(it) } ?: "" else "") }
+    var quantity by rememberSaveable { mutableStateOf(if (spec.quantity) initial?.progress?.toString() ?: "" else "") }
+    var time by rememberSaveable { mutableStateOf(if (spec.time) initial?.unit ?: "" else "") }
     var direction by rememberSaveable { mutableStateOf(initial?.direction ?: DebtDirection.OWED_TO_ME) }
     var every by rememberSaveable { mutableStateOf((initial?.everyDays ?: 3).toString()) }
     var target by rememberSaveable { mutableStateOf(initial?.target?.toString() ?: "") }
@@ -280,7 +323,14 @@ internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long
     val targetN = target.toLongOrNull()?.takeIf { it > 0 }
     val targetError = spec.goal && targetN == null
     val endError = date != null && endDate != null && endDate!!.isBefore(date)
-    val valid = title.isNotBlank() && !amountError && !everyError && !targetError && !endError
+    val targetCents = targetMoney.takeIf { it.isNotBlank() }?.let { Money.parse(it) }
+    val targetMoneyError = targetMoney.isNotBlank() && (targetCents == null || targetCents <= 0)
+    val quantityN = quantity.toLongOrNull()
+    val quantityError = quantity.isNotBlank() && quantityN == null
+    val parsedTime = Itinerary.parseTime(time)
+    val timeError = time.isNotBlank() && parsedTime == null
+    val tagList = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    val valid = title.isNotBlank() && !amountError && !everyError && !targetError && !endError && !targetMoneyError && !quantityError && !timeError
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -288,23 +338,45 @@ internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     AllThisTextField(title, { title = it }, spec.titleLabel, placeholder = spec.titlePlaceholder.ifBlank { null }, isError = title.isBlank(),
                         supporting = if (title.isBlank()) "Obligatorio" else null)
-                    spec.personLabel?.let { AllThisTextField(person, { person = it }, it, placeholder = spec.personPlaceholder.ifBlank { null }) }
+                    spec.personLabel?.let { label ->
+                        if (spec.personOptions.isNotEmpty()) {
+                            Text(label, style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                            ChoiceChips((spec.personOptions + person).filter { it.isNotBlank() }.distinct(), person, { it }, { person = it })
+                        } else AllThisTextField(person, { person = it }, label, placeholder = spec.personPlaceholder.ifBlank { null })
+                    }
                     spec.placeLabel?.let { AllThisTextField(place, { place = it }, it, placeholder = spec.placePlaceholder.ifBlank { null }) }
                     if (spec.statusLabel != null && spec.statusOptions.isNotEmpty()) {
                         Text(spec.statusLabel, style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
                         ChoiceChips(spec.statusOptions.map { it.first }, status, { k -> spec.statusOptions.first { it.first == k }.second }, { status = it })
                     }
-                    if (spec.tags) AllThisTextField(tags, { tags = it }, "Etiquetas", placeholder = "papeles, viaje, invierno", supporting = "Separadas por comas")
+                    if (spec.tagOptions.isNotEmpty()) {
+                        Text(spec.tagsLabel, style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                        MultiChips((spec.tagOptions + tagList).distinct(), tagList.toSet()) { o ->
+                            tags = (if (o in tagList) tagList - o else tagList + o).joinToString(", ")
+                        }
+                        Text(spec.tagsSupporting, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    } else if (spec.tags) AllThisTextField(tags, { tags = it }, spec.tagsLabel, placeholder = spec.tagsPlaceholder, supporting = spec.tagsSupporting)
+                    if (spec.quantity) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AllThisTextField(quantity, { quantity = it.filter { c -> c.isDigit() }.take(6) }, "Cantidad", Modifier.weight(1f), number = true, placeholder = "1",
+                            isError = quantityError)
+                        AllThisTextField(unit, { unit = it.take(16) }, "Unidad", Modifier.weight(1f), placeholder = "uds., kg, l…")
+                    }
+                    if (spec.time) AllThisTextField(time, { time = it.take(5) }, "Hora (opcional)", placeholder = "09:30", isError = timeError,
+                        supporting = if (timeError) "Escribe la hora como 09:30" else null)
                 }
             }
         }
-        if (spec.amountLabel != null || spec.direction || spec.goal || spec.everyDays) item {
-            FormSection(if (spec.everyDays) "Riego" else if (spec.goal) "Meta" else "Importe") {
+        if (spec.amountLabel != null || spec.direction || spec.goal || spec.everyDays || spec.targetMoneyLabel != null) item {
+            FormSection(spec.amountSection ?: if (spec.everyDays) "Riego" else if (spec.goal) "Meta" else "Importe") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (spec.direction) ChoiceChips(DebtDirection.entries, direction, { it.label }, { direction = it })
                     spec.amountLabel?.let {
                         AllThisTextField(amount, { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(12) }, it, number = true, placeholder = "0,00",
                             isError = amountError, supporting = if (amountError) "Escribe un importe válido" else null)
+                    }
+                    spec.targetMoneyLabel?.let {
+                        AllThisTextField(targetMoney, { targetMoney = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(12) }, it, number = true, placeholder = "0,00",
+                            isError = targetMoneyError, supporting = if (targetMoneyError) "Escribe un importe válido" else null)
                     }
                     if (spec.everyDays) AllThisTextField(every, { every = it.filter { c -> c.isDigit() }.take(3) }, "Regar cada (días)", number = true, isError = everyError,
                         supporting = if (everyError) "Un número del 1 al 365" else null)
@@ -340,14 +412,19 @@ internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long
                     val base = initial ?: LifeRecord(kind = spec.kind, title = "", parentId = parentId)
                     onSave(base.copy(
                         title = title.trim(), person = person.trim(), place = place.trim(),
-                        status = if (spec.statusOptions.isNotEmpty()) status else base.status,
-                        tags = if (spec.tags) tags.split(',').map { it.trim() }.filter { it.isNotEmpty() } else base.tags,
+                        status = if (spec.statusOptions.isNotEmpty()) status else base.status.ifBlank { spec.fixedStatus ?: "" },
+                        tags = if (spec.tags || spec.tagOptions.isNotEmpty()) tagList else base.tags,
                         date = date, endDate = endDate,
                         amountCents = if (spec.amountLabel != null) cents else base.amountCents,
                         direction = if (spec.direction) direction else base.direction,
                         everyDays = if (spec.everyDays) everyN else base.everyDays,
-                        target = if (spec.goal) targetN else base.target, unit = if (spec.goal) unit.trim() else base.unit,
-                        progress = if (spec.goal) base.progress ?: 0 else base.progress,
+                        target = when { spec.goal -> targetN; spec.targetMoneyLabel != null -> targetCents; else -> base.target },
+                        unit = when {
+                            spec.goal || spec.quantity -> unit.trim()
+                            spec.time -> parsedTime?.let { "%02d:%02d".format(it.hour, it.minute) } ?: ""
+                            else -> base.unit
+                        },
+                        progress = when { spec.goal -> base.progress ?: 0; spec.quantity -> quantityN; else -> base.progress },
                         note = note.trim(), notify = spec.notifyLabel != null && notify,
                     ))
                 }, Modifier.weight(1f), enabled = valid)

@@ -25,7 +25,21 @@ enum class RecordKind(val moduleId: String, val code: String, val parent: Record
     PACK_ITEM(ModuleIds.TRIPS, "NODE-VIA", TRIP),
     JOURNAL(ModuleIds.JOURNAL, "NODE-DIA"),
     HABIT(ModuleIds.GOALS, "NODE-OBJ"),
-    GOAL(ModuleIds.GOALS, "NODE-OBJ");
+    GOAL(ModuleIds.GOALS, "NODE-OBJ"),
+
+    // 0.9.19 (misma tabla life_records, sin cambiar el esquema)
+    /** Producto de la despensa: status = [PantrySpot], progress = cantidad, unit, date = caducidad, done = gastado o tirado. */
+    PANTRY(ModuleIds.PANTRY, "NODE-DES"),
+    /** Deseo: note = tienda o enlace, amountCents = precio actual, target = precio objetivo (céntimos), done = comprado. */
+    WISH(ModuleIds.WISHLIST, "NODE-PRC"),
+    /** Dato de la ficha de emergencia: status = [EmergencySection]; contacto o médico: person + teléfono en place. Nunca en el buscador. */
+    EMERGENCY(ModuleIds.EMERGENCY, "NODE-EME"),
+    /** Grupo de gastos compartidos: tags = participantes (incluido «Yo»). */
+    SPLIT_GROUP(ModuleIds.DEBTS, "NODE-PRE"),
+    /** Gasto del grupo: person = quién pagó, amountCents, tags = entre quién se reparte (vacío = todos), date. */
+    SPLIT_EXPENSE(ModuleIds.DEBTS, "NODE-PRE", SPLIT_GROUP),
+    /** Parada del itinerario de un viaje: date, unit = hora «HH:mm» opcional, place = lugar. */
+    ITINERARY(ModuleIds.TRIPS, "NODE-VIA", TRIP);
 
     companion object {
         fun ofModule(moduleId: String): List<RecordKind> = entries.filter { it.moduleId == moduleId }
@@ -44,6 +58,21 @@ enum class PetEventKind(val label: String) { VACCINE("Vacuna"), VET("Veterinario
 
 /** Dirección de un apunte de dinero. */
 enum class DebtDirection(val label: String) { OWED_TO_ME("Me deben"), I_OWE("Debo") }
+
+/** Dónde está un producto de la despensa (0.9.19). */
+enum class PantrySpot(val label: String) { FRIDGE("Nevera"), FREEZER("Congelador"), PANTRY("Despensa") }
+
+/** Apartados de la ficha de emergencia, en el orden en que se muestran (0.9.19). */
+enum class EmergencySection(val label: String) {
+    BLOOD("Grupo sanguíneo"), ALLERGY("Alergias"), CONDITION("Enfermedades"), MEDICATION("Medicación"),
+    CONTACT("Contactos de emergencia"), DOCTOR("Médicos"), OTHER("Otros datos");
+
+    /** Contactos y médicos llevan nombre y teléfono, y se pueden llamar. */
+    val callable get() = this == CONTACT || this == DOCTOR
+}
+
+/** Cómo terminó un producto de la despensa (queda en su historial). */
+enum class PantryEnd(val label: String) { USED("Gastado"), WASTED("Tirado") }
 
 data class LifeRecord(
     val id: Long = 0,

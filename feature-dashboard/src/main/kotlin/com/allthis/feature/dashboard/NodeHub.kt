@@ -102,6 +102,7 @@ internal fun nodeStyle(id: String): TileStyle {
         "family.shared" -> s(AllThisIcons.Share, c.BlueContainer, c.Blue)
         "area.health", "health.main" -> s(AllThisIcons.Health, c.PinkContainer, c.Pink)
         "health.cycle" -> s(AllThisIcons.Cycle, c.LavenderContainer, c.Lavender)
+        "health.emergency" -> s(AllThisIcons.Heart, c.PeachContainer, c.Peach)
         "area.travel", "travel.trips" -> s(AllThisIcons.Flight, c.BlueContainer, c.Blue)
         "area.mail", "mail.accounts" -> s(AllThisIcons.Inbox, c.LavenderContainer, c.Lavender)
         "mail.classify" -> s(AllThisIcons.Payslip, c.PeachContainer, c.Peach)

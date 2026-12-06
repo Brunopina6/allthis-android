@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.19 – 2026-12-06
+- **Hogar › Despensa y caducidades:** productos con sitio (nevera, congelador, despensa), cantidad y fecha de caducidad; lista ordenada por caducidad con colores (caducado, caduca en 3 días o menos); «Gastado» o «Tirado»; aviso opcional el día antes a las 10:00 («Hecho» en el aviso lo marca gastado). Recetas y menú semanal siguen pendientes.
+- **Compras › Lista de deseos:** precio actual y precio objetivo, aviso visual cuando ya está en el objetivo, historial de precios escritos a mano (no se consulta ninguna web) y «Comprado».
+- **Salud › Ficha de emergencia:** grupo sanguíneo, alergias, enfermedades, medicación, contactos y médico, con botón para llamar (abre el marcador; no necesita permiso de llamadas). No sale en el buscador ni en el widget.
+- **Finanzas › Repartos entre varios:** grupos con participantes y gastos (quién pagó y entre quién se reparte); saldo de cada uno y los pagos mínimos para quedar en paz, calculados en céntimos exactos.
+- **Viajes › Itinerario:** planes por día y hora dentro de cada viaje.
+- **Herramientas › PDF › Firmar un PDF:** dibuja tu firma con el dedo y colócala en la página que quieras (posición y tamaño), con la fecha debajo si quieres. El PDF conserva el texto y el original no cambia. Es una firma de imagen, no una firma electrónica con certificado (se dice en pantalla).
+- Sin cambios en la base de datos (sigue en v9): todo usa las tablas de registros de 0.9.18 y entra en las copias de seguridad.
+
 ## 0.9.18 – 2026-12-06
 - **Registros personales** (A4 y A5, módulo nuevo `feature-records`), cada uno como subnodo de su área y protegible con huella:
   - **Hogar › Objetos prestados:** qué, a quién y cuándo; fecha de devolución con aviso a las 10:00 («Hecho» en el aviso lo marca devuelto); los atrasados salen arriba.

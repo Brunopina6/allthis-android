@@ -183,3 +183,140 @@ object Relations {
     fun contactDue(last: LocalDate?, today: LocalDate, days: Int = 30): Boolean =
         last == null || ChronoUnit.DAYS.between(last, today) > days
 }
+
+// =====================================================================================================
+// 0.9.19 · Despensa, lista de deseos, repartos entre varios e itinerario de viaje.
+// =====================================================================================================
+
+// ---------------- Despensa con caducidades ----------------
+
+enum class PantryState(val label: String) { EXPIRED("Caducado"), SOON("Caduca pronto"), OK("En fecha"), UNDATED("Sin fecha") }
+
+object Pantry {
+    /** «Pronto»: caduca hoy o en los próximos 3 días. */
+    fun state(expiry: LocalDate?, today: LocalDate): PantryState = when {
+        expiry == null -> PantryState.UNDATED
+        expiry.isBefore(today) -> PantryState.EXPIRED
+        ChronoUnit.DAYS.between(today, expiry) <= 3 -> PantryState.SOON
+        else -> PantryState.OK
+    }
+
+    /**
+     * Día del aviso: el anterior a la caducidad. Si ya ha pasado ese día pero el producto aún no ha caducado
+     * (se apuntó tarde), se avisa hoy. Caducado o sin fecha: sin aviso.
+     */
+    fun reminderDay(expiry: LocalDate?, today: LocalDate): LocalDate? {
+        expiry ?: return null
+        if (expiry.isBefore(today)) return null
+        return maxOf(expiry.minusDays(1), today)
+    }
+
+    /** Orden de la lista: primero lo que caduca antes; lo que no tiene fecha, al final. */
+    fun <T> sorted(items: List<T>, expiry: (T) -> LocalDate?, name: (T) -> String): List<T> =
+        items.sortedWith(compareBy<T> { expiry(it) ?: LocalDate.MAX }.thenBy { name(it).lowercase() })
+}
+
+// ---------------- Lista de deseos con precio objetivo ----------------
+
+object Wishes {
+    /** El precio actual ya está en el objetivo o por debajo. */
+    fun reached(currentCents: Long?, targetCents: Long?): Boolean =
+        currentCents != null && targetCents != null && targetCents > 0 && currentCents <= targetCents
+
+    /** Cuánto falta para llegar al objetivo (0 si ya ha llegado; null si falta algún precio). */
+    fun gap(currentCents: Long?, targetCents: Long?): Long? {
+        if (currentCents == null || targetCents == null || targetCents <= 0) return null
+        return (currentCents - targetCents).coerceAtLeast(0)
+    }
+}
+
+// ---------------- Repartos entre varias personas ----------------
+
+/** Un gasto del grupo: quién pagó, cuánto (céntimos) y entre quién se reparte (vacío = entre todos). */
+data class SplitExpense(val payer: String, val cents: Long, val among: List<String> = emptyList())
+
+/** Saldo de una persona en el grupo: positivo = le deben; negativo = debe. [paid] y [share] para explicarlo. */
+data class SplitBalance(val person: String, val paid: Long, val share: Long) {
+    val cents get() = paid - share
+}
+
+/** Un pago para saldar: [from] paga [cents] a [to]. */
+data class SplitTransfer(val from: String, val to: String, val cents: Long)
+
+object Splits {
+    private fun key(name: String) = TextNormalizer.normalize(name.trim())
+
+    /**
+     * Saldos por persona, siempre en céntimos enteros. Cada gasto se divide a partes iguales entre quienes lo
+     * comparten; el resto de la división (los céntimos que sobran) se reparte de uno en uno siguiendo el orden de
+     * los participantes del grupo, así que el resultado siempre es el mismo y la suma cuadra al céntimo.
+     * Los nombres se comparan sin mayúsculas ni acentos. Quien pague o participe sin estar en la lista se añade al final.
+     */
+    fun balances(participants: List<String>, expenses: List<SplitExpense>): List<SplitBalance> {
+        val order = LinkedHashMap<String, String>() // clave → nombre tal y como se escribió
+        fun add(n: String) { if (n.isNotBlank()) order.getOrPut(key(n)) { n.trim() } }
+        participants.forEach(::add)
+        expenses.forEach { e -> add(e.payer); e.among.forEach(::add) }
+        val paid = order.keys.associateWith { 0L }.toMutableMap()
+        val share = order.keys.associateWith { 0L }.toMutableMap()
+        val position = order.keys.withIndex().associate { it.value to it.index }
+        for (e in expenses) {
+            if (e.cents <= 0 || e.payer.isBlank()) continue
+            val among = e.among.map(::key).filter { it.isNotEmpty() }.distinct().ifEmpty { order.keys.toList() }
+                .sortedBy { position.getValue(it) }
+            paid[key(e.payer)] = paid.getValue(key(e.payer)) + e.cents
+            val base = e.cents / among.size
+            val rest = (e.cents % among.size).toInt()
+            among.forEachIndexed { i, k -> share[k] = share.getValue(k) + base + if (i < rest) 1 else 0 }
+        }
+        return order.map { (k, name) -> SplitBalance(name, paid.getValue(k), share.getValue(k)) }
+    }
+
+    /**
+     * Pagos para quedar en paz: el que más debe paga al que más tiene que recibir, por la cantidad menor de las dos,
+     * y se repite. Con N personas salen como mucho N − 1 pagos. Los empates se resuelven por el orden del grupo.
+     */
+    fun settle(balances: List<SplitBalance>): List<SplitTransfer> {
+        val debt = balances.withIndex().filter { it.value.cents < 0 }.map { Triple(it.index, it.value.person, -it.value.cents) }.toMutableList()
+        val credit = balances.withIndex().filter { it.value.cents > 0 }.map { Triple(it.index, it.value.person, it.value.cents) }.toMutableList()
+        val out = mutableListOf<SplitTransfer>()
+        val pick = compareByDescending<Triple<Int, String, Long>> { it.third }.thenBy { it.first }
+        while (debt.isNotEmpty() && credit.isNotEmpty()) {
+            val d = debt.sortedWith(pick).first()
+            val c = credit.sortedWith(pick).first()
+            val amount = minOf(d.third, c.third)
+            out += SplitTransfer(d.second, c.second, amount)
+            debt.remove(d); credit.remove(c)
+            if (d.third > amount) debt += d.copy(third = d.third - amount)
+            if (c.third > amount) credit += c.copy(third = c.third - amount)
+        }
+        return out
+    }
+
+    /** Lo gastado en total en el grupo. */
+    fun total(expenses: List<SplitExpense>): Long = expenses.filter { it.cents > 0 }.sumOf { it.cents }
+}
+
+// ---------------- Itinerario de viaje ----------------
+
+object Itinerary {
+    private val TIME = Regex("""^([01]?\d|2[0-3])[:.h]([0-5]\d)$""")
+
+    /** «9:30», «09.30» o «9h30» → 09:30. Cualquier otra cosa (o vacío) = sin hora. */
+    fun parseTime(text: String?): java.time.LocalTime? {
+        val m = TIME.find(text?.trim().orEmpty()) ?: return null
+        return java.time.LocalTime.of(m.groupValues[1].toInt(), m.groupValues[2].toInt())
+    }
+
+    /** Agrupa por día (en orden) y, dentro de cada día, por hora; lo que no tiene hora va al final del día. Sin fecha, al final. */
+    fun <T> byDay(items: List<T>, date: (T) -> LocalDate?, time: (T) -> String?): List<Pair<LocalDate?, List<T>>> =
+        items.groupBy(date).toList()
+            .sortedWith(compareBy<Pair<LocalDate?, List<T>>> { it.first ?: LocalDate.MAX })
+            .map { (d, l) -> d to l.sortedWith(compareBy<T> { parseTime(time(it)) == null }.thenBy { parseTime(time(it)) }) }
+
+    /** Número de día dentro del viaje (el de ida es el 1). */
+    fun dayNumber(tripStart: LocalDate?, day: LocalDate?): Int? {
+        if (tripStart == null || day == null || day.isBefore(tripStart)) return null
+        return ChronoUnit.DAYS.between(tripStart, day).toInt() + 1
+    }
+}

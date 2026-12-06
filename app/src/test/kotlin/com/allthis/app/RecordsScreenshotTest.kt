@@ -12,6 +12,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.allthis.core.data.AllThisData
+import com.allthis.core.data.model.EmergencySection
+import com.allthis.core.data.model.LifeRecord
+import com.allthis.core.data.model.RecordKind
 import com.allthis.core.security.UnlockSession
 import com.github.takahirom.roborazzi.captureRoboImage
 import kotlinx.coroutines.runBlocking
@@ -117,5 +120,44 @@ class RecordsScreenshotTest {
         open("Hogar", "Dónde guardé las cosas")
         waitText("Pasaportes (ejemplo)")
         shot("88_donde_guarde")
+    }
+
+    // ---------------- 0.9.19
+    @Test fun despensa() {
+        open("Hogar", "Despensa y caducidades")
+        waitText("Leche (ejemplo)")
+        shot("89_despensa")
+    }
+
+    @Test fun listaDeDeseos() {
+        open("Compras", "Precios y deseos")
+        waitText("Cafetera (ejemplo)")
+        shot("90_lista_deseos")
+    }
+
+    @Test fun fichaDeEmergencia() {
+        // La ficha nunca lleva ejemplos en la app; estos datos ficticios solo existen en esta prueba (isDemo para limpiarlos).
+        runBlocking {
+            listOf(
+                LifeRecord(kind = RecordKind.EMERGENCY, title = "0+", status = EmergencySection.BLOOD.name, isDemo = true),
+                LifeRecord(kind = RecordKind.EMERGENCY, title = "Penicilina", note = "Urticaria", status = EmergencySection.ALLERGY.name, isDemo = true),
+                LifeRecord(kind = RecordKind.EMERGENCY, title = "Asma leve", status = EmergencySection.CONDITION.name, isDemo = true),
+                LifeRecord(kind = RecordKind.EMERGENCY, title = "Salbutamol inhalador", note = "Si hay crisis", status = EmergencySection.MEDICATION.name, isDemo = true),
+                LifeRecord(kind = RecordKind.EMERGENCY, title = "Hermana", person = "Nombre ficticio", place = "600 000 000", status = EmergencySection.CONTACT.name, isDemo = true),
+            ).forEach { data.records.save(it) }
+        }
+        open("Salud", "Ficha de emergencia")
+        waitText("Penicilina")
+        shot("91_ficha_emergencia")
+    }
+
+    @Test fun repartosEntreVarios() {
+        open("Finanzas", "Dinero prestado y gastos compartidos")
+        waitText("Saldo por persona")
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Casa rural (ejemplo)"))
+        compose.waitForIdle()
+        compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.35f) }
+        compose.waitForIdle()
+        shot("92_repartos")
     }
 }

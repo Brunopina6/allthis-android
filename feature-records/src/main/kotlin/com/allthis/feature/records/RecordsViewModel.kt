@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.allthis.core.data.AllThisData
 import com.allthis.core.data.model.CycleDay
 import com.allthis.core.data.model.LifeRecord
+import com.allthis.core.data.model.PantryEnd
 import com.allthis.core.data.model.RecordLog
 import com.allthis.core.organize.CycleForecast
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,6 +41,9 @@ class RecordsViewModel(val moduleId: String, private val data: AllThisData = All
     fun toggleDay(r: LifeRecord, date: LocalDate = today()) = act(null, "No se pudo marcar") { data.records.toggleDay(r.id, date) }
     fun addProgress(r: LifeRecord, delta: Long) = act("Progreso anotado", "No se pudo anotar") { data.records.addProgress(r.id, delta) }
     fun touchContact(r: LifeRecord) = act("Contacto anotado", "No se pudo anotar") { data.records.touchContact(r.id) }
+    // 0.9.19
+    fun finishPantry(r: LifeRecord, end: PantryEnd) = act("Marcado como ${end.label.lowercase()}", "No se pudo cambiar") { data.records.finishPantry(r.id, end) }
+    fun updatePrice(r: LifeRecord, cents: Long) = act("Precio actualizado", "No se pudo guardar") { data.records.updatePrice(r.id, cents) }
 }
 
 /** 0.9.18 · Ciclo menstrual. Datos de salud: solo en el móvil y en las copias cifradas. */

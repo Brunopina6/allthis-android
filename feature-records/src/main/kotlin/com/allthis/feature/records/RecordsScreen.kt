@@ -16,8 +16,10 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.allthis.core.common.modules.ModuleIds
+import com.allthis.core.data.model.EmergencySection
 import com.allthis.core.data.model.GiftStatus
 import com.allthis.core.data.model.LifeRecord
+import com.allthis.core.data.model.PantrySpot
 import com.allthis.core.data.model.PetEventKind
 import com.allthis.core.data.model.RecordKind
 import com.allthis.core.data.model.StorageSpot
@@ -86,6 +88,55 @@ internal object Specs {
         RecordKind.GOAL, "Nuevo objetivo", "Editar objetivo", "Objetivo", "Ahorrar para la bici", goal = true,
         endDateLabel = "Fecha límite", noteLabel = "Plan", notePlaceholder = "Opcional",
     )
+
+    // ---------------- 0.9.19
+    val pantry = EditorSpec(
+        RecordKind.PANTRY, "Nuevo producto", "Editar producto", "Producto", "Leche, yogures, guisantes…",
+        statusLabel = "Dónde está", statusOptions = PantrySpot.entries.map { it.name to it.label }, quantity = true,
+        dateLabel = "Caduca el", notifyLabel = "Avisarme el día antes de que caduque", notifySubtitle = "A las 10:00, si has puesto la fecha",
+        noteLabel = "Nota", notePlaceholder = "Abierto, para la cena del sábado…",
+    )
+    val wish = EditorSpec(
+        RecordKind.WISH, "Nuevo deseo", "Editar deseo", "Qué quieres", "Auriculares, cafetera…",
+        amountLabel = "Precio actual (€)", targetMoneyLabel = "Precio objetivo (€)", amountSection = "Precio",
+        noteLabel = "Tienda o enlace", notePlaceholder = "Dónde lo has visto", noteLines = 1,
+    )
+
+    /** Ficha de emergencia: un formulario por apartado (el apartado no se cambia después). */
+    fun emergency(section: EmergencySection) = when (section) {
+        EmergencySection.BLOOD -> EditorSpec(RecordKind.EMERGENCY, "Grupo sanguíneo", "Editar grupo sanguíneo", "Grupo sanguíneo", "A+, 0−…", fixedStatus = section.name, noteLabel = "Nota")
+        EmergencySection.ALLERGY -> EditorSpec(RecordKind.EMERGENCY, "Nueva alergia", "Editar alergia", "Alergia", "Penicilina, frutos secos…",
+            fixedStatus = section.name, noteLabel = "Reacción", notePlaceholder = "Qué pasa y qué hay que hacer")
+        EmergencySection.CONDITION -> EditorSpec(RecordKind.EMERGENCY, "Nueva enfermedad", "Editar enfermedad", "Enfermedad o condición", "Asma, diabetes…",
+            fixedStatus = section.name, noteLabel = "Detalle", notePlaceholder = "Opcional")
+        EmergencySection.MEDICATION -> EditorSpec(RecordKind.EMERGENCY, "Nueva medicación", "Editar medicación", "Medicamento", "Nombre y dosis",
+            fixedStatus = section.name, noteLabel = "Cuándo se toma", notePlaceholder = "Opcional")
+        EmergencySection.CONTACT -> EditorSpec(RecordKind.EMERGENCY, "Nuevo contacto", "Editar contacto", "Quién es", "Madre, pareja, vecina…",
+            personLabel = "Nombre", personPlaceholder = "Nombre", placeLabel = "Teléfono", placePlaceholder = "600 000 000", fixedStatus = section.name, noteLabel = "Nota")
+        EmergencySection.DOCTOR -> EditorSpec(RecordKind.EMERGENCY, "Nuevo médico", "Editar médico", "Especialidad o centro", "Médico de cabecera, centro de salud…",
+            personLabel = "Nombre", personPlaceholder = "Opcional", placeLabel = "Teléfono", placePlaceholder = "Teléfono", fixedStatus = section.name, noteLabel = "Nota")
+        EmergencySection.OTHER -> EditorSpec(RecordKind.EMERGENCY, "Otro dato", "Editar dato", "Dato", "Donante de órganos, marcapasos…", fixedStatus = section.name, noteLabel = "Detalle")
+    }
+
+    val splitGroup = EditorSpec(
+        RecordKind.SPLIT_GROUP, "Nuevo reparto", "Editar reparto", "Nombre", "Casa rural, piso compartido…", tags = true,
+        tagsLabel = "Participantes", tagsPlaceholder = "Yo, Ana, Luis", tagsSupporting = "Separados por comas. Incluye «Yo» si participas",
+        dateLabel = "Fecha", noteLabel = "Nota", notePlaceholder = "Opcional",
+    )
+
+    /** Gasto de un reparto: quién pagó y entre quién se reparte se eligen de los participantes del grupo. */
+    fun splitExpense(participants: List<String>) = EditorSpec(
+        RecordKind.SPLIT_EXPENSE, "Nuevo gasto", "Editar gasto", "Concepto", "Cena, gasolina, entradas…",
+        personLabel = "Quién pagó", personOptions = participants, amountLabel = "Importe (€)", amountRequired = true,
+        tagOptions = participants, tagsLabel = "Entre quién se reparte", tagsSupporting = "Sin marcar a nadie, se reparte entre todos",
+        dateLabel = "Fecha", dateRequired = true, noteLabel = "Nota", noteLines = 1,
+    )
+
+    val itinerary = EditorSpec(
+        RecordKind.ITINERARY, "Añadir al itinerario", "Editar parada", "Qué", "Vuelo, museo, cena…", time = true,
+        placeLabel = "Lugar", placePlaceholder = "Dirección o sitio", dateLabel = "Día", dateRequired = true,
+        noteLabel = "Nota", notePlaceholder = "Reserva, entradas…", noteLines = 1,
+    )
 }
 
 internal data class ScreenInfo(val title: String, val icon: ImageVector)
@@ -100,12 +151,17 @@ internal fun infoOf(moduleId: String) = when (moduleId) {
     ModuleIds.TRIPS -> ScreenInfo("Viajes", AllThisIcons.Flight)
     ModuleIds.JOURNAL -> ScreenInfo("Diario y recuerdos", AllThisIcons.Journal)
     ModuleIds.GOALS -> ScreenInfo("Objetivos y hábitos", AllThisIcons.Flag)
+    ModuleIds.PANTRY -> ScreenInfo("Despensa y caducidades", AllThisIcons.Cart)
+    ModuleIds.WISHLIST -> ScreenInfo("Lista de deseos", AllThisIcons.Trend)
+    ModuleIds.EMERGENCY -> ScreenInfo("Ficha de emergencia", AllThisIcons.Heart)
     else -> ScreenInfo("Registros", AllThisIcons.List)
 }
 
 /**
  * Pantalla de un nodo de registros personales (0.9.18). [moduleId] es uno de ModuleIds.LENT, WHEREIS, PLANTS, PETS,
- * GIFTS, DEBTS, TRIPS, JOURNAL o GOALS. Lista + formulario en la misma pantalla (el botón Atrás vuelve a la lista).
+ * GIFTS, DEBTS, TRIPS, JOURNAL o GOALS, y desde 0.9.19 PANTRY, WISHLIST o EMERGENCY. Lista + formulario en la misma
+ * pantalla (el botón Atrás vuelve a la lista). Un registro con id 0 es una plantilla para uno nuevo (p. ej. la parada
+ * del itinerario que empieza en el día de ida).
  */
 @Composable
 fun RecordsScreen(moduleId: String, onBack: () -> Unit, vm: RecordsViewModel = viewModel(key = "records-$moduleId") { RecordsViewModel(moduleId) }) {
@@ -118,7 +174,7 @@ fun RecordsScreen(moduleId: String, onBack: () -> Unit, vm: RecordsViewModel = v
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         val e = editing
         if (e != null) {
-            ScreenTopBar(if (e.record == null) e.spec.newTitle else e.spec.editTitle, { editing = null }, icon = info.icon)
+            ScreenTopBar(if (e.record == null || e.record.id == 0L) e.spec.newTitle else e.spec.editTitle, { editing = null }, icon = info.icon)
             RecordEditor(e.spec, e.record, e.parentId, vm.today(), onCancel = { editing = null }, onSave = { vm.save(it) { editing = null } })
         } else {
             ScreenTopBar(info.title, onBack, icon = info.icon)
@@ -133,6 +189,9 @@ fun RecordsScreen(moduleId: String, onBack: () -> Unit, vm: RecordsViewModel = v
                 ModuleIds.TRIPS -> TripsList(vm, open)
                 ModuleIds.JOURNAL -> JournalList(vm, open)
                 ModuleIds.GOALS -> GoalsList(vm, open)
+                ModuleIds.PANTRY -> PantryList(vm, open)
+                ModuleIds.WISHLIST -> WishList(vm, open)
+                ModuleIds.EMERGENCY -> EmergencyCard(vm, open)
             }
         }
     }

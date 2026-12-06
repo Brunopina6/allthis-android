@@ -61,6 +61,10 @@ object ModuleIds {
     const val JOURNAL = "journal"
     const val GOALS = "goals"
     const val CYCLE = "cycle"
+    // 0.9.19: despensa, lista de deseos y ficha de emergencia (también sobre life_records)
+    const val PANTRY = "pantry"
+    const val WISHLIST = "wishlist"
+    const val EMERGENCY = "emergency"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -116,6 +120,10 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.JOURNAL, "NODE-DIA", "Diario y recuerdos", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.GOALS, "NODE-OBJ", "Objetivos y hábitos", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.CYCLE, "NODE-CIC", "Ciclo menstrual", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        // 0.9.19: más registros sobre el mismo modelo (sin cambiar la base de datos)
+        ModuleDescriptor(ModuleIds.PANTRY, "NODE-DES", "Despensa y caducidades", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.WISHLIST, "NODE-PRC", "Lista de deseos con precio objetivo", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.EMERGENCY, "NODE-EME", "Ficha de emergencia", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

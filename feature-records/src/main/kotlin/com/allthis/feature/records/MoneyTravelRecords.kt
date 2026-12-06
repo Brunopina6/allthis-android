@@ -40,6 +40,9 @@ import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.organize.Balances
 import com.allthis.core.organize.DebtEntry
+import com.allthis.core.organize.Itinerary
+import com.allthis.core.organize.SplitExpense
+import com.allthis.core.organize.Splits
 import com.allthis.core.organize.TripState
 import com.allthis.core.organize.Trips
 
@@ -53,7 +56,10 @@ private fun LifeRecord.entry() = DebtEntry(person, amountCents ?: 0, direction !
 internal fun DebtsList(vm: RecordsViewModel, open: OpenEditor) {
     val records by vm.records.collectAsStateWithLifecycle()
     val today = remember { vm.today() }
-    val all = records.orEmpty()
+    // Desde 0.9.19 este nodo también guarda los repartos entre varios (grupos y sus gastos).
+    val all = records.orEmpty().filter { it.kind == RecordKind.DEBT }
+    val groups = records.orEmpty().filter { it.kind == RecordKind.SPLIT_GROUP }.sortedWith(compareByDescending<LifeRecord> { it.date }.thenByDescending { it.id })
+    val expenses = records.orEmpty().filter { it.kind == RecordKind.SPLIT_EXPENSE }.groupBy { it.parentId }
     val pending = all.filter { !it.done }.sortedByDescending { it.date }
     val settled = all.filter { it.done }.sortedByDescending { it.doneAt }
     val balances = Balances.perPerson(all.map { it.entry() })
@@ -63,7 +69,7 @@ internal fun DebtsList(vm: RecordsViewModel, open: OpenEditor) {
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         addButton("Nuevo apunte") { open(Specs.debt, null, null) }
-        if (records != null && all.isEmpty()) item {
+        if (records != null && all.isEmpty() && groups.isEmpty()) item {
             EmptyState(AllThisIcons.Handshake, "Sin cuentas pendientes", "Apunta lo que te deben y lo que debes (una cena, unas entradas) y verás el saldo con cada persona.")
         }
         if (pending.isNotEmpty()) item {
@@ -97,9 +103,92 @@ internal fun DebtsList(vm: RecordsViewModel, open: OpenEditor) {
             SubtleButton(if (showSettled) "Ocultar saldados" else "Saldados · ${settled.size}", { showSettled = !showSettled }, icon = AllThisIcons.History)
         }
         if (showSettled) items(settled, key = { "s-${it.id}" }) { r -> DebtCard(r, today, vm, edit = null, delete = { toDelete = r }) }
-        if (all.isNotEmpty()) item { NoteCard("Estos apuntes son solo tuyos: no se envían a nadie ni se mezclan con los movimientos de Finanzas.") }
+
+        // ---- 0.9.19 · Repartos entre varios
+        item {
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SectionTitle("Repartos entre varios", Modifier.weight(1f))
+                SubtleButton("Nuevo reparto", { open(Specs.splitGroup, LifeRecord(kind = RecordKind.SPLIT_GROUP, title = "", tags = listOf("Yo"), date = today), null) }, icon = AllThisIcons.Add)
+            }
+        }
+        if (records != null && groups.isEmpty()) item {
+            Text("Para un viaje o un piso compartido: apunta quién paga cada gasto y te decimos quién tiene que pagar a quién, con el mínimo de pagos.",
+                style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+        }
+        items(groups, key = { "g-${it.id}" }) { g ->
+            SplitGroupCard(g, expenses[g.id].orEmpty(), today, open, onDelete = { toDelete = it })
+        }
+        if (all.isNotEmpty() || groups.isNotEmpty()) item { NoteCard("Estos apuntes son solo tuyos: no se envían a nadie ni se mezclan con los movimientos de Finanzas.") }
     }
-    toDelete?.let { r -> ConfirmDelete("¿Eliminar «${r.title}»?", "Se borra el apunte y deja de contar en el saldo.", { vm.delete(r) }, { toDelete = null }) }
+    toDelete?.let { r ->
+        when (r.kind) {
+            RecordKind.SPLIT_GROUP -> ConfirmDelete("¿Eliminar el reparto «${r.title}»?", "Se borran el reparto y todos sus gastos.", { vm.delete(r) }, { toDelete = null })
+            RecordKind.SPLIT_EXPENSE -> ConfirmDelete("¿Eliminar «${r.title}»?", "Se quita el gasto y se recalculan los saldos.", { vm.delete(r) }, { toDelete = null })
+            else -> ConfirmDelete("¿Eliminar «${r.title}»?", "Se borra el apunte y deja de contar en el saldo.", { vm.delete(r) }, { toDelete = null })
+        }
+    }
+}
+
+private fun LifeRecord.split() = SplitExpense(person, amountCents ?: 0, tags)
+
+@Composable
+private fun SplitGroupCard(g: LifeRecord, expenses: List<LifeRecord>, today: java.time.LocalDate, open: OpenEditor, onDelete: (LifeRecord) -> Unit) {
+    val sorted = expenses.sortedWith(compareByDescending<LifeRecord> { it.date }.thenByDescending { it.id })
+    val balances = Splits.balances(g.tags, sorted.map { it.split() })
+    val transfers = Splits.settle(balances)
+    val total = Splits.total(sorted.map { it.split() })
+    val people = balances.map { it.person }
+    var showExpenses by rememberSaveable(g.id) { mutableStateOf(false) }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        CardHeader(AllThisIcons.Family, AllThisColors.LavenderContainer, AllThisColors.Lavender, g.title,
+            listOfNotNull(if (people.size == 1) "1 persona" else "${people.size} personas", if (sorted.size == 1) "1 gasto" else "${sorted.size} gastos",
+                if (g.isDemo) "Ejemplo" else null).joinToString(" · ")) {
+            Text(money(total), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Lavender)
+        }
+        if (sorted.isNotEmpty()) {
+            SectionTitle("Saldos", Modifier.padding(top = 10.dp))
+            balances.forEach { b ->
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(b.person, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+                        Text("Pagó ${money(b.paid)} · le toca ${money(b.share)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Text(
+                        when { b.cents > 0 -> "recibe ${money(b.cents)}"; b.cents < 0 -> "pone ${money(-b.cents)}"; else -> "en paz" },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = when { b.cents > 0 -> AllThisColors.SageDeep; b.cents < 0 -> AllThisColors.Pink; else -> AllThisColors.InkSoft },
+                    )
+                }
+            }
+            SectionTitle("Para quedar en paz", Modifier.padding(top = 10.dp))
+            if (transfers.isEmpty()) Text("Todo cuadrado: nadie debe nada.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.SageDeep)
+            transfers.forEach { t ->
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${t.from} → ${t.to}", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                    Text(money(t.cents), style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
+                }
+            }
+        } else Text("Aún no hay gastos. Añade el primero.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
+        if (showExpenses) {
+            SectionTitle("Gastos", Modifier.padding(top = 10.dp))
+            sorted.forEach { e ->
+                Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+                        Text(listOfNotNull("Pagó ${e.person}", if (e.tags.isEmpty()) "entre todos" else "entre ${e.tags.joinToString(", ")}", e.date?.let { dateShort(it, today) })
+                            .joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Text(money(e.amountCents ?: 0), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
+                    IconAction(AllThisIcons.Edit, "Editar ${e.title}") { open(Specs.splitExpense(people), e, g.id) }
+                    IconAction(AllThisIcons.Close, "Quitar ${e.title}") { onDelete(e) }
+                }
+            }
+        }
+        CardActions(g.title, { open(Specs.splitGroup, g, null) }, { onDelete(g) }) {
+            SubtleButton("Añadir gasto", { open(Specs.splitExpense(people), null, g.id) }, icon = AllThisIcons.Add)
+            if (sorted.isNotEmpty()) SubtleButton(if (showExpenses) "Ocultar gastos" else "Ver gastos", { showExpenses = !showExpenses }, icon = AllThisIcons.List)
+        }
+    }
 }
 
 @Composable
@@ -136,6 +225,7 @@ internal fun TripsList(vm: RecordsViewModel, open: OpenEditor) {
     val trips = all.filter { it.kind == RecordKind.TRIP }
         .sortedWith(compareBy<LifeRecord> { order.indexOf(Trips.state(it.date, it.endDate, today)) }.thenBy { it.date ?: java.time.LocalDate.MAX })
     val packing = all.filter { it.kind == RecordKind.PACK_ITEM }.groupBy { it.parentId }
+    val itinerary = all.filter { it.kind == RecordKind.ITINERARY }.groupBy { it.parentId }
     var toDelete by remember { mutableStateOf<LifeRecord?>(null) }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -198,12 +288,43 @@ internal fun TripsList(vm: RecordsViewModel, open: OpenEditor) {
                         }
                     }
                 }
+                // 0.9.19 · Itinerario por días (y por hora dentro de cada día).
+                val stops = itinerary[t.id].orEmpty()
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(AllThisIcons.Route, null, tint = AllThisColors.InkSoft, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (stops.isEmpty()) "Itinerario" else "Itinerario: ${stops.size}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                    SubtleButton("Añadir", {
+                        open(Specs.itinerary, LifeRecord(kind = RecordKind.ITINERARY, parentId = t.id, title = "", date = t.date ?: today, isDemo = t.isDemo), t.id)
+                    }, icon = AllThisIcons.Add)
+                }
+                Itinerary.byDay(stops, { it.date }, { it.unit }).forEach { (day, list) ->
+                    val n = Itinerary.dayNumber(t.date, day)
+                    Text(listOfNotNull(n?.let { "Día $it" }, day?.let { dateShort(it, today) } ?: "Sin día").joinToString(" · "),
+                        style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp))
+                    list.forEach { s ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text(s.unit.ifBlank { "—" }, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Teal,
+                                modifier = Modifier.width(52.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(s.title, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+                                val sub = listOfNotNull(s.place.ifBlank { null }, s.note.ifBlank { null }).joinToString(" · ")
+                                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            }
+                            IconAction(AllThisIcons.Edit, "Editar ${s.title}") { open(Specs.itinerary, s, t.id) }
+                            IconAction(AllThisIcons.Close, "Quitar ${s.title} del itinerario") { toDelete = s }
+                        }
+                    }
+                }
                 CardActions(t.title, { open(Specs.trip, t, null) }, { toDelete = t })
             }
         }
     }
     toDelete?.let { r ->
-        if (r.kind == RecordKind.PACK_ITEM) ConfirmDelete("¿Quitar «${r.title}» del equipaje?", "Se quita de la lista de este viaje.", { vm.delete(r) }, { toDelete = null })
-        else ConfirmDelete("¿Eliminar el viaje a «${r.title}»?", "Se borran el viaje, su equipaje y sus notas.", { vm.delete(r) }, { toDelete = null })
+        when (r.kind) {
+            RecordKind.PACK_ITEM -> ConfirmDelete("¿Quitar «${r.title}» del equipaje?", "Se quita de la lista de este viaje.", { vm.delete(r) }, { toDelete = null })
+            RecordKind.ITINERARY -> ConfirmDelete("¿Quitar «${r.title}» del itinerario?", "Se quita del itinerario de este viaje.", { vm.delete(r) }, { toDelete = null })
+            else -> ConfirmDelete("¿Eliminar el viaje a «${r.title}»?", "Se borran el viaje, su equipaje, su itinerario y sus notas.", { vm.delete(r) }, { toDelete = null })
+        }
     }
 }

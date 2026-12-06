@@ -177,7 +177,8 @@ class RecordNodesTest {
             val n = NodeTree.byId(node)!!
             assertEquals(node, ModuleStatus.IMPLEMENTED, n.status)
             assertEquals(node, module, n.target?.moduleId)
-            assertEquals(node, "0.9.18", n.version)
+            // Dinero prestado (repartos) y viajes (itinerario) cambiaron en 0.9.19.
+            assertEquals(node, if (node == "finance.lent" || node == "travel.trips") "0.9.19" else "0.9.18", n.version)
             assertEquals(node, ":feature-records", ModuleCatalog.byId(module)!!.gradleModule)
             assertTrue(node, n in NodeTree.usableChildren(n.parent!!, emptySet()))
         }
@@ -187,5 +188,37 @@ class RecordNodesTest {
         // El ciclo menstrual cuelga de Salud y se puede proteger con huella (sale en Inicio y no está previsto).
         assertEquals(NodeIds.AREA_HEALTH, NodeTree.byId("health.cycle")!!.parent)
         assertTrue(ModuleCatalog.byId(ModuleIds.CYCLE)!!.showOnHome)
+    }
+
+    @Test fun nodosDe0919ApuntanASuModuloYYaNoEstanPrevistos() {
+        listOf(
+            Triple("home.pantry", ModuleIds.PANTRY, "NODE-DES"),
+            Triple("shopping.prices", ModuleIds.WISHLIST, "NODE-PRC"),
+            Triple("health.emergency", ModuleIds.EMERGENCY, "NODE-EME"),
+        ).forEach { (node, module, code) ->
+            val n = NodeTree.byId(node)!!
+            assertEquals(node, ModuleStatus.IMPLEMENTED, n.status)
+            assertEquals(node, module, n.moduleId)
+            assertEquals(node, module, n.target?.moduleId)
+            assertEquals(node, code, n.code)
+            assertEquals(node, code, ModuleCatalog.byId(module)!!.diagnosticId)
+            assertEquals(node, "0.9.19", n.version)
+            assertEquals(node, ":feature-records", ModuleCatalog.byId(module)!!.gradleModule)
+            assertTrue(node, n in NodeTree.usableChildren(n.parent!!, emptySet()))
+            assertEquals(node, listOf(node), NodeTree.nodesOfModule(module).map { it.id })
+        }
+        assertEquals(NodeIds.AREA_HOME, NodeTree.byId("home.pantry")!!.parent)
+        assertEquals(NodeIds.AREA_SHOPPING, NodeTree.byId("shopping.prices")!!.parent)
+        assertEquals(NodeIds.AREA_HEALTH, NodeTree.byId("health.emergency")!!.parent)
+        // Lo que queda por hacer sigue en «planned»; lo hecho ya no.
+        assertEquals(listOf("Recetas y menú semanal"), NodeTree.byId("home.pantry")!!.planned)
+        assertEquals(listOf("Comparar supermercados"), NodeTree.byId("shopping.prices")!!.planned)
+        assertFalse("Ficha de emergencia" in NodeTree.byId("health.main")!!.planned)
+        assertFalse("Repartos entre varios" in NodeTree.byId("finance.lent")!!.planned)
+        assertTrue("Repartos entre varios" in NodeTree.byId("finance.lent")!!.functions)
+        assertTrue("Itinerario por días" in NodeTree.byId("travel.trips")!!.functions)
+        // Desactivar la ficha de emergencia oculta solo su subnodo.
+        val health = NodeTree.usableChildren(NodeIds.AREA_HEALTH, setOf(ModuleIds.EMERGENCY)).map { it.id }
+        assertFalse("health.emergency" in health); assertTrue("health.cycle" in health)
     }
 }
