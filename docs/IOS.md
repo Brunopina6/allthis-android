@@ -52,6 +52,9 @@ Versión de prueba 0.1, en la rama `ios`. La app de Android no cambia: no depend
 
 ## Pruebas
 
+- **iPhone simulado (GitHub Actions «iOS», trabajo «simulador»):** instala la app en un iPhone 16 Pro Max simulado y, como una persona, crea una nota, crea otra que se guarda sola al deslizar desde el borde, añade y marca una tarea, apunta un gasto con el teclado numérico y lo cierra tocando fuera, cambia a Neón, cierra la app y comprueba que todo sigue al reabrir. Deja 10 capturas en el artefacto «AllThis-ios-simulador».
+- `IosFlowTest` (Windows): 12 pruebas de uso con el mismo código (notas, guardado al volver, borrar con confirmación, tareas, finanzas, tema, espacios, gesto de volver y aviso si los datos no se leen).
+
 - `./gradlew :ios-shared:desktopTest`, en Windows:
   - Importes, fechas y guardado y lectura.
   - Que un archivo ilegible no se borra.
@@ -60,5 +63,5 @@ Versión de prueba 0.1, en la rama `ios`. La app de Android no cambia: no depend
 
 ## Límites conocidos
 
-- **No probado en un iPhone real** hasta que la propietaria la instale.
+- **Probado en un iPhone simulado, no en el iPhone 13 Pro Max real** hasta que se instale con Sideloadly.
 - Los datos aún no se sincronizan con Android.
