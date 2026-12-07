@@ -11,3 +11,6 @@ build/
 *.jks
 *.keystore
 keystore.properties
+
+# IPAs de iPhone descargadas al PC (no se suben)
+/ipa/
