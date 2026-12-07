@@ -5,7 +5,10 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -78,8 +81,7 @@ internal fun CarBluetoothCard(showParking: Boolean, showTrips: Boolean) {
             Text("  Bluetooth del coche", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
         }
         val ok = detection == CarDetection.READY
-        Pill(detection.label, Modifier.padding(top = 8.dp), container = if (ok) AllThisColors.SageContainer else AllThisColors.YellowContainer,
-            content = if (ok) AllThisColors.SageDeep else AllThisColors.Ink, icon = AllThisIcons.Info)
+        Notice(detection.label, ok, Modifier.padding(top = 8.dp))
         if (selected.isNotEmpty()) Text("Coche: " + selected.joinToString(", ") { it.name }, style = MaterialTheme.typography.bodyMedium,
             color = AllThisColors.Ink, modifier = Modifier.padding(top = 8.dp))
         if (detection != CarDetection.NO_BLUETOOTH) SubtleButton(if (selected.isEmpty()) "Elegir el Bluetooth del coche" else "Cambiar el Bluetooth del coche", chooseCar, icon = AllThisIcons.Bluetooth)
@@ -127,6 +129,19 @@ internal fun CarBluetoothCard(showParking: Boolean, showTrips: Boolean) {
         picking = false
         CarBluetooth.setSelected(context, chosen)
         tick++
+    }
+}
+
+/** Aviso de varias líneas (las explicaciones de permisos no caben en una píldora). */
+@Composable
+internal fun Notice(text: String, ok: Boolean, modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(16.dp))
+            .background(if (ok) AllThisColors.SageContainer else AllThisColors.YellowContainer).padding(horizontal = 12.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        androidx.compose.material3.Icon(AllThisIcons.Info, null, tint = if (ok) AllThisColors.SageDeep else AllThisColors.Ink, modifier = Modifier.size(18.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = if (ok) AllThisColors.SageDeep else AllThisColors.Ink, modifier = Modifier.padding(start = 8.dp))
     }
 }
 

@@ -196,9 +196,9 @@ private fun CurrentParking(p: Parking, vm: CarLogViewModel, today: LocalDate, no
             " · " + p.source.label.lowercase(), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         p.position?.let { pos ->
             Text(Coords.display(pos) + (p.accuracyMeters?.let { " · ±$it m" } ?: ""), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
-        } ?: Pill(
+        } ?: Notice(
             if (p.source == ParkingSource.BLUETOOTH) "Sin ubicación: con AllThis cerrada Android no la dio. Si estás junto al coche, toca «Guardar aquí ahora»."
-            else "Sin ubicación", Modifier.padding(top = 6.dp), container = AllThisColors.YellowContainer, content = AllThisColors.Ink, icon = AllThisIcons.LocationOff,
+            else "Sin ubicación", false, Modifier.padding(top = 6.dp),
         )
         if (p.note.isNotBlank()) Text(p.note, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.padding(top = 8.dp))
         p.photo?.let { rel ->
@@ -216,7 +216,9 @@ private fun CurrentParking(p: Parking, vm: CarLogViewModel, today: LocalDate, no
             SubtleButton("Hacer foto", {
                 runCatching { cameraTarget(context) }.onSuccess { cameraUri = it; runCatching { takePhoto.launch(it) }.onFailure { vm.message.value = "No hay cámara disponible" } }
             }, icon = AllThisIcons.Photo)
-            SubtleButton("Galería", { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = AllThisIcons.Image)
+        }
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SubtleButton("Foto de la galería", { pickPhoto.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }, icon = AllThisIcons.Image)
             if (p.photo != null) SubtleButton("Quitar foto", { vm.removePhoto(context, p) }, color = AllThisColors.Danger)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {

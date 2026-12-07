@@ -196,4 +196,24 @@ class RecordsScreenshotTest {
         waitText("Volver a esta semana")
         shot("96_fichaje")
     }
+
+    // 0.9.21 · Mi garaje (pantallas en feature-mobility, datos de ejemplo en RecordsDemo)
+    @Test fun aparcamiento() {
+        open("Mi garaje", "Aparcamiento por Bluetooth")
+        waitText("Plaza del Ejemplo 4 (ejemplo)")
+        waitText("Quedan")
+        shot("97_aparcamiento")
+    }
+
+    @Test fun trayectos() {
+        open("Mi garaje", "Trayectos")
+        waitText("Laborales")
+        // Los ejemplos son de los últimos días: el día 1 del mes, el de ayer cae en el mes anterior.
+        if (java.time.LocalDate.now().dayOfMonth == 1) {
+            compose.onAllNodesWithContentDescription("Mes anterior").onFirst().performClick()
+            compose.waitForIdle()
+        }
+        waitText("Visita a un cliente (ejemplo)")
+        shot("98_trayectos")
+    }
 }
