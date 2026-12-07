@@ -212,3 +212,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Parte | Estado | Notas |
 |---|---|---|
 | AllThis para iPhone 0.2 (`:ios-shared`, `iosApp/`) | 🟡 | Inicio con estilo por tema, Notas, Tareas, Finanzas, icono y transiciones. 6 pruebas, icono y 14 capturas en Windows (`:ios-shared:desktopTest`); compila para iOS arm64 en Windows. IPA sin firmar desde GitHub Actions «iOS». **Sin probar en un iPhone real.** Ver docs/IOS.md |
+
+
+## iOS — ampliación en validación
+- Cuentas atrás, agenda por fecha y compra manual: código y pruebas añadidos, pendientes de ejecutar; no equivalen aún a los módulos completos de Android.

@@ -44,9 +44,16 @@ data class AppData(
     val notes: List<Note> = emptyList(),
     val tasks: List<TaskItem> = emptyList(),
     val movements: List<Movement> = emptyList(),
+    val events: List<CountdownEvent> = emptyList(),
+    val shopping: List<ShoppingItem> = emptyList(),
 )
 
 object Categories {
     val expense = listOf("Comida", "Casa", "Transporte", "Ocio", "Salud", "Ropa", "Regalos", "Otros")
     val income = listOf("Nómina", "Ventas", "Regalos", "Otros")
 }
+
+@Serializable
+data class CountdownEvent(val id: String, val title: String, val start: String, val date: String)
+@Serializable
+data class ShoppingItem(val id: String, val title: String, val quantity: String = "", val done: Boolean = false)

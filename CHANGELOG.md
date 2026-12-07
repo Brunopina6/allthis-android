@@ -1,5 +1,8 @@
 # Changelog
 
+## iPhone — ampliación de Agenda y Compras (en validación)
+- Cuentas atrás por fecha con cápsula, edición y borrado confirmado; próxima fecha en Inicio, agenda de tareas y eventos por día y lista de compra persistente. No incluye todavía avisos, recurrencia ni geovallas. Pendiente de verificar compilación y dispositivo.
+
 ## Sin publicar (rama ios) – App de iPhone 0.2
 - **0.2, aspecto:** Inicio con el estilo de cada tema (adorno, saludo, cápsula de líquido de Android, resumen, hoy, notas y espacios), transiciones, gesto para volver, calendario para fechas, barra de estado según el tema, icono y pantalla de arranque. `themeDecor` pasa a `HomeDecor.kt` (sin cambios en Android) para compartirlo.
 

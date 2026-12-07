@@ -78,6 +78,16 @@ fun HomeScreen(data: AppData, problem: String?, go: (Screen) -> Unit, onToggleTa
         item(key = "greeting") { Greeting() }
         if (problem != null) item(key = "problem") { AllThisCard(Modifier.fillMaxWidth()) { Text(problem, color = AllThisColors.Danger) } }
         item(key = "hero") { TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
+        item(key = "events") {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                SectionTitle("Próximos eventos", "Ver todos") { go(Screen.Countdown) }
+                val next = data.events.filter { it.date >= todayIso }.minByOrNull { it.date }
+                AllThisCard(Modifier.fillMaxWidth(), onClick = { go(Screen.Countdown) }) {
+                    Text(next?.title ?: "Añadir cuenta atrás", color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium)
+                    if (next != null) Text("${remaining(next.date, today)} días · ${Format.date(next.date)}", color = AllThisColors.InkSoft)
+                }
+            }
+        }
         item(key = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat(pending.size.toString(), "Tareas", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f)) { go(Screen.Tasks) }

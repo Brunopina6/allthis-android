@@ -29,6 +29,8 @@ jobs:
         with:
           path: ~/.konan
           key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Pruebas de agenda y compra
+        run: ./gradlew --no-daemon -Pallthis.iosOnly=true :ios-shared:desktopTest --tests com.allthis.ios.OrganizerTest
       - name: Generar el proyecto de Xcode
         run: |
           brew install xcodegen

@@ -57,6 +57,20 @@ class Store(private val fileName: String = FILE) {
     }
     fun deleteMovement(id: String) = update { d -> d.copy(movements = d.movements.filterNot { it.id == id }) }
 
+    fun saveEvent(id: String?, title: String, date: String) = update { d ->
+        require(title.isNotBlank() && Format.parseDate(date) != null)
+        val old = d.events.firstOrNull { it.id == id }
+        val event = CountdownEvent(old?.id ?: newId(), title.trim(), old?.start ?: Format.today().toString(), date)
+        d.copy(events = d.events.filterNot { it.id == event.id } + event)
+    }
+    fun deleteEvent(id: String) = update { d -> d.copy(events = d.events.filterNot { it.id == id }) }
+    fun addShopping(title: String, quantity: String) = update { d ->
+        require(title.isNotBlank())
+        d.copy(shopping = d.shopping + ShoppingItem(newId(), title.trim(), quantity.trim()))
+    }
+    fun toggleShopping(id: String) = update { d -> d.copy(shopping = d.shopping.map { if (it.id == id) it.copy(done = !it.done) else it }) }
+    fun deleteShopping(id: String) = update { d -> d.copy(shopping = d.shopping.filterNot { it.id == id }) }
+
     fun setTheme(key: String) = update { it.copy(themeKey = key) }
 
     companion object {

@@ -65,6 +65,9 @@ import com.allthis.ios.ui.NoteEditScreen
 import com.allthis.ios.ui.NotesScreen
 import com.allthis.ios.ui.SettingsScreen
 import com.allthis.ios.ui.TasksScreen
+import com.allthis.ios.ui.CountdownsScreen
+import com.allthis.ios.ui.ShoppingScreen
+import com.allthis.ios.ui.AgendaScreen
 
 /** Pantallas de la app de iPhone. */
 sealed interface Screen {
@@ -76,12 +79,18 @@ sealed interface Screen {
     data object Tasks : Screen
     data object Finance : Screen
     data object Settings : Screen
+    data object Countdown : Screen
+    data object Shopping : Screen
+    data object Calendar : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
 object IosAvailability {
     val ready: Map<String, Screen> = mapOf(
         "mind.notes" to Screen.Notes,
+        "agenda.countdown" to Screen.Countdown,
+        "agenda.calendar" to Screen.Calendar,
+        "shopping.list" to Screen.Shopping,
         "agenda.reminders" to Screen.Tasks,
         "finance.main" to Screen.Finance,
         "system.settings" to Screen.Settings,
@@ -146,6 +155,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.NoteEdit -> NoteEditScreen(data.notes.firstOrNull { it.id == s.id }, onSave = { t, b -> store.saveNote(s.id, t, b); back() }, onDelete = { s.id?.let(store::deleteNote); back() }, onBack = back)
                         Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
                         Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back)
+                        Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
+                        Screen.Shopping -> ShoppingScreen(data.shopping, store::addShopping, store::toggleShopping, store::deleteShopping, back)
+                        Screen.Calendar -> AgendaScreen(data, back)
                         Screen.Settings -> SettingsScreen(data.themeKey, store::setTheme, back)
                     }
                 }
@@ -178,7 +190,7 @@ private fun NodeRow(node: NodeEntry, onClick: () -> Unit) {
                 if (node.functions.isNotEmpty()) Text(node.functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
             }
             Pill(
-                when { ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
+                when { node.id in setOf("agenda.countdown", "agenda.calendar", "shopping.list") -> "Parcial"; ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
                 container = if (ready) AllThisColors.SageContainer else AllThisColors.SurfaceSubtle,
                 content = if (ready) AllThisColors.SageDeep else AllThisColors.InkSoft,
             )
