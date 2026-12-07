@@ -27,6 +27,6 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 | CleanDroid | 🟡 Primera entrega sin probar en el móvil: análisis en solo lectura, duplicados, grandes, APK, apps con «Acceso de uso», revisión e historial; única acción, la papelera del sistema | docs/herramientas/cleandroid.md |
 | IPTV Analyzer | Implementado (🟡 sin probar en el móvil): `:feature-iptv` + `:core-iptv` | docs/herramientas/iptv.md |
 | Garaje › Aparcamiento por Bluetooth y trayectos | Implementado (sin publicar), sin probar en el móvil | NODE_TREE.md (NODE-APC, NODE-TRY) |
-| Device Tools | Pendiente | docs/herramientas/device-tools.md |
+| Device Tools | 🟡 Primera entrega sin probar con el Ugoos ni con ningún TV: ADB clásico por TCP (dadb 2.0.0, Apache-2.0) autorizado en el TV, mDNS, mando, apps, archivos, captura, reinicio, optimización reversible, monitor y consola de lectura; emparejamiento con código, IA y Ollama previstos | docs/herramientas/device-tools.md |
 | File Finder | Pendiente | docs/herramientas/file-finder.md |
 | CyberLab | Pendiente | docs/herramientas/cyberlab.md |

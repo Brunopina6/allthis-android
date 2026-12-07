@@ -33,6 +33,7 @@ androidxJunit = "1.3.0"
 osmdroid = "6.1.20"
 playServicesLocation = "21.3.0"
 playServicesAuth = "21.4.0"
+dadb = "2.0.0"
 
 [libraries]
 androidx-core-ktx = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
@@ -87,6 +88,8 @@ zxing-core = { module = "com.google.zxing:core", version.ref = "zxing" }
 androidx-biometric = { module = "androidx.biometric:biometric", version.ref = "biometric" }
 androidx-fragment-ktx = { module = "androidx.fragment:fragment-ktx", version.ref = "fragment" }
 androidx-appcompat = { module = "androidx.appcompat:appcompat", version.ref = "appcompat" }
+# Cliente ADB en Kotlin (Apache-2.0, mobile.dev). Solo conexión TCP clásica con clave RSA; sin emparejamiento TLS.
+dadb = { module = "dev.mobile:dadb", version.ref = "dadb" }
 # build-logic
 android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }

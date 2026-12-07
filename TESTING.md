@@ -48,6 +48,9 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-iptv` M3uParserTest, SecretsAndOcrTest, UrlPolicyTest, StreamCheckerFakeTest, StreamCheckerLocalServerTest, ChannelQueryTest | 38 | IPTV Analyzer: M3U correcto, corrupto, truncado, BOM/CRLF, atributos raros, 100.000 entradas, duplicados, OCR imperfecto, secretos fuera de toString/textos, anti-SSRF (privadas, loopback, file:/ftp:, redirecciones), HEAD→GET con Range, reintentos, 4 a la vez, cancelación; servidor local del JDK (200, 404, redirección, tiempo agotado). Sin Internet |
 | `core-common` IptvNodeTest | 1 | `tools.iptv` implementado con su módulo y lo previsto aparte |
 | `app` IptvScreenshotTest | 1 | lista sintética sin contraseñas en pantalla (capturas 100–101) |
+| `core-devicetools` CommandBuilderTest + LanAddressTest + ParsersTest + AdbKeysAndDevicesTest + MiniJsonTest + DebloatTest | 31 | Device Tools: comandos solo de la lista blanca y sin inyección de shell (`;`, `&&`, `|`, `` ` ``, `$()`, comillas, saltos de línea), IP privadas sí y públicas no, analizadores de `pm list`/`getprop`/`dumpsys`/`df`/`/proc` con salidas sintéticas, clave en formato de adbd y huella, ningún protegido como candidato, desconocido nunca se desactiva, plan, verificación, parada en el primer error y restauración con un ejecutor ADB falso (`./gradlew :core-devicetools:test`) |
+| `core-common` DeviceToolsNodeTest | 1 | Device Tools implementado, emparejamiento TLS, IA y Ollama previstos, sin permisos de ejecución |
+| `app` DeviceToolsScreenshotTest | 1 | Device Tools sin equipos (captura 101) |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

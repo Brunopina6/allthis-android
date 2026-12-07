@@ -43,6 +43,8 @@
 | feature-cleandroid (NODE-CLN) | Feature | CleanDroid: análisis en solo lectura (espacio, categorías, apps con «Acceso de uso», grandes, APK, duplicados), revisión a mano e historial; única acción, la papelera del sistema. Depende de core-cleandroid, nunca de otro feature | Implementado (sin dispositivo) |
 | core-iptv (NODE-IPT) | JVM | IPTV Analyzer: lector M3U/M3U8 tolerante con límites, URL de texto/OCR, duplicados, credenciales enmascaradas, anti-SSRF y diagnóstico con HttpURLConnection (HEAD/GET con Range, 4 a la vez, 3 redirecciones, cancelación) | Implementado y probado |
 | feature-iptv (NODE-IPT) | Feature | Herramientas › IPTV Analyzer: importar (pegar, SAF, «Abrir con»/«Compartir» M3U, OCR), vista previa, listas cifradas en `filesDir/iptv/`, diagnóstico de listas autorizadas, favoritos, historial y exportación M3U con `IptvFileProvider`. Depende de core-iptv y core-scan, nunca de otro feature | Implementado (sin dispositivo) |
+| core-devicetools (NODE-DEV) | JVM | Device Tools: comandos ADB en lista blanca con argumentos validados, IP privada, analizadores de salidas, clave ADB (formato de adbd y huella), catálogo de optimización, protegidos, plan, ejecución verificada e historial | Implementado y probado |
+| feature-devicetools (NODE-DEV) | Feature | Device Tools: TV y TV Box por ADB clásico (dadb 2.0.0, Apache-2.0) con autorización en el TV; mDNS, mando, apps, archivos, captura, reinicio, optimización reversible, monitor y consola de lectura. Depende de core-devicetools, nunca de otro feature | Implementado (sin dispositivo) |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Nodos principales en Inicio (0.7.1)

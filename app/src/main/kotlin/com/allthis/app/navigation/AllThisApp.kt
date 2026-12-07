@@ -163,6 +163,7 @@ object Routes {
     // 0.9.21: Mi garaje › aparcamiento y trayectos (feature-mobility)
     const val PARKING = "parking"
     const val DRIVES = "drives"
+    const val DEVICETOOLS = "devicetools"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -296,6 +297,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.IPTV -> nav.navigate(Routes.IPTV)
             ModuleIds.PARKING -> nav.navigate(Routes.PARKING)
             ModuleIds.DRIVES -> nav.navigate(Routes.DRIVES)
+            ModuleIds.DEVICETOOLS -> nav.navigate(Routes.DEVICETOOLS)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -473,6 +475,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.CLEANDROID) { Guard(ModuleIds.CLEANDROID) { com.allthis.feature.cleandroid.CleanDroidScreen(onBack = back) } }
             composable(Routes.PARKING) { Guard(ModuleIds.PARKING) { com.allthis.feature.mobility.ParkingScreen(onBack = back) } }
             composable(Routes.DRIVES) { Guard(ModuleIds.DRIVES) { com.allthis.feature.mobility.DrivesScreen(onBack = back) } }
+            composable(Routes.DEVICETOOLS) { Guard(ModuleIds.DEVICETOOLS) { com.allthis.feature.devicetools.DeviceToolsScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

@@ -247,8 +247,6 @@ object NodeTree {
         // Ampliación (docs/HERRAMIENTAS.md): cinco módulos de dominio; cada uno pasa a implementado solo cuando funciona de verdad.
         sub("tools.cyberlab", "NODE-CYB", "CyberLab", NodeIds.AREA_TOOLS, P,
             planned = listOf("Redes y dispositivos de tu red", "Protección y análisis de archivos", "Auditoría de equipos autorizados", "Informes")),
-        sub("tools.device", "NODE-DEV", "Device Tools (TV y TV Box)", NodeIds.AREA_TOOLS, P,
-            planned = listOf("Conexión ADB autorizada", "Mando y aplicaciones", "Optimización reversible", "Monitorización")),
         sub("tools.iptv", "NODE-IPT", "IPTV Analyzer", NodeIds.AREA_TOOLS, I,
             listOf(
                 "Importar M3U/M3U8: pegar, abrir archivo, compartir desde otra app y foto con OCR", "Vista previa y corrección antes de guardar",
@@ -257,6 +255,11 @@ object NodeTree {
             ),
             listOf("Guía de programación (EPG)", "Recibir texto compartido directamente", "Copia de seguridad de las listas"),
             ModuleIds.IPTV, NodeTarget(ModuleIds.IPTV), ":feature-iptv", "0.9.21", listOf("system.scan")),
+        // Device Tools: ADB clásico por TCP (adb tcpip 5555) con autorización en la pantalla del TV. Sin probar con el Ugoos.
+        sub("tools.device", "NODE-DEV", "Device Tools (TV y TV Box)", NodeIds.AREA_TOOLS, I,
+            listOf("ADB autorizado en el TV y mDNS", "Mando, apps y archivos", "Captura y reinicio", "Optimización reversible", "Monitor y consola de lectura"),
+            listOf("Emparejamiento con código", "Asistente con IA y Ollama", "Complemento separado"),
+            ModuleIds.DEVICETOOLS, NodeTarget(ModuleIds.DEVICETOOLS), ":feature-devicetools", "0.9.21"),
         sub("tools.finder", "NODE-FND", "File Finder", NodeIds.AREA_TOOLS, P,
             planned = listOf("Fuentes y búsqueda", "Versiones y seguimiento", "Descargas verificadas")),
         // CleanDroid: solo análisis en lectura; la única acción es la papelera del SISTEMA (Android 11+, con su confirmación).

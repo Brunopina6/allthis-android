@@ -120,6 +120,7 @@ internal fun nodeStyle(id: String): TileStyle {
         "tools.nfc" -> s(AllThisIcons.Link, c.SageContainer, c.Sage)
         "tools.cleandroid" -> s(AllThisIcons.CleanDroid, c.SageContainer, c.SageDark)
         "tools.iptv" -> s(Icons.Outlined.LiveTv, c.BlueContainer, c.Blue)
+        "tools.device" -> s(AllThisIcons.Tv, c.BlueContainer, c.Blue)
         "area.automations", "auto.rules" -> s(AllThisIcons.Bolt, c.YellowContainer, c.Yellow)
         "auto.places" -> s(AllThisIcons.Place, c.TealContainer, c.Teal)
         "area.ai", "ai.assistant" -> s(AllThisIcons.AI, c.LavenderContainer, c.Lavender)

@@ -76,6 +76,7 @@ object ModuleIds {
     // 0.9.21: Mi garaje › aparcamiento por Bluetooth y trayectos (sobre life_records; pantallas en feature-mobility)
     const val PARKING = "parking"
     const val DRIVES = "drives"
+    const val DEVICETOOLS = "devicetools"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -146,6 +147,8 @@ object ModuleCatalog {
         // 0.9.21: Mi garaje (mismo modelo life_records; pantallas en feature-mobility, Bluetooth y ubicación en core-location)
         ModuleDescriptor(ModuleIds.PARKING, "NODE-APC", "Aparcamiento por Bluetooth", ":feature-mobility", 11, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS, ModuleIds.PLACES)),
         ModuleDescriptor(ModuleIds.DRIVES, "NODE-TRY", "Trayectos", ":feature-mobility", 11, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.PLACES)),
+        // Ampliación de Herramientas: Device Tools (TV y TV Box por ADB autorizado en la pantalla del equipo).
+        ModuleDescriptor(ModuleIds.DEVICETOOLS, "NODE-DEV", "Device Tools (TV y TV Box)", ":feature-devicetools", 11, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }
