@@ -86,6 +86,10 @@ expect object BackupFiles {
     fun pickText(onPicked: (String?) -> Unit)
     /** [onPicked] recibe el texto del archivo elegido, o null si se cancela o no se puede leer. */
     fun pick(onPicked: (String?) -> Unit)
+    /** Elegir cualquier archivo y leerlo entero (copias .allthis de Android). */
+    fun pickBytes(onPicked: (ByteArray?) -> Unit)
+    /** Compartir un texto (traducción, resultado…) con la hoja de iOS. */
+    fun shareText(text: String)
 }
 
 /** Face ID, Touch ID o el código del iPhone. */

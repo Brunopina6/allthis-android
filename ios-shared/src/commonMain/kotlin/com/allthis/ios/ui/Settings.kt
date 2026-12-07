@@ -117,6 +117,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }, modifier = Modifier.fillMaxWidth().testTag("importar"))
                 }
             }
+            item { AndroidImportCard(store) { message = it } }
             message?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-ajustes")) { Text(m, color = AllThisColors.Ink) } } }
             item { Section("Tema") }
             items(AppThemes.all, key = { it.key }) { t ->

@@ -1,0 +1,478 @@
+package com.allthis.ios.data
+
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.longOrNull
+
+/**
+ * Pasa una copia `.allthis` de AllThis para Android a los datos del iPhone.
+ *
+ * - Lee el `data.json` de la copia (todas las tablas de Android) y coloca cada cosa en su sección del iPhone.
+ * - Los identificadores son `a-<tabla>-<id>`: importar la misma copia dos veces no duplica nada, y nunca se borra lo que ya hay.
+ * - Los datos de ejemplo de Android (`isDemo`) no se importan.
+ * - Los archivos (escaneos, PDF, fotos, notas de voz) se devuelven aparte para guardarlos en la carpeta de la app.
+ */
+object AndroidImport {
+    class Result(val data: AppData, val files: List<Pair<String, ByteArray>>, val counts: Map<String, Int>, val appVersion: String) {
+        /** «12 notas, 30 tareas…» para mostrar antes de añadir nada. */
+        val summary: String get() = counts.filterValues { it > 0 }.entries.joinToString(", ") { "${it.value} ${it.key}" }.ifBlank { "nada" }
+    }
+
+    /** Descifra, descomprime y convierte. Lanza [AndroidImportException] con un mensaje para el usuario. */
+    fun read(bytes: ByteArray, password: String, newPath: (String) -> String = { "android/$it" }): Result {
+        val zip = SecureStreamReader.decrypt(bytes, password)
+        val entries = Zip.entries(zip)
+        val dataEntry = entries.firstOrNull { it.name == "data.json" } ?: throw AndroidImportException("La copia no tiene datos (falta data.json).")
+        val manifest = entries.firstOrNull { it.name == "manifest.json" }?.let { runCatching { Json.parseToJsonElement(Zip.read(zip, it).decodeToString()).jsonObject }.getOrNull() }
+        val format = manifest?.get("format")?.jsonPrimitive?.longOrNull ?: 1
+        if (format > 2) throw AndroidImportException("La copia es de una versión más nueva de AllThis para Android.")
+        val tables = parseTables(Zip.read(zip, dataEntry).decodeToString())
+        val fileBytes: (String) -> ByteArray? = { rel -> entries.firstOrNull { it.name == "files/$rel" }?.let { Zip.read(zip, it) } }
+        return Converter(tables, fileBytes, newPath).run(manifest?.get("appVersion")?.jsonPrimitive?.contentOrNull.orEmpty())
+    }
+
+    /** Fila de una tabla de Android: acceso por nombre de columna. */
+    class Row(private val cols: Map<String, Int>, private val values: List<JsonElement>) {
+        private fun v(c: String): JsonElement? = cols[c]?.let { values.getOrNull(it) }
+        fun s(c: String): String = str(v(c)).orEmpty()
+        fun so(c: String): String? = str(v(c))?.takeIf { it.isNotBlank() }
+        fun l(c: String): Long? = (v(c) as? JsonPrimitive)?.let { it.longOrNull ?: it.doubleOrNull?.toLong() }
+        fun d(c: String): Double? = (v(c) as? JsonPrimitive)?.doubleOrNull
+        fun b(c: String): Boolean = (v(c) as? JsonPrimitive)?.let { it.longOrNull?.let { n -> n != 0L } ?: it.booleanOrNull } ?: false
+        val id: Long get() = l("id") ?: 0
+
+        private fun str(e: JsonElement?): String? = when (e) {
+            null, JsonNull -> null
+            is JsonPrimitive -> e.contentOrNull
+            // Campo protegido en Android: va descifrado dentro de la copia (que está cifrada entera).
+            is JsonObject -> (e["sec"] as? JsonPrimitive)?.contentOrNull
+            else -> null
+        }
+    }
+
+    fun parseTables(text: String): Map<String, List<Row>> {
+        val root = Json.parseToJsonElement(text).jsonObject
+        return root["tables"]?.jsonArray.orEmpty().associate { t ->
+            val o = t.jsonObject
+            val cols = o["columns"]?.jsonArray.orEmpty().mapIndexed { i, c -> c.jsonPrimitive.content to i }.toMap()
+            val rows = o["rows"]?.jsonArray.orEmpty().map { r -> Row(cols, (r as? JsonArray).orEmpty()) }
+            o["name"]!!.jsonPrimitive.content to rows.filterNot { it.b("isDemo") }
+        }
+    }
+
+    private class Converter(val t: Map<String, List<Row>>, val fileBytes: (String) -> ByteArray?, val newPath: (String) -> String) {
+        val records = mutableListOf<Rec>()
+        val counts = linkedMapOf<String, Int>()
+        fun rows(table: String) = t[table].orEmpty()
+        fun count(label: String, n: Int) { if (n > 0) counts[label] = (counts[label] ?: 0) + n }
+        fun rec(table: String, id: Long, kind: String, title: String, f: Rec.() -> Rec = { this }, created: Long = 0): Rec =
+            Rec(id = "a-$table-$id", kind = kind, title = title.ifBlank { "Sin título" }, createdAt = created).f()
+
+        fun run(appVersion: String): Result {
+            val notes = rows("notes").map { r ->
+                val tags = r.s("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                val extra = listOfNotNull(r.so("folder")?.let { "Carpeta: $it" }, tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" })
+                Note("a-notes-${r.id}", r.s("title"), (listOf(r.s("body")) + extra).filter { it.isNotBlank() }.joinToString("\n\n"),
+                    pinned = r.b("pinned"), createdAt = r.l("createdAt") ?: 0, updatedAt = r.l("updatedAt") ?: 0)
+            }
+            count("notas", notes.size)
+
+            // Tareas del usuario (las que crean otros módulos para avisar, como caducidades, se generan solas en el iPhone).
+            val tasks = rows("tasks").filter { it.so("ownerModule") == null }.map { r ->
+                TaskItem("a-tasks-${r.id}", r.s("title") + (r.so("notes")?.let { " — ${it.lineSequence().first()}" } ?: ""),
+                    due = r.l("dueAt")?.let(::day), done = r.b("done"), createdAt = r.l("createdAt") ?: 0, doneAt = r.l("doneAt"))
+            }
+            count("tareas", tasks.size)
+
+            val events = rows("events").map { r ->
+                CountdownEvent("a-events-${r.id}", r.s("title"), start = day(r.l("startAt") ?: r.l("createdAt") ?: 0), date = day(r.l("targetAt") ?: 0))
+            }
+            count("cuentas atrás", events.size)
+
+            val catName = rows("fin_categories").associate { it.s("key") to it.s("name") }
+            val movements = rows("fin_transactions").filter { it.s("status") !in setOf("CANCELLED", "DUPLICATE") && it.s("type") != "TRANSFER" }.map { r ->
+                val income = r.s("type") == "INCOME" || r.s("type") == "REFUND"
+                Movement("a-fin_transactions-${r.id}", kotlin.math.abs(r.l("amountCents") ?: 0), income,
+                    category = catName[r.s("categoryKey")] ?: "Otros",
+                    note = listOf(r.s("merchant"), r.s("note")).filter { it.isNotBlank() }.joinToString(" · "),
+                    date = day(r.l("occurredAt") ?: 0), createdAt = r.l("createdAt") ?: 0)
+            }
+            count("movimientos", movements.size)
+
+            val shopping = rows("shopping_items").filterNot { it.b("archived") }.map { r ->
+                ShoppingItem("a-shopping_items-${r.id}", r.s("name"), r.s("quantity"), done = r.b("purchased"))
+            }
+            count("productos de la compra", shopping.size)
+
+            // Los lugares llegan sin avisos activados: se activan en el iPhone si se quieren.
+            val places = rows("places").map { r ->
+                Place("a-places-${r.id}", r.s("name"), r.d("latitude") ?: 0.0, r.d("longitude") ?: 0.0, (r.l("radiusMeters") ?: 150).toInt(),
+                    onArrive = false, onLeave = false, enabled = false)
+            }
+            count("lugares", places.size)
+
+            val qr = rows("qr_history").map { r ->
+                QrItem("a-qr_history-${r.id}", r.s("raw"), if (r.s("source") == "GENERATED" || r.s("source") == "CREATED") "creado" else "leído",
+                    r.l("createdAt") ?: 0, r.b("favorite"))
+            }
+            count("códigos QR", qr.size)
+
+            val timers = rows("tool_timers").map { r ->
+                val secs = (r.l("durationSec") ?: 0).toInt().coerceAtLeast(1)
+                TimerItem("a-tool_timers-${r.id}", r.s("label").ifBlank { "Temporizador" }, secs)
+            }
+            count("temporizadores", timers.size)
+
+            val (clock, weekly) = lifeRecords()
+            agenda(); finance(catName); work(); garage(); home(); family(); health(); documents(); inbox(); cycle()
+
+            val files = storedFiles()
+            count("archivos", files.first.size)
+            return Result(
+                AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, records = records,
+                    clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places),
+                files.second, counts, appVersion,
+            )
+        }
+
+        // ---- life_records (registros personales de Android) ----
+        fun lifeRecords(): Pair<List<ClockEntry>, Double?> {
+            val all = rows("life_records")
+            val logs = rows("life_record_logs").groupBy { it.l("recordId") }
+            fun hist(r: Row) = logs[r.id].orEmpty().map { it.s("date") }.filter { it.isNotBlank() }.distinct().sorted()
+            val children = all.filter { it.l("parentId") != null }.groupBy { it.l("parentId") }
+            fun kids(r: Row, kind: String) = children[r.id].orEmpty().filter { it.s("kind") == kind }
+            val clock = mutableListOf<ClockEntry>()
+            var weekly: Double? = null
+            var n = 0
+            for (r in all.filter { it.l("parentId") == null }) {
+                val c = r.l("createdAt") ?: 0
+                val amount = r.l("amountCents")
+                val made: Rec? = when (r.s("kind")) {
+                    "LENT" -> rec("life_records", r.id, "lent", r.s("title"), { copy(person = r.s("person"), date = r.so("date"), endDate = r.so("endDate"), note = r.s("note"), done = r.b("done"), doneAt = r.so("doneAt")) }, c)
+                    "STORED" -> rec("life_records", r.id, "stored", r.s("title"), { copy(place = r.s("place"), tags = tags(r.s("tags")), note = r.s("note")) }, c)
+                    "PLANT" -> rec("life_records", r.id, "plant", r.s("title"), { copy(place = r.s("place"), everyDays = r.l("everyDays")?.toInt(), date = r.so("date") ?: hist(r).lastOrNull(), note = r.s("note"), history = hist(r)) }, c)
+                    "PET" -> rec("life_records", r.id, "pet", r.s("title"), {
+                        copy(status = r.s("status"), date = r.so("date"), person = r.s("person"),
+                            note = lines(r.s("note"), kids(r, "PET_EVENT").sortedBy { it.s("date") }.map { e -> listOfNotNull(e.so("date")?.let(Format::date), e.s("title"), e.so("note")).joinToString(" · ") }))
+                    }, c)
+                    "GIFT_PERSON" -> {
+                        for (g in kids(r, "GIFT_IDEA")) {
+                            records += rec("life_records", g.id, "gift", g.s("title"), { copy(person = r.s("title"), status = if (g.b("done")) "Comprado" else "Idea", amountCents = g.l("amountCents"), note = g.s("note")) }, g.l("createdAt") ?: 0)
+                            n++
+                        }
+                        rec("life_records", r.id, "person", r.s("title"), { copy(status = if (r.so("date") != null) "Cumpleaños" else "Otro", date = r.so("date"), note = r.s("note")) }, c)
+                    }
+                    "DEBT" -> rec("life_records", r.id, "debt", r.s("title"), { copy(person = r.s("person"), status = if (r.s("direction") == "I_OWE") "Le debo" else "Me debe", amountCents = amount, date = r.so("date"), endDate = r.so("endDate"), note = r.s("note"), done = r.b("done"), doneAt = r.so("doneAt")) }, c)
+                    "SPLIT_GROUP" -> rec("life_records", r.id, "debt", r.s("title"), {
+                        copy(person = r.s("tags"), status = "Me debe", note = lines("Gastos compartidos (de Android)", kids(r, "SPLIT_EXPENSE").sortedBy { it.s("date") }.map { e ->
+                            listOfNotNull(e.so("date")?.let(Format::date), e.s("title"), e.l("amountCents")?.let(Format::money), e.so("person")?.let { "pagó $it" }).joinToString(" · ")
+                        }))
+                    }, c)
+                    "TRIP" -> rec("life_records", r.id, "trip", r.s("title"), {
+                        copy(date = r.so("date"), endDate = r.so("endDate"), amountCents = amount, place = r.s("place"),
+                            note = lines(r.s("note"),
+                                kids(r, "PACK_ITEM").map { p -> (if (p.b("done")) "☑ " else "☐ ") + p.s("title") } +
+                                    kids(r, "ITINERARY").sortedBy { it.s("date") + it.s("unit") }.map { i -> listOfNotNull(i.so("date")?.let(Format::date), i.so("unit"), i.s("title"), i.so("place")).joinToString(" · ") }))
+                    }, c)
+                    "JOURNAL" -> rec("life_records", r.id, "journal", r.s("title"), { copy(date = r.so("date") ?: day(c), status = r.s("status"), note = r.s("note")) }, c)
+                    "HABIT" -> rec("life_records", r.id, "habit", r.s("title"), { copy(note = r.s("note"), history = hist(r)) }, c)
+                    "GOAL" -> rec("life_records", r.id, "goal", r.s("title"), { copy(number = r.l("progress")?.toDouble(), target = r.l("target")?.toDouble(), unit = r.s("unit"), date = r.so("date"), note = r.s("note"), done = r.b("done")) }, c)
+                    "PANTRY" -> rec("life_records", r.id, "pantry", r.s("title"), {
+                        copy(status = mapOf("FRIDGE" to "Nevera", "FREEZER" to "Congelador", "PANTRY" to "Despensa")[r.s("status")] ?: "Despensa",
+                            number = r.l("progress")?.toDouble(), unit = r.s("unit"), endDate = r.so("date"), done = r.b("done"))
+                    }, c)
+                    "WISH" -> rec("life_records", r.id, "wish", r.s("title"), { copy(place = r.s("note"), amountCents = amount, target = r.l("target")?.let { it / 100.0 }, done = r.b("done")) }, c)
+                    "EMERGENCY" -> rec("life_records", r.id, "emergency", r.s("title"), {
+                        copy(status = mapOf("BLOOD" to "Grupo sanguíneo", "ALLERGY" to "Alergia", "CONDITION" to "Enfermedad", "MEDICATION" to "Medicación",
+                            "CONTACT" to "Contacto de emergencia", "DOCTOR" to "Médico")[r.s("status")] ?: "Seguro médico",
+                            place = r.s("place"), person = r.s("person"), note = r.s("note"))
+                    }, c)
+                    "RECIPE" -> rec("life_records", r.id, "recipe", r.s("title"), { copy(number = r.l("progress")?.toDouble(), target = r.l("target")?.toDouble(), place = r.s("place"), note = r.s("note"), tags = tags(r.s("tags"))) }, c)
+                    "MEAL" -> rec("life_records", r.id, "meal", r.s("title"), { copy(date = r.so("date"), status = if (r.s("status") == "DINNER") "Cena" else "Comida") }, c)
+                    "SUPPLY" -> {
+                        val type = mapOf("POWER" to "Luz", "WATER" to "Agua")[r.s("status")] ?: "Gas"
+                        val price = r.l("target")?.let { it / 1_000_000.0 }
+                        val readings = kids(r, "SUPPLY_READING").sortedBy { it.s("date") }
+                        for (x in readings) {
+                            records += rec("life_records", x.id, "supply", r.s("title").ifBlank { type }, { copy(status = type, date = x.so("date"), number = x.l("progress")?.let { it / 1000.0 }, target = price, amountCents = amount, note = lines(x.s("note"), listOfNotNull(r.so("person")))) }, x.l("createdAt") ?: 0)
+                            n++
+                        }
+                        if (readings.isEmpty()) rec("life_records", r.id, "supply", r.s("title").ifBlank { type }, { copy(status = type, target = price, amountCents = amount, note = lines(r.s("note"), listOfNotNull(r.so("person")))) }, c) else null
+                    }
+                    "CLOCK_ENTRY" -> {
+                        val start = r.l("target")
+                        if (start != null) {
+                            val pauses = kids(r, "CLOCK_PAUSE").sumOf { p -> val a = p.l("target"); val b = p.l("progress"); if (a != null && b != null) (b - a) / 60_000 else 0 }
+                            clock += ClockEntry("a-life_records-${r.id}", start, r.l("progress"), pauses.toInt(), r.s("note"))
+                        }
+                        null
+                    }
+                    "CLOCK_SETTINGS" -> { r.l("target")?.let { weekly = it / 60.0 }; null }
+                    "PARKING" -> rec("life_records", r.id, "parking", r.s("title").ifBlank { "Aparcamiento" }, {
+                        val ll = r.s("place").split(',').mapNotNull { it.trim().toDoubleOrNull() }
+                        copy(place = r.s("note"), date = r.so("date"), endDate = r.l("progress")?.let(::day), note = r.s("unit").lineSequence().firstOrNull().orEmpty(),
+                            done = r.b("done"), lat = ll.getOrNull(0), lon = ll.getOrNull(1))
+                    }, c)
+                    "DRIVE" -> rec("life_records", r.id, "drive", r.s("title"), { copy(date = r.so("date"), number = r.l("progress")?.let { it / 1000.0 }, status = r.s("status"), person = r.s("person"), note = r.s("note")) }, c)
+                    "DRIVE_SETTINGS", "PET_EVENT", "GIFT_IDEA", "PACK_ITEM", "ITINERARY", "SUPPLY_READING", "SPLIT_EXPENSE", "CLOCK_PAUSE" -> null
+                    // Tipos que el iPhone no conoce: a la bandeja, para no perder nada.
+                    else -> rec("life_records", r.id, "inbox", r.s("title"), { copy(note = lines(r.s("note"), listOfNotNull(r.so("place"), r.so("person"), r.so("date")))) }, c)
+                }
+                if (made != null) { records += made; n++ }
+            }
+            count("registros", n)
+            count("fichajes", clock.size)
+            return clock to weekly
+        }
+
+        // ---- Agenda: última vez, gestiones y rutinas ----
+        fun agenda() {
+            val ltLogs = rows("last_time_logs").groupBy { it.l("itemId") }
+            val lt = rows("last_time_items").filterNot { it.b("archived") }.map { r ->
+                val h = ltLogs[r.id].orEmpty().map { it.s("date") }.filter { it.isNotBlank() }.distinct().sorted()
+                rec("last_time_items", r.id, "lasttime", r.s("title"), { copy(date = r.so("lastDone") ?: h.lastOrNull(), everyDays = everyDays(r.so("every")), note = r.s("note"), history = h) }, r.l("createdAt") ?: 0)
+            }
+            val erLogs = rows("errand_logs").groupBy { it.l("errandId") }
+            val er = rows("errands").map { r ->
+                val st = r.s("status")
+                rec("errands", r.id, "errand", r.s("title"), {
+                    copy(status = mapOf("PENDING" to "Pendiente", "PREPARING" to "Pendiente", "SUBMITTED" to "En trámite", "IN_PROGRESS" to "En trámite", "WAITING" to "Esperando respuesta", "RESOLVED" to "Resuelta", "CANCELLED" to "Resuelta")[st] ?: "Pendiente",
+                        date = r.so("deadline") ?: r.so("nextActionDate"), person = r.s("contact"), place = listOf(r.s("organism"), r.s("fileNumber")).filter { it.isNotBlank() }.joinToString(" · "),
+                        note = lines(listOf(r.s("nextAction"), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"), erLogs[r.id].orEmpty().sortedBy { it.l("at") }.map { "${day(it.l("at") ?: 0).let(Format::date)}: ${it.s("text")}" }),
+                        done = st == "RESOLVED" || st == "CANCELLED")
+                }, r.l("createdAt") ?: 0)
+            }
+            val steps = rows("routine_steps").groupBy { it.l("routineId") }
+            val runs = rows("routine_runs").groupBy { it.l("routineId") }
+            val rt = rows("routines").filter { it.b("active") || !t.containsKey("routines") }.map { r ->
+                rec("routines", r.id, "routine", r.s("name"), {
+                    copy(status = mapOf("MORNING" to "Mañana", "NIGHT" to "Noche", "WORK" to "Trabajo", "CLEANING" to "Limpieza", "STUDY" to "Estudio", "SPORT" to "Deporte")[r.s("kind")] ?: "Otra",
+                        note = steps[r.id].orEmpty().sortedBy { it.l("sortOrder") }.joinToString("\n") { it.s("title") },
+                        history = runs[r.id].orEmpty().filter { it.l("completedAt") != null }.map { it.s("date") }.distinct().sorted())
+                }, r.l("createdAt") ?: 0)
+            }
+            records += lt + er + rt
+            count("actividades de «última vez»", lt.size); count("gestiones", er.size); count("rutinas", rt.size)
+        }
+
+        // ---- Finanzas: suscripciones, préstamos y presupuestos ----
+        fun finance(catName: Map<String, String>) {
+            val subs = rows("fin_subscriptions").filter { it.s("status") !in setOf("CANCELLED", "ENDED") }.map { r ->
+                rec("fin_subscriptions", r.id, "subscription", r.s("name"), {
+                    copy(amountCents = r.l("amountCents"), status = when (r.s("period")) { "YEARLY", "ANNUAL" -> "Año"; "WEEKLY" -> "Semana"; else -> "Mes" }, date = r.so("nextCharge"), note = r.s("note"))
+                }, r.l("createdAt") ?: 0)
+            }
+            val loans = rows("fin_loans").filter { it.b("active") }.map { r ->
+                rec("fin_loans", r.id, "debt", r.s("name"), {
+                    copy(person = r.s("lender"), status = "Le debo", amountCents = r.l("principalCents"), date = r.so("firstPayment"),
+                        note = lines(r.s("note"), listOfNotNull(r.l("termMonths")?.let { "Plazo: $it meses" }, r.l("ratePpm")?.let { "Interés: ${(it / 10_000.0)} %" })))
+                }, r.l("createdAt") ?: 0)
+            }
+            val budgets = rows("fin_budgets").filter { it.b("active") && it.so("categoryKey") != null }.map { r ->
+                rec("fin_budgets", r.id, "budget", catName[r.s("categoryKey")] ?: r.s("categoryKey"), { copy(amountCents = r.l("limitCents")) }, r.l("createdAt") ?: 0)
+            }
+            records += subs + loans + budgets
+            count("suscripciones", subs.size); count("préstamos", loans.size); count("presupuestos", budgets.size)
+        }
+
+        // ---- Trabajo: días y turnos, horas extra, nóminas y ausencias ----
+        fun work() {
+            val types = rows("work_shift_types").associateBy { it.id }
+            val days = rows("work_days").map { r ->
+                val type = r.l("shiftTypeId")?.let { types[it] }
+                val start = r.l("startMinute") ?: type?.l("startMinute"); val end = r.l("endMinute") ?: type?.l("endMinute")
+                val brk = r.l("breakMinutes") ?: type?.l("breakMinutes") ?: 0
+                val hours = if (start != null && end != null) ((if (end >= start) end - start else end + 1440 - start) - brk) / 60.0 else null
+                rec("work_days", r.id, "shift", r.s("date"), {
+                    copy(date = r.so("date"), status = when (r.s("kind")) { "OFF" -> "Libre"; "VACATION" -> "Vacaciones"; "HOLIDAY", "HOLIDAY_WORKED" -> "Festivo"; "ABSENCE" -> "Baja"; else -> type?.s("name")?.takeIf { it in listOf("Mañana", "Tarde", "Noche", "Partido") } ?: "Mañana" },
+                        number = hours, note = lines(r.s("note"), listOfNotNull(type?.so("name")?.let { "Turno: $it" })))
+                })
+            }
+            val extra = rows("work_overtime").map { r ->
+                rec("work_overtime", r.id, "shift", r.s("date"), { copy(date = r.so("date"), status = "Mañana", target = (r.l("minutes") ?: 0) / 60.0, note = lines(r.s("note"), listOf("Horas extra"))) }, r.l("createdAt") ?: 0)
+            }
+            val pays = rows("work_payslips").map { r ->
+                val y = r.l("year") ?: 0; val m = r.l("month") ?: 1
+                rec("work_payslips", r.id, "payslip", "${MONTHS.getOrElse((m - 1).toInt()) { "Mes $m" }} $y", {
+                    copy(amountCents = r.l("netCents"), target = r.l("grossCents")?.let { it / 100.0 }, date = "$y-${m.toString().padStart(2, '0')}-01", note = lines(r.s("note"), listOfNotNull(r.so("company"))))
+                }, r.l("createdAt") ?: 0)
+            }
+            val abs = rows("work_absences").map { r ->
+                rec("work_absences", r.id, "shift", r.s("startDate"), {
+                    copy(date = r.so("startDate"), status = if (r.s("reason").contains("VACATION")) "Vacaciones" else "Baja",
+                        note = lines(listOf(r.s("customReason"), r.s("notes")).filter { it.isNotBlank() }.joinToString("\n"), listOfNotNull(r.so("endDate")?.let { "Hasta el ${Format.date(it)}" })))
+                }, r.l("createdAt") ?: 0)
+            }
+            records += days + extra + pays + abs
+            count("días de trabajo", days.size + extra.size + abs.size); count("nóminas", pays.size)
+        }
+
+        // ---- Garaje: vehículos y su historial ----
+        fun garage() {
+            val vehicles = rows("vehicles").filterNot { it.b("archived") }
+            val names = vehicles.associate { it.id to it.s("name").ifBlank { listOf(it.s("make"), it.s("model")).filter { s -> s.isNotBlank() }.joinToString(" ") } }
+            val logs = rows("vehicle_logs")
+            val v = vehicles.map { r ->
+                val others = logs.filter { it.l("vehicleId") == r.id && !isFuel(it) }.sortedBy { it.s("date") }
+                    .map { listOfNotNull(Format.date(it.s("date")), it.s("title").ifBlank { it.s("kind") }, it.l("odometerKm")?.let { k -> "$k km" }, it.l("amountCents")?.let(Format::money)).joinToString(" · ") }
+                rec("vehicles", r.id, "vehicle", names[r.id].orEmpty(), {
+                    copy(place = r.s("plate"), number = r.l("odometerKm")?.toDouble(), date = r.so("itvDue"), endDate = r.so("insuranceRenewal"),
+                        note = lines(listOf(r.s("note"), listOf(r.s("insurer"), r.s("policyNumber")).filter { it.isNotBlank() }.joinToString(" · ")).filter { it.isNotBlank() }.joinToString("\n"), others))
+                }, r.l("createdAt") ?: 0)
+            }
+            val fuel = logs.filter(::isFuel).map { r ->
+                rec("vehicle_logs", r.id, "refuel", r.s("title").ifBlank { "Repostaje" }, {
+                    copy(date = r.so("date"), number = r.l("quantityMilli")?.let { it / 1000.0 }, amountCents = r.l("amountCents"), target = r.l("odometerKm")?.toDouble(),
+                        place = r.s("placeName"), person = names[r.l("vehicleId")].orEmpty())
+                }, r.l("createdAt") ?: 0)
+            }
+            records += v + fuel
+            count("vehículos", v.size); count("repostajes", fuel.size)
+        }
+
+        fun isFuel(r: Row) = r.s("kind").let { it.contains("FUEL") || it.contains("CHARGE") || it == "REFUEL" }
+
+        // ---- Hogar: inventario, mantenimiento y pedidos ----
+        fun home() {
+            val maint = rows("home_maintenance").groupBy { it.l("itemId") }
+            val items = rows("home_items").filterNot { it.b("archived") }.map { r ->
+                val m = maint[r.id].orEmpty().firstOrNull()
+                val warranty = r.so("purchaseDate")?.let { d -> r.l("warrantyMonths")?.let { plusMonths(d, it.toInt()) } }
+                rec("home_items", r.id, "inventory", r.s("name"), {
+                    copy(place = r.s("room"), amountCents = r.l("priceCents"), endDate = warranty, date = m?.so("lastDone"), everyDays = m?.l("intervalMonths")?.let { (it * 30).toInt() },
+                        note = listOf(listOf(r.s("brand"), r.s("model")).filter { it.isNotBlank() }.joinToString(" "), r.so("serialNumber")?.let { "N.º de serie: $it" }.orEmpty(), r.so("store")?.let { "Tienda: $it" }.orEmpty(), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"))
+                }, r.l("createdAt") ?: 0)
+            }
+            // Mantenimientos sin objeto: como «última vez» con su frecuencia.
+            val loose = maint[null].orEmpty().map { r ->
+                rec("home_maintenance", r.id, "lasttime", r.s("title"), { copy(date = r.so("lastDone"), everyDays = (r.l("intervalMonths") ?: 0).toInt().takeIf { it > 0 }?.times(30), note = lines(r.s("note"), listOfNotNull(r.so("provider")))) }, r.l("createdAt") ?: 0)
+            }
+            val orders = rows("orders").filter { it.s("status") != "CANCELLED" }.map { r ->
+                val st = r.s("status")
+                rec("orders", r.id, "order", r.s("product"), {
+                    copy(place = r.s("store"), amountCents = r.l("amountCents"), status = when (st) { "DELIVERED" -> "Recibido"; "RETURNED" -> "Devuelto"; else -> "Pedido" },
+                        date = (r.so("deliveredDate") ?: r.so("orderDate"))?.let { d -> r.l("returnDays")?.let { plusDays(d, it.toInt()) } },
+                        endDate = (r.so("deliveredDate") ?: r.so("orderDate"))?.let { d -> r.l("warrantyMonths")?.let { plusMonths(d, it.toInt()) } },
+                        note = listOfNotNull(r.so("orderNumber")?.let { "Pedido $it" }, r.so("carrier"), r.so("trackingNumber")?.let { "Seguimiento $it" }, r.so("trackingUrl"), r.so("note")).joinToString("\n"),
+                        done = st == "RETURNED" || st == "DELIVERED")
+                }, r.l("createdAt") ?: 0)
+            }
+            records += items + loose + orders
+            count("objetos del inventario", items.size); count("mantenimientos", loose.size); count("pedidos", orders.size)
+        }
+
+        // ---- Familia: fechas y contactos ----
+        fun family() {
+            var people = 0; var contacts = 0
+            for (r in rows("family_members")) {
+                if (r.so("birthDate") != null) {
+                    records += rec("family_members", r.id, "person", r.s("name"), { copy(status = "Cumpleaños", date = r.so("birthDate"), note = r.s("relation")) }, r.l("createdAt") ?: 0); people++
+                }
+                if (r.so("phone") != null || r.so("email") != null || r.so("birthDate") == null) {
+                    records += Rec("a-family_contact-${r.id}", "contact", r.s("name").ifBlank { "Sin nombre" }, place = r.s("phone"), person = r.s("email"),
+                        status = "Familia", note = lines(r.s("note"), listOfNotNull(r.so("relation"))), createdAt = r.l("createdAt") ?: 0); contacts++
+                }
+            }
+            count("fechas de personas", people); count("contactos", contacts)
+        }
+
+        // ---- Salud: medicación, citas e historial ----
+        fun health() {
+            val meds = rows("health_meds").map { r ->
+                rec("health_meds", r.id, "med", r.s("name"), {
+                    copy(place = listOf(r.s("dose"), r.s("times").replace(",", ", ")).filter { it.isNotBlank() }.joinToString(" · "), date = r.so("startDate"), endDate = r.so("endDate"),
+                        note = listOf(r.s("instructions"), r.so("prescribedBy")?.let { "Recetado por $it" }.orEmpty(), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"))
+                }, r.l("createdAt") ?: 0)
+            }
+            val apps = rows("health_appointments").map { r ->
+                val at = r.l("at") ?: 0
+                rec("health_appointments", r.id, "appointment", r.s("title"), { copy(date = day(at), place = listOf(r.s("place"), Time.hhmm(at)).filter { it.isNotBlank() }.joinToString(" · "), person = r.s("professional"), note = r.s("note")) }, r.l("createdAt") ?: 0)
+            }
+            val hist = rows("health_records").map { r ->
+                rec("health_records", r.id, "document", r.s("title"), { copy(status = "Salud", note = lines(r.s("note"), listOfNotNull(r.so("date")?.let { "Fecha: ${Format.date(it)}" }, r.so("kind")))) }, r.l("createdAt") ?: 0)
+            }
+            records += meds + apps + hist
+            count("medicamentos", meds.size); count("citas médicas", apps.size); count("informes de salud", hist.size)
+        }
+
+        // ---- Documentos (la ficha; el archivo va en storedFiles) ----
+        fun documents() {
+            val docs = rows("documents").map { r ->
+                rec("documents", r.id, "document", r.s("title"), {
+                    copy(status = mapOf("IDENTITY" to "Identidad", "ID" to "Identidad", "VEHICLE" to "Coche", "CAR" to "Coche", "HOME" to "Casa", "HEALTH" to "Salud", "WORK" to "Trabajo", "BANK" to "Banco", "FINANCE" to "Banco", "INSURANCE" to "Seguros")[r.s("category")] ?: "Otros",
+                        endDate = r.l("expiresAt")?.let(::day), tags = tags(r.s("tags")),
+                        note = listOf(r.s("description"), r.s("linkUrl"), r.l("fileId")?.let { "Archivo en «Escanear a PDF»" }.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"))
+                }, r.l("createdAt") ?: 0)
+            }
+            records += docs
+            count("documentos", docs.size)
+        }
+
+        fun inbox() {
+            val items = rows("inbox_items").filter { it.s("status") !in setOf("DONE", "ORGANIZED", "ARCHIVED", "DISCARDED") }.map { r ->
+                rec("inbox_items", r.id, "inbox", r.s("text").lineSequence().first(), { copy(note = r.s("text").lines().drop(1).joinToString("\n").trim()) }, r.l("createdAt") ?: 0)
+            }
+            records += items
+            count("ideas de la bandeja", items.size)
+        }
+
+        /** Ciclo: cada racha de días con regla pasa a ser un inicio de regla con su duración. */
+        fun cycle() {
+            val flowDays = rows("cycle_days").filter { it.s("flow").let { f -> f.isNotBlank() && f != "NONE" } }.mapNotNull { r -> runCatching { LocalDate.parse(r.s("date")) }.getOrNull()?.let { it to r } }.sortedBy { it.first }
+            var start: Pair<LocalDate, Row>? = null; var prev: LocalDate? = null; var len = 0; var made = 0
+            fun close() { start?.let { (d, r) -> records += Rec("a-cycle_days-${r.id}", "period", "Regla", date = d.toString(), number = len.toDouble(), createdAt = r.l("createdAt") ?: 0); made++ } }
+            for ((d, r) in flowDays) {
+                if (prev != null && d == prev.plus(1, DateTimeUnit.DAY)) len++ else { close(); start = d to r; len = 1 }
+                prev = d
+            }
+            close()
+            count("ciclos", made)
+        }
+
+        /** Archivos guardados en Android: PDF y escaneos, imágenes y audio. */
+        fun storedFiles(): Pair<List<StoredFile>, List<Pair<String, ByteArray>>> {
+            val docTitle = rows("documents").filter { it.l("fileId") != null }.associate { it.l("fileId") to it.s("title") }
+            val list = mutableListOf<StoredFile>(); val bytes = mutableListOf<Pair<String, ByteArray>>()
+            for (r in rows("stored_files")) {
+                val rel = r.s("relativePath")
+                val data = fileBytes(rel) ?: continue
+                val mime = r.s("mimeType")
+                val name = r.s("originalName").ifBlank { rel.substringAfterLast('/') }
+                val ext = name.substringAfterLast('.', "").lowercase().ifBlank { if (mime == "application/pdf") "pdf" else if (mime.startsWith("image/")) "jpg" else "bin" }
+                val kind = when { mime == "application/pdf" || ext == "pdf" -> FileKind.PDF; mime.startsWith("audio/") -> FileKind.VOICE; mime.startsWith("image/") -> FileKind.IMAGE; else -> FileKind.OTHER }
+                val path = newPath("${r.id}.$ext")
+                list += StoredFile("a-stored_files-${r.id}", kind, docTitle[r.id] ?: name.substringBeforeLast('.'), path, r.l("createdAt") ?: 0)
+                bytes += path to data
+            }
+            return list to bytes
+        }
+    }
+
+    private val MONTHS = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+    private fun day(ms: Long): String = Time.local(ms).date.toString()
+    private fun tags(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    private fun lines(first: String, rest: List<String>) = (listOf(first) + rest).filter { it.isNotBlank() }.joinToString("\n")
+    private fun plusDays(d: String, n: Int) = runCatching { LocalDate.parse(d).plus(n, DateTimeUnit.DAY).toString() }.getOrNull()
+    private fun plusMonths(d: String, n: Int) = runCatching { LocalDate.parse(d).plus(n, DateTimeUnit.MONTH).toString() }.getOrNull()
+
+    /** «Cada» de Android, guardado como «3:MONTHS», en días. */
+    fun everyDays(s: String?): Int? {
+        val (a, u) = s?.split(':')?.takeIf { it.size == 2 } ?: return null
+        val n = a.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return n * when (u.trim()) { "DAYS" -> 1; "WEEKS" -> 7; "MONTHS" -> 30; "YEARS" -> 365; else -> return null }
+    }
+}

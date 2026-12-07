@@ -93,9 +93,34 @@ actual object BackupFiles {
         top()?.presentViewController(sheet, animated = true, completion = null)
     }
 
+    actual fun shareText(text: String) {
+        top()?.presentViewController(UIActivityViewController(activityItems = listOf(text), applicationActivities = null), animated = true, completion = null)
+    }
+
     actual fun pickText(onPicked: (String?) -> Unit) = present(listOf(platform.UniformTypeIdentifiers.UTTypePlainText, platform.UniformTypeIdentifiers.UTTypeData), onPicked)
 
     actual fun pick(onPicked: (String?) -> Unit) = present(listOf(UTTypeJSON), onPicked)
+
+    actual fun pickBytes(onPicked: (ByteArray?) -> Unit) {
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(platform.UniformTypeIdentifiers.UTTypeData), asCopy = true)
+        val d = BytesDelegate { b -> bytesDelegate = null; onPicked(b) }
+        bytesDelegate = d
+        picker.delegate = d
+        top()?.presentViewController(picker, animated = true, completion = null)
+    }
+    private var bytesDelegate: BytesDelegate? = null
+
+    private class BytesDelegate(private val done: (ByteArray?) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+        override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+            val url = didPickDocumentsAtURLs.firstOrNull() as? NSURL
+            val scoped = url?.startAccessingSecurityScopedResource() == true
+            val data = url?.let { platform.Foundation.NSData.create(contentsOfURL = it) }
+            if (scoped) url?.stopAccessingSecurityScopedResource()
+            done(data?.toByteArray())
+        }
+
+        override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = done(null)
+    }
 
     private fun present(types: List<*>, onPicked: (String?) -> Unit) {
         val picker = UIDocumentPickerViewController(forOpeningContentTypes = types, asCopy = true)

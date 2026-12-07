@@ -195,6 +195,27 @@ class Store(private val fileName: String = FILE) {
      */
     fun importJson(text: String): String {
         val other = try { json.decodeFromString(AppData.serializer(), text) } catch (e: Exception) { return "Ese archivo no es una copia de AllThis para iPhone. No se ha cambiado nada." }
+        // La copia JSON del iPhone no lleva los archivos (se comparten uno a uno): solo se añaden los datos.
+        val added = mergeIn(other.copy(files = emptyList()))
+        return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."
+    }
+
+    /**
+     * Añade los datos de una copia de Android ya leída ([AndroidImport.read]): primero guarda sus archivos en la carpeta de la app y
+     * solo anota los que se han guardado bien. Importarla otra vez no duplica nada.
+     */
+    fun importAndroid(r: AndroidImport.Result): String {
+        val bytes = r.files.toMap()
+        val saved = r.data.files.filter { f -> bytes[f.path]?.let { Device.writeBytes(f.path, it) } == true }
+        val lost = r.data.files.size - saved.size
+        val added = mergeIn(r.data.copy(files = saved))
+        if (data.value.weeklyHours == 40.0 && r.data.weeklyHours != 40.0) update { it.copy(weeklyHours = r.data.weeklyHours) }
+        val head = if (added == 0) "Ya estaba todo: la copia de Android no tenía nada nuevo." else "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada."
+        return head + if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else ""
+    }
+
+    /** Añade lo que no esté ya (por identificador). Nunca borra ni cambia lo que hay. Devuelve cuántos elementos se añadieron. */
+    fun mergeIn(other: AppData): Int {
         var added = 0
         update { d ->
             fun <T> merge(mine: List<T>, theirs: List<T>, id: (T) -> String): List<T> {
@@ -214,10 +235,12 @@ class Store(private val fileName: String = FILE) {
                 playlists = merge(d.playlists, other.playlists) { it.id },
                 qr = merge(d.qr, other.qr) { it.id },
                 places = merge(d.places, other.places) { it.id },
+                timers = merge(d.timers, other.timers) { it.id },
+                files = merge(d.files, other.files) { it.id },
                 finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
             )
         }
-        return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."
+        return added
     }
 
     companion object {

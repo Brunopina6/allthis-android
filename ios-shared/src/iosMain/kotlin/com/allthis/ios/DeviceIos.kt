@@ -261,4 +261,7 @@ actual object Device {
     }
 
     actual fun delete(path: String) { fm.removeItemAtPath(abs(path), error = null) }
+
+    actual fun writeBytes(path: String, bytes: ByteArray): Boolean =
+        bytes.toNSData().writeToURL(url(path), options = platform.Foundation.NSDataWritingAtomic or platform.Foundation.NSDataWritingFileProtectionComplete, error = null)
 }

@@ -14,6 +14,10 @@ actual object BackupFiles {
     actual fun share(fileName: String, text: String) { lastShared = fileName to text }
     actual fun pick(onPicked: (String?) -> Unit) = onPicked(toPick)
     actual fun pickText(onPicked: (String?) -> Unit) = onPicked(toPick)
+    var bytesToPick: ByteArray? = null
+    actual fun pickBytes(onPicked: (ByteArray?) -> Unit) = onPicked(bytesToPick)
+    var sharedText: String? = null
+    actual fun shareText(text: String) { sharedText = text }
 }
 
 actual object Net {
@@ -91,6 +95,8 @@ actual object Device {
     actual fun fileSize(path: String): Long? = 2048
     actual fun share(path: String) { shared = path }
     actual fun delete(path: String) { deleted += path }
+    val written = mutableMapOf<String, ByteArray>()
+    actual fun writeBytes(path: String, bytes: ByteArray): Boolean { written[path] = bytes; return true }
 }
 
 actual object Biometrics {
@@ -101,4 +107,18 @@ actual object Biometrics {
     actual fun authenticate(reason: String, onResult: (Boolean) -> Unit) { asked++; onResult(succeed) }
     var background: (() -> Unit)? = null
     actual fun onBackground(f: () -> Unit): () -> Unit { background = f; return { background = null } }
+}
+
+actual object Translator {
+    /** En las pruebas: qué devuelve la traducción (null = falla con [error]). */
+    var answer: ((String, String?, String) -> String?)? = { text, _, to -> "[$to] $text" }
+    var error = "No se pudo traducir."
+    var detected: String? = "es"
+    val calls = mutableListOf<Triple<String, String?, String>>()
+    actual fun translate(text: String, from: String?, to: String, onResult: (String?, String?) -> Unit) {
+        calls += Triple(text, from, to)
+        val r = answer?.invoke(text, from, to)
+        onResult(r, if (r == null) error else null)
+    }
+    actual fun detect(text: String): String? = detected
 }

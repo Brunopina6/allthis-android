@@ -16,7 +16,7 @@ data class StoredFile(
     val text: String = "",
 )
 
-object FileKind { const val VOICE = "voz"; const val SCAN = "escaneo"; const val PDF = "pdf" }
+object FileKind { const val VOICE = "voz"; const val SCAN = "escaneo"; const val PDF = "pdf"; const val IMAGE = "imagen"; const val OTHER = "archivo" }
 
 /** Funciones del teléfono que trabajan con archivos (micrófono, cámara de documentos, PDF, fotos). */
 expect object Device {
@@ -49,6 +49,8 @@ expect object Device {
     /** Compartir (ruta relativa a documentos o absoluta). */
     fun share(path: String)
     fun delete(path: String)
+    /** Guarda bytes en [path] (relativo a la carpeta de la app), creando las carpetas. Escritura atómica y protegida por iOS. */
+    fun writeBytes(path: String, bytes: ByteArray): Boolean
 }
 
 /** Páginas escritas como «1-3, 5, 8-9». Null si hay algo mal o fuera de 1..[max]. */

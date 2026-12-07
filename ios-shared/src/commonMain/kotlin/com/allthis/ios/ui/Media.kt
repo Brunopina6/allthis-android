@@ -159,7 +159,7 @@ fun ScannerScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 Text("Usa el escáner de iOS: recorta y endereza solo. Varias páginas van al mismo PDF.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
             msg?.let { item { Text(it, color = AllThisColors.Danger) } }
-            val scans = data.files.filter { it.kind == FileKind.SCAN || it.kind == FileKind.PDF }
+            val scans = data.files.filter { it.kind == FileKind.SCAN || it.kind == FileKind.PDF || it.kind == FileKind.IMAGE || it.kind == FileKind.OTHER }
             if (scans.isEmpty()) item { EmptyState(AllThisIcons.Search, "Sin escaneos", "Escanea recibos, contratos o apuntes y compártelos como PDF.") }
             items(scans, key = { it.id }) { f -> FileRow(f, store) }
         }

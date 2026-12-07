@@ -1,0 +1,108 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.data.Clipboard
+import com.allthis.ios.data.Languages
+import com.allthis.ios.data.Translator
+
+/** Traductor con la traducción de Apple, en el propio iPhone. */
+@Composable
+fun TranslateScreen(onBack: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var from by remember { mutableStateOf<String?>(null) }
+    var to by remember { mutableStateOf("en") }
+    var result by remember { mutableStateOf<String?>(null) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var picking by remember { mutableStateOf<String?>(null) }
+    val detected = if (from == null && text.isNotBlank()) Translator.detect(text) else null
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Traductor", onBack, icon = AllThisIcons.Translate)
+        val p = picking
+        if (p != null) {
+            LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item { Text(if (p == "from") "Traducir desde" else "Traducir a", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink) }
+                if (p == "from") item {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("idioma-auto"), onClick = { from = null; picking = null }) { Text("Detectar automáticamente", color = AllThisColors.Ink) }
+                }
+                items(Languages.all, key = { it.first }) { (code, name) ->
+                    AllThisCard(Modifier.fillMaxWidth().testTag("idioma-$code"), onClick = {
+                        if (p == "from") from = code else to = code
+                        result = null; picking = null
+                    }) { Text(name, color = AllThisColors.Ink) }
+                }
+            }
+            return@Column
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SubtleButton(from?.let(Languages::name) ?: (detected?.let { "Detectado: ${Languages.name(it)}" } ?: "Automático"), { picking = "from" }, Modifier.weight(1f).testTag("desde"))
+                    SubtleButton("⇄", {
+                        val src = from ?: detected
+                        if (src != null) { from = to; to = src; result?.let { text = it }; result = null }
+                    }, Modifier.semantics { contentDescription = "Intercambiar idiomas" })
+                    SubtleButton(Languages.name(to), { picking = "to" }, Modifier.weight(1f).testTag("hacia"))
+                }
+            }
+            item {
+                AllThisTextField(text, { text = it; result = null; msg = null }, "Texto", Modifier.fillMaxWidth().testTag("texto-traducir"), singleLine = false, minLines = 4)
+            }
+            item {
+                PrimaryButton(if (busy) "Traduciendo…" else "Traducir", {
+                    if (busy || text.isBlank()) return@PrimaryButton
+                    if ((from ?: detected) == to) { msg = "El texto ya está en ${Languages.name(to)}."; return@PrimaryButton }
+                    busy = true; msg = null
+                    Translator.translate(text.trim(), from, to) { r, err -> busy = false; result = r; msg = err }
+                }, Modifier.fillMaxWidth().testTag("traducir"))
+            }
+            msg?.let { m -> item { Text(m, color = AllThisColors.InkSoft, modifier = Modifier.testTag("mensaje-traductor")) } }
+            result?.let { r ->
+                item {
+                    AllThisCard(Modifier.fillMaxWidth()) {
+                        SelectionContainer { Text(r, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.testTag("traduccion").semantics { contentDescription = "Traducción" }) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SubtleButton("Copiar", { Clipboard.copy(r); msg = "Traducción copiada" }, icon = AllThisIcons.Copy)
+                            SubtleButton("Compartir", { com.allthis.ios.data.BackupFiles.shareText(r) }, icon = AllThisIcons.Share)
+                        }
+                    }
+                }
+            }
+            item {
+                Text(
+                    "La traducción la hace el iPhone. La primera vez, iOS pide descargar cada idioma; después funciona sin Internet y el texto no sale del teléfono.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
+                )
+            }
+        }
+    }
+}
