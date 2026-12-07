@@ -55,6 +55,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.ui.input.pointer.PointerEventPass
+import kotlin.math.abs
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalFocusManager
@@ -120,10 +126,13 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
     val focus = LocalFocusManager.current
     val go: (Screen) -> Unit = { focus.clearFocus(); stack.add(it) }
+    var lastBack by remember { mutableStateOf(0L) }
     val back: () -> Unit = { focus.clearFocus(); if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez.
+    val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
     ApplySystemBars(ThemeState.current.isDark)
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
-    BackHandler(enabled = stack.size > 1, onBack = back)
+    BackHandler(enabled = stack.size > 1, onBack = gestureBack)
 
     AllThisTheme {
         val theme = ThemeState.current
@@ -132,6 +141,27 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 .background(Brush.verticalGradient(listOf(theme.background, theme.backgroundAlt)))
                 // Tocar fuera de un campo cierra el teclado (el numérico de iPhone no tiene tecla para cerrarlo).
                 .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
+                // Deslizar desde el borde izquierdo para volver (también si iOS no entrega su propio gesto).
+                // Se mide desde donde se apoya el dedo y solo se observa (no se roba el toque a lo de debajo).
+                .pointerInput(Unit) {
+                    val edge = 30.dp.toPx()
+                    val swipe = 80.dp.toPx()
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                        if (down.position.x > edge) return@awaitEachGesture
+                        var dx = 0f
+                        var dy = 0f
+                        while (true) {
+                            val change = awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull { it.id == down.id } ?: break
+                            dx = change.position.x - down.position.x
+                            dy = change.position.y - down.position.y
+                            if (!change.pressed) {
+                                if (dx > swipe && dx > 2 * abs(dy)) gestureBack()
+                                break
+                            }
+                        }
+                    }
+                }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         ) {
             AnimatedContent(

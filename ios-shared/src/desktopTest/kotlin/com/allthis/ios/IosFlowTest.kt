@@ -11,6 +11,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Store
@@ -180,6 +184,23 @@ class IosFlowTest {
         rule.onNodeWithContentDescription("Volver").performClick()
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Nueva nota").assertExists()
+    }
+
+    @Test fun deslizarDesdeElBordeVuelveYGuardaLaNota() {
+        val store = abrir()
+        rule.onNodeWithContentDescription("Nueva nota").performClick()
+        rule.onNodeWithTag("nota-titulo").performTextInput("Por gesto")
+        rule.onRoot().performTouchInput { swipe(Offset(4f, centerY), Offset(width * 0.85f, centerY), 300) }
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Nueva nota").assertExists()
+        assertEquals("Por gesto", store.data.value.notes.single().title)
+        // Deslizar lejos del borde no vuelve atrás.
+        rule.onNodeWithTag("ir-notas").performClick()
+        rule.onRoot().performTouchInput { swipe(Offset(width * 0.4f, centerY), Offset(width * 0.95f, centerY), 300) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Por gesto").assertExists()
+        rule.onNodeWithContentDescription("Nueva nota").assertExists() // el + de la lista de notas
+        rule.onNodeWithContentDescription("Volver").assertExists()
     }
 
     @Test fun avisoSiLosDatosNoSeLeen() {
