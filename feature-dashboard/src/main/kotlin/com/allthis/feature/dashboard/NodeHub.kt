@@ -82,7 +82,7 @@ internal fun nodeStyle(id: String): TileStyle {
         "garage.fuel" -> s(AllThisIcons.Fuel, c.SageContainer, c.Sage)
         "garage.charge" -> s(AllThisIcons.Charger, c.TealContainer, c.Teal)
         "garage.calculator" -> s(AllThisIcons.Calculator, c.YellowContainer, c.Yellow)
-        "garage.parking" -> s(AllThisIcons.Place, c.PinkContainer, c.Pink)
+        "garage.parking" -> s(AllThisIcons.Parking, c.PinkContainer, c.Pink)
         "garage.trips" -> s(AllThisIcons.Route, c.LavenderContainer, c.Lavender)
         "area.home" -> s(AllThisIcons.Home, c.SageContainer, c.Sage)
         "home.inventory" -> s(AllThisIcons.Inventory, c.SageContainer, c.Sage)

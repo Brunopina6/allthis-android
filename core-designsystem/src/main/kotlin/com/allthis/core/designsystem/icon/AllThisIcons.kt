@@ -3,6 +3,7 @@ package com.allthis.core.designsystem.icon
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.List
 import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.automirrored.outlined.DirectionsWalk
 import androidx.compose.material.icons.outlined.DirectionsCar
 import androidx.compose.material.icons.outlined.LocalGasStation
 import androidx.compose.material.icons.outlined.EvStation
@@ -198,6 +199,10 @@ object AllThisIcons {
     val Recipe = Icons.Outlined.RestaurantMenu
     val Flame = Icons.Outlined.LocalFireDepartment
     val PunchClock = Icons.Outlined.PunchClock
+    // 0.9.21: Bluetooth del coche, ir andando y aparcamiento
+    val Bluetooth = Icons.Outlined.Bluetooth
+    val Walk = Icons.AutoMirrored.Outlined.DirectionsWalk
+    val Parking = Icons.Outlined.LocalParking
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */
