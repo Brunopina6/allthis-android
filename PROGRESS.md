@@ -211,7 +211,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 
 | Parte | Estado | Notas |
 |---|---|---|
-| AllThis para iPhone 0.4 (`:ios-shared`, `iosApp/`) | 🟡 | Inicio con estilo por tema, Notas, Tareas, Finanzas, cuentas atrás, agenda, compra, avisos y copia de seguridad. 28 pruebas en Windows (`:ios-shared:desktopTest`, 12 de uso pulsando y escribiendo) y **prueba completa en un iPhone 16 Pro Max simulado** en GitHub Actions «iOS › simulador» (notas, guardado al deslizar desde el borde, tareas, finanzas con teclado numérico, tema Neón y datos tras cerrar y reabrir): pasa. IPA sin firmar en el mismo flujo. **Sin probar en el iPhone 13 Pro Max real** (Sideloadly, Face ID, rendimiento y teclado físico). Ver docs/IOS.md |
+| AllThis para iPhone 0.5 (`:ios-shared`, `iosApp/`) | 🟡 | Todo lo de la 0.4 más las ~30 secciones de Registros, fichaje, temporizadores, calculadoras, resumen diario, gasolineras, recarga, aparcamiento, lugares con aviso, QR, grabadora con transcripción, escáner y herramientas PDF, File Finder, IPTV Analyzer y bloqueo con Face ID. 79 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y simulador. **IPA 0.5 sin generar**: GitHub Actions no arranca macOS desde el 7-dic (pago o límite de gasto). Pendiente: IA local, traductor, CyberLab y copia en Google Drive (falta ID de cliente OAuth de iOS). Cámara, micrófono, Face ID y lugares solo se pueden probar en el iPhone real. Ver docs/IOS.md |
 
 
 ## iOS — ampliación en validación

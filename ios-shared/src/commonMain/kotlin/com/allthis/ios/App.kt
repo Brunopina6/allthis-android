@@ -237,7 +237,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             onBack = back,
                         )
                         Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
-                        Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back)
+                        Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back,
+                            links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) }))
                         Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
                         Screen.Shopping -> ShoppingScreen(data.shopping, store::addShopping, store::toggleShopping, store::deleteShopping, back)
                         Screen.Calendar -> AgendaScreen(data, back)
@@ -260,7 +261,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             RecordsScreen(node, data.records, s.tab,
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },
                                 onOpen = { k, id -> go(Screen.RecordEdit(k, id)) },
-                                onAction = store::recAction, onBack = back)
+                                onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) })
                         }
                         is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { spec ->
                             RecordEditScreen(spec, data.records.firstOrNull { it.id == s.id },

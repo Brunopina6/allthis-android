@@ -206,6 +206,7 @@ fun FinanceScreen(
     onAdd: (Long, Boolean, String, String, String) -> Unit,
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
+    links: List<Pair<String, () -> Unit>> = emptyList(),
 ) {
     val today = Format.today()
     var year by remember { mutableStateOf(today.year) }
@@ -227,6 +228,9 @@ fun FinanceScreen(
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Finanzas", onBack, icon = AllThisIcons.Finances)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (links.isNotEmpty()) item {
+                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { links.forEach { (t, go) -> SubtleButton("$t ›", go) } }
+            }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

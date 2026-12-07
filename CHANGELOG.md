@@ -1,5 +1,23 @@
 # Changelog
 
+## Sin publicar (rama ios) – App de iPhone 0.5
+- **Registros:** las ~30 secciones de Android, con estado, resumen, buscador, «hecho hoy» y avisos. Incluyen rutinas, hábitos, objetivos, diario, documentos, préstamos, suscripciones, trabajo, coche, casa, plantas, mascotas, salud, ciclo y viajes.
+- **Herramientas:**
+  - Fichaje y horas, resumen diario y temporizadores.
+  - Calculadoras: básica, porcentajes, IVA, cuenta, unidades y monedas del BCE.
+  - Calculadora de trayecto.
+- **Movilidad:**
+  - Gasolineras con precios oficiales y recarga eléctrica de OpenStreetMap.
+  - Aparcar aquí y cómo volver.
+  - Lugares con aviso al llegar o salir, también si queda compra pendiente.
+- **Archivos y medios:**
+  - Leer y generar QR.
+  - Grabadora con transcripción en el iPhone.
+  - Escáner a PDF y herramientas PDF.
+  - File Finder e IPTV Analyzer.
+- **Seguridad:** bloqueo con Face ID; los avisos se ven también con la app abierta.
+- 79 pruebas en Windows. La IPA nueva queda pendiente porque GitHub Actions no arranca macOS (límite de gasto o pago de la cuenta). Ver docs/IOS.md.
+
 ## iPhone — ampliación de Agenda y Compras (en validación)
 - Cuentas atrás por fecha con cápsula, edición y borrado confirmado; próxima fecha en Inicio, agenda de tareas y eventos por día y lista de compra persistente. No incluye todavía avisos, recurrencia ni geovallas. Pendiente de verificar compilación y dispositivo.
 

@@ -76,6 +76,7 @@ fun RecordsScreen(
     onOpen: (kind: String, id: String?) -> Unit,
     onAction: (String) -> Unit,
     onBack: () -> Unit,
+    onQuickSave: (Rec) -> Unit = {},
 ) {
     val spec = node.kinds[tabIndex.coerceIn(0, node.kinds.lastIndex)]
     var query by remember(spec.kind) { mutableStateOf("") }
@@ -101,6 +102,19 @@ fun RecordsScreen(
             if (shown.isEmpty()) item {
                 EmptyState(st.icon, if (mine.isEmpty()) "Todavía no hay nada" else "Nada coincide", if (mine.isEmpty()) node.intro else "Prueba con otras palabras.")
             }
+            if (spec.kind == "parking") item {
+                var msg by remember { mutableStateOf<String?>(null) }
+                PrimaryButton("Aparcar aquí (guardar ubicación)", {
+                    msg = "Buscando dónde estás…"
+                    com.allthis.ios.data.Location.current { p, err ->
+                        if (p == null) { msg = err; return@current }
+                        msg = null
+                        val t = com.allthis.ios.data.Time.hhmm(com.allthis.ios.data.Store.now())
+                        onQuickSave(Rec("", "parking", "Aparcado a las $t", date = today.toString(), lat = p.lat, lon = p.lon))
+                    }
+                }, Modifier.fillMaxWidth().testTag("aparcar-aqui"))
+                msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+            }
             if (mine.isEmpty()) item { PrimaryButton(spec.addLabel, { onOpen(spec.kind, null) }, Modifier.fillMaxWidth().testTag("anadir-registro"), icon = AllThisIcons.Add) }
             items(shown, key = { it.id }) { r -> RecordCard(spec, r, today, { onOpen(spec.kind, r.id) }, { onAction(r.id) }) }
         }
@@ -118,6 +132,7 @@ private fun RecordCard(spec: KindSpec, r: Rec, today: kotlinx.datetime.LocalDate
                 if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 spec.badge(r, today)?.let { Spacer(Modifier.height(6.dp)); BadgePill(it) }
             }
+            if (r.lat != null && r.lon != null) SubtleButton("Cómo volver", { com.allthis.ios.data.Links.open("https://maps.apple.com/?daddr=${r.lat},${r.lon}&dirflg=w") })
             if (spec.action != null) {
                 val doneToday = today.toString() in r.history
                 SubtleButton(if (doneToday) "✓ ${spec.action}" else spec.action, onAction, color = if (doneToday) AllThisColors.SageDeep else ThemeState.current.accent)

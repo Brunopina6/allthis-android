@@ -119,4 +119,25 @@ class RecordsTest {
         assertEquals("Leche entera", r.title)
         assertTrue(r.done)
     }
+
+    @Test fun aparcarAquiGuardaLaUbicacion() {
+        com.allthis.ios.data.Location.fake = com.allthis.ios.data.LatLon(42.85, -2.67)
+        com.allthis.ios.data.Links.opened = null
+        val store = Store()
+        rule.setContent { AllThisIosApp(store, Screen.Records("garage.parking")) }
+        rule.onNodeWithTag("aparcar-aqui").performClick()
+        rule.waitForIdle()
+        val r = Store().data.value.records.single()
+        assertEquals(42.85, r.lat)
+        rule.onNodeWithText("Cómo volver").performClick()
+        assertEquals("https://maps.apple.com/?daddr=42.85,-2.67&dirflg=w", com.allthis.ios.data.Links.opened)
+        com.allthis.ios.data.Location.fake = null
+    }
+
+    @Test fun finanzasLlevaASuscripciones() {
+        rule.setContent { AllThisIosApp(Store(), Screen.Finance) }
+        rule.onNodeWithText("Suscripciones y presupuestos ›").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Presupuestos").assertExists()
+    }
 }

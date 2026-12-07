@@ -31,6 +31,9 @@ data class Rec(
     val doneAt: String? = null,
     val history: List<String> = emptyList(),
     val createdAt: Long = 0,
+    /** Posición guardada (aparcamiento). */
+    val lat: Double? = null,
+    val lon: Double? = null,
 )
 
 /** Campos que puede tener un registro. */
