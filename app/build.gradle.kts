@@ -102,6 +102,7 @@ dependencies {
     implementation(project(":feature-cleandroid"))
     implementation(project(":feature-iptv"))
     implementation(project(":feature-devicetools"))
+    implementation(project(":feature-finder"))
     testImplementation(project(":core-ai"))
     testImplementation(project(":core-iptv"))
     implementation(project(":core-location"))

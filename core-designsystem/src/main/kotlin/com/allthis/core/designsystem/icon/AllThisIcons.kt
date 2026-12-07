@@ -208,6 +208,9 @@ object AllThisIcons {
     val Parking = Icons.Outlined.LocalParking
     // Ampliación: Device Tools (TV y TV Box)
     val Tv = Icons.Outlined.Tv
+    // Ampliación: File Finder (buscador de archivos publicados y descargas)
+    val FileFinder = Icons.Outlined.TravelExplore
+    val Download = Icons.Outlined.FileDownload
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

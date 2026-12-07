@@ -164,6 +164,7 @@ object Routes {
     const val PARKING = "parking"
     const val DRIVES = "drives"
     const val DEVICETOOLS = "devicetools"
+    const val FINDER = "finder"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -251,6 +252,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.CALC -> nav.navigate(Routes.CALC) { launchSingleTop = true }
                 // Abrir o compartir un archivo M3U desde otra app (IptvShareActivity).
                 ModuleIds.IPTV -> nav.navigate(Routes.IPTV) { launchSingleTop = true }
+                // Aviso de versión nueva o enlace compartido a File Finder.
+                ModuleIds.FINDER -> nav.navigate(Routes.FINDER) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -298,6 +301,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.PARKING -> nav.navigate(Routes.PARKING)
             ModuleIds.DRIVES -> nav.navigate(Routes.DRIVES)
             ModuleIds.DEVICETOOLS -> nav.navigate(Routes.DEVICETOOLS)
+            ModuleIds.FINDER -> nav.navigate(Routes.FINDER)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -476,6 +480,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.PARKING) { Guard(ModuleIds.PARKING) { com.allthis.feature.mobility.ParkingScreen(onBack = back) } }
             composable(Routes.DRIVES) { Guard(ModuleIds.DRIVES) { com.allthis.feature.mobility.DrivesScreen(onBack = back) } }
             composable(Routes.DEVICETOOLS) { Guard(ModuleIds.DEVICETOOLS) { com.allthis.feature.devicetools.DeviceToolsScreen(onBack = back) } }
+            composable(Routes.FINDER) { Guard(ModuleIds.FINDER) { com.allthis.feature.finder.FinderScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

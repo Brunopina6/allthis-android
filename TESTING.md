@@ -51,6 +51,9 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-devicetools` CommandBuilderTest + LanAddressTest + ParsersTest + AdbKeysAndDevicesTest + MiniJsonTest + DebloatTest | 31 | Device Tools: comandos solo de la lista blanca y sin inyección de shell (`;`, `&&`, `|`, `` ` ``, `$()`, comillas, saltos de línea), IP privadas sí y públicas no, analizadores de `pm list`/`getprop`/`dumpsys`/`df`/`/proc` con salidas sintéticas, clave en formato de adbd y huella, ningún protegido como candidato, desconocido nunca se desactiva, plan, verificación, parada en el primer error y restauración con un ejecutor ADB falso (`./gradlew :core-devicetools:test`) |
 | `core-common` DeviceToolsNodeTest | 1 | Device Tools implementado, emparejamiento TLS, IA y Ollama previstos, sin permisos de ejecución |
 | `app` DeviceToolsScreenshotTest | 1 | Device Tools sin equipos (captura 101) |
+| `core-finder` VersionsTest + SearchTest + GitHubTest + SafeFilesTest + FollowAndStoreTest | 43 | File Finder: comparador y detección de versiones (prefijos, prereleases, compilación, fechas, firmware ambiguo, desconocidas al final), coincidencia, filtros, orden y agrupación; JSON sintético de GitHub (campos ausentes, fechas nulas, `Link`), límite de tasa, `ETag`, búsqueda parcial, caché y cancelación; nombres seguros, bytes mágicos, SHA-256 y sumas, espacio libre, enlaces sin credenciales, firma de APK; avisos sin duplicar y archivo de datos (`./gradlew :core-finder:test`, sin red) |
+| `core-common` FileFinderNodeTest | 1 | File Finder implementado; Reddit, Telegram y web previstos; permisos |
+| `app` FileFinderScreenshotTest | 1 | File Finder al abrirlo (captura 102) y fuentes «No disponible» |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

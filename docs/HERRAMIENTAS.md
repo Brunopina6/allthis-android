@@ -28,5 +28,5 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 | IPTV Analyzer | Implementado (🟡 sin probar en el móvil): `:feature-iptv` + `:core-iptv` | docs/herramientas/iptv.md |
 | Garaje › Aparcamiento por Bluetooth y trayectos | Implementado (sin publicar), sin probar en el móvil | NODE_TREE.md (NODE-APC, NODE-TRY) |
 | Device Tools | 🟡 Primera entrega sin probar con el Ugoos ni con ningún TV: ADB clásico por TCP (dadb 2.0.0, Apache-2.0) autorizado en el TV, mDNS, mando, apps, archivos, captura, reinicio, optimización reversible, monitor y consola de lectura; emparejamiento con código, IA y Ollama previstos | docs/herramientas/device-tools.md |
-| File Finder | Pendiente | docs/herramientas/file-finder.md |
+| File Finder | 🟡 Primera entrega sin probar en el móvil: GitHub (API REST oficial, límite visible, token opcional cifrado) y enlaces manuales o compartidos; Reddit, Telegram y web «No disponible»; filtros, versiones, agrupación, seguimiento con avisos y descargas del sistema verificadas (tipo real, SHA-256, firma de APK) | docs/herramientas/file-finder.md |
 | CyberLab | Pendiente | docs/herramientas/cyberlab.md |

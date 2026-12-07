@@ -77,6 +77,7 @@ object ModuleIds {
     const val PARKING = "parking"
     const val DRIVES = "drives"
     const val DEVICETOOLS = "devicetools"
+    const val FINDER = "finder"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -149,6 +150,8 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.DRIVES, "NODE-TRY", "Trayectos", ":feature-mobility", 11, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.PLACES)),
         // Ampliación de Herramientas: Device Tools (TV y TV Box por ADB autorizado en la pantalla del equipo).
         ModuleDescriptor(ModuleIds.DEVICETOOLS, "NODE-DEV", "Device Tools (TV y TV Box)", ":feature-devicetools", 11, ModuleStatus.IMPLEMENTED, true),
+        // Ampliación de Herramientas: File Finder (APIs oficiales, descargas del sistema verificadas).
+        ModuleDescriptor(ModuleIds.FINDER, "NODE-FND", "File Finder", ":feature-finder", 11, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }
