@@ -35,6 +35,16 @@
 - **Salud (fase 6):** solo local; se recomienda protegerla con huella (la app lo sugiere pero nunca cambia el ajuste sola). Los avisos de toma y de citas se ocultan si Salud está protegida y bloqueada. El buscador solo indexa títulos (no notas) y se oculta con el módulo bloqueado. El registro de diagnóstico no guarda nombres de medicamentos. AllThis no da consejos médicos ni calcula dosis.
 - **Exportar inventario (fase 6):** el CSV se guarda donde elija el usuario (selector del sistema); los textos que empiezan por = + - @ se neutralizan para que una hoja de cálculo no los ejecute como fórmula.
 
+## CyberLab (NODE-CYB, sin publicar)
+- Uso **defensivo** sobre la red y los equipos propios o autorizados. No hay explotación, pruebas de contraseñas, robo de credenciales, ataques Wi-Fi, desautenticación, evasión ni análisis de equipos de Internet. Ver docs/herramientas/cyberlab.md.
+- **Destinos:** solo literales IP (nunca se resuelve un nombre para escanear). Puertos: solo IP privadas (10/8, 172.16/12, 192.168/16) e IPv6 ULA (fc00::/7); se rechazan públicas, CGNAT, 169.254/16, fe80::/10, multidifusión, reservadas y 0.0.0.0; loopback solo con un parámetro `internal` que usan las pruebas. Barrido: la IP del teléfono debe ser privada y solo se sondea su /24 (o la subred si es más pequeña), filtrando otra vez cada IP contra la subred.
+- **Límites:** barrido 16 conexiones a la vez y 500 ms por intento; puertos 32 a la vez, 800 ms, máx. 1024 puertos y UN equipo por análisis; todo cancelable. Solo conexión TCP normal; como mucho se leen 128 bytes que el servicio mande solo (nunca se envía nada). Ping del sistema con argumentos separados (sin shell), máx. 10 intentos.
+- **Confirmaciones:** «Es mi red o tengo permiso» antes del barrido y «Es mi equipo o tengo permiso» antes de los puertos.
+- **Privacidad:** el SSID solo se lee si el usuario concede la ubicación al pulsar «Ver el nombre de la Wi-Fi»; no se usa `NEARBY_WIFI_DEVICES` ni `QUERY_ALL_PACKAGES`; la MAC de otros equipos no está disponible en Android 10+. La resolución inversa (rDNS) solo se hace si el DNS del sistema es privado y no hay VPN ni DNS privado, para que las consultas no salgan a Internet. URL y QR se analizan como texto: nunca se abren.
+- **Registros:** solo recuentos (`sweep hosts=… alive=…`, `ports checked=… open=…`); nunca IP completas, nombres de equipos, hashes ni nombres de archivos. `toString` de equipos, informes y contraseñas generadas no muestra los datos.
+- **Almacenamiento:** inventario e informes en `filesDir/cyberlab/`, JSON cifrado (AES-256-GCM, clave «cyberlab-dek» envuelta por Keystore), fuera de las copias. Nada se borra solo (informes máx. 200: se pide borrar alguno). El APK elegido se copia a `cache/cyberlab-apk/` solo para leerlo y se borra al momento; nunca se instala. Exportación por `CyberLabFileProvider` (solo `cache/cyberlab-share/`, vaciada en cada exportación).
+- Permiso nuevo: `ACCESS_WIFI_STATE` (solo lectura). `INTERNET`, `ACCESS_NETWORK_STATE` y la ubicación ya los tenía la app.
+
 ## Revisión de seguridad (fase 4, 2026-12-04)
 
 ### Módulos protegidos fuera de su pantalla

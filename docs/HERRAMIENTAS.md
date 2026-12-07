@@ -29,4 +29,4 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 | IPTV Analyzer | Implementado (🟡 sin probar en el móvil): `:feature-iptv` + `:core-iptv` | docs/herramientas/iptv.md |
 | Device Tools | Pendiente | docs/herramientas/device-tools.md |
 | File Finder | Pendiente | docs/herramientas/file-finder.md |
-| CyberLab | Pendiente | docs/herramientas/cyberlab.md |
+| CyberLab | Implementado (🟡 sin probar en el móvil): `:feature-cyberlab` + `:core-cyberlab`, sección 3.1 «Android sin root» | docs/herramientas/cyberlab.md |
