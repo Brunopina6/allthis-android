@@ -157,6 +157,8 @@ object Routes {
     const val RECORDS = "records/{module}"
     fun records(moduleId: String) = "records/$moduleId"
     const val CYCLE = "cycle"
+    // Ampliación de Herramientas
+    const val CLEANDROID = "cleandroid"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -283,6 +285,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.PANTRY, ModuleIds.WISHLIST, ModuleIds.EMERGENCY,
             ModuleIds.RECIPES, ModuleIds.SUPPLIES, ModuleIds.CLOCK -> nav.navigate(Routes.records(id))
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
+            ModuleIds.CLEANDROID -> nav.navigate(Routes.CLEANDROID)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -456,6 +459,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 Guard(module) { com.allthis.feature.records.RecordsScreen(module, onBack = back) }
             }
             composable(Routes.CYCLE) { Guard(ModuleIds.CYCLE) { com.allthis.feature.records.CycleScreen(onBack = back) } }
+            composable(Routes.CLEANDROID) { Guard(ModuleIds.CLEANDROID) { com.allthis.feature.cleandroid.CleanDroidScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

@@ -69,6 +69,8 @@ object ModuleIds {
     const val RECIPES = "recipes"
     const val SUPPLIES = "supplies"
     const val CLOCK = "timeclock"
+    // Ampliación de Herramientas (docs/HERRAMIENTAS.md)
+    const val CLEANDROID = "cleandroid"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -132,6 +134,8 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.RECIPES, "NODE-RCT", "Recetas y menú semanal", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.SUPPLIES, "NODE-SUM", "Suministros", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
         ModuleDescriptor(ModuleIds.CLOCK, "NODE-FIC", "Fichaje y horas", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
+        // Ampliación de Herramientas: CleanDroid (análisis en solo lectura y papelera del sistema).
+        ModuleDescriptor(ModuleIds.CLEANDROID, "NODE-CLN", "CleanDroid", ":feature-cleandroid", 11, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

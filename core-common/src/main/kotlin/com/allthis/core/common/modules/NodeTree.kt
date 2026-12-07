@@ -22,6 +22,8 @@ enum class NodePermission(val label: String) {
     BACKGROUND_LOCATION("Ubicación todo el tiempo"),
     NOTIFICATION_LISTENER("Acceso a notificaciones"),
     DEVICE_LOCK("Bloqueo de pantalla"),
+    MEDIA("Fotos, vídeos y audio"),
+    USAGE_ACCESS("Acceso de uso"),
 }
 
 /** Dónde se abre un subnodo: el módulo de [ModuleCatalog] y, si hace falta, la pestaña o acción dentro de él. */
@@ -244,8 +246,19 @@ object NodeTree {
             planned = listOf("Importar listas y OCR", "Diagnóstico de listas autorizadas", "Exportación")),
         sub("tools.finder", "NODE-FND", "File Finder", NodeIds.AREA_TOOLS, P,
             planned = listOf("Fuentes y búsqueda", "Versiones y seguimiento", "Descargas verificadas")),
-        sub("tools.cleandroid", "NODE-CLN", "CleanDroid", NodeIds.AREA_TOOLS, P,
-            planned = listOf("Análisis del almacenamiento", "Duplicados y archivos grandes", "Papelera e historial")),
+        // CleanDroid: solo análisis en lectura; la única acción es la papelera del SISTEMA (Android 11+, con su confirmación).
+        sub("tools.cleandroid", "NODE-CLN", "CleanDroid", NodeIds.AREA_TOOLS, I,
+            listOf(
+                "Espacio total y libre", "Tamaño por categoría (real o estimado)", "Tamaño por app con «Acceso de uso»",
+                "Archivos grandes", "APK antiguas en Descargas", "Duplicados por contenido (SHA-256)",
+                "Motor de políticas DenyByDefault", "Revisión a mano con deshacer", "Papelera del sistema (Android 11+)",
+                "Abrir los ajustes de una app para borrar su caché", "Historial de análisis",
+            ),
+            listOf(
+                "Limpiar cachés de apps (requiere Shizuku o ADB)", "Residuos de apps desinstaladas", "SystemCleaner",
+                "Media Squeeze (comprimir fotos y vídeos)", "Programar análisis", "Papelera propia con cuarentena",
+            ),
+            ModuleIds.CLEANDROID, NodeTarget(ModuleIds.CLEANDROID), ":feature-cleandroid", "0.9.21"),
 
         // ---- Automatizaciones ----
         area(NodeIds.AREA_AUTOMATIONS, "AREA-AUT", "Automatizaciones"),
@@ -294,6 +307,7 @@ object NodeTree {
         "finance.bank" to listOf(NodePermission.NOTIFICATION_LISTENER),
         "system.alarms" to listOf(NodePermission.NOTIFICATIONS, NodePermission.EXACT_ALARMS),
         "system.security" to listOf(NodePermission.DEVICE_LOCK),
+        "tools.cleandroid" to listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS),
     )
 
     /** Permisos que usa un nodo. Casi todos son opcionales: sin ellos el resto del nodo sigue funcionando. */

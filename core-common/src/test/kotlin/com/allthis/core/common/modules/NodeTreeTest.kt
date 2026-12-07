@@ -259,3 +259,32 @@ class RecordNodesTest {
         assertEquals(listOf("work.main"), NodeTree.usableChildren(NodeIds.AREA_WORK, setOf(ModuleIds.CLOCK)).map { it.id })
     }
 }
+
+class CleanDroidNodeTest {
+    @Test fun cleanDroidImplementadoConLoQueExisteYLoPrevistoAparte() {
+        val n = NodeTree.byId("tools.cleandroid")!!
+        assertEquals(ModuleStatus.IMPLEMENTED, n.status)
+        assertEquals("NODE-CLN", n.code)
+        assertEquals(NodeIds.AREA_TOOLS, n.parent)
+        assertEquals(ModuleIds.CLEANDROID, n.moduleId)
+        assertEquals(NodeTarget(ModuleIds.CLEANDROID), n.target)
+        assertEquals(":feature-cleandroid", n.gradleModule)
+        val m = ModuleCatalog.byId(ModuleIds.CLEANDROID)!!
+        assertEquals("NODE-CLN", m.diagnosticId)
+        assertEquals(":feature-cleandroid", m.gradleModule)
+        assertTrue(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, emptySet()))
+        assertFalse(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.CLEANDROID)))
+        assertEquals(listOf("tools.cleandroid"), NodeTree.nodesOfModule(ModuleIds.CLEANDROID).map { it.id })
+        // Lo que no existe en esta entrega sigue previsto, sin presentarse como hecho.
+        listOf("Limpiar cachés de apps (requiere Shizuku o ADB)", "Residuos de apps desinstaladas", "SystemCleaner",
+            "Media Squeeze (comprimir fotos y vídeos)", "Programar análisis", "Papelera propia con cuarentena").forEach {
+            assertTrue("$it debe seguir previsto", it in n.planned)
+            assertFalse("$it no puede estar entre las funciones", it in n.functions)
+        }
+        assertTrue("Papelera del sistema (Android 11+)" in n.functions)
+        assertFalse(n.functions.any { "cuarentena" in it.lowercase() || "shizuku" in it.lowercase() })
+        assertEquals(listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS), NodeTree.permissionsOf("tools.cleandroid"))
+        // Los demás dominios de la ampliación siguen previstos.
+        listOf("tools.cyberlab", "tools.device", "tools.finder").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+    }
+}

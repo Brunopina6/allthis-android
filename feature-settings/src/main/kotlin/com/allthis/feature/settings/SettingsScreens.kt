@@ -379,6 +379,14 @@ internal fun nodePermissionGranted(context: Context, p: NodePermission): Boolean
         NodePermission.BACKGROUND_LOCATION -> Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         NodePermission.NOTIFICATION_LISTENER -> androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
         NodePermission.DEVICE_LOCK -> com.allthis.core.security.DeviceAuth.availability(context) != com.allthis.core.security.AuthAvailability.NOT_SECURE
+        NodePermission.MEDIA -> if (Build.VERSION.SDK_INT >= 33) has("android.permission.READ_MEDIA_IMAGES") || has("android.permission.READ_MEDIA_VIDEO") || has("android.permission.READ_MEDIA_AUDIO")
+            else has(Manifest.permission.READ_EXTERNAL_STORAGE)
+        NodePermission.USAGE_ACCESS -> runCatching {
+            val ops = context.getSystemService(Context.APP_OPS_SERVICE) as android.app.AppOpsManager
+            val mode = if (Build.VERSION.SDK_INT >= 29) ops.unsafeCheckOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+            else @Suppress("DEPRECATION") ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
+            mode == android.app.AppOpsManager.MODE_ALLOWED
+        }.getOrDefault(false)
     }
 }
 

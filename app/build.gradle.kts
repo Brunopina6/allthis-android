@@ -99,6 +99,7 @@ dependencies {
     implementation(project(":feature-planner"))
     implementation(project(":feature-tools"))
     implementation(project(":feature-records"))
+    implementation(project(":feature-cleandroid"))
     testImplementation(project(":core-ai"))
     implementation(project(":core-location"))
     implementation(project(":core-maps"))

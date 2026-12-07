@@ -198,6 +198,8 @@ object AllThisIcons {
     val Recipe = Icons.Outlined.RestaurantMenu
     val Flame = Icons.Outlined.LocalFireDepartment
     val PunchClock = Icons.Outlined.PunchClock
+    // Ampliación: CleanDroid (dibujo propio, ver CleanDroidIcon.kt)
+    val CleanDroid get() = CleanDroidRobot
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */
