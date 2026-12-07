@@ -22,6 +22,8 @@ enum class NodePermission(val label: String) {
     BACKGROUND_LOCATION("Ubicación todo el tiempo"),
     NOTIFICATION_LISTENER("Acceso a notificaciones"),
     DEVICE_LOCK("Bloqueo de pantalla"),
+    /** Android 12+: «Dispositivos cercanos» (BLUETOOTH_CONNECT), para saber cuándo se conecta el coche. */
+    BLUETOOTH("Dispositivos cercanos (Bluetooth)"),
 }
 
 /** Dónde se abre un subnodo: el módulo de [ModuleCatalog] y, si hace falta, la pestaña o acción dentro de él. */
@@ -151,8 +153,13 @@ object NodeTree {
             moduleId = ModuleIds.MOBILITY, target = NodeTarget(ModuleIds.MOBILITY, "CHARGERS"), gradle = ":feature-mobility", version = "0.5.1", dependsOn = listOf("system.maps")),
         sub("garage.calculator", "NODE-CLC", "Calculadora de trayecto", NodeIds.AREA_GARAGE, I, listOf("Coste de un viaje", "Consumo"),
             moduleId = ModuleIds.MOBILITY, target = NodeTarget(ModuleIds.MOBILITY, "CALCULATOR"), gradle = ":feature-mobility", version = "0.5.0"),
-        sub("garage.parking", "NODE-APC", "Aparcamiento por Bluetooth", NodeIds.AREA_GARAGE, P, planned = listOf("Detectar el Bluetooth del coche", "Guardar dónde aparcaste", "Parquímetro")),
-        sub("garage.trips", "NODE-TRY", "Trayectos", NodeIds.AREA_GARAGE, P, planned = listOf("Kilómetros y duración", "Laborales y personales")),
+        sub("garage.parking", "NODE-APC", "Aparcamiento por Bluetooth", NodeIds.AREA_GARAGE, I,
+            listOf("Elegir el Bluetooth del coche", "Guardar dónde aparcaste al desconectar", "Guardar aquí a mano", "Abrir en el mapa y cómo llegar a pie",
+                "Foto y nota (planta, plaza)", "Parquímetro con aviso", "Historial"),
+            listOf("Mapa dentro de la app"), ModuleIds.PARKING, NodeTarget(ModuleIds.PARKING), ":feature-mobility", "0.9.21", listOf("system.places", "system.alarms")),
+        sub("garage.trips", "NODE-TRY", "Trayectos", NodeIds.AREA_GARAGE, I,
+            listOf("Inicio y fin con el Bluetooth del coche", "Trayectos a mano con cuentakilómetros o km", "Laborales y personales", "Resumen por mes y coste por km", "Exportar CSV"),
+            listOf("Distancia real por carretera"), ModuleIds.DRIVES, NodeTarget(ModuleIds.DRIVES), ":feature-mobility", "0.9.21", listOf("system.places")),
 
         // ---- Hogar ----
         area(NodeIds.AREA_HOME, "AREA-HOG", "Hogar"),
@@ -289,6 +296,8 @@ object NodeTree {
         "health.cycle" to listOf(NodePermission.NOTIFICATIONS, NodePermission.DEVICE_LOCK),
         "garage.fuel" to listOf(NodePermission.LOCATION),
         "garage.charge" to listOf(NodePermission.LOCATION),
+        "garage.parking" to listOf(NodePermission.BLUETOOTH, NodePermission.LOCATION, NodePermission.BACKGROUND_LOCATION, NodePermission.NOTIFICATIONS, NodePermission.EXACT_ALARMS),
+        "garage.trips" to listOf(NodePermission.BLUETOOTH, NodePermission.LOCATION, NodePermission.BACKGROUND_LOCATION),
         "shopping.list" to listOf(NodePermission.BACKGROUND_LOCATION),
         "auto.places" to listOf(NodePermission.LOCATION, NodePermission.BACKGROUND_LOCATION),
         "finance.bank" to listOf(NodePermission.NOTIFICATION_LISTENER),

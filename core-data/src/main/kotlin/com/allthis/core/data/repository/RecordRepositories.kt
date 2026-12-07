@@ -315,6 +315,15 @@ class RecordRepository(
                 val spot = PantrySpot.entries.firstOrNull { it.name == r.status }?.label
                 Triple(day?.at10(), if (day != null && day == r.date) "Caduca hoy: ${r.title}" else "Caduca mañana: ${r.title}", spot ?: "Despensa")
             }
+            // 0.9.21: aviso del parquímetro X minutos antes (o al acabar si ya no da tiempo); nada si el coche está recogido.
+            RecordKind.PARKING -> {
+                val now = nowDateTime()
+                val ends = r.progress?.takeIf { !r.done && !r.isDemo }?.let { Instant.ofEpochMilli(it).atZone(zone()).toLocalDateTime() }
+                val warn = ends?.let { com.allthis.core.organize.ParkingMeter.warnAt(it, r.everyDays ?: 10, now) }
+                val left = if (warn != null && ends != null) com.allthis.core.organize.ParkingMeter.remainingMinutes(ends, warn) else 0
+                Triple(warn?.millis(), if (left > 0) "Parquímetro: quedan $left min" else "Parquímetro: se acaba el tiempo",
+                    r.note.ifBlank { "Mi garaje › Aparcamiento" })
+            }
             else -> Triple(null, "", "")
         }
         val task = ownedReminder(tasks, clock, r.kind.moduleId, e.reminderTaskId, due, title, notes, e.isDemo)

@@ -79,8 +79,10 @@ class NodeTreeTest {
     }
 
     @Test fun desactivarUnModuloOcultaSusSubnodos() {
-        assertEquals(4, NodeTree.usableChildren(NodeIds.AREA_GARAGE, emptySet()).size)
-        assertTrue(NodeTree.usableChildren(NodeIds.AREA_GARAGE, setOf(ModuleIds.MOBILITY)).isEmpty())
+        assertEquals(6, NodeTree.usableChildren(NodeIds.AREA_GARAGE, emptySet()).size)
+        // 0.9.21: aparcamiento y trayectos son nodos propios: apagar Movilidad no los quita, y apagarlos todos vacía el área.
+        assertEquals(listOf("garage.parking", "garage.trips"), NodeTree.usableChildren(NodeIds.AREA_GARAGE, setOf(ModuleIds.MOBILITY)).map { it.id })
+        assertTrue(NodeTree.usableChildren(NodeIds.AREA_GARAGE, setOf(ModuleIds.MOBILITY, ModuleIds.PARKING, ModuleIds.DRIVES)).isEmpty())
         // El subnodo del banco abre Finanzas: si Finanzas está apagado, tampoco se ofrece.
         assertEquals(listOf("finance.lent"), NodeTree.usableChildren(NodeIds.AREA_FINANCE, setOf(ModuleIds.FINANCES)).map { it.id })
         assertTrue(NodeTree.usableChildren(NodeIds.AREA_MAIL, emptySet()).isEmpty())
@@ -110,11 +112,14 @@ class HomeTilesTest {
 
     @Test fun subnodoFijadoApareceYAbreSuPestana() {
         val tiles = HomeTiles.build(emptySet(), listOf("garage.fuel", "garage.parking", "no.existe"), emptyList())
-        val pin = tiles.single { it.pinned }
-        assertEquals("garage.fuel", pin.id)
-        assertEquals(NodeTarget(ModuleIds.MOBILITY, "STATIONS"), pin.open)
+        // 0.9.21: el aparcamiento ya está implementado, así que también se puede fijar; lo que no existe no aparece.
+        val pins = tiles.filter { it.pinned }
+        assertEquals(listOf("garage.fuel", "garage.parking"), pins.map { it.id })
+        assertEquals(NodeTarget(ModuleIds.MOBILITY, "STATIONS"), pins[0].open)
+        assertEquals(NodeTarget(ModuleIds.PARKING), pins[1].open)
         // Si se desactiva el módulo, desaparece también el fijado (sin borrar nada).
         assertTrue(HomeTiles.build(setOf(ModuleIds.MOBILITY), listOf("garage.fuel"), emptyList()).none { it.pinned })
+        assertTrue(HomeTiles.build(setOf(ModuleIds.PARKING), listOf("garage.parking"), emptyList()).none { it.pinned })
     }
 
     @Test fun respetaElOrdenAntiguoPorModulos() {
@@ -257,5 +262,37 @@ class RecordNodesTest {
         val home = NodeTree.usableChildren(NodeIds.AREA_HOME, setOf(ModuleIds.RECIPES)).map { it.id }
         assertFalse("home.recipes" in home); assertTrue("home.pantry" in home); assertTrue("home.supplies" in home)
         assertEquals(listOf("work.main"), NodeTree.usableChildren(NodeIds.AREA_WORK, setOf(ModuleIds.CLOCK)).map { it.id })
+    }
+
+    @Test fun nodosDe0921AparcamientoYTrayectosEnMiGaraje() {
+        listOf(
+            Triple("garage.parking", ModuleIds.PARKING, "NODE-APC"),
+            Triple("garage.trips", ModuleIds.DRIVES, "NODE-TRY"),
+        ).forEach { (node, module, code) ->
+            val n = NodeTree.byId(node)!!
+            assertEquals(node, NodeIds.AREA_GARAGE, n.parent)
+            assertEquals(node, ModuleStatus.IMPLEMENTED, n.status)
+            assertEquals(node, module, n.moduleId)
+            assertEquals(node, module, n.target?.moduleId)
+            assertEquals(node, code, n.code)
+            assertEquals(node, code, ModuleCatalog.byId(module)!!.diagnosticId)
+            assertEquals(node, "0.9.21", n.version)
+            // Viven en el módulo Gradle del garaje (no en feature-records) y piden Bluetooth y ubicación.
+            assertEquals(node, ":feature-mobility", ModuleCatalog.byId(module)!!.gradleModule)
+            assertTrue(node, NodePermission.BLUETOOTH in NodeTree.permissionsOf(node))
+            assertTrue(node, NodePermission.BACKGROUND_LOCATION in NodeTree.permissionsOf(node))
+            assertTrue(node, n in NodeTree.usableChildren(NodeIds.AREA_GARAGE, emptySet()))
+            assertEquals(node, listOf(node), NodeTree.nodesOfModule(module).map { it.id })
+            assertTrue(node, "system.places" in n.dependsOn)
+        }
+        // «Trayectos» no se confunde con «Viajes» (otro nodo, otro módulo).
+        assertEquals(ModuleIds.TRIPS, NodeTree.byId("travel.trips")!!.moduleId)
+        // Lo que no existe sigue previsto: no hay ruta GPS ni mapa propio del aparcamiento.
+        assertEquals(listOf("Distancia real por carretera"), NodeTree.byId("garage.trips")!!.planned)
+        assertEquals(listOf("Mapa dentro de la app"), NodeTree.byId("garage.parking")!!.planned)
+        assertTrue("Parquímetro con aviso" in NodeTree.byId("garage.parking")!!.functions)
+        // Desactivar el aparcamiento oculta solo su subnodo.
+        val garage = NodeTree.usableChildren(NodeIds.AREA_GARAGE, setOf(ModuleIds.PARKING)).map { it.id }
+        assertFalse("garage.parking" in garage); assertTrue("garage.trips" in garage); assertTrue("garage.fuel" in garage)
     }
 }

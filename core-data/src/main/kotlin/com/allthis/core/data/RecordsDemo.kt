@@ -11,6 +11,7 @@ import com.allthis.core.data.model.PantrySpot
 import com.allthis.core.data.model.PetEventKind
 import com.allthis.core.data.model.RecordKind
 import com.allthis.core.data.model.StorageSpot
+import com.allthis.core.data.model.toRecord
 import com.allthis.core.data.repository.CycleRepository
 import com.allthis.core.data.repository.RecordRepository
 import com.allthis.core.organize.CycleFlow
@@ -137,6 +138,7 @@ class RecordsDemo(
                 runCatching { records.saveShift(0, shift, if (d.dayOfWeek == java.time.DayOfWeek.WEDNESDAY) "Reunión con el equipo (ejemplo)" else "", isDemo = true) }
             }
         }
+        seedGarage(t)
         if (records.byModule(ModuleIds.JOURNAL).none { it.isDemo }) {
             records.save(LifeRecord(kind = RecordKind.JOURNAL, title = "Paseo por la playa", note = "Hizo un día estupendo y comimos al sol (ejemplo).", date = t, tags = listOf("familia"), isDemo = true))
             records.save(LifeRecord(kind = RecordKind.JOURNAL, title = "Primer día en el trabajo nuevo", note = "Nervios, pero buen equipo (ejemplo).", date = t.minusYears(1), isDemo = true))
@@ -159,6 +161,49 @@ class RecordsDemo(
                 }
             }
             if (cycle.day(t.minusDays(3)) == null) cycle.save(CycleDay(t.minusDays(3), sex = true, isDemo = true))
+        }
+    }
+
+    /**
+     * 0.9.21: aparcamiento y trayectos de ejemplo. Coordenadas y dirección ficticias; el parquímetro de ejemplo no crea aviso.
+     * Nunca toca los aparcamientos ni los trayectos del usuario.
+     */
+    private suspend fun seedGarage(t: LocalDate) {
+        val zone = ZoneId.systemDefault()
+        val now = clock.now()
+        fun at(d: LocalDate, h: Int, m: Int) = java.time.LocalDateTime.of(d, java.time.LocalTime.of(h, m))
+        if (records.byModule(ModuleIds.PARKING).none { it.isDemo }) {
+            val base = com.allthis.core.mobility.LatLon(43.2610, -2.9390)
+            listOf(3L to "Garaje del trabajo, planta −1 (ejemplo)", 1L to "").forEach { (days, note) ->
+                val ms = at(t.minusDays(days), 18, 10).atZone(zone).toInstant().toEpochMilli()
+                val id = records.save(com.allthis.core.data.model.Parking(at = ms, position = com.allthis.core.mobility.LatLon(base.lat + days * 0.004, base.lon - days * 0.003),
+                    accuracyMeters = 12, address = "Calle de los Ejemplos ${days * 7} (ejemplo)", note = note,
+                    source = com.allthis.core.data.model.ParkingSource.BLUETOOTH, isDemo = true).toRecord())
+                records.setDone(id, true, t.minusDays(days - 1))
+            }
+            records.save(com.allthis.core.data.model.Parking(at = now - 35 * 60_000L, position = base, accuracyMeters = 9,
+                address = "Plaza del Ejemplo 4 (ejemplo)", note = "Planta −2, plaza 47 (ejemplo)", meterEndsAt = now + 50 * 60_000L,
+                source = com.allthis.core.data.model.ParkingSource.BLUETOOTH, isDemo = true).toRecord())
+            // El aviso del parquímetro de los ejemplos no se programa (RecordRepository.sync ignora isDemo).
+        }
+        if (records.byModule(ModuleIds.DRIVES).none { it.isDemo }) {
+            val work = com.allthis.core.organize.DrivePurpose.WORK
+            val personal = com.allthis.core.organize.DrivePurpose.PERSONAL
+            val samples = listOf(
+                com.allthis.core.organize.Drive(at(t.minusDays(1), 8, 5), at(t.minusDays(1), 8, 41), work, 24_300, com.allthis.core.organize.DistanceSource.ODOMETER,
+                    "Coche (ejemplo)", odoStartMeters = 48_210_000, odoEndMeters = 48_234_300, note = "Visita a un cliente (ejemplo)"),
+                com.allthis.core.organize.Drive(at(t.minusDays(1), 17, 30), at(t.minusDays(1), 18, 9), work, 23_900, com.allthis.core.organize.DistanceSource.ODOMETER,
+                    "Coche (ejemplo)", odoStartMeters = 48_234_300, odoEndMeters = 48_258_200),
+                com.allthis.core.organize.Drive(at(t.minusDays(2), 11, 0), at(t.minusDays(2), 11, 52), personal, 31_800, com.allthis.core.organize.DistanceSource.STRAIGHT_LINE,
+                    "Coche (ejemplo)", auto = true, note = "Compra semanal (ejemplo)"),
+                com.allthis.core.organize.Drive(at(t.minusDays(4), 9, 15), at(t.minusDays(4), 10, 40), work, 86_000, com.allthis.core.organize.DistanceSource.TYPED, "Coche (ejemplo)"),
+                com.allthis.core.organize.Drive(at(t.minusDays(6), 19, 0), at(t.minusDays(6), 19, 25), personal, null, com.allthis.core.organize.DistanceSource.NONE,
+                    "Coche (ejemplo)", auto = true),
+            )
+            samples.forEach { records.save(com.allthis.core.data.model.DriveEntry(0, it, null, isDemo = true).toRecord()) }
+            if (records.byModule(ModuleIds.DRIVES).none { it.kind == RecordKind.DRIVE_SETTINGS }) {
+                records.save(LifeRecord(kind = RecordKind.DRIVE_SETTINGS, title = "Coste por km", target = 260, isDemo = true))
+            }
         }
     }
 

@@ -379,6 +379,8 @@ internal fun nodePermissionGranted(context: Context, p: NodePermission): Boolean
         NodePermission.BACKGROUND_LOCATION -> Build.VERSION.SDK_INT < 29 || has(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
         NodePermission.NOTIFICATION_LISTENER -> androidx.core.app.NotificationManagerCompat.getEnabledListenerPackages(context).contains(context.packageName)
         NodePermission.DEVICE_LOCK -> com.allthis.core.security.DeviceAuth.availability(context) != com.allthis.core.security.AuthAvailability.NOT_SECURE
+        // Antes de Android 12 el Bluetooth no necesita permiso en tiempo de ejecución.
+        NodePermission.BLUETOOTH -> Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT)
     }
 }
 

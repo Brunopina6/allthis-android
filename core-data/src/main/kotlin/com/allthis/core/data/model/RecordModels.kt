@@ -58,7 +58,23 @@ enum class RecordKind(val moduleId: String, val code: String, val parent: Record
     /** Pausa de un fichaje: target = inicio y progress = fin (epoch ms; null = en pausa). */
     CLOCK_PAUSE(ModuleIds.CLOCK, "NODE-FIC", CLOCK_ENTRY),
     /** Ajustes del fichaje (uno solo): target = jornada semanal en minutos. */
-    CLOCK_SETTINGS(ModuleIds.CLOCK, "NODE-FIC");
+    CLOCK_SETTINGS(ModuleIds.CLOCK, "NODE-FIC"),
+
+    // 0.9.21 · Mi garaje (misma tabla life_records, sin cambiar el esquema)
+    /**
+     * Aparcamiento: place = coordenadas «lat,lon» (vacío = sin ubicación), date = día, target = hora de aparcar (epoch ms),
+     * progress = fin del parquímetro (epoch ms; null = sin parquímetro), everyDays = minutos de aviso antes del fin,
+     * status = [ParkingSource], note = planta, plaza…, unit = dirección, precisión y foto ([com.allthis.core.organize.KeyValues]),
+     * done = coche recogido (queda en el historial).
+     */
+    PARKING(ModuleIds.PARKING, "NODE-APC"),
+    /**
+     * Trayecto: date = día de salida, target = salida y progress = llegada (epoch ms; null = en curso), status = laboral o
+     * personal, person = vehículo, note, unit = distancia, de dónde sale, puntos de inicio y fin y cuentakilómetros.
+     */
+    DRIVE(ModuleIds.DRIVES, "NODE-TRY"),
+    /** Ajustes de los trayectos (uno solo): target = precio por km en milésimas de euro (null = sin coste). */
+    DRIVE_SETTINGS(ModuleIds.DRIVES, "NODE-TRY");
 
     companion object {
         fun ofModule(moduleId: String): List<RecordKind> = entries.filter { it.moduleId == moduleId }
