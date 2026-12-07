@@ -350,7 +350,7 @@ data class UrlReport(
  * Mismos avisos y gravedades que el inspector de Android.
  */
 object UrlInspector {
-    const val MAX_INPUT = 8_192
+    const val MAX_TEXT_LENGTH = 8_192
 
     private val shorteners = setOf(
         "bit.ly", "t.co", "tinyurl.com", "goo.gl", "ow.ly", "is.gd", "buff.ly", "rebrand.ly", "cutt.ly", "shorturl.at", "lnkd.in",
@@ -364,9 +364,9 @@ object UrlInspector {
     private val dangerousSchemes = setOf("javascript", "data", "vbscript", "file", "blob", "intent", "content")
 
     fun inspect(raw: String): UrlReport {
-        val text = raw.trim().take(MAX_INPUT)
+        val text = raw.trim().take(MAX_TEXT_LENGTH)
         val w = ArrayList<UrlWarning>()
-        if (raw.length > MAX_INPUT) w += UrlWarning("Texto recortado", "Se analizan solo los primeros $MAX_INPUT caracteres.", Severity.INFO)
+        if (raw.length > MAX_TEXT_LENGTH) w += UrlWarning("Texto recortado", "Se analizan solo los primeros $MAX_TEXT_LENGTH caracteres.", Severity.INFO)
         if (text.any { it.isWhitespace() }) w += UrlWarning("Contiene espacios o saltos de línea", "Una URL real no lleva espacios: puede ser un texto con varias cosas o un intento de engaño.", Severity.LOW)
         if (text.any { it in INVISIBLE }) w += UrlWarning("Caracteres invisibles", "Hay caracteres de control o de dirección del texto (RTL) que pueden ocultar la URL real.", Severity.HIGH)
 
