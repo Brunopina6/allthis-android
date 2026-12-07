@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Listas M3U que el usuario decide exportar (caché, se sobrescriben en cada uso). -->
+<paths>
+    <cache-path name="iptv-share" path="iptv-share/" />
+</paths>

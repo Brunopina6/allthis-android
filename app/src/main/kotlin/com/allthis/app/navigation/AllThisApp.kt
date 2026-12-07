@@ -153,6 +153,7 @@ object Routes {
     const val PDF = "pdftools"
     const val TRANSLATE = "translate"
     const val RECORDER = "recorder"
+    const val IPTV = "iptv"
     // 0.9.18: registros personales (una ruta para todos) y ciclo menstrual
     const val RECORDS = "records/{module}"
     fun records(moduleId: String) = "records/$moduleId"
@@ -241,6 +242,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE) { launchSingleTop = true }
                 ModuleIds.SEARCH -> nav.navigate(Routes.search()) { launchSingleTop = true }
                 ModuleIds.CALC -> nav.navigate(Routes.CALC) { launchSingleTop = true }
+                // Abrir o compartir un archivo M3U desde otra app (IptvShareActivity).
+                ModuleIds.IPTV -> nav.navigate(Routes.IPTV) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -283,6 +286,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.PANTRY, ModuleIds.WISHLIST, ModuleIds.EMERGENCY,
             ModuleIds.RECIPES, ModuleIds.SUPPLIES, ModuleIds.CLOCK -> nav.navigate(Routes.records(id))
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
+            ModuleIds.IPTV -> nav.navigate(Routes.IPTV)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -450,6 +454,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.PDF) { Guard(ModuleIds.PDF) { com.allthis.feature.tools.PdfToolsScreen(onBack = back) } }
             composable(Routes.TRANSLATE) { Guard(ModuleIds.TRANSLATE) { com.allthis.feature.tools.TranslateScreen(onBack = back) } }
             composable(Routes.RECORDER) { Guard(ModuleIds.RECORDER) { com.allthis.feature.tools.RecorderScreen(onBack = back) } }
+            composable(Routes.IPTV) { Guard(ModuleIds.IPTV) { com.allthis.feature.iptv.IptvScreen(onBack = back) } }
             composable(Routes.RECORDS, arguments = listOf(navArgument("module") { type = NavType.StringType })) { e ->
                 val module = e.arguments?.getString("module").orEmpty()
                 // Cada registro se protege con su propio nodo (p. ej. solo el diario).

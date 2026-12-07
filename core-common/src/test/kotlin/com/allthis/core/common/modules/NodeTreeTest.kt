@@ -259,3 +259,30 @@ class RecordNodesTest {
         assertEquals(listOf("work.main"), NodeTree.usableChildren(NodeIds.AREA_WORK, setOf(ModuleIds.CLOCK)).map { it.id })
     }
 }
+
+class IptvNodeTest {
+    @Test fun iptvAnalyzerImplementadoEnHerramientas() {
+        val n = NodeTree.byId("tools.iptv")!!
+        assertEquals(ModuleStatus.IMPLEMENTED, n.status)
+        assertEquals(NodeIds.AREA_TOOLS, n.parent)
+        assertEquals("NODE-IPT", n.code)
+        assertEquals(ModuleIds.IPTV, n.moduleId)
+        assertEquals(NodeTarget(ModuleIds.IPTV), n.target)
+        assertEquals(":feature-iptv", n.gradleModule)
+        val m = ModuleCatalog.byId(ModuleIds.IPTV)!!
+        assertEquals("NODE-IPT", m.diagnosticId)
+        assertEquals(":feature-iptv", m.gradleModule)
+        assertTrue(ModuleCatalog.isUsable(ModuleIds.IPTV))
+        assertEquals(listOf("tools.iptv"), NodeTree.nodesOfModule(ModuleIds.IPTV).map { it.id })
+        assertTrue("system.scan" in n.dependsOn)
+        // Lo hecho está en functions; lo que falta sigue previsto («Pronto»), sin repetirse.
+        assertTrue(n.functions.any { it.startsWith("Diagnóstico de listas autorizadas") })
+        assertTrue(n.functions.any { it.startsWith("Exportar a M3U") })
+        assertTrue("Guía de programación (EPG)" in n.planned)
+        assertTrue(n.planned.none { p -> n.functions.any { it.startsWith(p) } })
+        assertTrue(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, emptySet()))
+        // Desactivarlo oculta solo su subnodo.
+        val rest = NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.IPTV)).map { it.id }
+        assertFalse("tools.iptv" in rest); assertTrue("tools.qr" in rest)
+    }
+}
