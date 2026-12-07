@@ -165,6 +165,7 @@ object Routes {
     const val DRIVES = "drives"
     const val DEVICETOOLS = "devicetools"
     const val FINDER = "finder"
+    const val CYBERLAB = "cyberlab"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -297,6 +298,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.RECIPES, ModuleIds.SUPPLIES, ModuleIds.CLOCK -> nav.navigate(Routes.records(id))
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
             ModuleIds.CLEANDROID -> nav.navigate(Routes.CLEANDROID)
+            ModuleIds.CYBERLAB -> nav.navigate(Routes.CYBERLAB)
             ModuleIds.IPTV -> nav.navigate(Routes.IPTV)
             ModuleIds.PARKING -> nav.navigate(Routes.PARKING)
             ModuleIds.DRIVES -> nav.navigate(Routes.DRIVES)
@@ -481,6 +483,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             composable(Routes.DRIVES) { Guard(ModuleIds.DRIVES) { com.allthis.feature.mobility.DrivesScreen(onBack = back) } }
             composable(Routes.DEVICETOOLS) { Guard(ModuleIds.DEVICETOOLS) { com.allthis.feature.devicetools.DeviceToolsScreen(onBack = back) } }
             composable(Routes.FINDER) { Guard(ModuleIds.FINDER) { com.allthis.feature.finder.FinderScreen(onBack = back) } }
+            composable(Routes.CYBERLAB) { Guard(ModuleIds.CYBERLAB) { com.allthis.feature.cyberlab.CyberLabScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

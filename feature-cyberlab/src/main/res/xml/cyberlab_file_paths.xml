@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Informes de CyberLab que el usuario decide compartir (caché, se vacía en cada exportación). -->
+<paths>
+    <cache-path name="cyberlab-share" path="cyberlab-share/" />
+</paths>

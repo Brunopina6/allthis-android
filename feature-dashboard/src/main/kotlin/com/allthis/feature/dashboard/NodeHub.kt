@@ -2,6 +2,7 @@ package com.allthis.feature.dashboard
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.LiveTv
+import androidx.compose.material.icons.outlined.Security
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,6 +123,7 @@ internal fun nodeStyle(id: String): TileStyle {
         "tools.iptv" -> s(Icons.Outlined.LiveTv, c.BlueContainer, c.Blue)
         "tools.device" -> s(AllThisIcons.Tv, c.BlueContainer, c.Blue)
         "tools.finder" -> s(AllThisIcons.FileFinder, c.BlueContainer, c.Blue)
+        "tools.cyberlab" -> s(Icons.Outlined.Security, c.TealContainer, c.Teal)
         "area.automations", "auto.rules" -> s(AllThisIcons.Bolt, c.YellowContainer, c.Yellow)
         "auto.places" -> s(AllThisIcons.Place, c.TealContainer, c.Teal)
         "area.ai", "ai.assistant" -> s(AllThisIcons.AI, c.LavenderContainer, c.Lavender)

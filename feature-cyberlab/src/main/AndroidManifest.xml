@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        CyberLab (NODE-CYB): uso DEFENSIVO sobre la red y los equipos propios. La red solo se usa cuando el usuario pulsa
+        un botón (diagnóstico, ping, barrido de su /24 tras confirmar que es su red, puertos de UN equipo privado
+        autorizado, certificado TLS de un servidor que escribe). Nada en segundo plano.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Intensidad, velocidad y frecuencia de la Wi-Fi actual (no permite cambiar nada). -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!--
+        Ubicación: ya la declara core-location (gasolineras, lugares). CyberLab solo la pide «justo a tiempo» si el
+        usuario quiere ver el nombre (SSID) de su Wi-Fi, porque Android lo oculta sin ella. No se usa NEARBY_WIFI_DEVICES.
+    -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+
+    <!-- Apps con icono en el escritorio para el análisis estático de APK. Sin QUERY_ALL_PACKAGES. -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
+
+    <application>
+        <!-- Informes que el usuario decide compartir: solo cache/cyberlab-share/, con permiso temporal por URI. -->
+        <provider
+            android:name="com.allthis.feature.cyberlab.CyberLabFileProvider"
+            android:authorities="${applicationId}.cyberlab"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/cyberlab_file_paths" />
+        </provider>
+    </application>
+</manifest>

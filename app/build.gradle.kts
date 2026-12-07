@@ -103,6 +103,7 @@ dependencies {
     implementation(project(":feature-iptv"))
     implementation(project(":feature-devicetools"))
     implementation(project(":feature-finder"))
+    implementation(project(":feature-cyberlab"))
     testImplementation(project(":core-ai"))
     testImplementation(project(":core-iptv"))
     implementation(project(":core-location"))
