@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        File Finder (NODE-FND): solo APIs oficiales (API REST pública de GitHub) y enlaces que añade el usuario.
+        Las descargas las hace el DownloadManager del sistema: en Android 10+ van a Descargas/AllThis sin permiso de
+        almacenamiento; en Android 8–9 se guardan en la carpeta de la app (no se pide WRITE_EXTERNAL_STORAGE).
+        Nunca se instala, abre ni descomprime nada automáticamente (no se pide REQUEST_INSTALL_PACKAGES).
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+    <application>
+        <!--
+            Recibir un enlace compartido desde otra app. Solo texto (text/plain) y con su propia etiqueta:
+            convive con «Guardar en AllThis» (ShareActivity), que sigue recibiendo todo lo demás.
+            No muestra interfaz: valida el enlace, lo guarda en File Finder y abre la app.
+        -->
+        <activity
+            android:name=".FinderShareActivity"
+            android:exported="true"
+            android:label="@string/finder_share_label"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>

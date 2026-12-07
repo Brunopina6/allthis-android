@@ -200,6 +200,9 @@ object AllThisIcons {
     val PunchClock = Icons.Outlined.PunchClock
     // Ampliación: CleanDroid (dibujo propio, ver CleanDroidIcon.kt)
     val CleanDroid get() = CleanDroidRobot
+    // Ampliación: File Finder (buscador de archivos publicados y descargas)
+    val FileFinder = Icons.Outlined.TravelExplore
+    val Download = Icons.Outlined.FileDownload
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

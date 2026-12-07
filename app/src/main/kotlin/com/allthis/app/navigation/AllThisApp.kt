@@ -159,6 +159,7 @@ object Routes {
     const val CYCLE = "cycle"
     // Ampliación de Herramientas
     const val CLEANDROID = "cleandroid"
+    const val FINDER = "finder"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -243,6 +244,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE) { launchSingleTop = true }
                 ModuleIds.SEARCH -> nav.navigate(Routes.search()) { launchSingleTop = true }
                 ModuleIds.CALC -> nav.navigate(Routes.CALC) { launchSingleTop = true }
+                // Aviso de versión nueva o enlace compartido a File Finder.
+                ModuleIds.FINDER -> nav.navigate(Routes.FINDER) { launchSingleTop = true }
                 else -> Unit
             }
             null -> Unit
@@ -286,6 +289,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.RECIPES, ModuleIds.SUPPLIES, ModuleIds.CLOCK -> nav.navigate(Routes.records(id))
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
             ModuleIds.CLEANDROID -> nav.navigate(Routes.CLEANDROID)
+            ModuleIds.FINDER -> nav.navigate(Routes.FINDER)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -460,6 +464,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             }
             composable(Routes.CYCLE) { Guard(ModuleIds.CYCLE) { com.allthis.feature.records.CycleScreen(onBack = back) } }
             composable(Routes.CLEANDROID) { Guard(ModuleIds.CLEANDROID) { com.allthis.feature.cleandroid.CleanDroidScreen(onBack = back) } }
+            composable(Routes.FINDER) { Guard(ModuleIds.FINDER) { com.allthis.feature.finder.FinderScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

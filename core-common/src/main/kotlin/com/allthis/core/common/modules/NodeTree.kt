@@ -244,8 +244,15 @@ object NodeTree {
             planned = listOf("Conexión ADB autorizada", "Mando y aplicaciones", "Optimización reversible", "Monitorización")),
         sub("tools.iptv", "NODE-IPT", "IPTV Analyzer", NodeIds.AREA_TOOLS, P,
             planned = listOf("Importar listas y OCR", "Diagnóstico de listas autorizadas", "Exportación")),
-        sub("tools.finder", "NODE-FND", "File Finder", NodeIds.AREA_TOOLS, P,
-            planned = listOf("Fuentes y búsqueda", "Versiones y seguimiento", "Descargas verificadas")),
+        // File Finder: solo APIs oficiales (GitHub) y enlaces del usuario; descargas del sistema verificadas, nada se abre solo.
+        sub("tools.finder", "NODE-FND", "File Finder", NodeIds.AREA_TOOLS, I,
+            listOf(
+                "Búsqueda en GitHub (API oficial)", "Enlaces pegados o compartidos", "Filtros, orden y versiones",
+                "Variantes y duplicados agrupados", "Favoritos, historial y búsquedas guardadas", "Avisos de versiones nuevas",
+                "Descargas verificadas (tipo real y SHA-256)",
+            ),
+            listOf("Reddit (requiere API oficial)", "Telegram (requiere API oficial)", "Buscador web"),
+            ModuleIds.FINDER, NodeTarget(ModuleIds.FINDER), ":feature-finder", "0.9.21", listOf("system.alarms", "system.security")),
         // CleanDroid: solo análisis en lectura; la única acción es la papelera del SISTEMA (Android 11+, con su confirmación).
         sub("tools.cleandroid", "NODE-CLN", "CleanDroid", NodeIds.AREA_TOOLS, I,
             listOf(
@@ -303,6 +310,7 @@ object NodeTree {
         "system.alarms" to listOf(NodePermission.NOTIFICATIONS, NodePermission.EXACT_ALARMS),
         "system.security" to listOf(NodePermission.DEVICE_LOCK),
         "tools.cleandroid" to listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS),
+        "tools.finder" to listOf(NodePermission.NOTIFICATIONS),
     )
 
     /** Permisos que usa un nodo. Casi todos son opcionales: sin ellos el resto del nodo sigue funcionando. */

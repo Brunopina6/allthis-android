@@ -285,6 +285,35 @@ class CleanDroidNodeTest {
         assertFalse(n.functions.any { "cuarentena" in it.lowercase() || "shizuku" in it.lowercase() })
         assertEquals(listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS), NodeTree.permissionsOf("tools.cleandroid"))
         // Los demás dominios de la ampliación siguen previstos.
-        listOf("tools.cyberlab", "tools.device", "tools.finder").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+        listOf("tools.cyberlab", "tools.device").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+    }
+}
+
+class FileFinderNodeTest {
+    @Test fun fileFinderImplementadoConFuentesSinApiOficialPrevistas() {
+        val n = NodeTree.byId("tools.finder")!!
+        assertEquals(ModuleStatus.IMPLEMENTED, n.status)
+        assertEquals("NODE-FND", n.code)
+        assertEquals(NodeIds.AREA_TOOLS, n.parent)
+        assertEquals(ModuleIds.FINDER, n.moduleId)
+        assertEquals(NodeTarget(ModuleIds.FINDER), n.target)
+        assertEquals(":feature-finder", n.gradleModule)
+        val m = ModuleCatalog.byId(ModuleIds.FINDER)!!
+        assertEquals("NODE-FND", m.diagnosticId)
+        assertEquals(":feature-finder", m.gradleModule)
+        assertEquals(ModuleStatus.IMPLEMENTED, m.status)
+        assertTrue(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, emptySet()))
+        assertFalse(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.FINDER)))
+        assertEquals(listOf("tools.finder"), NodeTree.nodesOfModule(ModuleIds.FINDER).map { it.id })
+        // Lo implementado existe de verdad; Reddit, Telegram y la web siguen previstos y no salen como funciones.
+        assertTrue("Búsqueda en GitHub (API oficial)" in n.functions)
+        assertTrue("Avisos de versiones nuevas" in n.functions)
+        listOf("Reddit (requiere API oficial)", "Telegram (requiere API oficial)", "Buscador web").forEach {
+            assertTrue("$it debe seguir previsto", it in n.planned)
+            assertFalse("$it no puede estar entre las funciones", it in n.functions)
+        }
+        assertFalse(n.functions.any { "reddit" in it.lowercase() || "telegram" in it.lowercase() || "scraping" in it.lowercase() })
+        assertEquals(listOf(NodePermission.NOTIFICATIONS), NodeTree.permissionsOf("tools.finder"))
+        n.dependsOn.forEach { assertNotNull(NodeTree.byId(it)) }
     }
 }

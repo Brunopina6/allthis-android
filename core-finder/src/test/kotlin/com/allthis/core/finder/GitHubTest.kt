@@ -229,6 +229,13 @@ class GitHubTest {
         assertTrue(page.errors.single().startsWith("acme/broken"))
         assertEquals(listOf(1, 4, 5), partials)
         assertFalse(page.hasMore)
+        assertNull("un repositorio roto no marca el conector como caído", page.githubError)
+
+        // Límite agotado en la búsqueda: el conector queda «limitado» y no se gasta nada más.
+        val limitedHttp = FakeHttp { HttpResponse(403, rateHeaders(0, 9_999, "search", 10), """{"message":"API rate limit exceeded"}""") }
+        val limitedPage = FederatedSearch(GitHubClient(limitedHttp), { emptyList() }).search("tool", setOf(SourceId.GITHUB))
+        assertEquals(FinderErrorKind.RATE_LIMITED, limitedPage.githubError?.kind)
+        assertTrue(limitedPage.files.isEmpty())
 
         // Caché: repetir la búsqueda no gasta peticiones (salvo el repositorio que falló).
         val before = http.requests.size

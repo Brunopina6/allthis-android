@@ -207,6 +207,8 @@ data class FinderPage(
     val errors: List<String> = emptyList(),
     val partial: Boolean = false,
     val cancelled: Boolean = false,
+    /** Último error de GitHub (para el estado del conector: límite, error…). */
+    val githubError: FinderException? = null,
 )
 
 /**
@@ -237,6 +239,7 @@ class FederatedSearch(
         val use = sources.ifEmpty { SourceId.entries.filter { it.implemented }.toSet() }
         val files = ArrayList<FoundFile>()
         val errors = ArrayList<String>()
+        var ghError: FinderException? = null
         var hasMore = false
         if (SourceId.MANUAL in use && page == 1) {
             val local = manualLinks().map { it.toFound() }.filter { QueryMatcher.score(query, MatchMode.ALL_WORDS, it) != null || query.isBlank() }
@@ -254,9 +257,9 @@ class FederatedSearch(
                     hasMore = page * reposPerPage < minOf(rp.total, 1000)
                     rp.repos.filter { !it.archived || rp.repos.size == 1 }.map { it.fullName to it.license }
                 }
-            } catch (e: FinderException) { errors += "GitHub: ${e.message}"; emptyList() }
+            } catch (e: FinderException) { errors += "GitHub: ${e.message}"; ghError = e; emptyList() }
             for ((repo, license) in repos) {
-                if (cancelled()) return FinderPage(files, page, hasMore, errors, partial = true, cancelled = true)
+                if (cancelled()) return FinderPage(files, page, hasMore, errors, partial = true, cancelled = true, githubError = ghError)
                 try {
                     val relPage = if (direct != null) page else 1
                     val key = "$repo|$relPage"
@@ -266,10 +269,12 @@ class FederatedSearch(
                     onPartial(files.toList())
                 } catch (e: FinderException) {
                     errors += "$repo: ${e.message}"
+                    // Un repositorio roto no es un fallo del conector; el límite, la red o el token sí.
+                    if (e.kind == FinderErrorKind.RATE_LIMITED || e.kind == FinderErrorKind.AUTH || e.kind == FinderErrorKind.NETWORK) ghError = e
                     if (e.kind == FinderErrorKind.RATE_LIMITED) break
                 }
             }
         }
-        return FinderPage(files, page, hasMore, errors, partial = errors.isNotEmpty())
+        return FinderPage(files, page, hasMore, errors, partial = errors.isNotEmpty(), githubError = ghError)
     }
 }

@@ -71,6 +71,7 @@ object ModuleIds {
     const val CLOCK = "timeclock"
     // Ampliación de Herramientas (docs/HERRAMIENTAS.md)
     const val CLEANDROID = "cleandroid"
+    const val FINDER = "finder"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -136,6 +137,8 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.CLOCK, "NODE-FIC", "Fichaje y horas", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
         // Ampliación de Herramientas: CleanDroid (análisis en solo lectura y papelera del sistema).
         ModuleDescriptor(ModuleIds.CLEANDROID, "NODE-CLN", "CleanDroid", ":feature-cleandroid", 11, ModuleStatus.IMPLEMENTED, true),
+        // Ampliación de Herramientas: File Finder (APIs oficiales, descargas del sistema verificadas).
+        ModuleDescriptor(ModuleIds.FINDER, "NODE-FND", "File Finder", ":feature-finder", 11, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }
