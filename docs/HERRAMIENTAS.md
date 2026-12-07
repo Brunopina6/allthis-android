@@ -30,3 +30,6 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 | Device Tools | 🟡 Primera entrega sin probar con el Ugoos ni con ningún TV: ADB clásico por TCP (dadb 2.0.0, Apache-2.0) autorizado en el TV, mDNS, mando, apps, archivos, captura, reinicio, optimización reversible, monitor y consola de lectura; emparejamiento con código, IA y Ollama previstos | docs/herramientas/device-tools.md |
 | File Finder | 🟡 Primera entrega sin probar en el móvil: GitHub (API REST oficial, límite visible, token opcional cifrado) y enlaces manuales o compartidos; Reddit, Telegram y web «No disponible»; filtros, versiones, agrupación, seguimiento con avisos y descargas del sistema verificadas (tipo real, SHA-256, firma de APK) | docs/herramientas/file-finder.md |
 | CyberLab | Implementado (🟡 sin probar en el móvil): `:feature-cyberlab` + `:core-cyberlab`, sección 3.1 «Android sin root» | docs/herramientas/cyberlab.md |
+
+## Comprobación en el Redmi (7-dic, 0.9.21)
+Se instaló encima con la clave de siempre y se abrieron CyberLab, Device Tools, IPTV Analyzer, File Finder, CleanDroid, Aparcamiento, Trayectos, Recetas, Suministros y Fichaje: todas abren sin cierres (registro de fallos vacío). No se guardó ningún dato ni se usaron las funciones (escaneos, conexiones ADB, descargas, papelera): siguen **sin probar en el móvil**.
