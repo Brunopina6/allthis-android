@@ -91,6 +91,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ✅ **Generar códigos QR** NODE-QRG (`qrgen`): web, Wi-Fi, texto, contacto, correo, teléfono, SMS y evento; compartir imagen; guardar en el historial.
 - ✅ **Calculadoras y conversores** NODE-CNV (`calc`): básica y científica, porcentajes, IVA, repartir la cuenta, unidades. ⏳ Monedas con tipos oficiales.
 - ✅ **Temporizadores** NODE-TMP (`timers`): varios a la vez, pomodoro, aviso con la app cerrada (depende de NODE-ALM).
+- ✅ **IPTV Analyzer** NODE-IPT (`iptv`, `:feature-iptv` + `:core-iptv`, 0.9.21, depende de NODE-SCN): importar M3U/M3U8 (pegar, archivo, «Abrir con»/«Compartir» y foto con OCR), vista previa y corrección, credenciales enmascaradas y listas cifradas, diagnóstico solo de listas autorizadas, orden/filtros/buscador, favoritos, historial y exportación sin credenciales. ⏳ EPG, texto compartido directo, copias. Ver docs/herramientas/iptv.md.
 - ⏳ **PDF e imágenes** NODE-PDF · ⏳ **Traductor** NODE-TRD · ⏳ **Etiquetas NFC** NODE-NFC.
 - ✅ **CleanDroid** NODE-CLN (`cleandroid`, sin publicar): análisis del almacenamiento en solo lectura, archivos grandes, APK antiguas, duplicados por contenido, tamaño por app con «Acceso de uso», revisión a mano e historial; única acción, la papelera del sistema (Android 11+). ⏳ Cachés de apps (Shizuku/ADB), residuos, SystemCleaner, Media Squeeze, programación y papelera propia. Ver docs/herramientas/cleandroid.md.
 

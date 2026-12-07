@@ -45,6 +45,9 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-cleandroid` PolicyEngineTest + DuplicatesTest + SizeFormatTest + ReviewAndHistoryTest | 29 | CleanDroid: nada protegido, ambiguo, con `..`, enlace simbólico o desconocido sale como eliminable; duplicados por contenido con archivos sintéticos, cancelación y límites; siempre se conserva una copia; tamaños; revisión con deshacer; historial sin rutas (`./gradlew :core-cleandroid:test`) |
 | `core-common` CleanDroidNodeTest | 1 | CleanDroid implementado, lo previsto aparte, permisos |
 | `app` CleanDroidScreenshotTest | 1 | CleanDroid sin permiso (captura 99) |
+| `core-iptv` M3uParserTest, SecretsAndOcrTest, UrlPolicyTest, StreamCheckerFakeTest, StreamCheckerLocalServerTest, ChannelQueryTest | 38 | IPTV Analyzer: M3U correcto, corrupto, truncado, BOM/CRLF, atributos raros, 100.000 entradas, duplicados, OCR imperfecto, secretos fuera de toString/textos, anti-SSRF (privadas, loopback, file:/ftp:, redirecciones), HEAD→GET con Range, reintentos, 4 a la vez, cancelación; servidor local del JDK (200, 404, redirección, tiempo agotado). Sin Internet |
+| `core-common` IptvNodeTest | 1 | `tools.iptv` implementado con su módulo y lo previsto aparte |
+| `app` IptvScreenshotTest | 1 | lista sintética sin contraseñas en pantalla (capturas 100–101) |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash
