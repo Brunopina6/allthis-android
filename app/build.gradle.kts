@@ -101,6 +101,7 @@ dependencies {
     implementation(project(":feature-records"))
     implementation(project(":feature-iptv"))
     testImplementation(project(":core-ai"))
+    testImplementation(project(":core-iptv"))
     implementation(project(":core-location"))
     implementation(project(":core-maps"))
     implementation(project(":core-bank"))
