@@ -387,6 +387,8 @@ internal fun nodePermissionGranted(context: Context, p: NodePermission): Boolean
             else @Suppress("DEPRECATION") ops.checkOpNoThrow(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, android.os.Process.myUid(), context.packageName)
             mode == android.app.AppOpsManager.MODE_ALLOWED
         }.getOrDefault(false)
+        // Antes de Android 12 el Bluetooth no necesita permiso en tiempo de ejecución.
+        NodePermission.BLUETOOTH -> Build.VERSION.SDK_INT < 31 || has(Manifest.permission.BLUETOOTH_CONNECT)
     }
 }
 

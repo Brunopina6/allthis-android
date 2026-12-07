@@ -72,6 +72,8 @@ class AllThisData private constructor(
     // 0.9.18: registros personales y ciclo menstrual
     val records = com.allthis.core.data.repository.RecordRepository(database.lifeRecordDao(), tasks, clock, diagnostics)
     val cycle by lazy { com.allthis.core.data.repository.CycleRepository(database.cycleDao(), tasks, prefs, clock, diagnostics) }
+    /** 0.9.21: Mi garaje › aparcamiento y trayectos (sobre los registros). */
+    val carLog = com.allthis.core.data.repository.CarLogRepository(records, garage, clock, diagnostics)
     val summary = com.allthis.core.data.repository.DailySummaryBuilder(tasks, events, routines, errands, lastTime, shopping, finance)
     val search = SearchRepository(database.searchDao(), clock)
     val searchIndexer = SearchIndexer(database.searchDao(), search, events, tasks, notes, documents, inbox, finance, work, garage, shopping, places, family, health, home, orders, errands, lastTime, routines, records)

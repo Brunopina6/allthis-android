@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 0.9.21: solo para compartir el CSV de trayectos y recibir la foto del aparcamiento desde la cámara,
+             siempre en carpetas de la caché y con permisos por URI. -->
+        <provider
+            android:name="com.allthis.feature.mobility.MobilityFileProvider"
+            android:authorities="${applicationId}.mobility"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/mobility_file_paths" />
+        </provider>
+    </application>
+</manifest>

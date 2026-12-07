@@ -482,6 +482,10 @@ private fun recordLabel(k: com.allthis.core.data.model.RecordKind) = when (k) {
     com.allthis.core.data.model.RecordKind.CLOCK_ENTRY -> "Fichaje"
     com.allthis.core.data.model.RecordKind.CLOCK_PAUSE -> "Pausa" // no se indexa
     com.allthis.core.data.model.RecordKind.CLOCK_SETTINGS -> "Jornada" // no se indexa
+    // 0.9.21: ubicaciones y desplazamientos: no se indexan (datos de dónde está la persona).
+    com.allthis.core.data.model.RecordKind.PARKING -> "Aparcamiento"
+    com.allthis.core.data.model.RecordKind.DRIVE -> "Trayecto"
+    com.allthis.core.data.model.RecordKind.DRIVE_SETTINGS -> "Coste por km"
 }
 
 /** 0.9.20: lo que no tiene sentido buscar (platos sueltos del menú, lecturas, pausas, ajustes) ni la ficha de emergencia. */
@@ -489,4 +493,6 @@ private val notIndexed = setOf(
     com.allthis.core.data.model.RecordKind.EMERGENCY, com.allthis.core.data.model.RecordKind.MEAL,
     com.allthis.core.data.model.RecordKind.SUPPLY_READING, com.allthis.core.data.model.RecordKind.CLOCK_PAUSE,
     com.allthis.core.data.model.RecordKind.CLOCK_SETTINGS,
+    // 0.9.21: dónde aparcaste y por dónde vas no entran en el buscador.
+    com.allthis.core.data.model.RecordKind.PARKING, com.allthis.core.data.model.RecordKind.DRIVE, com.allthis.core.data.model.RecordKind.DRIVE_SETTINGS,
 )

@@ -7,12 +7,30 @@
     <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- 0.9.21 · NODE-APC / NODE-TRY: saber cuándo se conecta o desconecta el Bluetooth del coche elegido.
+         Hasta Android 11 basta BLUETOOTH (normal, sin diálogo); desde Android 12 hace falta BLUETOOTH_CONNECT
+         («Dispositivos cercanos»), que se pide solo al elegir el coche. No se escanea: no se pide BLUETOOTH_SCAN. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+
     <application>
         <receiver android:name="com.allthis.core.location.GeofenceReceiver" android:exported="false" />
         <receiver android:name="com.allthis.core.location.LocationSystemReceiver" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+        <!-- Desactivado hasta que el usuario elige el Bluetooth de su coche (CarBluetooth.syncReceiver).
+             Exportado porque lo emite el servicio de Bluetooth del sistema; ignora cualquier dispositivo no elegido. -->
+        <receiver
+            android:name="com.allthis.core.location.CarBluetoothReceiver"
+            android:enabled="false"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.bluetooth.device.action.ACL_CONNECTED" />
+                <action android:name="android.bluetooth.device.action.ACL_DISCONNECTED" />
             </intent-filter>
         </receiver>
     </application>

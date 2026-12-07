@@ -11,5 +11,7 @@ kotlin { compilerOptions { jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarg
 
 dependencies {
     implementation(project(":core-common"))
+    // Garaje (0.9.21): distancia en línea recta y coordenadas de core-mobility (JVM puro, sin ciclos).
+    implementation(project(":core-mobility"))
     testImplementation(libs.junit)
 }

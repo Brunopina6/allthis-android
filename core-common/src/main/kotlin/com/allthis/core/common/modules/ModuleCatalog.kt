@@ -73,6 +73,9 @@ object ModuleIds {
     const val CLEANDROID = "cleandroid"
     // Ampliación de Herramientas: IPTV Analyzer (módulos :feature-iptv y :core-iptv)
     const val IPTV = "iptv"
+    // 0.9.21: Mi garaje › aparcamiento por Bluetooth y trayectos (sobre life_records; pantallas en feature-mobility)
+    const val PARKING = "parking"
+    const val DRIVES = "drives"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -140,6 +143,9 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.CLEANDROID, "NODE-CLN", "CleanDroid", ":feature-cleandroid", 11, ModuleStatus.IMPLEMENTED, true),
         // Ampliación de Herramientas (docs/HERRAMIENTAS.md)
         ModuleDescriptor(ModuleIds.IPTV, "NODE-IPT", "IPTV Analyzer", ":feature-iptv", 11, ModuleStatus.IMPLEMENTED, true),
+        // 0.9.21: Mi garaje (mismo modelo life_records; pantallas en feature-mobility, Bluetooth y ubicación en core-location)
+        ModuleDescriptor(ModuleIds.PARKING, "NODE-APC", "Aparcamiento por Bluetooth", ":feature-mobility", 11, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.ALARMS, ModuleIds.PLACES)),
+        ModuleDescriptor(ModuleIds.DRIVES, "NODE-TRY", "Trayectos", ":feature-mobility", 11, ModuleStatus.IMPLEMENTED, true, dependsOn = listOf(ModuleIds.PLACES)),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

@@ -58,7 +58,8 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ✅ **Gasolineras** NODE-GAS (`mobility`, `STATIONS`): precios oficiales y orden con colores. ⏳ Avisos de bajada; ahorro descontando el desplazamiento.
 - ✅ **Recarga eléctrica** NODE-RCG (`mobility`, `CHARGERS`).
 - ✅ **Calculadora de trayecto** NODE-CLC (`mobility`, `CALCULATOR`).
-- ⏳ **Aparcamiento por Bluetooth** NODE-APC · ⏳ **Trayectos** NODE-TRY.
+- ✅ **Aparcamiento por Bluetooth** NODE-APC (`mobility`, `PARKING`): coche elegido entre los dispositivos emparejados, ubicación al desconectar (con «Todo el tiempo»; si no, solo la hora y «Guardar aquí»), dirección, mapa, cómo llegar a pie, foto, nota, parquímetro con aviso e historial. ⏳ Mapa dentro de la app.
+- ✅ **Trayectos** NODE-TRY (`mobility`, `DRIVES`): automáticos al conectar y desconectar el coche (distancia en línea recta, «aprox.») y manuales con cuentakilómetros o km; laboral/personal, vehículo y nota; resumen mensual con coste por km y CSV. Sin ruta GPS continua. ⏳ Distancia real por carretera.
 
 ### Hogar (AREA-HOG)
 - ✅ **Inventario y mantenimiento** NODE-HOG (`home`).

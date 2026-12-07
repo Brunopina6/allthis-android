@@ -160,6 +160,9 @@ object Routes {
     const val CYCLE = "cycle"
     // Ampliación de Herramientas
     const val CLEANDROID = "cleandroid"
+    // 0.9.21: Mi garaje › aparcamiento y trayectos (feature-mobility)
+    const val PARKING = "parking"
+    const val DRIVES = "drives"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -239,6 +242,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
                 ModuleIds.SUMMARY -> nav.navigate(Routes.SUMMARY) { launchSingleTop = true }
                 ModuleIds.ROUTINES -> nav.navigate(Routes.ROUTINES) { launchSingleTop = true }
                 ModuleIds.TIMERS -> nav.navigate(Routes.TIMERS) { launchSingleTop = true }
+                ModuleIds.PARKING -> nav.navigate(Routes.PARKING) { launchSingleTop = true }
                 // Atajos del icono y del panel de ajustes rápidos.
                 ModuleIds.QR -> nav.navigate(Routes.qr(scan = true)) { launchSingleTop = true }
                 ModuleIds.TRANSLATE -> nav.navigate(Routes.TRANSLATE) { launchSingleTop = true }
@@ -290,6 +294,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
             ModuleIds.CLEANDROID -> nav.navigate(Routes.CLEANDROID)
             ModuleIds.IPTV -> nav.navigate(Routes.IPTV)
+            ModuleIds.PARKING -> nav.navigate(Routes.PARKING)
+            ModuleIds.DRIVES -> nav.navigate(Routes.DRIVES)
         }
     }
     /** Abre un subnodo del árbol: el módulo y, si lo tiene, su pestaña o acción (Gasolineras, Lector QR…). */
@@ -465,6 +471,8 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             }
             composable(Routes.CYCLE) { Guard(ModuleIds.CYCLE) { com.allthis.feature.records.CycleScreen(onBack = back) } }
             composable(Routes.CLEANDROID) { Guard(ModuleIds.CLEANDROID) { com.allthis.feature.cleandroid.CleanDroidScreen(onBack = back) } }
+            composable(Routes.PARKING) { Guard(ModuleIds.PARKING) { com.allthis.feature.mobility.ParkingScreen(onBack = back) } }
+            composable(Routes.DRIVES) { Guard(ModuleIds.DRIVES) { com.allthis.feature.mobility.DrivesScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

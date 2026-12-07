@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- CSV de trayectos que el usuario decide compartir y foto temporal de la cámara (caché, se sobrescriben en cada uso). -->
+<paths>
+    <cache-path name="mobility-share" path="mobility-share/" />
+    <cache-path name="mobility-camera" path="mobility-camera/" />
+</paths>
