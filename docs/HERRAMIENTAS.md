@@ -28,5 +28,5 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 | CleanDroid | 🟡 Primera entrega sin probar en el móvil: análisis en solo lectura, duplicados, grandes, APK, apps con «Acceso de uso», revisión e historial; única acción, la papelera del sistema | docs/herramientas/cleandroid.md |
 | IPTV Analyzer | En curso | docs/herramientas/iptv.md |
 | Device Tools | Pendiente | docs/herramientas/device-tools.md |
-| File Finder | Pendiente | docs/herramientas/file-finder.md |
+| File Finder | 🟡 Primera entrega sin probar en el móvil: GitHub (API REST oficial, límite visible, token opcional cifrado) y enlaces manuales o compartidos; Reddit, Telegram y web «No disponible»; filtros, versiones, agrupación, seguimiento con avisos y descargas del sistema verificadas (tipo real, SHA-256, firma de APK) | docs/herramientas/file-finder.md |
 | CyberLab | Pendiente | docs/herramientas/cyberlab.md |
