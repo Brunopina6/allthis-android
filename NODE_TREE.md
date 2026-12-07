@@ -92,6 +92,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ✅ **Calculadoras y conversores** NODE-CNV (`calc`): básica y científica, porcentajes, IVA, repartir la cuenta, unidades. ⏳ Monedas con tipos oficiales.
 - ✅ **Temporizadores** NODE-TMP (`timers`): varios a la vez, pomodoro, aviso con la app cerrada (depende de NODE-ALM).
 - ⏳ **PDF e imágenes** NODE-PDF · ⏳ **Traductor** NODE-TRD · ⏳ **Etiquetas NFC** NODE-NFC.
+- ✅ **CleanDroid** NODE-CLN (`cleandroid`, sin publicar): análisis del almacenamiento en solo lectura, archivos grandes, APK antiguas, duplicados por contenido, tamaño por app con «Acceso de uso», revisión a mano e historial; única acción, la papelera del sistema (Android 11+). ⏳ Cachés de apps (Shizuku/ADB), residuos, SystemCleaner, Media Squeeze, programación y papelera propia. Ver docs/herramientas/cleandroid.md.
 
 ### Automatizaciones (AREA-AUT)
 - ✅ **Lugares y avisos por ubicación** NODE-LOC (`places`).

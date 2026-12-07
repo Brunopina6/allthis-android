@@ -249,15 +249,10 @@ object NodeTree {
         // CleanDroid: solo análisis en lectura; la única acción es la papelera del SISTEMA (Android 11+, con su confirmación).
         sub("tools.cleandroid", "NODE-CLN", "CleanDroid", NodeIds.AREA_TOOLS, I,
             listOf(
-                "Espacio total y libre", "Tamaño por categoría (real o estimado)", "Tamaño por app con «Acceso de uso»",
-                "Archivos grandes", "APK antiguas en Descargas", "Duplicados por contenido (SHA-256)",
-                "Motor de políticas DenyByDefault", "Revisión a mano con deshacer", "Papelera del sistema (Android 11+)",
-                "Abrir los ajustes de una app para borrar su caché", "Historial de análisis",
+                "Espacio y tamaño por categoría", "Tamaño por app (con «Acceso de uso»)", "Archivos grandes y APK antiguas",
+                "Duplicados por contenido", "Revisión a mano y papelera del sistema", "Historial",
             ),
-            listOf(
-                "Limpiar cachés de apps (requiere Shizuku o ADB)", "Residuos de apps desinstaladas", "SystemCleaner",
-                "Media Squeeze (comprimir fotos y vídeos)", "Programar análisis", "Papelera propia con cuarentena",
-            ),
+            listOf("Cachés de apps (Shizuku o ADB)", "Residuos de apps desinstaladas", "SystemCleaner", "Media Squeeze", "Programar análisis", "Papelera propia con cuarentena"),
             ModuleIds.CLEANDROID, NodeTarget(ModuleIds.CLEANDROID), ":feature-cleandroid", "0.9.21"),
 
         // ---- Automatizaciones ----

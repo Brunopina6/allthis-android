@@ -276,12 +276,12 @@ class CleanDroidNodeTest {
         assertFalse(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.CLEANDROID)))
         assertEquals(listOf("tools.cleandroid"), NodeTree.nodesOfModule(ModuleIds.CLEANDROID).map { it.id })
         // Lo que no existe en esta entrega sigue previsto, sin presentarse como hecho.
-        listOf("Limpiar cachés de apps (requiere Shizuku o ADB)", "Residuos de apps desinstaladas", "SystemCleaner",
-            "Media Squeeze (comprimir fotos y vídeos)", "Programar análisis", "Papelera propia con cuarentena").forEach {
+        listOf("Cachés de apps (Shizuku o ADB)", "Residuos de apps desinstaladas", "SystemCleaner",
+            "Media Squeeze", "Programar análisis", "Papelera propia con cuarentena").forEach {
             assertTrue("$it debe seguir previsto", it in n.planned)
             assertFalse("$it no puede estar entre las funciones", it in n.functions)
         }
-        assertTrue("Papelera del sistema (Android 11+)" in n.functions)
+        assertTrue("Revisión a mano y papelera del sistema" in n.functions)
         assertFalse(n.functions.any { "cuarentena" in it.lowercase() || "shizuku" in it.lowercase() })
         assertEquals(listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS), NodeTree.permissionsOf("tools.cleandroid"))
         // Los demás dominios de la ampliación siguen previstos.

@@ -42,6 +42,9 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-organize` RecipesSuppliesClockTest | 15 | 0.9.20: ingredientes normalizados y despensa, qué puedo cocinar, lo que falta del menú; suministros en enteros (lecturas, precios, periodos, media, previsión, contador cambiado); fichaje (pausas, abierto, medianoche, semana, jornada, comprobaciones, CSV) |
 | `core-data` RecordsDataTest | +6 | 0.9.20: menú semanal, lecturas validadas, fichar con el reloj, corrección y jornada, buscador, ejemplos |
 | `app` RecordsScreenshotTest | +4 | 0.9.20: recetas, menú semanal, suministros y fichaje (capturas 93–96) |
+| `core-cleandroid` PolicyEngineTest + DuplicatesTest + SizeFormatTest + ReviewAndHistoryTest | 29 | CleanDroid: nada protegido, ambiguo, con `..`, enlace simbólico o desconocido sale como eliminable; duplicados por contenido con archivos sintéticos, cancelación y límites; siempre se conserva una copia; tamaños; revisión con deshacer; historial sin rutas (`./gradlew :core-cleandroid:test`) |
+| `core-common` CleanDroidNodeTest | 1 | CleanDroid implementado, lo previsto aparte, permisos |
+| `app` CleanDroidScreenshotTest | 1 | CleanDroid sin permiso (captura 99) |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

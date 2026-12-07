@@ -25,7 +25,7 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 | Dominio | Estado | Documento |
 |---|---|---|
 | Garaje › Aparcamiento por Bluetooth y trayectos | En curso | — |
-| CleanDroid | En curso | docs/herramientas/cleandroid.md |
+| CleanDroid | 🟡 Primera entrega sin probar en el móvil: análisis en solo lectura, duplicados, grandes, APK, apps con «Acceso de uso», revisión e historial; única acción, la papelera del sistema | docs/herramientas/cleandroid.md |
 | IPTV Analyzer | En curso | docs/herramientas/iptv.md |
 | Device Tools | Pendiente | docs/herramientas/device-tools.md |
 | File Finder | Pendiente | docs/herramientas/file-finder.md |
