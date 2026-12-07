@@ -26,3 +26,13 @@ actual object Net {
         }.start()
     }
 }
+
+actual object Location {
+    var fake: LatLon? = null
+    actual fun current(onResult: (LatLon?, String?) -> Unit) = onResult(fake, if (fake == null) "Sin ubicación en el ordenador." else null)
+}
+
+actual object Links {
+    var opened: String? = null
+    actual fun open(url: String) { opened = url }
+}

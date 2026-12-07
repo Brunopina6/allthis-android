@@ -105,6 +105,8 @@ sealed interface Screen {
     data object TripCalc : Screen
     data object Calc : Screen
     data object Daily : Screen
+    data object Fuel : Screen
+    data object Chargers : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -122,6 +124,8 @@ object IosAvailability {
         "garage.calculator" to Screen.TripCalc,
         "tools.calc" to Screen.Calc,
         "agenda.daily" to Screen.Daily,
+        "garage.fuel" to Screen.Fuel,
+        "garage.charge" to Screen.Chargers,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
@@ -220,6 +224,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.TripCalc -> com.allthis.ios.ui.TripCalcScreen(data, back)
                         Screen.Calc -> com.allthis.ios.ui.CalcScreen(back)
                         Screen.Daily -> com.allthis.ios.ui.DailyScreen(data, store, back)
+                        Screen.Fuel -> com.allthis.ios.ui.FuelScreen(back)
+                        Screen.Chargers -> com.allthis.ios.ui.ChargersScreen(back)
                         is Screen.Records -> com.allthis.ios.data.RecordSpecs.byNode[s.nodeId]?.let { node ->
                             RecordsScreen(node, data.records, s.tab,
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },
