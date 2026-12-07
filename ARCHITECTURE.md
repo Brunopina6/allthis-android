@@ -18,6 +18,7 @@ app ──► feature-* ──► core-data ──► core-database
 - **Ciclo:** `cycle_days` (un día por fecha, índice único). `CycleRepository` borra el día que se queda vacío y su único aviso usa un título genérico salvo que el usuario elija el detalle. Las tareas del ciclo se excluyen del widget y del resumen diario y el ciclo no se indexa en el buscador.
 - **UI:** `feature-records` con `RecordsScreen(moduleId)` (una lista por módulo sobre un editor genérico) y `CycleScreen`; rutas `records/{module}` y `cycle`, cada una con `Guard(módulo)`.
 - **Copias:** las tres tablas entran en `BackupEngine` (los padres se exportan antes que los hijos).
+- **0.9.20 (mismo esquema v9):** recetas y menú (`RECIPE`, `MEAL`), suministros (`SUPPLY`, `SUPPLY_READING`) y fichaje (`CLOCK_ENTRY`, `CLOCK_PAUSE`, `CLOCK_SETTINGS`) son nuevos `RecordKind`. Lógica pura en core-organize (`Recipes.kt`, `Supplies.kt`, `WorkClock.kt`). Las recetas leen la despensa en el propio feature-records (nunca otro feature). El CSV de fichajes se comparte con `RecordsFileProvider` (autoridad `…records`, solo la caché `records-share/`).
 
 ## Árbol de nodos (0.7.1)
 - Jerarquía funcional **nodo principal (área) → subnodo → funcionalidad** en `core-common` (`NodeTree`, JVM, probado). Es independiente de los módulos Gradle: un módulo puede tener varios subnodos (las pestañas de Movilidad) y un subnodo puede abrir una acción concreta de un módulo (el lector QR de Documentos).

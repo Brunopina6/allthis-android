@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application>
+        <!-- 0.9.20: solo para compartir el CSV de fichajes desde una carpeta temporal de la caché, con permisos por URI. -->
+        <provider
+            android:name="com.allthis.feature.records.RecordsFileProvider"
+            android:authorities="${applicationId}.records"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/records_file_paths" />
+        </provider>
+    </application>
+</manifest>

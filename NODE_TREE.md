@@ -51,7 +51,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 
 ### Trabajo (AREA-TRA)
 - ✅ **Turnos, horas y nóminas** NODE-WRK (`work`). ⏳ Tarifas por tipo de hora con vigencia e informes.
-- ⏳ **Fichaje automático** NODE-FIC: centros con radio; propone la entrada y la salida, y el usuario confirma.
+- ✅ **Fichaje y horas** NODE-FIC (`timeclock`, 0.9.20): fichar entrada y salida con la hora actual, pausas, corrección a mano, horas por día y semana frente a la jornada contratada (40 h por defecto), CSV para compartir. ⏳ Proponer entrada y salida por ubicación.
 
 ### Mi garaje (AREA-GAR)
 - ✅ **Vehículos** NODE-VEH (`mobility`, `GARAGE`): ITV, seguro, mantenimiento, consumo. ✅ Avisos escalonados de ITV (6 meses → mismo día) y de seguro (1 mes → mismo día), 0.9.1. ✅ Aviso de mantenimiento al acercarse a los km. ⏳ coste por km; documentación con OCR.
@@ -62,7 +62,9 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 
 ### Hogar (AREA-HOG)
 - ✅ **Inventario y mantenimiento** NODE-HOG (`home`).
-- ⏳ **Dónde guardé las cosas** NODE-DON (con NFC) · ⏳ **Objetos prestados** NODE-PRS · ⏳ **Suministros** NODE-SUM · ⏳ **Despensa y recetas** NODE-DES · ⏳ **Plantas y jardín** NODE-PLA.
+- ✅ **Dónde guardé las cosas** NODE-DON (⏳ fotos y NFC) · ✅ **Objetos prestados** NODE-PRS · ✅ **Despensa y caducidades** NODE-DES · ✅ **Plantas y jardín** NODE-PLA.
+- ✅ **Recetas y menú semanal** NODE-RCT (`recipes`, 0.9.20): recetas, menú de comida y cena por semana, «Qué puedo cocinar» con la despensa y «Copiar lo que falta».
+- ✅ **Suministros** NODE-SUM (`supplies`, 0.9.20): luz, gas y agua con precio por unidad y cuota fija, lecturas, consumo y coste por periodo, media diaria y previsión del mes. ⏳ Precio oficial de la luz por horas; lecturas con OCR.
 
 ### Compras (AREA-COM)
 - ✅ **Lista de la compra** NODE-SHP (`shopping`).

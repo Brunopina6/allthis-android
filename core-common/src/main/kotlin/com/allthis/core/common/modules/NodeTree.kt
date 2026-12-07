@@ -136,7 +136,9 @@ object NodeTree {
         area(NodeIds.AREA_WORK, "AREA-TRA", "Trabajo"),
         sub("work.main", "NODE-WRK", "Turnos, horas y nóminas", NodeIds.AREA_WORK, I, listOf("Calendario laboral", "Horas extra", "Nóminas con OCR", "Ausencias"),
             listOf("Tarifas por tipo de hora con vigencia", "Informes mensuales"), ModuleIds.WORK, NodeTarget(ModuleIds.WORK), ":feature-work", "0.4.0", listOf("system.scan")),
-        sub("work.clock", "NODE-FIC", "Fichaje automático", NodeIds.AREA_WORK, P, planned = listOf("Centros con radio", "Proponer entrada y salida", "Corregir y confirmar")),
+        sub("work.clock", "NODE-FIC", "Fichaje y horas", NodeIds.AREA_WORK, I,
+            listOf("Fichar entrada y salida con la hora actual", "Pausas", "Corregir cada fichaje a mano", "Horas por día y por semana", "Jornada semanal y horas de más o que faltan", "Exportar CSV"),
+            listOf("Proponer entrada y salida por ubicación"), ModuleIds.CLOCK, NodeTarget(ModuleIds.CLOCK), ":feature-records", "0.9.20"),
 
         // ---- Mi garaje ----
         area(NodeIds.AREA_GARAGE, "AREA-GAR", "Mi garaje"),
@@ -160,10 +162,15 @@ object NodeTree {
             listOf("Fotos", "NFC"), ModuleIds.WHEREIS, NodeTarget(ModuleIds.WHEREIS), ":feature-records", "0.9.18"),
         sub("home.lent", "NODE-PRS", "Objetos prestados", NodeIds.AREA_HOME, I, listOf("Qué, a quién y cuándo", "Aviso de devolución", "Marcar devuelto"),
             moduleId = ModuleIds.LENT, target = NodeTarget(ModuleIds.LENT), gradle = ":feature-records", version = "0.9.18", dependsOn = listOf("system.alarms")),
-        sub("home.supplies", "NODE-SUM", "Suministros", NodeIds.AREA_HOME, P, planned = listOf("Luz, gas y agua", "Precio de la luz", "Lecturas con OCR")),
+        sub("home.supplies", "NODE-SUM", "Suministros", NodeIds.AREA_HOME, I,
+            listOf("Luz, gas y agua", "Compañía, precio por unidad y cuota fija", "Lecturas del contador", "Consumo y coste de cada periodo", "Consumo medio diario y previsión del mes", "Aviso si una lectura baja (contador cambiado)"),
+            listOf("Precio oficial de la luz por horas", "Lecturas con OCR"), ModuleIds.SUPPLIES, NodeTarget(ModuleIds.SUPPLIES), ":feature-records", "0.9.20"),
         sub("home.pantry", "NODE-DES", "Despensa y caducidades", NodeIds.AREA_HOME, I,
             listOf("Nevera, congelador y despensa", "Cantidad y unidad", "Orden por caducidad con colores", "Aviso el día antes de caducar", "Gastado o tirado"),
-            listOf("Recetas y menú semanal"), ModuleIds.PANTRY, NodeTarget(ModuleIds.PANTRY), ":feature-records", "0.9.19", listOf("system.alarms")),
+            emptyList(), ModuleIds.PANTRY, NodeTarget(ModuleIds.PANTRY), ":feature-records", "0.9.19", listOf("system.alarms")),
+        sub("home.recipes", "NODE-RCT", "Recetas y menú semanal", NodeIds.AREA_HOME, I,
+            listOf("Recetas con raciones, tiempo, ingredientes y pasos", "Etiquetas", "Menú semanal de comida y cena", "Qué puedo cocinar con lo que hay en la despensa", "Copiar lo que falta del menú"),
+            emptyList(), ModuleIds.RECIPES, NodeTarget(ModuleIds.RECIPES), ":feature-records", "0.9.20", listOf("home.pantry")),
         sub("home.plants", "NODE-PLA", "Plantas y jardín", NodeIds.AREA_HOME, I, listOf("Riego cada N días con aviso", "«Regada hoy» e historial"),
             listOf("Abonado y poda"), ModuleIds.PLANTS, NodeTarget(ModuleIds.PLANTS), ":feature-records", "0.9.18", listOf("system.alarms")),
 

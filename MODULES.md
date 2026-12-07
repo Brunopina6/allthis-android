@@ -29,7 +29,7 @@
 | core-location (NODE-LOC) | Android/Compose | Ubicación puntual, geovallas, aviso al salir de casa, recordatorios por lugar, pantalla «Lugares y domicilio» | Implementado y probado (sin dispositivo) |
 | feature-mobility | Feature | Gasolineras, recarga, calculadora, Mi garaje (ITV, seguro, mantenimiento, consumo) | Implementado |
 | feature-shopping | Feature | Lista de la compra inteligente | Implementado |
-| core-organize (NODE-ORG) | JVM | Plazos de devolución y garantía, mantenimiento del hogar, horarios de toma, cumpleaños, CSV; 0.9.18: Records (préstamos, riego, saldos por persona, rachas, objetivos, viajes, recuerdos) y Cycle (previsión del ciclo) | Implementado y probado |
+| core-organize (NODE-ORG) | JVM | Plazos de devolución y garantía, mantenimiento del hogar, horarios de toma, cumpleaños, CSV; 0.9.18: Records (préstamos, riego, saldos por persona, rachas, objetivos, viajes, recuerdos) y Cycle (previsión del ciclo); 0.9.20: Recipes (ingredientes normalizados, «qué puedo cocinar», lo que falta del menú), Supplies (consumo y coste de suministros con BigDecimal) y WorkClock (fichajes, pausas, medianoche, semana y CSV) | Implementado y probado |
 | feature-family (NODE-FAM) | Feature | Personas, cumpleaños y acontecimientos familiares (sobre el calendario) | Implementado |
 | feature-health (NODE-SAL) | Feature | Medicación (solo recordatorios), citas e historial; protegible | Implementado |
 | feature-home (NODE-HOG) | Feature | Inventario, garantías, mantenimiento e historial del hogar, CSV | Implementado |
@@ -38,7 +38,7 @@
 | feature-ai (NODE-AI) | Feature | Pantalla de IA local: consentimiento, modelos, organizar, preguntar, mi día | Implementado |
 | feature-planner (NODE-RUT, NODE-GES, NODE-ULT, NODE-RES) | Feature | Agenda ampliada (A1): rutinas, gestiones pendientes, «¿cuándo fue la última vez?» y resumen diario | Implementado |
 | feature-tools (NODE-QR, NODE-QRG, NODE-CNV, NODE-TMP) | Feature | Herramientas (A2): lector QR con historial, generador QR, calculadoras y conversores, temporizadores y pomodoro. Depende de core-scan (servicio), nunca de otro feature | Implementado |
-| feature-records (NODE-PRS, NODE-DON, NODE-PLA, NODE-MAS, NODE-REG, NODE-PRE, NODE-VIA, NODE-DIA, NODE-OBJ, NODE-CIC) | Feature | Registros personales (A4/A5) sobre un modelo común (`life_records` + `life_record_logs`): objetos prestados, dónde guardé, plantas, mascotas, regalos, dinero prestado, viajes, diario, objetivos y hábitos; y el ciclo menstrual (`cycle_days`). Sin dependencias de otros feature | Implementado y probado (sin dispositivo) |
+| feature-records (NODE-PRS, NODE-DON, NODE-PLA, NODE-MAS, NODE-REG, NODE-PRE, NODE-VIA, NODE-DIA, NODE-OBJ, NODE-CIC, NODE-DES, NODE-PRC, NODE-EME, NODE-RCT, NODE-SUM, NODE-FIC) | Feature | Registros personales (A4/A5) sobre un modelo común (`life_records` + `life_record_logs`): objetos prestados, dónde guardé, plantas, mascotas, regalos, dinero prestado, viajes, diario, objetivos y hábitos; despensa, deseos y ficha de emergencia (0.9.19); recetas y menú semanal, suministros y fichaje y horas (0.9.20, con `RecordsFileProvider` solo para compartir el CSV de fichajes); y el ciclo menstrual (`cycle_days`). Sin dependencias de otros feature | Implementado y probado (sin dispositivo) |
 | feature-settings | Feature | Ajustes, personalizar inicio, módulos, permisos, diagnóstico, copias de seguridad, seguridad | Implementado |
 
 ## Nodos principales en Inicio (0.7.1)

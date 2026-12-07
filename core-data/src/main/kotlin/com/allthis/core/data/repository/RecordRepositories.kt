@@ -11,6 +11,14 @@ import com.allthis.core.data.model.RecordKind
 import com.allthis.core.data.model.RecordLog
 import com.allthis.core.data.model.toEntity
 import com.allthis.core.data.model.toModel
+import com.allthis.core.data.model.toClockShift
+import com.allthis.core.data.model.toMeterReading
+import com.allthis.core.organize.ClockShift
+import com.allthis.core.organize.MealSlot
+import com.allthis.core.organize.Supplies
+import com.allthis.core.organize.SupplyType
+import com.allthis.core.organize.WorkClock
+import java.time.LocalDateTime
 import com.allthis.core.data.prefs.PreferencesRepository
 import com.allthis.core.database.dao.CycleDao
 import com.allthis.core.database.dao.LifeRecordDao
@@ -67,6 +75,20 @@ class RecordRepository(
                 require(input.person.isNotBlank()) { "Elige quién pagó" }
                 require((input.amountCents ?: 0) > 0) { "Escribe un importe válido" }
             }
+            RecordKind.RECIPE -> {
+                require(input.progress == null || input.progress > 0) { "Las raciones tienen que ser más de cero" }
+                require(input.target == null || input.target >= 0) { "Escribe un tiempo válido" }
+            }
+            RecordKind.SUPPLY -> require((input.target ?: 0) > 0) { "Escribe el precio por unidad" }
+            RecordKind.SUPPLY_READING -> {
+                require(input.date != null) { "Elige la fecha de la lectura" }
+                require((input.progress ?: -1) >= 0) { "Escribe la lectura" }
+                // Una lectura menor que la anterior solo vale si se marca «contador cambiado».
+                val unit = SupplyType.parse(dao.get(input.parentId!!)?.status).unit
+                val others = dao.children(input.parentId).mapNotNull { it.toModel() }.filter { it.id != input.id }.mapNotNull { it.toMeterReading() }
+                Supplies.check(others, input.toMeterReading()!!, unit)?.let { throw IllegalArgumentException(it) }
+            }
+            RecordKind.CLOCK_ENTRY, RecordKind.CLOCK_PAUSE -> require(input.target != null) { "Falta la hora" }
             else -> Unit
         }
         val now = clock.now()
@@ -157,6 +179,100 @@ class RecordRepository(
         val e = dao.get(id) ?: return
         dao.upsert(e.copy(amountCents = cents, updatedAt = clock.now()))
         addLog(id, on, "Precio", cents)
+    }
+
+    // ---------------- 0.9.20 · Menú semanal
+
+    /**
+     * Pone (o quita) la comida o la cena de un día: una receta ([recipeId]) o texto libre. Sin receta ni texto se
+     * quita lo que hubiera. Solo hay un plato por día y momento.
+     */
+    suspend fun setMeal(date: LocalDate, slot: MealSlot, recipeId: Long?, text: String, isDemo: Boolean = false): Long? {
+        val existing = dao.byKinds(listOf(RecordKind.MEAL.name)).mapNotNull { it.toModel() }.filter { it.date == date && it.status == slot.name }
+        val recipe = recipeId?.let { dao.get(it)?.toModel() }?.takeIf { it.kind == RecordKind.RECIPE }
+        val title = text.trim().ifBlank { recipe?.title.orEmpty() }
+        if (title.isBlank()) {
+            existing.firstOrNull()?.let { dao.delete(it.id) }
+            return null
+        }
+        val base = existing.firstOrNull() ?: LifeRecord(kind = RecordKind.MEAL, title = title, date = date, status = slot.name, isDemo = isDemo)
+        return save(base.copy(title = title, target = recipe?.id))
+    }
+
+    // ---------------- 0.9.20 · Fichaje (la hora la pone el reloj del sistema)
+
+    private fun nowDateTime(): LocalDateTime = Instant.ofEpochMilli(clock.now()).atZone(zone()).toLocalDateTime()
+    private fun LocalDateTime.millis(): Long = atZone(zone()).toInstant().toEpochMilli()
+
+    private suspend fun clockRecords(): List<LifeRecord> = byModule(ModuleIds.CLOCK)
+
+    /** Fichajes con sus pausas, para la lógica de core-organize. */
+    suspend fun shifts(): List<Pair<LifeRecord, ClockShift>> {
+        val all = clockRecords()
+        return all.filter { it.kind == RecordKind.CLOCK_ENTRY }.mapNotNull { e -> e.toClockShift(all)?.let { e to it } }
+    }
+
+    private suspend fun openShift(): Pair<LifeRecord, ClockShift>? = shifts().firstOrNull { it.second.isOpen }
+
+    /** «Fichar entrada» con la hora actual. */
+    suspend fun clockIn(): Long {
+        val now = nowDateTime()
+        val shift = ClockShift(now, null)
+        WorkClock.check(shift, shifts().map { it.second }, now)?.let { throw IllegalArgumentException(it) }
+        return save(LifeRecord(kind = RecordKind.CLOCK_ENTRY, title = "Fichaje", date = now.toLocalDate(), target = now.millis()))
+    }
+
+    /** «Fichar salida» con la hora actual. Si estaba en pausa, la pausa termina a la vez. */
+    suspend fun clockOut() {
+        val (entry, _) = openShift() ?: throw IllegalArgumentException("No hay ningún fichaje abierto")
+        val now = clock.now()
+        clockRecords().filter { it.kind == RecordKind.CLOCK_PAUSE && it.parentId == entry.id && it.progress == null }
+            .forEach { p -> dao.get(p.id)?.let { dao.upsert(it.copy(progress = maxOf(now, p.target ?: now), updatedAt = now)) } }
+        dao.get(entry.id)?.let { dao.upsert(it.copy(progress = maxOf(now, entry.target ?: now), updatedAt = now)) }
+        diagnostics.log(RecordKind.CLOCK_ENTRY.code, "INFO", "clock out #${entry.id}")
+    }
+
+    /** Empieza una pausa en el fichaje abierto. */
+    suspend fun startPause(): Long {
+        val (entry, shift) = openShift() ?: throw IllegalArgumentException("Ficha la entrada antes de hacer una pausa")
+        require(!shift.onPause) { "Ya estás en pausa" }
+        return save(LifeRecord(kind = RecordKind.CLOCK_PAUSE, parentId = entry.id, title = "Pausa", target = clock.now()))
+    }
+
+    /** Termina la pausa en curso. */
+    suspend fun endPause() {
+        val (entry, _) = openShift() ?: throw IllegalArgumentException("No hay ningún fichaje abierto")
+        val pause = clockRecords().firstOrNull { it.kind == RecordKind.CLOCK_PAUSE && it.parentId == entry.id && it.progress == null }
+            ?: throw IllegalArgumentException("No estás en pausa")
+        val now = clock.now()
+        dao.get(pause.id)?.let { dao.upsert(it.copy(progress = maxOf(now, pause.target ?: now), updatedAt = now)) }
+    }
+
+    /**
+     * Guarda un fichaje escrito o corregido a mano ([id] = 0 para uno nuevo) con sus pausas, que sustituyen a las
+     * que tuviera. Se comprueba entero antes de tocar nada (salida después de la entrada, pausas dentro, sin solapes).
+     */
+    suspend fun saveShift(id: Long, shift: ClockShift, note: String, isDemo: Boolean = false): Long {
+        val now = nowDateTime()
+        WorkClock.check(shift, shifts().filter { it.first.id != id }.map { it.second }, now)?.let { throw IllegalArgumentException(it) }
+        val prev = if (id != 0L) get(id) else null
+        val base = prev ?: LifeRecord(kind = RecordKind.CLOCK_ENTRY, title = "Fichaje", isDemo = isDemo)
+        val entryId = save(base.copy(date = shift.day, target = shift.start.millis(), progress = shift.end?.millis(), note = note))
+        dao.children(entryId).filter { it.kind == RecordKind.CLOCK_PAUSE.name }.forEach { dao.delete(it.id) }
+        shift.pauses.sortedBy { it.start }.forEach { p ->
+            save(LifeRecord(kind = RecordKind.CLOCK_PAUSE, parentId = entryId, title = "Pausa", target = p.start.millis(), progress = p.end?.millis(), isDemo = base.isDemo))
+        }
+        return entryId
+    }
+
+    /** Jornada semanal contratada en minutos (40 h si no se ha cambiado). */
+    suspend fun weekMinutes(): Long =
+        dao.byKinds(listOf(RecordKind.CLOCK_SETTINGS.name)).firstOrNull()?.target?.takeIf { it > 0 } ?: WorkClock.DEFAULT_WEEK_MINUTES
+
+    suspend fun setWeekMinutes(minutes: Long) {
+        require(minutes in 1..168 * 60) { "Escribe unas horas válidas" }
+        val existing = dao.byKinds(listOf(RecordKind.CLOCK_SETTINGS.name)).mapNotNull { it.toModel() }.firstOrNull()
+        save((existing ?: LifeRecord(kind = RecordKind.CLOCK_SETTINGS, title = "Jornada semanal")).copy(target = minutes))
     }
 
     /** «Hecho» en el aviso: devuelto, regada hoy, cita hecha o producto gastado. */

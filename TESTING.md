@@ -39,6 +39,9 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-common` NodeTreeTest | 9 | ids y códigos únicos, dos niveles sin huérfanos, dependencias sin ciclos, cada módulo del catálogo en el árbol, destinos reales, lo previsto no se abre, permisos, aparcamiento en Mi garaje, desactivar oculta |
 | `core-common` HomeTilesTest | 5 | Inicio sin áreas vacías ni previstas, entrada directa o pantalla de área, subnodo fijado, orden antiguo por módulos, área desactivada |
 | `app` NodeScreenshotTest | 2 | Inicio por áreas, Mi garaje, fijar Gasolineras, Módulos por área, diagnóstico en árbol (capturas 60–64) |
+| `core-organize` RecipesSuppliesClockTest | 15 | 0.9.20: ingredientes normalizados y despensa, qué puedo cocinar, lo que falta del menú; suministros en enteros (lecturas, precios, periodos, media, previsión, contador cambiado); fichaje (pausas, abierto, medianoche, semana, jornada, comprobaciones, CSV) |
+| `core-data` RecordsDataTest | +6 | 0.9.20: menú semanal, lecturas validadas, fichar con el reloj, corrección y jornada, buscador, ejemplos |
+| `app` RecordsScreenshotTest | +4 | 0.9.20: recetas, menú semanal, suministros y fichaje (capturas 93–96) |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

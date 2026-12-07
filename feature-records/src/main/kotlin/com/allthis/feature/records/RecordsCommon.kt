@@ -70,6 +70,8 @@ import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.finance.Money
 import com.allthis.core.organize.Itinerary
+import com.allthis.core.organize.Supplies
+import com.allthis.core.organize.SupplyType
 import kotlinx.coroutines.flow.MutableStateFlow
 import java.time.Instant
 import java.time.LocalDate
@@ -271,6 +273,11 @@ internal data class EditorSpec(
     val time: Boolean = false,
     /** Título del apartado de importes (por defecto «Importe»). */
     val amountSection: String? = null,
+    // ---- 0.9.20
+    /** Receta: raciones ([LifeRecord.progress]), tiempo en minutos ([LifeRecord.target]) e ingredientes, uno por línea ([LifeRecord.place]). */
+    val recipe: Boolean = false,
+    /** Suministro: precio por unidad en millonésimas de euro ([LifeRecord.target]); la unidad sale del tipo elegido. */
+    val unitPrice: Boolean = false,
 )
 
 private fun moneyText(cents: Long) = Money.format(cents, decimals = true).filter { it.isDigit() || it == ',' || it == '.' || it == '-' }
@@ -329,8 +336,19 @@ internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long
     val quantityError = quantity.isNotBlank() && quantityN == null
     val parsedTime = Itinerary.parseTime(time)
     val timeError = time.isNotBlank() && parsedTime == null
+    // 0.9.20: receta (raciones y minutos) y precio por unidad del suministro.
+    var servings by rememberSaveable { mutableStateOf(if (spec.recipe) initial?.progress?.toString() ?: "" else "") }
+    var minutes by rememberSaveable { mutableStateOf(if (spec.recipe) initial?.target?.toString() ?: "" else "") }
+    var price by rememberSaveable { mutableStateOf(if (spec.unitPrice) initial?.target?.let { Supplies.formatPrice(it) } ?: "" else "") }
+    val servingsN = servings.toLongOrNull()?.takeIf { it > 0 }
+    val servingsError = servings.isNotBlank() && servingsN == null
+    val minutesN = minutes.toLongOrNull()?.takeIf { it >= 0 }
+    val minutesError = minutes.isNotBlank() && minutesN == null
+    val priceMicro = Supplies.parsePrice(price)
+    val priceError = spec.unitPrice && priceMicro == null
     val tagList = tags.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-    val valid = title.isNotBlank() && !amountError && !everyError && !targetError && !endError && !targetMoneyError && !quantityError && !timeError
+    val valid = title.isNotBlank() && !amountError && !everyError && !targetError && !endError && !targetMoneyError && !quantityError && !timeError &&
+        !servingsError && !minutesError && !priceError
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listPadding, verticalArrangement = Arrangement.spacedBy(14.dp)) {
         item {
@@ -363,13 +381,28 @@ internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long
                     }
                     if (spec.time) AllThisTextField(time, { time = it.take(5) }, "Hora (opcional)", placeholder = "09:30", isError = timeError,
                         supporting = if (timeError) "Escribe la hora como 09:30" else null)
+                    if (spec.recipe) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AllThisTextField(servings, { servings = it.filter { c -> c.isDigit() }.take(3) }, "Raciones", Modifier.weight(1f), number = true, placeholder = "4",
+                            isError = servingsError)
+                        AllThisTextField(minutes, { minutes = it.filter { c -> c.isDigit() }.take(4) }, "Tiempo (min)", Modifier.weight(1f), number = true, placeholder = "30",
+                            isError = minutesError)
+                    }
                 }
             }
         }
-        if (spec.amountLabel != null || spec.direction || spec.goal || spec.everyDays || spec.targetMoneyLabel != null) item {
+        if (spec.recipe) item {
+            FormSection("Ingredientes") {
+                AllThisTextField(place, { place = it }, "Ingredientes", singleLine = false, minLines = 5, placeholder = "200 g de arroz\n2 huevos",
+                    supporting = "Uno por línea. Se comparan con tu despensa por el nombre")
+            }
+        }
+        if (spec.amountLabel != null || spec.direction || spec.goal || spec.everyDays || spec.targetMoneyLabel != null || spec.unitPrice) item {
             FormSection(spec.amountSection ?: if (spec.everyDays) "Riego" else if (spec.goal) "Meta" else "Importe") {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (spec.direction) ChoiceChips(DebtDirection.entries, direction, { it.label }, { direction = it })
+                    if (spec.unitPrice) AllThisTextField(price, { price = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(12) },
+                        "Precio por ${SupplyType.parse(status).unit} (€)", number = true, placeholder = "0,1543", isError = priceError,
+                        supporting = if (priceError) "Escribe el precio de tu factura (hasta 6 decimales)" else "Míralo en tu factura o en tu contrato")
                     spec.amountLabel?.let {
                         AllThisTextField(amount, { amount = it.filter { c -> c.isDigit() || c == ',' || c == '.' }.take(12) }, it, number = true, placeholder = "0,00",
                             isError = amountError, supporting = if (amountError) "Escribe un importe válido" else null)
@@ -418,13 +451,13 @@ internal fun RecordEditor(spec: EditorSpec, initial: LifeRecord?, parentId: Long
                         amountCents = if (spec.amountLabel != null) cents else base.amountCents,
                         direction = if (spec.direction) direction else base.direction,
                         everyDays = if (spec.everyDays) everyN else base.everyDays,
-                        target = when { spec.goal -> targetN; spec.targetMoneyLabel != null -> targetCents; else -> base.target },
+                        target = when { spec.goal -> targetN; spec.targetMoneyLabel != null -> targetCents; spec.recipe -> minutesN; spec.unitPrice -> priceMicro; else -> base.target },
                         unit = when {
                             spec.goal || spec.quantity -> unit.trim()
                             spec.time -> parsedTime?.let { "%02d:%02d".format(it.hour, it.minute) } ?: ""
                             else -> base.unit
                         },
-                        progress = when { spec.goal -> base.progress ?: 0; spec.quantity -> quantityN; else -> base.progress },
+                        progress = when { spec.goal -> base.progress ?: 0; spec.quantity -> quantityN; spec.recipe -> servingsN; else -> base.progress },
                         note = note.trim(), notify = spec.notifyLabel != null && notify,
                     ))
                 }, Modifier.weight(1f), enabled = valid)

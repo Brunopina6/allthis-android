@@ -39,7 +39,26 @@ enum class RecordKind(val moduleId: String, val code: String, val parent: Record
     /** Gasto del grupo: person = quién pagó, amountCents, tags = entre quién se reparte (vacío = todos), date. */
     SPLIT_EXPENSE(ModuleIds.DEBTS, "NODE-PRE", SPLIT_GROUP),
     /** Parada del itinerario de un viaje: date, unit = hora «HH:mm» opcional, place = lugar. */
-    ITINERARY(ModuleIds.TRIPS, "NODE-VIA", TRIP);
+    ITINERARY(ModuleIds.TRIPS, "NODE-VIA", TRIP),
+
+    // 0.9.20 (misma tabla life_records, sin cambiar el esquema)
+    /** Receta: progress = raciones, target = minutos, place = ingredientes (uno por línea), note = pasos, tags = etiquetas. */
+    RECIPE(ModuleIds.RECIPES, "NODE-RCT"),
+    /** Plato del menú semanal: date = día, status = [com.allthis.core.organize.MealSlot], title = plato, target = id de la receta (opcional). */
+    MEAL(ModuleIds.RECIPES, "NODE-RCT"),
+    /**
+     * Suministro: status = [com.allthis.core.organize.SupplyType], person = compañía, target = precio por unidad en millonésimas
+     * de euro, amountCents = cuota fija mensual (opcional), note.
+     */
+    SUPPLY(ModuleIds.SUPPLIES, "NODE-SUM"),
+    /** Lectura del contador: date, progress = lectura en milésimas, status = [METER_CHANGED] si se cambió el contador, note. */
+    SUPPLY_READING(ModuleIds.SUPPLIES, "NODE-SUM", SUPPLY),
+    /** Fichaje: date = día de entrada, target = entrada y progress = salida (epoch ms; null = abierto), note. */
+    CLOCK_ENTRY(ModuleIds.CLOCK, "NODE-FIC"),
+    /** Pausa de un fichaje: target = inicio y progress = fin (epoch ms; null = en pausa). */
+    CLOCK_PAUSE(ModuleIds.CLOCK, "NODE-FIC", CLOCK_ENTRY),
+    /** Ajustes del fichaje (uno solo): target = jornada semanal en minutos. */
+    CLOCK_SETTINGS(ModuleIds.CLOCK, "NODE-FIC");
 
     companion object {
         fun ofModule(moduleId: String): List<RecordKind> = entries.filter { it.moduleId == moduleId }
@@ -163,3 +182,28 @@ fun CycleDay.toEntity(id: Long, createdAt: Long, updatedAt: Long) = CycleDayEnti
     id, date.toString(), flow.name, symptoms.joinToString(",") { it.name }, mood?.name ?: "", sex,
     if (sex) protection?.name ?: "" else "", note, isDemo, createdAt, updatedAt,
 )
+
+// ---------------- 0.9.20 · Suministros y fichaje ----------------
+
+/** Marca de [RecordKind.SUPPLY_READING] cuando se cambió el contador (la lectura empieza de cero). */
+const val METER_CHANGED = "METER_CHANGED"
+
+private fun Long.toLocalDateTime(): java.time.LocalDateTime =
+    java.time.Instant.ofEpochMilli(this).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+
+/** Lectura del contador para la lógica de core-organize. */
+fun LifeRecord.toMeterReading(): com.allthis.core.organize.MeterReading? {
+    if (kind != RecordKind.SUPPLY_READING) return null
+    return com.allthis.core.organize.MeterReading(date ?: return null, progress ?: return null, status == METER_CHANGED)
+}
+
+/** Fichaje con sus pausas para la lógica de core-organize (null si le falta la entrada). */
+fun LifeRecord.toClockShift(pauses: List<LifeRecord>): com.allthis.core.organize.ClockShift? {
+    if (kind != RecordKind.CLOCK_ENTRY) return null
+    val start = target ?: return null
+    return com.allthis.core.organize.ClockShift(
+        start.toLocalDateTime(), progress?.toLocalDateTime(),
+        pauses.filter { it.kind == RecordKind.CLOCK_PAUSE && it.parentId == id && it.target != null }
+            .map { com.allthis.core.organize.ClockPause(it.target!!.toLocalDateTime(), it.progress?.toLocalDateTime()) },
+    )
+}

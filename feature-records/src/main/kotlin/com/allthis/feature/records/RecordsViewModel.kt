@@ -8,6 +8,12 @@ import com.allthis.core.data.model.LifeRecord
 import com.allthis.core.data.model.PantryEnd
 import com.allthis.core.data.model.RecordLog
 import com.allthis.core.organize.CycleForecast
+import com.allthis.core.common.modules.ModuleIds
+import com.allthis.core.data.model.RecordKind
+import com.allthis.core.organize.ClockShift
+import com.allthis.core.organize.MealSlot
+import kotlinx.coroutines.flow.combine
+import java.time.LocalDateTime
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -44,6 +50,36 @@ class RecordsViewModel(val moduleId: String, private val data: AllThisData = All
     // 0.9.19
     fun finishPantry(r: LifeRecord, end: PantryEnd) = act("Marcado como ${end.label.lowercase()}", "No se pudo cambiar") { data.records.finishPantry(r.id, end) }
     fun updatePrice(r: LifeRecord, cents: Long) = act("Precio actualizado", "No se pudo guardar") { data.records.updatePrice(r.id, cents) }
+
+    // ---------------- 0.9.20
+    /** Como [act], pero muestra entero el aviso de una comprobación (lecturas, fichajes), que puede ser largo. */
+    private fun check(ok: String?, fail: String, block: suspend () -> Unit) = viewModelScope.launch {
+        runCatching { block() }.onSuccess { if (ok != null) message.value = ok }
+            .onFailure { message.value = (it as? IllegalArgumentException)?.message ?: fail }
+    }
+
+    fun now(): LocalDateTime = LocalDateTime.now()
+
+    /** Recetas: productos de la despensa que no están gastados ni tirados; null si la despensa está desactivada o bloqueada. */
+    val pantry: StateFlow<List<LifeRecord>?> =
+        if (moduleId != ModuleIds.RECIPES) MutableStateFlow(null)
+        else combine(data.records.observe(ModuleIds.PANTRY), data.prefs.prefs, data.access.locked) { l, p, locked ->
+            if (ModuleIds.PANTRY in p.disabledModules || ModuleIds.PANTRY in locked) null else l.filter { it.kind == RecordKind.PANTRY && !it.done }
+        }.stateIn(viewModelScope, sharing, null)
+
+    fun setMeal(date: LocalDate, slot: MealSlot, recipeId: Long?, text: String) =
+        act(null, "No se pudo guardar") { data.records.setMeal(date, slot, recipeId, text) }
+
+    fun saveReading(r: LifeRecord, done: () -> Unit) =
+        check(if (r.id == 0L) "Lectura guardada" else "Lectura corregida", "No se pudo guardar") { data.records.save(r); done() }
+
+    fun clockIn() = check("Entrada fichada", "No se pudo fichar") { data.records.clockIn() }
+    fun clockOut() = check("Salida fichada", "No se pudo fichar") { data.records.clockOut() }
+    fun startPause() = check("Pausa empezada", "No se pudo empezar la pausa") { data.records.startPause() }
+    fun endPause() = check("Pausa terminada", "No se pudo terminar la pausa") { data.records.endPause() }
+    fun saveShift(id: Long, shift: ClockShift, note: String, done: () -> Unit) =
+        check(if (id == 0L) "Fichaje añadido" else "Fichaje corregido", "No se pudo guardar") { data.records.saveShift(id, shift, note); done() }
+    fun setWeekMinutes(minutes: Long) = check("Jornada guardada", "No se pudo guardar") { data.records.setWeekMinutes(minutes) }
 }
 
 /** 0.9.18 · Ciclo menstrual. Datos de salud: solo en el móvil y en las copias cifradas. */

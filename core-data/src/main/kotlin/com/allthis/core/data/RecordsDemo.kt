@@ -97,6 +97,46 @@ class RecordsDemo(
             records.save(LifeRecord(kind = RecordKind.WISH, title = "Cafetera (ejemplo)", note = "Tienda online", amountCents = 4500, target = 5000, isDemo = true))
             records.save(LifeRecord(kind = RecordKind.WISH, title = "Botas de montaña (ejemplo)", amountCents = 12000, target = 9000, isDemo = true))
         }
+        // 0.9.20: recetas y menú de esta semana (algunos ingredientes coinciden con la despensa de ejemplo).
+        if (records.byModule(ModuleIds.RECIPES).none { it.isDemo && it.kind == RecordKind.RECIPE }) {
+            val rice = records.save(LifeRecord(kind = RecordKind.RECIPE, title = "Arroz con leche (ejemplo)", progress = 4, target = 50,
+                place = "150 g de arroz\n1 l de leche\n120 g de azúcar\n1 rama de canela\nPiel de limón",
+                note = "1. Cuece el arroz en la leche con la canela y la piel de limón a fuego suave.\n2. Remueve a menudo durante 40 minutos.\n3. Añade el azúcar, deja 5 minutos más y sirve frío.",
+                tags = listOf("postre", "dulce"), isDemo = true))
+            val omelette = records.save(LifeRecord(kind = RecordKind.RECIPE, title = "Tortilla de patatas (ejemplo)", progress = 4, target = 40,
+                place = "6 huevos\n4 patatas\n1 cebolla\nAceite de oliva\nSal",
+                note = "1. Pela y corta las patatas y la cebolla.\n2. Fríelas a fuego medio hasta que estén tiernas.\n3. Mézclalas con los huevos batidos y cuaja la tortilla por los dos lados.",
+                tags = listOf("cena", "clásico"), isDemo = true))
+            val peas = records.save(LifeRecord(kind = RecordKind.RECIPE, title = "Guisantes con jamón (ejemplo)", progress = 2, target = 20,
+                place = "500 g de guisantes\n100 g de jamón en taquitos\n1 cebolla\nAceite de oliva",
+                note = "1. Sofríe la cebolla picada.\n2. Añade el jamón y después los guisantes.\n3. Rehoga 10 minutos.", tags = listOf("rápido"), isDemo = true))
+            val week = com.allthis.core.organize.WeekPlan.days(t)
+            records.setMeal(week[0], com.allthis.core.organize.MealSlot.LUNCH, omelette, "", isDemo = true)
+            records.setMeal(week[1], com.allthis.core.organize.MealSlot.DINNER, peas, "", isDemo = true)
+            records.setMeal(week[2], com.allthis.core.organize.MealSlot.LUNCH, null, "Comer fuera (ejemplo)", isDemo = true)
+            records.setMeal(week[3], com.allthis.core.organize.MealSlot.DINNER, rice, "", isDemo = true)
+        }
+        // 0.9.20: suministros con lecturas (precios ficticios escritos a mano; no se consulta ninguna web).
+        if (records.byModule(ModuleIds.SUPPLIES).none { it.isDemo }) {
+            val power = records.save(LifeRecord(kind = RecordKind.SUPPLY, title = "Luz de casa (ejemplo)", person = "Compañía eléctrica", status = com.allthis.core.organize.SupplyType.POWER.name,
+                target = 153_200, amountCents = 950, isDemo = true))
+            listOf(90L to 10_250_000L, 60L to 10_530_000L, 30L to 10_790_000L, 0L to 11_082_500L).forEach { (d, v) ->
+                records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = power, title = "Lectura", date = t.minusDays(d), progress = v, isDemo = true))
+            }
+            val water = records.save(LifeRecord(kind = RecordKind.SUPPLY, title = "Agua (ejemplo)", person = "Aguas municipales", status = com.allthis.core.organize.SupplyType.WATER.name,
+                target = 1_650_000, amountCents = 400, isDemo = true))
+            listOf(61L to 412_350L, 1L to 430_120L).forEach { (d, v) ->
+                records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = water, title = "Lectura", date = t.minusDays(d), progress = v, isDemo = true))
+            }
+        }
+        // 0.9.20: fichajes de los últimos 14 días laborables (8:00–16:30 con media hora de pausa). Nunca pisan los del usuario.
+        if (records.byModule(ModuleIds.CLOCK).none { it.isDemo }) {
+            (1L..14L).map { t.minusDays(it) }.filter { it.dayOfWeek.value <= 5 }.forEach { d ->
+                val end = if (d.dayOfWeek == java.time.DayOfWeek.FRIDAY) 15 * 60 else 16 * 60 + 30
+                val shift = com.allthis.core.organize.WorkClock.resolve(d, 8 * 60, end, listOf(11 * 60 to 11 * 60 + 30))
+                runCatching { records.saveShift(0, shift, if (d.dayOfWeek == java.time.DayOfWeek.WEDNESDAY) "Reunión con el equipo (ejemplo)" else "", isDemo = true) }
+            }
+        }
         if (records.byModule(ModuleIds.JOURNAL).none { it.isDemo }) {
             records.save(LifeRecord(kind = RecordKind.JOURNAL, title = "Paseo por la playa", note = "Hizo un día estupendo y comimos al sol (ejemplo).", date = t, tags = listOf("familia"), isDemo = true))
             records.save(LifeRecord(kind = RecordKind.JOURNAL, title = "Primer día en el trabajo nuevo", note = "Nervios, pero buen equipo (ejemplo).", date = t.minusYears(1), isDemo = true))

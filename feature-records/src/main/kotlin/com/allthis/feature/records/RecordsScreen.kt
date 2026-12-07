@@ -25,12 +25,19 @@ import com.allthis.core.data.model.RecordKind
 import com.allthis.core.data.model.StorageSpot
 import com.allthis.core.designsystem.component.ScreenTopBar
 import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.organize.SupplyType
 
 /** Lo que se está editando: qué formulario, el registro (null = nuevo) y su registro principal. */
 internal data class Editing(val spec: EditorSpec, val record: LifeRecord?, val parentId: Long? = null)
 
 /** Abre el formulario de un tipo de registro. */
 internal typealias OpenEditor = (EditorSpec, LifeRecord?, Long?) -> Unit
+
+/** Formulario propio de una pantalla (0.9.20): título y contenido, que recibe cómo cerrarse. */
+internal class CustomEditor(val title: String, val content: @Composable (close: () -> Unit) -> Unit)
+
+/** Abre un formulario propio. */
+internal typealias OpenCustom = (String, @Composable (close: () -> Unit) -> Unit) -> Unit
 
 internal object Specs {
     val lent = EditorSpec(
@@ -137,6 +144,19 @@ internal object Specs {
         placeLabel = "Lugar", placePlaceholder = "Dirección o sitio", dateLabel = "Día", dateRequired = true,
         noteLabel = "Nota", notePlaceholder = "Reserva, entradas…", noteLines = 1,
     )
+
+    // ---------------- 0.9.20
+    val recipe = EditorSpec(
+        RecordKind.RECIPE, "Nueva receta", "Editar receta", "Nombre", "Lentejas, tortilla de patatas…", recipe = true, tags = true,
+        tagsPlaceholder = "cena, rápido, vegetariano", noteLabel = "Pasos", notePlaceholder = "1. Pela las patatas…", noteLines = 6,
+    )
+    val supply = EditorSpec(
+        RecordKind.SUPPLY, "Nuevo suministro", "Editar suministro", "Nombre", "Luz de casa, agua del piso…",
+        personLabel = "Compañía", personPlaceholder = "Opcional",
+        statusLabel = "Tipo", statusOptions = SupplyType.entries.map { it.name to it.label }, unitPrice = true,
+        amountLabel = "Cuota fija mensual (€, opcional)", amountSection = "Precio",
+        noteLabel = "Nota", notePlaceholder = "Número de contrato, potencia contratada…", noteLines = 1,
+    )
 }
 
 internal data class ScreenInfo(val title: String, val icon: ImageVector)
@@ -154,12 +174,15 @@ internal fun infoOf(moduleId: String) = when (moduleId) {
     ModuleIds.PANTRY -> ScreenInfo("Despensa y caducidades", AllThisIcons.Cart)
     ModuleIds.WISHLIST -> ScreenInfo("Lista de deseos", AllThisIcons.Trend)
     ModuleIds.EMERGENCY -> ScreenInfo("Ficha de emergencia", AllThisIcons.Heart)
+    ModuleIds.RECIPES -> ScreenInfo("Recetas y menú semanal", AllThisIcons.Recipe)
+    ModuleIds.SUPPLIES -> ScreenInfo("Suministros", AllThisIcons.Bolt)
+    ModuleIds.CLOCK -> ScreenInfo("Fichaje y horas", AllThisIcons.PunchClock)
     else -> ScreenInfo("Registros", AllThisIcons.List)
 }
 
 /**
  * Pantalla de un nodo de registros personales (0.9.18). [moduleId] es uno de ModuleIds.LENT, WHEREIS, PLANTS, PETS,
- * GIFTS, DEBTS, TRIPS, JOURNAL o GOALS, y desde 0.9.19 PANTRY, WISHLIST o EMERGENCY. Lista + formulario en la misma
+ * GIFTS, DEBTS, TRIPS, JOURNAL o GOALS, desde 0.9.19 PANTRY, WISHLIST o EMERGENCY y desde 0.9.20 RECIPES, SUPPLIES o CLOCK. Lista + formulario en la misma
  * pantalla (el botón Atrás vuelve a la lista). Un registro con id 0 es una plantilla para uno nuevo (p. ej. la parada
  * del itinerario que empieza en el día de ida).
  */
@@ -168,12 +191,19 @@ fun RecordsScreen(moduleId: String, onBack: () -> Unit, vm: RecordsViewModel = v
     var editing by remember { mutableStateOf<Editing?>(null) }
     val message by vm.message.collectAsStateWithLifecycle()
     val info = infoOf(moduleId)
-    BackHandler(enabled = editing != null) { editing = null }
+    // 0.9.20: formularios propios (p. ej. corregir un fichaje con sus pausas) con la misma barra y el mismo «Atrás».
+    var custom by remember { mutableStateOf<CustomEditor?>(null) }
+    BackHandler(enabled = editing != null || custom != null) { editing = null; custom = null }
     val open: OpenEditor = { spec, r, parent -> editing = Editing(spec, r, parent) }
+    val openCustom: OpenCustom = { title, content -> custom = CustomEditor(title, content) }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).statusBarsPadding()) {
         val e = editing
-        if (e != null) {
+        val c = custom
+        if (c != null) {
+            ScreenTopBar(c.title, { custom = null }, icon = info.icon)
+            c.content { custom = null }
+        } else if (e != null) {
             ScreenTopBar(if (e.record == null || e.record.id == 0L) e.spec.newTitle else e.spec.editTitle, { editing = null }, icon = info.icon)
             RecordEditor(e.spec, e.record, e.parentId, vm.today(), onCancel = { editing = null }, onSave = { vm.save(it) { editing = null } })
         } else {
@@ -192,6 +222,9 @@ fun RecordsScreen(moduleId: String, onBack: () -> Unit, vm: RecordsViewModel = v
                 ModuleIds.PANTRY -> PantryList(vm, open)
                 ModuleIds.WISHLIST -> WishList(vm, open)
                 ModuleIds.EMERGENCY -> EmergencyCard(vm, open)
+                ModuleIds.RECIPES -> RecipesList(vm, open)
+                ModuleIds.SUPPLIES -> SuppliesList(vm, open)
+                ModuleIds.CLOCK -> ClockList(vm, openCustom)
             }
         }
     }

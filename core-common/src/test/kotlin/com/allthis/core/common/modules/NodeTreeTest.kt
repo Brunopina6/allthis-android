@@ -99,7 +99,9 @@ class HomeTilesTest {
 
     @Test fun areaConUnSoloDestinoAbreDirectoYConVariosAbreElArea() {
         val tiles = HomeTiles.build(emptySet(), emptyList(), emptyList()).associateBy { it.id }
-        assertEquals(NodeTarget(ModuleIds.WORK), tiles.getValue(NodeIds.AREA_WORK).open)
+        // 0.9.20: Trabajo tiene también «Fichaje y horas», así que abre el área; sin el fichaje, abre Trabajo directamente.
+        assertEquals(null, tiles.getValue(NodeIds.AREA_WORK).open)
+        assertEquals(NodeTarget(ModuleIds.WORK), HomeTiles.build(setOf(ModuleIds.CLOCK), emptyList(), emptyList()).single { it.id == NodeIds.AREA_WORK }.open)
         // Finanzas y el banco abren la misma pantalla; desde 0.9.18 también está «Dinero prestado»: se abre el área.
         assertEquals(null, tiles.getValue(NodeIds.AREA_FINANCE).open)
         assertEquals(NodeTarget(ModuleIds.FINANCES), HomeTiles.build(setOf(ModuleIds.DEBTS), emptyList(), emptyList()).single { it.id == NodeIds.AREA_FINANCE }.open)
@@ -121,7 +123,9 @@ class HomeTilesTest {
     }
 
     @Test fun desactivarTodoUnAreaLaQuita() {
-        val ids = HomeTiles.build(setOf(ModuleIds.WORK), emptyList(), emptyList()).map { it.id }
+        // Con solo Trabajo apagado el área sigue (está el fichaje); apagando los dos, desaparece.
+        assertTrue(NodeIds.AREA_WORK in HomeTiles.build(setOf(ModuleIds.WORK), emptyList(), emptyList()).map { it.id })
+        val ids = HomeTiles.build(setOf(ModuleIds.WORK, ModuleIds.CLOCK), emptyList(), emptyList()).map { it.id }
         assertFalse(NodeIds.AREA_WORK in ids)
     }
 
@@ -211,7 +215,8 @@ class RecordNodesTest {
         assertEquals(NodeIds.AREA_SHOPPING, NodeTree.byId("shopping.prices")!!.parent)
         assertEquals(NodeIds.AREA_HEALTH, NodeTree.byId("health.emergency")!!.parent)
         // Lo que queda por hacer sigue en «planned»; lo hecho ya no.
-        assertEquals(listOf("Recetas y menú semanal"), NodeTree.byId("home.pantry")!!.planned)
+        // 0.9.20: las recetas y el menú semanal ya tienen su propio subnodo.
+        assertTrue(NodeTree.byId("home.pantry")!!.planned.isEmpty())
         assertEquals(listOf("Comparar supermercados"), NodeTree.byId("shopping.prices")!!.planned)
         assertFalse("Ficha de emergencia" in NodeTree.byId("health.main")!!.planned)
         assertFalse("Repartos entre varios" in NodeTree.byId("finance.lent")!!.planned)
@@ -220,5 +225,37 @@ class RecordNodesTest {
         // Desactivar la ficha de emergencia oculta solo su subnodo.
         val health = NodeTree.usableChildren(NodeIds.AREA_HEALTH, setOf(ModuleIds.EMERGENCY)).map { it.id }
         assertFalse("health.emergency" in health); assertTrue("health.cycle" in health)
+    }
+
+    @Test fun nodosDe0920RecetasSuministrosYFichaje() {
+        listOf(
+            Triple("home.recipes", ModuleIds.RECIPES, "NODE-RCT"),
+            Triple("home.supplies", ModuleIds.SUPPLIES, "NODE-SUM"),
+            Triple("work.clock", ModuleIds.CLOCK, "NODE-FIC"),
+        ).forEach { (node, module, code) ->
+            val n = NodeTree.byId(node)!!
+            assertEquals(node, ModuleStatus.IMPLEMENTED, n.status)
+            assertEquals(node, module, n.moduleId)
+            assertEquals(node, module, n.target?.moduleId)
+            assertEquals(node, code, n.code)
+            assertEquals(node, code, ModuleCatalog.byId(module)!!.diagnosticId)
+            assertEquals(node, "0.9.20", n.version)
+            assertEquals(node, ":feature-records", ModuleCatalog.byId(module)!!.gradleModule)
+            assertTrue(node, n in NodeTree.usableChildren(n.parent!!, emptySet()))
+            assertEquals(node, listOf(node), NodeTree.nodesOfModule(module).map { it.id })
+        }
+        assertEquals(NodeIds.AREA_HOME, NodeTree.byId("home.recipes")!!.parent)
+        assertEquals(NodeIds.AREA_HOME, NodeTree.byId("home.supplies")!!.parent)
+        assertEquals(NodeIds.AREA_WORK, NodeTree.byId("work.clock")!!.parent)
+        assertEquals("Fichaje y horas", NodeTree.byId("work.clock")!!.name)
+        // Lo que no existe sigue previsto («Pronto»); lo hecho ya no.
+        assertEquals(listOf("Precio oficial de la luz por horas", "Lecturas con OCR"), NodeTree.byId("home.supplies")!!.planned)
+        assertEquals(listOf("Proponer entrada y salida por ubicación"), NodeTree.byId("work.clock")!!.planned)
+        assertTrue(NodeTree.byId("home.recipes")!!.planned.isEmpty())
+        assertTrue("home.pantry" in NodeTree.byId("home.recipes")!!.dependsOn)
+        // Desactivar las recetas oculta solo su subnodo; la despensa sigue.
+        val home = NodeTree.usableChildren(NodeIds.AREA_HOME, setOf(ModuleIds.RECIPES)).map { it.id }
+        assertFalse("home.recipes" in home); assertTrue("home.pantry" in home); assertTrue("home.supplies" in home)
+        assertEquals(listOf("work.main"), NodeTree.usableChildren(NodeIds.AREA_WORK, setOf(ModuleIds.CLOCK)).map { it.id })
     }
 }

@@ -194,6 +194,10 @@ object AllThisIcons {
     val Cycle = Icons.Outlined.Spa
     val Heart = Icons.Outlined.FavoriteBorder
     val Vaccine = Icons.Outlined.Vaccines
+    // 0.9.20: recetas, suministros (gas) y fichaje
+    val Recipe = Icons.Outlined.RestaurantMenu
+    val Flame = Icons.Outlined.LocalFireDepartment
+    val PunchClock = Icons.Outlined.PunchClock
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

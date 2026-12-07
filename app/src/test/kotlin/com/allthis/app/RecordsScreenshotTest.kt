@@ -3,6 +3,7 @@ package com.allthis.app
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onRoot
@@ -159,5 +160,40 @@ class RecordsScreenshotTest {
         compose.onAllNodes(hasScrollAction()).onFirst().performTouchInput { swipeUp(startY = bottom * 0.8f, endY = bottom * 0.35f) }
         compose.waitForIdle()
         shot("92_repartos")
+    }
+
+    // ---------------- 0.9.20
+    @Test fun recetas() {
+        open("Hogar", "Recetas y menú semanal")
+        waitText("Tortilla de patatas (ejemplo)")
+        compose.onAllNodesWithText("Ver receta").onFirst().performClick()
+        compose.waitForIdle()
+        shot("93_recetas")
+    }
+
+    @Test fun menuSemanal() {
+        open("Hogar", "Recetas y menú semanal")
+        waitText("Tortilla de patatas (ejemplo)")
+        compose.onAllNodesWithText("Menú semanal").onFirst().performClick()
+        compose.waitForIdle()
+        compose.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Copiar lo que falta"))
+        compose.waitForIdle()
+        shot("94_menu_semanal")
+    }
+
+    @Test fun suministros() {
+        open("Hogar", "Suministros")
+        waitText("Luz de casa (ejemplo)")
+        shot("95_suministros")
+    }
+
+    @Test fun fichaje() {
+        open("Trabajo", "Fichaje y horas")
+        waitText("Fichar entrada")
+        // La semana anterior siempre tiene los fichajes de ejemplo completos.
+        compose.onAllNodesWithContentDescription("Semana anterior").onFirst().performClick()
+        compose.waitForIdle()
+        waitText("Volver a esta semana")
+        shot("96_fichaje")
     }
 }

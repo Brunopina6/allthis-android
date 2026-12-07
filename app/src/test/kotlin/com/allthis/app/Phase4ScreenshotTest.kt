@@ -96,7 +96,7 @@ class Phase4ScreenshotTest {
     }
 
     @Test fun work() {
-        openTile("Trabajo")
+        openTile("Trabajo", "Turnos, horas y nóminas") // 0.9.20: el área tiene también «Fichaje y horas»
         // La base de datos responde en otro hilo: se espera a que el empleo de ejemplo esté cargado.
         compose.waitUntil(10_000) { compose.onAllNodesWithContentDescription("Datos del empleo").fetchSemanticsNodes().isNotEmpty() }
         shot("36_trabajo_calendario")

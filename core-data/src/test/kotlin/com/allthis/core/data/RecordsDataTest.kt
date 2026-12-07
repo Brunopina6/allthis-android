@@ -11,6 +11,7 @@ import com.allthis.core.data.model.PantrySpot
 import com.allthis.core.data.model.PetEventKind
 import com.allthis.core.data.model.Protection
 import com.allthis.core.data.model.RecordKind
+import com.allthis.core.data.model.toMeterReading
 import com.allthis.core.data.repository.SearchCategory
 import com.allthis.core.database.AllThisDatabase
 import com.allthis.core.organize.CycleFlow
@@ -268,5 +269,146 @@ class RecordsDataTest {
         assertEquals(listOf(mine), data.records.byModule(ModuleIds.PANTRY).map { it.id })
         assertTrue(data.records.byModule(ModuleIds.WISHLIST).isEmpty())
         assertTrue(data.records.byModule(ModuleIds.DEBTS).isEmpty())
+    }
+
+    // =================================================================================================
+    // 0.9.20 · Recetas y menú, suministros y fichaje (misma tabla, esquema v9)
+    // =================================================================================================
+
+    private fun ms(t: java.time.LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
+
+    @Test fun `menu semanal un plato por dia y momento y lo que falta con la despensa`(): Unit = runBlocking {
+        val tortilla = data.records.save(LifeRecord(kind = RecordKind.RECIPE, title = "Tortilla", progress = 4, target = 40, place = "4 huevos\n3 patatas\n1 cebolla", tags = listOf("cena")))
+        data.records.save(LifeRecord(kind = RecordKind.PANTRY, title = "Huevos", status = PantrySpot.FRIDGE.name))
+        val gone = data.records.save(LifeRecord(kind = RecordKind.PANTRY, title = "Patatas", status = PantrySpot.PANTRY.name))
+        data.records.finishPantry(gone, PantryEnd.USED)
+        data.records.setMeal(today, com.allthis.core.organize.MealSlot.LUNCH, tortilla, "")
+        data.records.setMeal(today, com.allthis.core.organize.MealSlot.LUNCH, null, "Comer fuera") // sustituye, no duplica
+        data.records.setMeal(today, com.allthis.core.organize.MealSlot.DINNER, tortilla, "")
+        val meals = data.records.byModule(ModuleIds.RECIPES).filter { it.kind == RecordKind.MEAL }
+        assertEquals(2, meals.size)
+        assertEquals("Comer fuera", meals.single { it.status == "LUNCH" }.title)
+        assertNull(meals.single { it.status == "LUNCH" }.target)
+        assertEquals(tortilla, meals.single { it.status == "DINNER" }.target)
+        assertEquals("Tortilla", meals.single { it.status == "DINNER" }.title)
+        // Quitar deja el día sin elegir.
+        data.records.setMeal(today, com.allthis.core.organize.MealSlot.LUNCH, null, "")
+        assertEquals(listOf("DINNER"), data.records.byModule(ModuleIds.RECIPES).filter { it.kind == RecordKind.MEAL }.map { it.status })
+        // Lo que falta: las patatas gastadas no cuentan.
+        val pantry = data.records.byModule(ModuleIds.PANTRY).filter { !it.done }.map { it.title }
+        val recipe = data.records.get(tortilla)!!
+        assertEquals(listOf("3 patatas", "1 cebolla"), com.allthis.core.organize.Recipes.missingForMenu(listOf(com.allthis.core.organize.Ingredients.lines(recipe.place)), pantry))
+        // Borrar la receta no borra el plato del menú: conserva el nombre.
+        data.records.delete(tortilla)
+        assertEquals("Tortilla", data.records.byModule(ModuleIds.RECIPES).single { it.kind == RecordKind.MEAL }.title)
+        assertTrue(runCatching { data.records.save(LifeRecord(kind = RecordKind.RECIPE, title = "Mal", progress = 0)) }.isFailure)
+    }
+
+    @Test fun `lecturas de suministros validan el orden salvo contador cambiado y se borran con el suministro`(): Unit = runBlocking {
+        assertTrue(runCatching { data.records.save(LifeRecord(kind = RecordKind.SUPPLY, title = "Luz")) }.isFailure) // sin precio
+        val luz = data.records.save(LifeRecord(kind = RecordKind.SUPPLY, title = "Luz", status = com.allthis.core.organize.SupplyType.POWER.name, target = 150_000, amountCents = 600))
+        data.records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = luz, title = "Lectura", date = today.minusDays(30), progress = 1_000_000))
+        data.records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = luz, title = "Lectura", date = today, progress = 1_300_000))
+        val low = runCatching { data.records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = luz, title = "Lectura", date = today.plusDays(1), progress = 900_000)) }
+        assertTrue(low.exceptionOrNull()!!.message!!.contains("menor que la anterior"))
+        val changed = data.records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = luz, title = "Lectura", date = today.plusDays(1), progress = 900,
+            status = com.allthis.core.data.model.METER_CHANGED))
+        assertTrue(runCatching { data.records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, title = "Sin suministro", date = today, progress = 1)) }.isFailure)
+        val readings = data.records.byModule(ModuleIds.SUPPLIES).mapNotNull { it.toMeterReading() }
+        val p = com.allthis.core.organize.Supplies.periods(readings, 150_000, 600)
+        assertEquals(listOf(300_000L), p.map { it.milli })
+        assertEquals(4500L + 592L, p.single().costCents)
+        data.records.delete(luz)
+        assertNull(data.records.get(changed))
+        assertTrue(data.records.byModule(ModuleIds.SUPPLIES).isEmpty())
+    }
+
+    @Test fun `fichar entrada pausa y salida con la hora del reloj`(): Unit = runBlocking {
+        now = ms(today.atTime(8, 0))
+        val id = data.records.clockIn()
+        assertTrue(runCatching { data.records.clockIn() }.isFailure) // ya hay uno abierto
+        now = ms(today.atTime(11, 0)); data.records.startPause()
+        assertTrue(runCatching { data.records.startPause() }.isFailure)
+        now = ms(today.atTime(11, 30)); data.records.endPause()
+        now = ms(today.atTime(13, 0)); data.records.startPause()
+        now = ms(today.atTime(13, 15)); data.records.clockOut() // termina también la pausa
+        val (entry, shift) = data.records.shifts().single()
+        assertEquals(id, entry.id)
+        assertEquals(today, entry.date)
+        assertEquals(today.atTime(13, 15), shift.end)
+        assertEquals(2, shift.pauses.size)
+        assertTrue(shift.pauses.all { it.end != null })
+        assertEquals(5 * 60 + 15L - 45, com.allthis.core.organize.WorkClock.workedMinutes(shift, today.atTime(20, 0)))
+        assertTrue(runCatching { data.records.clockOut() }.isFailure)
+        assertTrue(runCatching { data.records.endPause() }.isFailure)
+        // Borrar el fichaje borra sus pausas.
+        data.records.delete(id)
+        assertTrue(data.records.byModule(ModuleIds.CLOCK).isEmpty())
+    }
+
+    @Test fun `corregir un fichaje que cruza la medianoche y jornada semanal`(): Unit = runBlocking {
+        now = ms(today.plusDays(1).atTime(12, 0))
+        val night = com.allthis.core.organize.WorkClock.resolve(today, 22 * 60, 6 * 60, listOf(2 * 60 to 2 * 60 + 30))
+        val id = data.records.saveShift(0, night, "Guardia")
+        val saved = data.records.shifts().single().second
+        assertEquals(today, saved.day)
+        assertEquals(today.plusDays(1).atTime(6, 0), saved.end)
+        assertEquals(450L, com.allthis.core.organize.WorkClock.week(listOf(saved), today, today.plusDays(2).atTime(0, 0)).days.first { it.date == today }.minutes)
+        // Un fichaje que se solapa no se guarda; corregir el mismo sí (sustituye sus pausas).
+        val clash = runCatching { data.records.saveShift(0, com.allthis.core.organize.WorkClock.resolve(today, 23 * 60, 23 * 60 + 30), "") }
+        assertTrue(clash.exceptionOrNull()!!.message!!.startsWith("Se solapa"))
+        data.records.saveShift(id, com.allthis.core.organize.WorkClock.resolve(today, 21 * 60, 5 * 60), "Guardia corta")
+        val fixed = data.records.shifts().single()
+        assertEquals("Guardia corta", fixed.first.note)
+        assertTrue(fixed.second.pauses.isEmpty())
+        assertEquals(1, data.records.byModule(ModuleIds.CLOCK).count { it.kind == RecordKind.CLOCK_ENTRY })
+        // Jornada semanal: 40 h por defecto y configurable.
+        assertEquals(2400L, data.records.weekMinutes())
+        data.records.setWeekMinutes(2250); data.records.setWeekMinutes(2250)
+        assertEquals(2250L, data.records.weekMinutes())
+        assertEquals(1, data.records.byModule(ModuleIds.CLOCK).count { it.kind == RecordKind.CLOCK_SETTINGS })
+        assertTrue(runCatching { data.records.setWeekMinutes(0) }.isFailure)
+    }
+
+    @Test fun `recetas suministros y fichajes con nota en el buscador y nada mas`(): Unit = runBlocking {
+        val scope = CoroutineScope(Dispatchers.IO)
+        data.searchIndexer.start(scope)
+        data.records.save(LifeRecord(kind = RecordKind.RECIPE, title = "Lentejas estofadas", place = "Lentejas\nChorizo", tags = listOf("cuchara")))
+        data.records.setMeal(today, com.allthis.core.organize.MealSlot.LUNCH, null, "Paella marinera")
+        val agua = data.records.save(LifeRecord(kind = RecordKind.SUPPLY, title = "Agua del piso", person = "Canal ficticio", status = com.allthis.core.organize.SupplyType.WATER.name, target = 1_500_000))
+        data.records.save(LifeRecord(kind = RecordKind.SUPPLY_READING, parentId = agua, title = "Lectura", date = today, progress = 1000, note = "zzlectura"))
+        now = ms(today.atTime(20, 0))
+        data.records.saveShift(0, com.allthis.core.organize.WorkClock.resolve(today, 8 * 60, 15 * 60), "Inventario anual")
+        data.records.saveShift(0, com.allthis.core.organize.WorkClock.resolve(today.minusDays(1), 8 * 60, 15 * 60), "")
+        var hits = 0
+        repeat(60) { if (hits < 3) { delay(50); hits = data.search.search("chorizo").total + data.search.search("canal").total + data.search.search("inventario").total } }
+        val recipe = data.search.search("chorizo").groups[SearchCategory.RECORDS]!!.single()
+        assertEquals(ModuleIds.RECIPES, recipe.kind)
+        assertEquals(ModuleIds.SUPPLIES, data.search.search("canal").groups[SearchCategory.RECORDS]!!.single().kind)
+        val clock = data.search.search("inventario").groups[SearchCategory.RECORDS]!!.single()
+        assertEquals(ModuleIds.CLOCK, clock.kind)
+        assertTrue(clock.title.startsWith("Fichaje del 15/12/2026"))
+        assertTrue(data.search.search("paella").isEmpty)
+        assertTrue(data.search.search("zzlectura").isEmpty)
+        scope.cancel()
+    }
+
+    @Test fun `ejemplos de 0920 marcados isDemo sin pisar fichajes del usuario y se quitan`(): Unit = runBlocking {
+        val monday = com.allthis.core.organize.WeekPlan.monday(today)
+        val mine = data.records.saveShift(0, com.allthis.core.organize.WorkClock.resolve(today.minusDays(1), 7 * 60, 18 * 60), "mío")
+        data.demoRecords.seed(); data.demoRecords.seed()
+        val recipes = data.records.byModule(ModuleIds.RECIPES)
+        assertEquals(3, recipes.count { it.kind == RecordKind.RECIPE })
+        assertTrue(recipes.all { it.isDemo })
+        assertTrue(recipes.any { it.kind == RecordKind.MEAL && it.date == monday })
+        assertTrue(data.records.byModule(ModuleIds.SUPPLIES).all { it.isDemo })
+        assertEquals(2, data.records.byModule(ModuleIds.SUPPLIES).count { it.kind == RecordKind.SUPPLY })
+        val clock = data.records.byModule(ModuleIds.CLOCK).filter { it.kind == RecordKind.CLOCK_ENTRY }
+        assertTrue(clock.count { it.isDemo } >= 8)
+        assertFalse("el ejemplo no pisa el fichaje del usuario", clock.any { it.isDemo && it.date == today.minusDays(1) })
+        data.demoRecords.removeDemo()
+        assertTrue(data.records.byModule(ModuleIds.RECIPES).isEmpty())
+        assertTrue(data.records.byModule(ModuleIds.SUPPLIES).isEmpty())
+        assertEquals(listOf(mine), data.records.byModule(ModuleIds.CLOCK).map { it.id })
     }
 }

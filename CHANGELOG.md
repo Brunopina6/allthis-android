@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.20 – 2026-12-07
+- **Hogar › Recetas y menú semanal** (subnodo nuevo, NODE-RCT): recetas con raciones, tiempo, ingredientes (uno por línea), pasos y etiquetas; menú de la semana con comida y cena por día (una receta o texto libre) y flechas para cambiar de semana; **«Qué puedo cocinar»** compara los ingredientes con la despensa (sin lo gastado o tirado) por nombre normalizado (minúsculas, sin tildes, sin cantidades ni unidades, singular) y ordena las recetas por porcentaje disponible con lo que falta; **«Copiar lo que falta»** copia al portapapeles los ingredientes que faltan para las recetas del menú de esa semana.
+- **Hogar › Suministros** (NODE-SUM, antes previsto): luz (kWh), gas (m³ o kWh) y agua (m³) con compañía, precio por unidad que escribe el usuario, cuota fija mensual opcional y nota; lecturas del contador por fecha; consumo y coste de cada periodo (consumo × precio + parte proporcional de la cuota), consumo medio diario y previsión del mes. Una lectura menor que la anterior se avisa con un mensaje claro y solo se admite marcando «Contador cambiado» (ese tramo no se cuenta). Cuentas en enteros y BigDecimal, sin errores de redondeo. Sin llamadas de red; pronto: precio oficial de la luz por horas y lecturas con OCR.
+- **Trabajo › Fichaje y horas** (NODE-FIC, antes «Fichaje automático» previsto): botón grande «Fichar entrada»/«Fichar salida» con la hora actual, pausas, corrección a mano de cada fichaje (con sus pausas) y nota; horas por día y por semana con flechas, jornada semanal configurable (40 h por defecto) y horas de más o que faltan; CSV de todos los fichajes con el menú «Compartir». Un fichaje que pasa de medianoche cuenta en el día de entrada. Pronto: proponer entrada y salida por ubicación.
+- El área Trabajo tiene ahora dos subnodos y abre su pantalla (Phase4ScreenshotTest entra por «Turnos, horas y nóminas»).
+- Buscador: recetas (también por ingredientes), suministros y fichajes con nota. No se indexan platos sueltos del menú, lecturas ni pausas.
+- Ejemplos (isDemo, se quitan desde Ajustes): 3 recetas y un menú, luz y agua con lecturas, fichajes de las dos últimas semanas laborables (nunca pisan los del usuario).
+- Sin cambios en la base de datos (sigue en v9): todo usa `life_records` y entra en las copias de seguridad.
+
 ## 0.9.19 – 2026-12-06
 - **Hogar › Despensa y caducidades:** productos con sitio (nevera, congelador, despensa), cantidad y fecha de caducidad; lista ordenada por caducidad con colores (caducado, caduca en 3 días o menos); «Gastado» o «Tirado»; aviso opcional el día antes a las 10:00 («Hecho» en el aviso lo marca gastado). Recetas y menú semanal siguen pendientes.
 - **Compras › Lista de deseos:** precio actual y precio objetivo, aviso visual cuando ya está en el objetivo, historial de precios escritos a mano (no se consulta ninguna web) y «Comprado».

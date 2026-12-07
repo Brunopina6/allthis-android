@@ -40,10 +40,10 @@ enum class SearchCategory(val label: String, val modules: List<String>) {
     ROUTINES("Rutinas", listOf(ModuleIds.ROUTINES)),
     /**
      * 0.9.18. El ciclo menstrual y (0.9.19) la ficha de emergencia NO se indexan nunca. Si cualquiera de estos nodos está
-     * bloqueado se ocultan todos.
+     * bloqueado se ocultan todos. 0.9.20: recetas, suministros y fichajes con nota.
      */
     RECORDS("Registros personales", listOf(ModuleIds.LENT, ModuleIds.WHEREIS, ModuleIds.PLANTS, ModuleIds.PETS, ModuleIds.GIFTS, ModuleIds.DEBTS, ModuleIds.TRIPS, ModuleIds.JOURNAL, ModuleIds.GOALS,
-        ModuleIds.PANTRY, ModuleIds.WISHLIST)),
+        ModuleIds.PANTRY, ModuleIds.WISHLIST, ModuleIds.RECIPES, ModuleIds.SUPPLIES, ModuleIds.CLOCK)),
 }
 
 /** [kind] distingue el tipo dentro de la categoría (p. ej. FINANCE: transaction, subscription, loan, receipt). */
@@ -297,11 +297,17 @@ class SearchIndexer(
                 r.observeAll().collect { l ->
                     val byId = l.associateBy { it.id }
                     // La ficha de emergencia (datos de salud) nunca entra en el buscador.
-                    replace(SearchCategory.RECORDS.name, l.filter { it.kind != com.allthis.core.data.model.RecordKind.EMERGENCY }.map {
+                    // 0.9.20: los fichajes solo entran si tienen nota (si no, solo habría «Fichaje» repetido).
+                    replace(SearchCategory.RECORDS.name, l.filter { it.kind !in notIndexed }
+                        .filter { it.kind != com.allthis.core.data.model.RecordKind.CLOCK_ENTRY || it.note.isNotBlank() }.map {
                         val parent = it.parentId?.let { p -> byId[p]?.title }
-                        SearchIndexEntity(type = SearchCategory.RECORDS.name, refId = it.id, title = it.title,
-                            subtitle = listOfNotNull(recordLabel(it.kind), parent, it.person.ifBlank { null }, it.place.ifBlank { null }).joinToString(" · "),
-                            content = text(it.title, it.person, it.place, it.note, it.tags.joinToString(" "), parent, recordLabel(it.kind)),
+                        val isRecipe = it.kind == com.allthis.core.data.model.RecordKind.RECIPE
+                        val title = if (it.kind == com.allthis.core.data.model.RecordKind.CLOCK_ENTRY) it.date?.let { d -> "Fichaje del ${d.dayOfMonth}/${d.monthValue}/${d.year}" } ?: "Fichaje" else it.title
+                        SearchIndexEntity(type = SearchCategory.RECORDS.name, refId = it.id, title = title,
+                            // En una receta, «place» son los ingredientes: se buscan, pero no van en el subtítulo.
+                            subtitle = listOfNotNull(recordLabel(it.kind), parent, it.person.ifBlank { null }, it.place.ifBlank { null }.takeIf { _ -> !isRecipe },
+                                it.tags.joinToString(", ").ifBlank { null }.takeIf { _ -> isRecipe }).joinToString(" · "),
+                            content = text(title, it.person, it.place, it.note, it.tags.joinToString(" "), parent, recordLabel(it.kind)),
                             dateAt = ms(it.date, zone), colorKey = null, kind = it.kind.moduleId)
                     })
                 }
@@ -469,4 +475,18 @@ private fun recordLabel(k: com.allthis.core.data.model.RecordKind) = when (k) {
     com.allthis.core.data.model.RecordKind.SPLIT_GROUP -> "Reparto entre varios"
     com.allthis.core.data.model.RecordKind.SPLIT_EXPENSE -> "Gasto compartido"
     com.allthis.core.data.model.RecordKind.ITINERARY -> "Itinerario"
+    com.allthis.core.data.model.RecordKind.RECIPE -> "Receta"
+    com.allthis.core.data.model.RecordKind.MEAL -> "Menú semanal" // no se indexa
+    com.allthis.core.data.model.RecordKind.SUPPLY -> "Suministro"
+    com.allthis.core.data.model.RecordKind.SUPPLY_READING -> "Lectura del contador" // no se indexa
+    com.allthis.core.data.model.RecordKind.CLOCK_ENTRY -> "Fichaje"
+    com.allthis.core.data.model.RecordKind.CLOCK_PAUSE -> "Pausa" // no se indexa
+    com.allthis.core.data.model.RecordKind.CLOCK_SETTINGS -> "Jornada" // no se indexa
 }
+
+/** 0.9.20: lo que no tiene sentido buscar (platos sueltos del menú, lecturas, pausas, ajustes) ni la ficha de emergencia. */
+private val notIndexed = setOf(
+    com.allthis.core.data.model.RecordKind.EMERGENCY, com.allthis.core.data.model.RecordKind.MEAL,
+    com.allthis.core.data.model.RecordKind.SUPPLY_READING, com.allthis.core.data.model.RecordKind.CLOCK_PAUSE,
+    com.allthis.core.data.model.RecordKind.CLOCK_SETTINGS,
+)
