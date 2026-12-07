@@ -220,9 +220,18 @@ fun FileTypeBadge(mime: String?, isLink: Boolean = false, modifier: Modifier = M
 /** Tamaño legible en español: «1,2 MB». */
 fun formatBytes(bytes: Long): String = when {
     bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> "%.0f KB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1024.0)
-    bytes < 1024L * 1024 * 1024 -> "%.1f MB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1048576.0)
-    else -> "%.2f GB".format(java.util.Locale.forLanguageTag("es-ES"), bytes / 1073741824.0)
+    bytes < 1024 * 1024 -> decimalEs(bytes / 1024.0, 0) + " KB"
+    bytes < 1024L * 1024 * 1024 -> decimalEs(bytes / 1048576.0, 1) + " MB"
+    else -> decimalEs(bytes / 1073741824.0, 2) + " GB"
+}
+
+/** Número con [decimals] decimales y coma decimal, redondeando como String.format (mitad hacia arriba). Sin java: también lo usa iPhone. */
+internal fun decimalEs(value: Double, decimals: Int): String {
+    var factor = 1L
+    repeat(decimals) { factor *= 10 }
+    val scaled = kotlin.math.floor(value * factor + 0.5).toLong()
+    if (decimals == 0) return scaled.toString()
+    return "${scaled / factor},${(scaled % factor).toString().padStart(decimals, '0')}"
 }
 
 

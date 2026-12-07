@@ -1,0 +1,55 @@
+# App de iPhone: compila en macOS y deja el archivo AllThis-ios.ipa SIN FIRMAR como artefacto descargable.
+# Se instala desde Windows con Sideloadly o AltStore y un Apple ID gratuito (la firma caduca a los 7 días).
+# Solo se ejecuta a mano o al subir cambios de la app de iPhone a la rama ios (los minutos de macOS cuentan x10).
+name: iOS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios]
+    paths: ['ios-shared/**', 'iosApp/**', 'core-designsystem/**', 'core-common/**', 'feature-dashboard/src/main/kotlin/com/allthis/feature/dashboard/NodeStyle.kt', 'gradle/**', '.github/workflows/ios.yml']
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ipa:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Caché de Kotlin/Native
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Generar el proyecto de Xcode
+        run: |
+          brew install xcodegen
+          cd iosApp && xcodegen
+      - name: Compilar (sin firmar)
+        run: |
+          cd iosApp
+          xcodebuild -project AllThis.xcodeproj -scheme AllThis -configuration Release \
+            -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+      - name: Empaquetar el IPA
+        run: |
+          cd iosApp
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/AllThis.app Payload/
+          zip -qry AllThis-ios.ipa Payload
+          shasum -a 256 AllThis-ios.ipa | tee AllThis-ios.ipa.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AllThis-ios
+          path: |
+            iosApp/AllThis-ios.ipa
+            iosApp/AllThis-ios.ipa.sha256
+          retention-days: 14

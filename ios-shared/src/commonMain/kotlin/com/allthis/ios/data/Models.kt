@@ -1,0 +1,52 @@
+package com.allthis.ios.data
+
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class Note(
+    val id: String,
+    val title: String,
+    val body: String,
+    val pinned: Boolean = false,
+    val createdAt: Long,
+    val updatedAt: Long,
+)
+
+@Serializable
+data class TaskItem(
+    val id: String,
+    val title: String,
+    /** Fecha límite opcional, AAAA-MM-DD. */
+    val due: String? = null,
+    val done: Boolean = false,
+    val createdAt: Long,
+    val doneAt: Long? = null,
+)
+
+@Serializable
+data class Movement(
+    val id: String,
+    /** Importe en céntimos, siempre positivo; [income] dice si entra o sale. */
+    val cents: Long,
+    val income: Boolean,
+    val category: String,
+    val note: String = "",
+    /** AAAA-MM-DD. */
+    val date: String,
+    val createdAt: Long,
+)
+
+/** Todo lo que guarda la app de iPhone. Se amplía añadiendo campos con valor por defecto (nunca se pierde lo anterior). */
+@Serializable
+data class AppData(
+    val version: Int = 1,
+    val themeKey: String = "sage",
+    val notes: List<Note> = emptyList(),
+    val tasks: List<TaskItem> = emptyList(),
+    val movements: List<Movement> = emptyList(),
+)
+
+object Categories {
+    val expense = listOf("Comida", "Casa", "Transporte", "Ocio", "Salud", "Ropa", "Regalos", "Otros")
+    val income = listOf("Nómina", "Ventas", "Regalos", "Otros")
+}

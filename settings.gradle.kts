@@ -20,6 +20,9 @@ dependencyResolutionManagement {
 
 rootProject.name = "allthis-android"
 
+// -Pallthis.iosOnly=true: solo la app de iPhone (lo usa Xcode en GitHub, donde no hace falta el SDK de Android).
+val iosOnly = providers.gradleProperty("allthis.iosOnly").orNull == "true"
+if (!iosOnly) {
 include(":app")
 // Núcleo (nodos transversales)
 include(":core-common")
@@ -71,3 +74,5 @@ include(":feature-reminders")
 include(":feature-notes")
 include(":feature-calendar")
 include(":feature-settings")
+}
+include(":ios-shared")

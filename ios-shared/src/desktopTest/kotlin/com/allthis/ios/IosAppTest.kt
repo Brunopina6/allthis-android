@@ -1,0 +1,75 @@
+package com.allthis.ios
+
+import androidx.compose.ui.ImageComposeScene
+import androidx.compose.ui.unit.Density
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.Store
+import org.jetbrains.skia.EncodedImageFormat
+import java.io.File
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** Pruebas de la app de iPhone que se pueden hacer en Windows (lógica y capturas con el mismo código Compose). */
+class IosAppTest {
+    private fun freshDir(): File = kotlin.io.path.createTempDirectory("allthis-ios").toFile().also { System.setProperty("allthis.ios.dir", it.path) }
+
+    @Test fun dinero() {
+        assertEquals(1250L, Format.parseMoney("12,5"))
+        assertEquals(1230L, Format.parseMoney("12.30"))
+        assertEquals(123456L, Format.parseMoney("1.234,56"))
+        assertEquals(100000L, Format.parseMoney("1.000"))
+        assertNull(Format.parseMoney("0"))
+        assertNull(Format.parseMoney("abc"))
+        assertEquals("1.234,56 €", Format.money(123456))
+        assertEquals("0,05 €", Format.money(5))
+    }
+
+    @Test fun fechas() {
+        assertEquals("2026-12-07", Format.parseDate(" 2026-12-07 "))
+        assertNull(Format.parseDate("7/12/2026"))
+        assertEquals("7 dic 2026", Format.date("2026-12-07"))
+    }
+
+    @Test fun guardaYRecupera() {
+        freshDir()
+        val s = Store()
+        s.saveNote(null, "Compra", "Leche")
+        s.addTask("Llamar", "2026-12-08")
+        s.addMovement(1250, false, "Comida", "", "2026-12-07")
+        s.setTheme("neon")
+        val again = Store().data.value
+        assertEquals("Compra", again.notes.single().title)
+        assertEquals("2026-12-08", again.tasks.single().due)
+        assertEquals(1250L, again.movements.single().cents)
+        assertEquals("neon", again.themeKey)
+    }
+
+    @Test fun archivoIlegibleNoSeBorra() {
+        val dir = freshDir()
+        File(dir, Store.FILE).writeText("{roto")
+        val s = Store()
+        assertTrue(s.loadProblem!!.contains("copia"))
+        assertTrue(dir.listFiles()!!.any { it.name.startsWith("${Store.FILE}.ilegible-") && it.readText() == "{roto" })
+    }
+
+    @Test fun capturas() {
+        val out = File("build/ios-capturas").apply { mkdirs() }
+        listOf("sage", "neon").forEach { theme ->
+            freshDir()
+            val store = Store()
+            store.setTheme(theme)
+            store.saveNote(null, "Ideas para el finde", "Ejemplo de prueba")
+            store.addTask("Renovar el seguro", "2026-12-20")
+            store.addMovement(4590, false, "Comida", "Mercado", Format.today().toString())
+            store.addMovement(180000, true, "Nómina", "", Format.today().toString())
+            // iPhone 13 Pro Max: 428 x 926 puntos, 3x
+            mapOf("inicio" to Screen.Home, "notas" to Screen.Notes, "tareas" to Screen.Tasks, "finanzas" to Screen.Finance, "agenda" to Screen.Area("area.agenda"), "ajustes" to Screen.Settings).forEach { (name, screen) ->
+                val scene = ImageComposeScene(1284, 2778, Density(3f)) { AllThisIosApp(store, screen) }
+                File(out, "${name}_$theme.png").writeBytes(scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+                scene.close()
+            }
+        }
+    }
+}

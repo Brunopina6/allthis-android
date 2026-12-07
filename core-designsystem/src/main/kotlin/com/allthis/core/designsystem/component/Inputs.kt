@@ -53,12 +53,12 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun rememberNow(intervalMs: Long = 60_000L): State<Long> {
-    val state = remember { mutableLongStateOf(System.currentTimeMillis()) }
+    val state = remember { mutableLongStateOf(nowMillis()) }
     val owner = LocalLifecycleOwner.current
     LaunchedEffect(intervalMs, owner) {
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             while (true) {
-                val now = System.currentTimeMillis()
+                val now = nowMillis()
                 state.longValue = now
                 delay(intervalMs - (now % intervalMs) + 5)
             }
@@ -204,3 +204,7 @@ fun ScreenTopBar(title: String, onBack: (() -> Unit)?, modifier: Modifier = Modi
         actions()
     }
 }
+
+/** Hora actual en milisegundos sin java (también la usa la app de iPhone). */
+@OptIn(kotlin.time.ExperimentalTime::class)
+internal fun nowMillis(): Long = kotlin.time.Clock.System.now().toEpochMilliseconds()

@@ -1,5 +1,10 @@
 # Changelog
 
+## Sin publicar (rama ios) – App de iPhone 0.1
+- **AllThis para iPhone** (módulo nuevo `:ios-shared` con Kotlin Multiplatform y Compose Multiplatform, y `iosApp/` con XcodeGen): Inicio con todas las áreas y los 7 temas, Notas, Tareas y Finanzas, con datos cifrados por iOS en el propio iPhone. El resto de nodos indica «Todavía solo en Android» o por qué iOS no lo permite. Ver docs/IOS.md.
+- Compila los mismos archivos de diseño y del árbol de módulos que Android, sin copiarlos. Para ello se separaron sin cambiar su comportamiento `ThemeCore.kt` (de Theme.kt), `ScriptFont.kt` (de Logo.kt) y `NodeStyle.kt` (de NodeHub.kt). `formatBytes` y `rememberNow` ya no usan java.
+- GitHub Actions «iOS» genera un IPA sin firmar para instalarlo con Sideloadly. `-Pallthis.iosOnly=true` configura solo la app de iPhone. La app de Android no cambia.
+
 ## 0.9.22 – 2026-12-07
 - **Conexiones http permitidas** (aprobado por la propietaria): `network_security_config` con tráfico en claro permitido para que IPTV Analyzer compruebe las listas http, que son la mayoría. Solo se confía en los certificados del sistema. El aviso de permiso de IPTV explica que http viaja sin cifrar. El estado «HTTP sin cifrar bloqueado por Android» queda solo como respaldo. Sin cambios en la base de datos.
 

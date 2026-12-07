@@ -1,0 +1,204 @@
+package com.allthis.ios
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.allthis.core.common.modules.NodeEntry
+import com.allthis.core.common.modules.NodeTree
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisThemeBrand
+import com.allthis.core.designsystem.component.ModuleTile
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.AllThisTheme
+import com.allthis.core.designsystem.theme.AppThemes
+import com.allthis.core.designsystem.theme.ThemeState
+import com.allthis.feature.dashboard.nodeStyle
+import com.allthis.ios.data.Store
+import com.allthis.ios.ui.FinanceScreen
+import com.allthis.ios.ui.NoteEditScreen
+import com.allthis.ios.ui.NotesScreen
+import com.allthis.ios.ui.SettingsScreen
+import com.allthis.ios.ui.TasksScreen
+
+/** Pantallas de la app de iPhone. */
+sealed interface Screen {
+    data object Home : Screen
+    data class Area(val id: String) : Screen
+    data class Node(val id: String) : Screen
+    data object Notes : Screen
+    data class NoteEdit(val id: String?) : Screen
+    data object Tasks : Screen
+    data object Finance : Screen
+    data object Settings : Screen
+}
+
+/** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
+object IosAvailability {
+    val ready: Map<String, Screen> = mapOf(
+        "mind.notes" to Screen.Notes,
+        "agenda.reminders" to Screen.Tasks,
+        "finance.main" to Screen.Finance,
+        "system.settings" to Screen.Settings,
+    )
+
+    val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
+
+    val impossible: Map<String, String> = mapOf(
+        "tools.cleandroid" to "iOS no deja a ninguna app ver ni limpiar los archivos de otras apps.",
+        "finance.bank" to "iOS no deja a las apps leer las notificaciones de otras apps (los avisos del banco).",
+        "tools.device" to "Necesita reescribir la conexión ADB para iPhone; se estudiará más adelante.",
+    )
+
+    fun areaHasReady(areaId: String) = NodeTree.children(areaId).any { it.id in ready }
+}
+
+@Composable
+fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
+    val data by store.data.collectAsState()
+    ThemeState.current = AppThemes.byKey(data.themeKey)
+    val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
+    val go: (Screen) -> Unit = { stack.add(it) }
+    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+
+    AllThisTheme {
+        Box(Modifier.fillMaxSize().background(ThemeState.current.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
+            when (val s = stack.last()) {
+                Screen.Home -> HomeScreen(store.loadProblem, go)
+                is Screen.Area -> AreaScreen(s.id, go, back)
+                is Screen.Node -> NodeInfoScreen(s.id, back)
+                Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
+                is Screen.NoteEdit -> NoteEditScreen(data.notes.firstOrNull { it.id == s.id }, onSave = { t, b -> store.saveNote(s.id, t, b); back() }, onDelete = { s.id?.let(store::deleteNote); back() }, onBack = back)
+                Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
+                Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back)
+                Screen.Settings -> SettingsScreen(data.themeKey, store::setTheme, back)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeScreen(problem: String?, go: (Screen) -> Unit) {
+    val areas = NodeTree.homeAreas
+    LazyVerticalGrid(
+        GridCells.Fixed(2),
+        Modifier.fillMaxSize(),
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        item(span = { GridItemSpan(2) }) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                AllThisThemeBrand(Modifier.weight(1f))
+            }
+        }
+        item(span = { GridItemSpan(2) }) {
+            Text(
+                ThemeState.current.tagline ?: "Tu organizador personal, en un solo lugar.",
+                style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft,
+            )
+        }
+        if (problem != null) item(span = { GridItemSpan(2) }) {
+            AllThisCard { Text(problem, color = AllThisColors.Danger) }
+        }
+        item(span = { GridItemSpan(2) }) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                IosAvailability.ready.forEach { (id, screen) ->
+                    val st = nodeStyle(id)
+                    val icon = if (id == "system.settings") AllThisIcons.Settings else st.icon
+                    Box(Modifier.weight(1f)) {
+                        ModuleTile(IosAvailability.shortNames[id] ?: id, icon, st.container, st.accent, Modifier.fillMaxWidth(), onClick = { go(screen) })
+                    }
+                }
+            }
+        }
+        item(span = { GridItemSpan(2) }) {
+            Text("Todas las áreas", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 8.dp))
+        }
+        items(areas, key = { it.id }) { area ->
+            val st = nodeStyle(area.id)
+            ModuleTile(area.name, st.icon, st.container, st.accent, badge = if (IosAvailability.areaHasReady(area.id)) "iPhone" else null, onClick = { go(Screen.Area(area.id)) })
+        }
+        item(span = { GridItemSpan(2) }) { Spacer(Modifier.height(24.dp)) }
+    }
+}
+
+@Composable
+private fun AreaScreen(areaId: String, go: (Screen) -> Unit, back: () -> Unit) {
+    val area = NodeTree.byId(areaId)
+    val children = NodeTree.children(areaId)
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(area?.name ?: "", onBack = back)
+        LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(children, key = { it.id }) { node -> NodeRow(node) { go(IosAvailability.ready[node.id] ?: Screen.Node(node.id)) } }
+        }
+    }
+}
+
+@Composable
+private fun NodeRow(node: NodeEntry, onClick: () -> Unit) {
+    val st = nodeStyle(node.id)
+    val ready = node.id in IosAvailability.ready
+    AllThisCard(Modifier.fillMaxWidth(), onClick = onClick) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.allthis.core.designsystem.component.IconBadge(st.icon, st.container, st.accent, size = 40.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(node.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                if (node.functions.isNotEmpty()) Text(node.functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
+            }
+            Pill(
+                when { ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
+                container = if (ready) AllThisColors.SageContainer else AllThisColors.SurfaceSubtle,
+                content = if (ready) AllThisColors.SageDeep else AllThisColors.InkSoft,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NodeInfoScreen(id: String, back: () -> Unit) {
+    val node = NodeTree.byId(id)
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(node?.name ?: "", onBack = back)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AllThisCard(Modifier.fillMaxWidth()) {
+                val reason = IosAvailability.impossible[id]
+                Text(if (reason != null) "No disponible en iPhone" else "Todavía solo en Android", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                Text(reason ?: "Esta parte de AllThis aún no se ha llevado al iPhone. Llegará en próximas versiones.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+            }
+            if (node != null && node.functions.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Qué hace en Android", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                node.functions.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }
+            }
+        }
+    }
+}

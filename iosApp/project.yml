@@ -1,0 +1,38 @@
+# Proyecto de Xcode de AllThis para iPhone. Se genera con XcodeGen (`xcodegen` en esta carpeta); el .xcodeproj no se guarda.
+name: AllThis
+options:
+  bundleIdPrefix: com.allthis
+  deploymentTarget:
+    iOS: "15.0"
+targets:
+  AllThis:
+    type: application
+    platform: iOS
+    sources: [AllThis]
+    info:
+      path: AllThis/Info.plist
+      properties:
+        CFBundleDisplayName: AllThis
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        LSRequiresIPhoneOS: true
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        CADisableMinimumFrameDurationOnPhone: true
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.allthis.ios
+        PRODUCT_NAME: AllThis
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
+        ENABLE_USER_SCRIPT_SANDBOXING: NO
+        FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../ios-shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared"]
+    preBuildScripts:
+      - name: Compilar la parte Kotlin
+        basedOnDependencyAnalysis: false
+        script: |
+          cd "$SRCROOT/.."
+          ./gradlew --no-daemon -Pallthis.iosOnly=true :ios-shared:embedAndSignAppleFrameworkForXcode
