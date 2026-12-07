@@ -20,6 +20,10 @@ app ──► feature-* ──► core-data ──► core-database
 - **Copias:** las tres tablas entran en `BackupEngine` (los padres se exportan antes que los hijos).
 - **0.9.20 (mismo esquema v9):** recetas y menú (`RECIPE`, `MEAL`), suministros (`SUPPLY`, `SUPPLY_READING`) y fichaje (`CLOCK_ENTRY`, `CLOCK_PAUSE`, `CLOCK_SETTINGS`) son nuevos `RecordKind`. Lógica pura en core-organize (`Recipes.kt`, `Supplies.kt`, `WorkClock.kt`). Las recetas leen la despensa en el propio feature-records (nunca otro feature). El CSV de fichajes se comparte con `RecordsFileProvider` (autoridad `…records`, solo la caché `records-share/`).
 
+## Device Tools (sin publicar)
+- `core-devicetools` (JVM puro): `AdbCommands`/`DiagCommand` son la única fuente de `ShellCommand` (constructor `internal`, argumentos validados y entrecomillados); `LanAddress` (solo IPv4 privadas); `Parsers`; `AdbKeys` (RSA 2048, formato de adbd y huella); `Debloat` (catálogo, protegidos, plan, `DebloatRunner` que verifica y para en el primer error, historial). La interfaz `AdbExecutor` aísla la red: las pruebas usan un TV falso.
+- `feature-devicetools`: `AdbSession` (dadb 2.0.0, Dispatchers.IO, tiempo límite y cancelación cerrando el socket), `DeviceKeys` (SecretStore con su propio alias de Keystore), `DeviceStore` (`filesDir/devicetools`), `LanDiscovery` (NsdManager) y la pantalla. Ruta `devicetools` con `Guard`. No usa repositorios de Finanzas ni la Bóveda. Detalle en docs/herramientas/device-tools.md.
+
 ## Árbol de nodos (0.7.1)
 - Jerarquía funcional **nodo principal (área) → subnodo → funcionalidad** en `core-common` (`NodeTree`, JVM, probado). Es independiente de los módulos Gradle: un módulo puede tener varios subnodos (las pestañas de Movilidad) y un subnodo puede abrir una acción concreta de un módulo (el lector QR de Documentos).
 - `ModuleCatalog` sigue gobernando la activación, la protección y los códigos de diagnóstico, y no se ha cambiado ningún id: las preferencias y las copias existentes siguen valiendo.

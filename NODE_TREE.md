@@ -93,6 +93,7 @@ Leyenda: ✅ disponible · ⏳ previsto («Pronto»). Entre paréntesis, el dest
 - ✅ **Temporizadores** NODE-TMP (`timers`): varios a la vez, pomodoro, aviso con la app cerrada (depende de NODE-ALM).
 - ⏳ **PDF e imágenes** NODE-PDF · ⏳ **Traductor** NODE-TRD · ⏳ **Etiquetas NFC** NODE-NFC.
 - ✅ **CleanDroid** NODE-CLN (`cleandroid`, sin publicar): análisis del almacenamiento en solo lectura, archivos grandes, APK antiguas, duplicados por contenido, tamaño por app con «Acceso de uso», revisión a mano e historial; única acción, la papelera del sistema (Android 11+). ⏳ Cachés de apps (Shizuku/ADB), residuos, SystemCleaner, Media Squeeze, programación y papelera propia. Ver docs/herramientas/cleandroid.md.
+- ✅ **Device Tools (TV y TV Box)** NODE-DEV (`devicetools`, `:feature-devicetools`, sin publicar): conexión ADB clásica por TCP autorizada en el TV, descubrimiento mDNS, mando y teclado, aplicaciones, enviar archivos, captura, reiniciar, optimización reversible con catálogo e historial, monitor y consola de diagnóstico de solo lectura. ⏳ Emparejamiento con código (Android 11+), asistente con IA, Ollama en el PC y complemento separado. Sin permisos de ejecución. Ver docs/herramientas/device-tools.md.
 
 ### Automatizaciones (AREA-AUT)
 - ✅ **Lugares y avisos por ubicación** NODE-LOC (`places`).

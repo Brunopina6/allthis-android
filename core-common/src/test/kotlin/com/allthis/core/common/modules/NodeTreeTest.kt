@@ -306,7 +306,7 @@ class DeviceToolsNodeTest {
         assertFalse(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.DEVICETOOLS)))
         assertEquals(listOf("tools.device"), NodeTree.nodesOfModule(ModuleIds.DEVICETOOLS).map { it.id })
         // Lo que no existe sigue previsto: el emparejamiento TLS (dadb no lo implementa), la IA y Ollama.
-        listOf("Emparejamiento con código (Android 11+)", "Asistente con IA", "Ollama en el PC", "Complemento separado").forEach {
+        listOf("Emparejamiento con código", "Asistente con IA y Ollama", "Complemento separado").forEach {
             assertTrue("$it debe seguir previsto", it in n.planned)
             assertFalse("$it no puede estar entre las funciones", it in n.functions)
         }
