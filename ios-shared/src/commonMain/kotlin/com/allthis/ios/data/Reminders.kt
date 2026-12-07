@@ -8,7 +8,10 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /** Un aviso programado en el iPhone. */
-data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime)
+data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime, val place: PlaceTrigger? = null)
+
+/** Aviso por ubicación: iOS lo lanza al entrar o salir del círculo. */
+data class PlaceTrigger(val lat: Double, val lon: Double, val radius: Int, val onEntry: Boolean)
 
 /** Qué avisos tocan según los datos: tareas pendientes con fecha y cuentas atrás (el día antes y el mismo día). */
 object ReminderPlan {
@@ -30,7 +33,15 @@ object ReminderPlan {
                 if (lines.isNotEmpty()) out += PlannedReminder("${PREFIX}daily.$day", "Tu día", lines.joinToString("\n"), LocalDateTime(day, dt))
             }
         }
-        if (!d.remindersOn) return out.filter { it.at > now }.sortedBy { it.at }.take(MAX)
+        // Lugares: no tienen hora; van siempre (iOS los vigila). Se cuentan dentro del máximo.
+        val places = d.places.filter { it.enabled }.flatMap { p ->
+            listOfNotNull(
+                if (p.onArrive) Places.body(p, d, false).let { b -> PlannedReminder("${PREFIX}place.${p.id}.in", "Has llegado: ${p.name}", b ?: "Has llegado a ${p.name}", now, PlaceTrigger(p.lat, p.lon, p.radius, true)) } else null,
+                if (p.onLeave) Places.body(p, d, true)?.let { b -> PlannedReminder("${PREFIX}place.${p.id}.out", "Al salir de ${p.name}", b, now, PlaceTrigger(p.lat, p.lon, p.radius, false)) } else null,
+            )
+        }.take(20)
+        fun done(l: List<PlannedReminder>) = places + l.filter { it.at > now }.sortedBy { it.at }.take(MAX - places.size)
+        if (!d.remindersOn) return done(out)
         val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
         d.tasks.filter { !it.done && it.due != null }.forEach { t ->
             val day = parse(t.due!!) ?: return@forEach
@@ -47,7 +58,7 @@ object ReminderPlan {
             val day = parse(dayIso) ?: return@forEach
             out += PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", text, LocalDateTime(day, time))
         }
-        return out.filter { it.at > now }.sortedBy { it.at }.take(MAX)
+        return done(out)
     }
 
     private fun parse(iso: String): LocalDate? = runCatching { LocalDate.parse(iso) }.getOrNull()
@@ -75,4 +86,13 @@ expect object BackupFiles {
     fun pickText(onPicked: (String?) -> Unit)
     /** [onPicked] recibe el texto del archivo elegido, o null si se cancela o no se puede leer. */
     fun pick(onPicked: (String?) -> Unit)
+}
+
+/** Face ID, Touch ID o el código del iPhone. */
+expect object Biometrics {
+    /** Nombre del método disponible, o null si el iPhone no tiene código. */
+    fun kind(): String?
+    fun authenticate(reason: String, onResult: (Boolean) -> Unit)
+    /** Avisa cuando la app pasa a segundo plano; devuelve cómo dejar de escuchar. */
+    fun onBackground(f: () -> Unit): () -> Unit
 }

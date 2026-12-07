@@ -70,6 +70,10 @@ data class AppData(
     val qr: List<QrItem> = emptyList(),
     /** Notas de voz, escaneos y PDF hechos con la app. */
     val files: List<StoredFile> = emptyList(),
+    /** Lugares con aviso al llegar o salir. */
+    val places: List<Place> = emptyList(),
+    /** Pedir Face ID o el código al abrir la app. */
+    val lockOn: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable

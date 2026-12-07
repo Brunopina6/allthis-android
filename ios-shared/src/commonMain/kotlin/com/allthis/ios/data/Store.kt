@@ -173,6 +173,11 @@ class Store(private val fileName: String = FILE) {
     fun deleteFile(id: String) { data.value.files.firstOrNull { it.id == id }?.let { runCatching { Device.delete(it.path) } }; update { d -> d.copy(files = d.files.filterNot { it.id == id }) } }
     fun newFileName(prefix: String, ext: String) = "$prefix/${newId()}.$ext"
 
+    // Lugares y bloqueo
+    fun savePlace(p: Place): String { val id = p.id.ifBlank { newId() }; update { d -> val q = p.copy(id = id); d.copy(places = if (d.places.any { it.id == id }) d.places.map { if (it.id == id) q else it } else d.places + q) }; return id }
+    fun deletePlace(id: String) = update { d -> d.copy(places = d.places.filterNot { it.id == id }) }
+    fun setLock(on: Boolean) = update { it.copy(lockOn = on) }
+
     // Resumen diario
     fun setDaily(on: Boolean) = update { it.copy(dailyOn = on) }
     fun setDailyHour(h: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23)) }
@@ -208,6 +213,7 @@ class Store(private val fileName: String = FILE) {
                 clock = merge(d.clock, other.clock) { it.id },
                 playlists = merge(d.playlists, other.playlists) { it.id },
                 qr = merge(d.qr, other.qr) { it.id },
+                places = merge(d.places, other.places) { it.id },
                 finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
             )
         }

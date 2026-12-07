@@ -45,6 +45,8 @@ import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Notifier
+import com.allthis.ios.data.Biometrics
+import com.allthis.ios.ui.LockScreen
 import com.allthis.ios.data.ReminderPlan
 import com.allthis.ios.data.Format
 import androidx.compose.runtime.LaunchedEffect
@@ -114,6 +116,7 @@ sealed interface Screen {
     data object Recorder : Screen
     data object Scanner : Screen
     data object PdfTools : Screen
+    data object Places : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -140,6 +143,7 @@ object IosAvailability {
         "mind.recorder" to Screen.Recorder,
         "files.scanner" to Screen.Scanner,
         "tools.pdf" to Screen.PdfTools,
+        "auto.places" to Screen.Places,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
@@ -166,9 +170,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val back: () -> Unit = { focus.clearFocus(); if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez.
     val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
+    // Bloqueo con Face ID: al abrir y cada vez que la app vuelve del segundo plano.
+    var locked by remember { mutableStateOf(store.data.value.lockOn && Biometrics.kind() != null) }
+    androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour) {
+    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
@@ -204,6 +211,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         ) {
+            if (locked) LockScreen(Biometrics.kind() ?: "el código") { locked = false } else
             AnimatedContent(
                 targetState = stack.toList(),
                 transitionSpec = {
@@ -247,6 +255,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Recorder -> com.allthis.ios.ui.RecorderScreen(data, store, back)
                         Screen.Scanner -> com.allthis.ios.ui.ScannerScreen(data, store, back)
                         Screen.PdfTools -> com.allthis.ios.ui.PdfToolsScreen(data, store, back)
+                        Screen.Places -> com.allthis.ios.ui.PlacesScreen(data, store, back)
                         is Screen.Records -> com.allthis.ios.data.RecordSpecs.byNode[s.nodeId]?.let { node ->
                             RecordsScreen(node, data.records, s.tab,
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },

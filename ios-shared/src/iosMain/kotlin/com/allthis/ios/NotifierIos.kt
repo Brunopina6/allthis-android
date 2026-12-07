@@ -31,6 +31,7 @@ import platform.darwin.NSObject
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
+@OptIn(ExperimentalForeignApi::class)
 actual object Notifier {
     private val center get() = UNUserNotificationCenter.currentNotificationCenter()
 
@@ -41,6 +42,7 @@ actual object Notifier {
     }
 
     actual fun schedule(list: List<PlannedReminder>) {
+        if (center.delegate == null) center.delegate = Foreground
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->
             val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(ReminderPlan.PREFIX) }
             if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
@@ -50,11 +52,18 @@ actual object Notifier {
                     setBody(r.body)
                     setSound(UNNotificationSound.defaultSound())
                 }
-                val when_ = NSDateComponents().apply {
+                val place = r.place
+                val trigger = if (place != null) {
+                    val region = platform.CoreLocation.CLCircularRegion(center = platform.CoreLocation.CLLocationCoordinate2DMake(place.lat, place.lon), radius = place.radius.toDouble(), identifier = r.id)
+                    region.notifyOnEntry = place.onEntry; region.notifyOnExit = !place.onEntry
+                    platform.UserNotifications.UNLocationNotificationTrigger.triggerWithRegion(@Suppress("CAST_NEVER_SUCCEEDS") (region as objcnames.classes.CLRegion), repeats = true)
+                } else {
+                    val when_ = NSDateComponents().apply {
                     year = r.at.year.toLong(); month = r.at.month.ordinal.toLong() + 1; day = r.at.day.toLong()
                     hour = r.at.hour.toLong(); minute = r.at.minute.toLong(); second = r.at.second.toLong()
+                    }
+                    UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(when_, repeats = false)
                 }
-                val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(when_, repeats = false)
                 center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(r.id, content, trigger), withCompletionHandler = null)
             }
         }
@@ -131,4 +140,37 @@ internal fun netProbe(url: String, onResult: (Int?, String?) -> Unit) {
         dispatch_async(dispatch_get_main_queue()) { onResult(http?.statusCode?.toInt(), http?.MIMEType) }
     })
     task.resume()
+}
+
+/** Con la app abierta, iOS no muestra los avisos salvo que se le pida: banner, sonido y lista. */
+private object Foreground : NSObject(), platform.UserNotifications.UNUserNotificationCenterDelegateProtocol {
+    override fun userNotificationCenter(center: UNUserNotificationCenter, willPresentNotification: platform.UserNotifications.UNNotification, withCompletionHandler: (platform.UserNotifications.UNNotificationPresentationOptions) -> Unit) {
+        withCompletionHandler(platform.UserNotifications.UNNotificationPresentationOptionBanner or platform.UserNotifications.UNNotificationPresentationOptionSound or platform.UserNotifications.UNNotificationPresentationOptionList)
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual object Biometrics {
+    actual fun kind(): String? {
+        val ctx = platform.LocalAuthentication.LAContext()
+        if (!ctx.canEvaluatePolicy(platform.LocalAuthentication.LAPolicyDeviceOwnerAuthentication, error = null)) return null
+        return when (ctx.biometryType) {
+            platform.LocalAuthentication.LABiometryTypeFaceID -> "Face ID"
+            platform.LocalAuthentication.LABiometryTypeTouchID -> "Touch ID"
+            else -> "el código del iPhone"
+        }
+    }
+
+    actual fun authenticate(reason: String, onResult: (Boolean) -> Unit) {
+        val ctx = platform.LocalAuthentication.LAContext()
+        ctx.evaluatePolicy(platform.LocalAuthentication.LAPolicyDeviceOwnerAuthentication, localizedReason = reason) { ok, _ ->
+            dispatch_async(dispatch_get_main_queue()) { onResult(ok) }
+        }
+    }
+
+    actual fun onBackground(f: () -> Unit): () -> Unit {
+        val nc = platform.Foundation.NSNotificationCenter.defaultCenter
+        val token = nc.addObserverForName(platform.UIKit.UIApplicationDidEnterBackgroundNotification, `object` = null, queue = platform.Foundation.NSOperationQueue.mainQueue) { _ -> f() }
+        return { nc.removeObserver(token) }
+    }
 }

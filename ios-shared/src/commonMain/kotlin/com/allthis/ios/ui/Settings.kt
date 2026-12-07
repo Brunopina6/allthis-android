@@ -76,6 +76,27 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            item { Section("Seguridad") }
+            item {
+                val method = com.allthis.ios.data.Biometrics.kind()
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Bloquear AllThis", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+                            Text(if (method == null) "Pon un código en el iPhone para poder bloquear la app." else "Pide $method al abrir la app y al volver a ella.",
+                                style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                        Switch(
+                            checked = data.lockOn && method != null,
+                            enabled = method != null,
+                            // Para activarlo o quitarlo hay que pasar el Face ID: nadie con el móvil desbloqueado puede cambiarlo sin ti.
+                            onCheckedChange = { on -> com.allthis.ios.data.Biometrics.authenticate(if (on) "Activar el bloqueo" else "Quitar el bloqueo") { ok -> if (ok) store.setLock(on) } },
+                            colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent),
+                            modifier = Modifier.testTag("bloquear"),
+                        )
+                    }
+                }
+            }
             item { Section("Copia de seguridad") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {

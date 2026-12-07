@@ -26,6 +26,7 @@ targets:
         NSMicrophoneUsageDescription: "AllThis usa el micrófono solo mientras grabas una nota de voz."
         NSSpeechRecognitionUsageDescription: "AllThis transcribe tus notas de voz cuando tú lo pides; si el iPhone lo permite, sin enviar el audio a ningún sitio."
         NSPhotoLibraryUsageDescription: "AllThis abre la foto que eliges para leer un código QR o quitarle la ubicación."
+        NSFaceIDUsageDescription: "AllThis usa Face ID para bloquear tus datos si tú lo activas en Ajustes."
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.allthis.ios

@@ -92,3 +92,13 @@ actual object Device {
     actual fun share(path: String) { shared = path }
     actual fun delete(path: String) { deleted += path }
 }
+
+actual object Biometrics {
+    var available: String? = "Face ID"
+    var succeed = true
+    var asked = 0
+    actual fun kind(): String? = available
+    actual fun authenticate(reason: String, onResult: (Boolean) -> Unit) { asked++; onResult(succeed) }
+    var background: (() -> Unit)? = null
+    actual fun onBackground(f: () -> Unit): () -> Unit { background = f; return { background = null } }
+}

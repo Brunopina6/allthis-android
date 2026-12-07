@@ -238,3 +238,25 @@ suspend fun Chargers.load(c: LatLon, radiusM: Int, waitsMs: List<Long> = listOf(
     }
     return null
 }
+
+/** Lugar con aviso al llegar o al salir (lo vigila iOS, aunque la app esté cerrada). */
+@kotlinx.serialization.Serializable
+data class Place(
+    val id: String, val name: String, val lat: Double, val lon: Double, val radius: Int = 150,
+    val note: String = "", val onArrive: Boolean = false, val onLeave: Boolean = true,
+    /** Al salir, recordar la lista de la compra si hay cosas pendientes. */
+    val shopping: Boolean = false, val enabled: Boolean = true,
+)
+
+object Places {
+    /** Texto del aviso según lo que toca en ese momento. Null si no hay nada que avisar. */
+    fun body(p: Place, d: AppData, leaving: Boolean): String? {
+        val parts = mutableListOf<String>()
+        if (p.note.isNotBlank()) parts += p.note
+        if (leaving && p.shopping) {
+            val pending = d.shopping.filter { !it.done }
+            if (pending.isNotEmpty()) parts += "Compra: " + pending.take(5).joinToString(", ") { it.title } + if (pending.size > 5) "…" else ""
+        }
+        return parts.joinToString("\n").ifBlank { null }
+    }
+}
