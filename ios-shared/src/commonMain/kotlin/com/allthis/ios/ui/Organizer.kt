@@ -95,7 +95,7 @@ fun ShoppingScreen(products: List<ShoppingItem>, add: (String, String) -> Unit, 
             items(products.sortedBy { it.done }, key = { it.id }) { item ->
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        RoundCheck(item.done) { toggle(item.id) }
+                        RoundCheck(item.done, item.title) { toggle(item.id) }
                         Column(Modifier.weight(1f)) {
                             Text(item.title, color = AllThisColors.Ink)
                             if (item.quantity.isNotBlank()) Text(item.quantity, color = AllThisColors.InkSoft)
