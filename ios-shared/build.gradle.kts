@@ -17,7 +17,7 @@ val syncAndroidShared by tasks.registering(Sync::class) {
     }
     from("../core-common/src/main/kotlin/com/allthis/core/common/modules") { into("common/modules") }
     from("../feature-dashboard/src/main/kotlin/com/allthis/feature/dashboard") {
-        include("NodeStyle.kt")
+        include("NodeStyle.kt", "HomeDecor.kt")
         into("dashboard")
     }
 }

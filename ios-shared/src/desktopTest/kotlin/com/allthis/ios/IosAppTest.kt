@@ -2,6 +2,11 @@ package com.allthis.ios
 
 import androidx.compose.ui.ImageComposeScene
 import androidx.compose.ui.unit.Density
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Store
 import org.jetbrains.skia.EncodedImageFormat
@@ -54,6 +59,19 @@ class IosAppTest {
         assertTrue(dir.listFiles()!!.any { it.name.startsWith("${Store.FILE}.ilegible-") && it.readText() == "{roto" })
     }
 
+    /** Icono de la app de iPhone: el mismo de Android (calendario con marca, salvia) a 1024 px, sin transparencia. */
+    @Test fun icono() {
+        val out = File("build/ios-capturas").apply { mkdirs() }
+        val scene = ImageComposeScene(1024, 1024, Density(1f)) {
+            androidx.compose.foundation.layout.Box(
+                androidx.compose.ui.Modifier.size(1024.dp).background(Brush.linearGradient(listOf(Color(0xFFFBFAF6), Color(0xFFE9F2E7)))),
+                contentAlignment = androidx.compose.ui.Alignment.Center,
+            ) { com.allthis.core.designsystem.component.AllThisMark(size = 500.dp, color = Color(0xFF3E6B45)) }
+        }
+        File(out, "icon-1024.png").writeBytes(scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes)
+        scene.close()
+    }
+
     @Test fun capturas() {
         val out = File("build/ios-capturas").apply { mkdirs() }
         listOf("sage", "neon").forEach { theme ->
@@ -65,7 +83,7 @@ class IosAppTest {
             store.addMovement(4590, false, "Comida", "Mercado", Format.today().toString())
             store.addMovement(180000, true, "Nómina", "", Format.today().toString())
             // iPhone 13 Pro Max: 428 x 926 puntos, 3x
-            mapOf("inicio" to Screen.Home, "notas" to Screen.Notes, "tareas" to Screen.Tasks, "finanzas" to Screen.Finance, "agenda" to Screen.Area("area.agenda"), "ajustes" to Screen.Settings).forEach { (name, screen) ->
+            mapOf("inicio" to Screen.Home, "notas" to Screen.Notes, "tareas" to Screen.Tasks, "nota" to Screen.NoteEdit(null), "finanzas" to Screen.Finance, "agenda" to Screen.Area("area.agenda"), "ajustes" to Screen.Settings).forEach { (name, screen) ->
                 val scene = ImageComposeScene(1284, 2778, Density(3f)) { AllThisIosApp(store, screen) }
                 File(out, "${name}_$theme.png").writeBytes(scene.render().encodeToData(EncodedImageFormat.PNG)!!.bytes)
                 scene.close()

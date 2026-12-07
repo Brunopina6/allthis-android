@@ -45,6 +45,22 @@ import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Store
 import com.allthis.ios.ui.FinanceScreen
+import com.allthis.ios.ui.HomeScreen
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
 import com.allthis.ios.ui.NoteEditScreen
 import com.allthis.ios.ui.NotesScreen
 import com.allthis.ios.ui.SettingsScreen
@@ -89,66 +105,52 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
     val go: (Screen) -> Unit = { stack.add(it) }
     val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    ApplySystemBars(ThemeState.current.isDark)
 
     AllThisTheme {
-        Box(Modifier.fillMaxSize().background(ThemeState.current.background).windowInsetsPadding(WindowInsets.safeDrawing)) {
-            when (val s = stack.last()) {
-                Screen.Home -> HomeScreen(store.loadProblem, go)
-                is Screen.Area -> AreaScreen(s.id, go, back)
-                is Screen.Node -> NodeInfoScreen(s.id, back)
-                Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
-                is Screen.NoteEdit -> NoteEditScreen(data.notes.firstOrNull { it.id == s.id }, onSave = { t, b -> store.saveNote(s.id, t, b); back() }, onDelete = { s.id?.let(store::deleteNote); back() }, onBack = back)
-                Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
-                Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back)
-                Screen.Settings -> SettingsScreen(data.themeKey, store::setTheme, back)
-            }
-        }
-    }
-}
-
-@Composable
-private fun HomeScreen(problem: String?, go: (Screen) -> Unit) {
-    val areas = NodeTree.homeAreas
-    LazyVerticalGrid(
-        GridCells.Fixed(2),
-        Modifier.fillMaxSize(),
-        contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item(span = { GridItemSpan(2) }) {
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                AllThisThemeBrand(Modifier.weight(1f))
-            }
-        }
-        item(span = { GridItemSpan(2) }) {
-            Text(
-                ThemeState.current.tagline ?: "Tu organizador personal, en un solo lugar.",
-                style = MaterialTheme.typography.bodyLarge, color = AllThisColors.InkSoft,
-            )
-        }
-        if (problem != null) item(span = { GridItemSpan(2) }) {
-            AllThisCard { Text(problem, color = AllThisColors.Danger) }
-        }
-        item(span = { GridItemSpan(2) }) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                IosAvailability.ready.forEach { (id, screen) ->
-                    val st = nodeStyle(id)
-                    val icon = if (id == "system.settings") AllThisIcons.Settings else st.icon
-                    Box(Modifier.weight(1f)) {
-                        ModuleTile(IosAvailability.shortNames[id] ?: id, icon, st.container, st.accent, Modifier.fillMaxWidth(), onClick = { go(screen) })
+        val theme = ThemeState.current
+        val edge = with(LocalDensity.current) { 28.dp.toPx() }
+        val swipe = with(LocalDensity.current) { 90.dp.toPx() }
+        Box(
+            Modifier.fillMaxSize()
+                .background(Brush.verticalGradient(listOf(theme.background, theme.backgroundAlt)))
+                // Gesto de iPhone: deslizar desde el borde izquierdo para volver.
+                .pointerInput(Unit) {
+                    var startX = 0f
+                    var dx = 0f
+                    detectHorizontalDragGestures(
+                        onDragStart = { startX = it.x; dx = 0f },
+                        onDragEnd = { if (startX < edge && dx > swipe) back() },
+                        onHorizontalDrag = { _, d -> dx += d },
+                    )
+                }
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
+        ) {
+            AnimatedContent(
+                targetState = stack.toList(),
+                transitionSpec = {
+                    val forward = targetState.size >= initialState.size
+                    val spec = tween<IntOffset>(320, easing = FastOutSlowInEasing)
+                    if (forward) (slideInHorizontally(spec) { it } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(spec) { -it / 4 } + fadeOut(tween(200)))
+                    else (slideInHorizontally(spec) { -it / 4 } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(spec) { it } + fadeOut(tween(200)))
+                },
+                contentKey = { it.size.toString() + it.last().toString() },
+                label = "pantallas",
+            ) { st ->
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+                    when (val s = st.last()) {
+                        Screen.Home -> HomeScreen(data, store.loadProblem, go, store::toggleTask)
+                        is Screen.Area -> AreaScreen(s.id, go, back)
+                        is Screen.Node -> NodeInfoScreen(s.id, back)
+                        Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
+                        is Screen.NoteEdit -> NoteEditScreen(data.notes.firstOrNull { it.id == s.id }, onSave = { t, b -> store.saveNote(s.id, t, b); back() }, onDelete = { s.id?.let(store::deleteNote); back() }, onBack = back)
+                        Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
+                        Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back)
+                        Screen.Settings -> SettingsScreen(data.themeKey, store::setTheme, back)
                     }
                 }
             }
         }
-        item(span = { GridItemSpan(2) }) {
-            Text("Todas las áreas", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 8.dp))
-        }
-        items(areas, key = { it.id }) { area ->
-            val st = nodeStyle(area.id)
-            ModuleTile(area.name, st.icon, st.container, st.accent, badge = if (IosAvailability.areaHasReady(area.id)) "iPhone" else null, onClick = { go(Screen.Area(area.id)) })
-        }
-        item(span = { GridItemSpan(2) }) { Spacer(Modifier.height(24.dp)) }
     }
 }
 

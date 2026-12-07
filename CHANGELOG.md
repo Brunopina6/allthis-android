@@ -1,6 +1,9 @@
 # Changelog
 
-## Sin publicar (rama ios) – App de iPhone 0.1
+## Sin publicar (rama ios) – App de iPhone 0.2
+- **0.2, aspecto:** Inicio con el estilo de cada tema (adorno, saludo, cápsula de líquido de Android, resumen, hoy, notas y espacios), transiciones, gesto para volver, calendario para fechas, barra de estado según el tema, icono y pantalla de arranque. `themeDecor` pasa a `HomeDecor.kt` (sin cambios en Android) para compartirlo.
+
+## App de iPhone 0.1
 - **AllThis para iPhone** (módulo nuevo `:ios-shared` con Kotlin Multiplatform y Compose Multiplatform, y `iosApp/` con XcodeGen): Inicio con todas las áreas y los 7 temas, Notas, Tareas y Finanzas, con datos cifrados por iOS en el propio iPhone. El resto de nodos indica «Todavía solo en Android» o por qué iOS no lo permite. Ver docs/IOS.md.
 - Compila los mismos archivos de diseño y del árbol de módulos que Android, sin copiarlos. Para ello se separaron sin cambiar su comportamiento `ThemeCore.kt` (de Theme.kt), `ScriptFont.kt` (de Logo.kt) y `NodeStyle.kt` (de NodeHub.kt). `formatBytes` y `rememberNow` ya no usan java.
 - GitHub Actions «iOS» genera un IPA sin firmar para instalarlo con Sideloadly. `-Pallthis.iosOnly=true` configura solo la app de iPhone. La app de Android no cambia.

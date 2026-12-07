@@ -3,6 +3,8 @@ package com.allthis.ios.data
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.todayIn
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.Instant
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
@@ -36,6 +38,25 @@ object Format {
         if (!digits.all { it.isDigit() } || !decPart.all { it.isDigit() } || digits.length > 10) return null
         val cents = (digits.ifEmpty { "0" }.toLong()) * 100 + decPart.padEnd(2, '0').toLong()
         return cents.takeIf { it > 0 }
+    }
+
+    private val weekdays = listOf("lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo")
+
+    /** «Lunes, 7 de diciembre». */
+    fun longDate(d: LocalDate): String = "${weekdays[d.dayOfWeek.ordinal]}, ${d.day} de ${monthsLong[d.month.ordinal]}".replaceFirstChar { it.uppercase() }
+
+    @OptIn(ExperimentalTime::class)
+    fun hourNow(): Int = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).hour
+
+    /** Día (AAAA-MM-DD) de un instante en milisegundos, en la zona del teléfono. */
+    @OptIn(ExperimentalTime::class)
+    fun dayOf(millis: Long): String = Instant.fromEpochMilliseconds(millis).toLocalDateTime(TimeZone.currentSystemDefault()).date.toString()
+
+    /** Importe redondeado a euros para el resumen: «1.754 €», «−80 €». */
+    fun moneyShort(cents: Long): String {
+        val euros = ((if (cents < 0) -cents else cents) + 50) / 100
+        val txt = euros.toString().reversed().chunked(3).joinToString(".").reversed()
+        return (if (cents < 0) "−" else "") + txt + " €"
     }
 
     /** «AAAA-MM-DD» válido o null. */

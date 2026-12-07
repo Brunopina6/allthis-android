@@ -211,4 +211,4 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 
 | Parte | Estado | Notas |
 |---|---|---|
-| AllThis para iPhone 0.1 (`:ios-shared`, `iosApp/`) | 🟡 | Inicio, Notas, Tareas, Finanzas y temas. 5 pruebas y 12 capturas en Windows (`:ios-shared:desktopTest`); compila para iOS arm64 en Windows. IPA sin firmar desde GitHub Actions «iOS». **Sin probar en un iPhone real.** Ver docs/IOS.md |
+| AllThis para iPhone 0.2 (`:ios-shared`, `iosApp/`) | 🟡 | Inicio con estilo por tema, Notas, Tareas, Finanzas, icono y transiciones. 6 pruebas, icono y 14 capturas en Windows (`:ios-shared:desktopTest`); compila para iOS arm64 en Windows. IPA sin firmar desde GitHub Actions «iOS». **Sin probar en un iPhone real.** Ver docs/IOS.md |

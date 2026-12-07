@@ -16,7 +16,15 @@ Versión de prueba 0.1, en la rama `ios`. La app de Android no cambia: no depend
   - Los minutos de macOS cuentan ×10 en el plan gratuito, unos 200 minutos reales al mes con el repositorio privado. Sin método de pago, GitHub para al agotarlos y no cobra.
 - **`-Pallthis.iosOnly=true`**: Gradle configura solo `:ios-shared`. Así no hace falta el SDK de Android en el Mac de GitHub.
 
-## Qué hay en la 0.1
+## Qué hay en la 0.2
+
+- **Aspecto (0.2):**
+  - Inicio con el estilo de cada tema de Android: adorno de la cabecera, saludo con la fecha, cápsula de líquido animada que se llena con lo hecho hoy, resumen de tareas, notas y balance del mes, tareas de hoy, notas recientes y «Mis espacios».
+  - Transiciones entre pantallas y gesto de deslizar desde el borde izquierdo para volver.
+  - Calendario para elegir fechas y casillas redondas.
+  - Hora y batería en blanco con los temas oscuros.
+  - Icono de la app (el mismo de Android) y pantalla de arranque del color del tema.
+
 
 | Parte | Estado |
 |---|---|
@@ -52,7 +60,5 @@ Versión de prueba 0.1, en la rama `ios`. La app de Android no cambia: no depend
 
 ## Límites conocidos
 
-- La barra de estado de iOS no cambia de color con los temas oscuros (Amatista y Neón): la hora puede verse oscura sobre el fondo oscuro.
-- No hay icono de la app propio todavía.
-- Las fechas se escriben como AAAA-MM-DD; falta un selector de fecha.
 - **No probado en un iPhone real** hasta que la propietaria la instale.
+- Los datos aún no se sincronizan con Android.

@@ -12,8 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import com.allthis.core.designsystem.component.pressable
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -116,8 +120,7 @@ fun TasksScreen(
     onBack: () -> Unit,
 ) {
     var title by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf("") }
-    val dueValid = due.isBlank() || Format.parseDate(due) != null
+    var due by remember { mutableStateOf<String?>(null) }
     val today = Format.today().toString()
     val pending = tasks.filter { !it.done }.sortedWith(compareBy<TaskItem> { it.due ?: "9999" }.thenBy { it.createdAt })
     val done = tasks.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
@@ -128,10 +131,9 @@ fun TasksScreen(
                 AllThisCard(Modifier.fillMaxWidth()) {
                     AllThisTextField(title, { title = it }, "Nueva tarea", Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    AllThisTextField(due, { due = it }, "Fecha límite (opcional)", Modifier.fillMaxWidth(), placeholder = today, isError = !dueValid,
-                        supporting = if (dueValid) "Formato AAAA-MM-DD" else "Fecha no válida: usa AAAA-MM-DD")
+                    DateField("Fecha límite", due, { due = it }, allowClear = true)
                     Spacer(Modifier.height(8.dp))
-                    PrimaryButton("Añadir", { onAdd(title, Format.parseDate(due)); title = ""; due = "" }, Modifier.fillMaxWidth(), enabled = title.isNotBlank() && dueValid, icon = AllThisIcons.Add)
+                    PrimaryButton("Añadir", { onAdd(title, due); title = ""; due = null }, Modifier.fillMaxWidth(), enabled = title.isNotBlank(), icon = AllThisIcons.Add)
                 }
             }
             if (tasks.isEmpty()) item { EmptyState(AllThisIcons.Reminders, "Sin tareas", "Escribe arriba la primera.") }
@@ -146,7 +148,8 @@ fun TasksScreen(
 private fun TaskRow(t: TaskItem, today: String, onToggle: (String) -> Unit, onDelete: (String) -> Unit) {
     AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Checkbox(t.done, { onToggle(t.id) }, colors = CheckboxDefaults.colors(checkedColor = ThemeState.current.accent))
+            RoundCheck(t.done) { onToggle(t.id) }
+            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, style = MaterialTheme.typography.bodyLarge, color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink,
                     textDecoration = if (t.done) TextDecoration.LineThrough else null)
@@ -212,7 +215,7 @@ fun FinanceScreen(
                     Spacer(Modifier.height(8.dp))
                     AllThisTextField(note, { note = it }, "Nota (opcional)", Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
-                    AllThisTextField(date, { date = it }, "Fecha (AAAA-MM-DD)", Modifier.fillMaxWidth(), isError = validDate == null)
+                    DateField("Fecha", date, { if (it != null) date = it })
                     Spacer(Modifier.height(8.dp))
                     PrimaryButton("Guardar", {
                         onAdd(cents!!, income, category, note, validDate!!)
@@ -263,7 +266,19 @@ fun SettingsScreen(themeKey: String, onTheme: (String) -> Unit, onBack: () -> Un
                     )
                 }
             }
-            item { Text("AllThis para iPhone · versión de prueba 0.1", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+            item { Text("AllThis para iPhone · versión de prueba 0.2", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
         }
     }
+}
+
+/** Casilla redonda, como en el Inicio y en iOS. */
+@Composable
+internal fun RoundCheck(done: Boolean, onToggle: () -> Unit) {
+    val accent = ThemeState.current.accent
+    androidx.compose.foundation.layout.Box(
+        Modifier.padding(8.dp).size(26.dp).clip(CircleShape)
+            .then(if (done) Modifier.background(accent) else Modifier.border(2.dp, accent, CircleShape))
+            .pressable(onClick = onToggle),
+        contentAlignment = Alignment.Center,
+    ) { if (done) Icon(AllThisIcons.Check, "Hecha", tint = ThemeState.current.onAccent, modifier = Modifier.size(18.dp)) }
 }
