@@ -42,6 +42,9 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-organize` RecipesSuppliesClockTest | 15 | 0.9.20: ingredientes normalizados y despensa, qué puedo cocinar, lo que falta del menú; suministros en enteros (lecturas, precios, periodos, media, previsión, contador cambiado); fichaje (pausas, abierto, medianoche, semana, jornada, comprobaciones, CSV) |
 | `core-data` RecordsDataTest | +6 | 0.9.20: menú semanal, lecturas validadas, fichar con el reloj, corrección y jornada, buscador, ejemplos |
 | `app` RecordsScreenshotTest | +4 | 0.9.20: recetas, menú semanal, suministros y fichaje (capturas 93–96) |
+| `core-iptv` M3uParserTest, SecretsAndOcrTest, UrlPolicyTest, StreamCheckerFakeTest, StreamCheckerLocalServerTest, ChannelQueryTest | 38 | IPTV Analyzer: M3U correcto, corrupto, truncado, BOM/CRLF, atributos raros, 100.000 entradas, duplicados, OCR imperfecto, secretos fuera de toString/textos, anti-SSRF (privadas, loopback, file:/ftp:, redirecciones), HEAD→GET con Range, reintentos, 4 a la vez, cancelación; servidor local del JDK (200, 404, redirección, tiempo agotado). Sin Internet |
+| `core-common` IptvNodeTest | 1 | `tools.iptv` implementado con su módulo y lo previsto aparte |
+| `app` IptvScreenshotTest | 1 | lista sintética sin contraseñas en pantalla (capturas 100–101) |
 | `app` ScreenshotTest | 4 | Inicio vacío, recorrido completo, editor, tareas y notas (Roborazzi, SDK 35, gráficos NATIVE) |
 
 ```bash

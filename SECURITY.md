@@ -81,3 +81,10 @@ Estrategia de migración prevista (segura, sin pérdida):
 - Solo se sube la copia ya cifrada con la contraseña de recuperación; ni la contraseña ni la base de datos en claro salen del teléfono.
 - No se guarda ninguna contraseña de Google ni el token: se pide a Google Play Services cada vez. Los registros solo anotan el código de error, nunca el token ni el correo.
 - El estado de la conexión (correo, fechas) vive en `allthis_cloud` (DataStore), fuera de las copias y de la copia de Google de Android.
+
+## IPTV Analyzer (NODE-IPT, sin publicar)
+- Solo listas propias, públicas autorizadas o de un proveedor con acceso legítimo. No reproduce, no descarga, no prueba usuarios ni contraseñas y no elude restricciones.
+- Las comprobaciones de red solo se hacen si el usuario marca «Tengo permiso para comprobar esta lista»: HEAD o GET de 1 KB, máximo 4 a la vez, 3 redirecciones y 500 canales por pasada.
+- Anti-SSRF: solo http/https; IP privadas, loopback, enlace local y CGNAT bloqueadas (también tras una redirección) salvo «Es un equipo de mi red»; 0.0.0.0, multidifusión y reservadas, siempre.
+- Credenciales de las URL siempre enmascaradas («•••») en pantalla, `toString` y registros; listas en JSON cifrado (AES-256-GCM, clave «iptv-dek» envuelta por Keystore) en `filesDir/iptv/`, fuera de las copias. Exportación sin credenciales por defecto, por `IptvFileProvider` (solo `cache/iptv-share/`).
+- Riesgos conocidos: http en claro bloqueado por Android (no se ha cambiado la política de la app) y DNS rebinding entre la comprobación y la conexión. Ver docs/herramientas/iptv.md.

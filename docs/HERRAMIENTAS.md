@@ -26,7 +26,7 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 |---|---|---|
 | Garaje › Aparcamiento por Bluetooth y trayectos | En curso | — |
 | CleanDroid | En curso | docs/herramientas/cleandroid.md |
-| IPTV Analyzer | En curso | docs/herramientas/iptv.md |
+| IPTV Analyzer | Implementado (🟡 sin probar en el móvil): `:feature-iptv` + `:core-iptv` | docs/herramientas/iptv.md |
 | Device Tools | Pendiente | docs/herramientas/device-tools.md |
 | File Finder | Pendiente | docs/herramientas/file-finder.md |
 | CyberLab | Pendiente | docs/herramientas/cyberlab.md |
