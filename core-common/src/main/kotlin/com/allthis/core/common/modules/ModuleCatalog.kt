@@ -71,6 +71,7 @@ object ModuleIds {
     const val CLOCK = "timeclock"
     // Ampliación de Herramientas (docs/HERRAMIENTAS.md)
     const val CLEANDROID = "cleandroid"
+    const val DEVICETOOLS = "devicetools"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -136,6 +137,8 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.CLOCK, "NODE-FIC", "Fichaje y horas", ":feature-records", 10, ModuleStatus.IMPLEMENTED, true),
         // Ampliación de Herramientas: CleanDroid (análisis en solo lectura y papelera del sistema).
         ModuleDescriptor(ModuleIds.CLEANDROID, "NODE-CLN", "CleanDroid", ":feature-cleandroid", 11, ModuleStatus.IMPLEMENTED, true),
+        // Ampliación de Herramientas: Device Tools (TV y TV Box por ADB autorizado en la pantalla del equipo).
+        ModuleDescriptor(ModuleIds.DEVICETOOLS, "NODE-DEV", "Device Tools (TV y TV Box)", ":feature-devicetools", 11, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }

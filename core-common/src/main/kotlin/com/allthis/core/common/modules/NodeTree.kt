@@ -240,8 +240,14 @@ object NodeTree {
         // Ampliación (docs/HERRAMIENTAS.md): cinco módulos de dominio; cada uno pasa a implementado solo cuando funciona de verdad.
         sub("tools.cyberlab", "NODE-CYB", "CyberLab", NodeIds.AREA_TOOLS, P,
             planned = listOf("Redes y dispositivos de tu red", "Protección y análisis de archivos", "Auditoría de equipos autorizados", "Informes")),
-        sub("tools.device", "NODE-DEV", "Device Tools (TV y TV Box)", NodeIds.AREA_TOOLS, P,
-            planned = listOf("Conexión ADB autorizada", "Mando y aplicaciones", "Optimización reversible", "Monitorización")),
+        // Device Tools: ADB clásico por TCP (adb tcpip 5555) con autorización en la pantalla del TV. Sin probar con el Ugoos.
+        sub("tools.device", "NODE-DEV", "Device Tools (TV y TV Box)", NodeIds.AREA_TOOLS, I,
+            listOf(
+                "Conexión ADB autorizada (TCP 5555)", "Descubrimiento mDNS", "Mando y teclado", "Aplicaciones",
+                "Enviar archivos", "Captura de pantalla", "Reiniciar", "Optimización reversible", "Monitorización", "Consola de diagnóstico",
+            ),
+            listOf("Emparejamiento con código (Android 11+)", "Asistente con IA", "Ollama en el PC", "Complemento separado"),
+            ModuleIds.DEVICETOOLS, NodeTarget(ModuleIds.DEVICETOOLS), ":feature-devicetools", "0.9.21"),
         sub("tools.iptv", "NODE-IPT", "IPTV Analyzer", NodeIds.AREA_TOOLS, P,
             planned = listOf("Importar listas y OCR", "Diagnóstico de listas autorizadas", "Exportación")),
         sub("tools.finder", "NODE-FND", "File Finder", NodeIds.AREA_TOOLS, P,

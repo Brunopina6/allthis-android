@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!--
+        Device Tools (NODE-DEV): administración por ADB de un TV o TV Box de TU red local, con autorización en la
+        pantalla del propio TV. AllThis no abre puertos ni escucha conexiones: solo se conecta como cliente TCP a una
+        IP privada que el usuario elige (o que aparece en el descubrimiento mDNS de la red local).
+        INTERNET es necesario para cualquier socket TCP (también en la red local); ningún dato sale a Internet.
+        El descubrimiento mDNS usa NsdManager, que no requiere permisos adicionales.
+    -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+</manifest>

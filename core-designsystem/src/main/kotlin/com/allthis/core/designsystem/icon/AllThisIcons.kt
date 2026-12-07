@@ -17,6 +17,7 @@ import androidx.compose.material.icons.outlined.Route
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.Tv
 import androidx.compose.material.icons.outlined.LocationOff
 import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -200,6 +201,8 @@ object AllThisIcons {
     val PunchClock = Icons.Outlined.PunchClock
     // Ampliación: CleanDroid (dibujo propio, ver CleanDroidIcon.kt)
     val CleanDroid get() = CleanDroidRobot
+    // Ampliación: Device Tools (TV y TV Box)
+    val Tv = Icons.Outlined.Tv
 }
 
 /** Iconos seleccionables para acontecimientos. La clave se persiste en base de datos. */

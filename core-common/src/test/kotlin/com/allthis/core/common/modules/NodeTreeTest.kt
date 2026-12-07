@@ -285,6 +285,33 @@ class CleanDroidNodeTest {
         assertFalse(n.functions.any { "cuarentena" in it.lowercase() || "shizuku" in it.lowercase() })
         assertEquals(listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS), NodeTree.permissionsOf("tools.cleandroid"))
         // Los demás dominios de la ampliación siguen previstos.
-        listOf("tools.cyberlab", "tools.device", "tools.finder").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+        listOf("tools.cyberlab", "tools.finder").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+    }
+}
+
+class DeviceToolsNodeTest {
+    @Test fun deviceToolsImplementadoConLoRealYLoPrevistoAparte() {
+        val n = NodeTree.byId("tools.device")!!
+        assertEquals(ModuleStatus.IMPLEMENTED, n.status)
+        assertEquals("NODE-DEV", n.code)
+        assertEquals(NodeIds.AREA_TOOLS, n.parent)
+        assertEquals(ModuleIds.DEVICETOOLS, n.moduleId)
+        assertEquals(NodeTarget(ModuleIds.DEVICETOOLS), n.target)
+        assertEquals(":feature-devicetools", n.gradleModule)
+        val m = ModuleCatalog.byId(ModuleIds.DEVICETOOLS)!!
+        assertEquals("NODE-DEV", m.diagnosticId)
+        assertEquals(":feature-devicetools", m.gradleModule)
+        assertTrue(m.canDisable)
+        assertTrue(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, emptySet()))
+        assertFalse(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.DEVICETOOLS)))
+        assertEquals(listOf("tools.device"), NodeTree.nodesOfModule(ModuleIds.DEVICETOOLS).map { it.id })
+        // Lo que no existe sigue previsto: el emparejamiento TLS (dadb no lo implementa), la IA y Ollama.
+        listOf("Emparejamiento con código (Android 11+)", "Asistente con IA", "Ollama en el PC", "Complemento separado").forEach {
+            assertTrue("$it debe seguir previsto", it in n.planned)
+            assertFalse("$it no puede estar entre las funciones", it in n.functions)
+        }
+        assertFalse(n.functions.any { f -> listOf("ia", "ollama", "emparejamiento", "root").any { it in f.lowercase().split(' ', '(', ')') } })
+        assertTrue("Optimización reversible" in n.functions)
+        assertTrue(NodeTree.permissionsOf("tools.device").isEmpty())
     }
 }
