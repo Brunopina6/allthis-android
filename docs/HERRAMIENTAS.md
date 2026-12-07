@@ -24,7 +24,7 @@ Las funciones de auditoría y ADB van en módulos separados, sin acceso a las ta
 ## Estado por dominio
 | Dominio | Estado | Documento |
 |---|---|---|
-| Garaje › Aparcamiento por Bluetooth y trayectos | En curso | — |
+| Garaje › Aparcamiento por Bluetooth y trayectos | Implementado (sin publicar), sin probar en el móvil | NODE_TREE.md (NODE-APC, NODE-TRY) |
 | CleanDroid | En curso | docs/herramientas/cleandroid.md |
 | IPTV Analyzer | En curso | docs/herramientas/iptv.md |
 | Device Tools | Pendiente | docs/herramientas/device-tools.md |
