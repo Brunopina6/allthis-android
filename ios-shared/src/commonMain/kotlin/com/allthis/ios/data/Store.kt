@@ -142,6 +142,22 @@ class Store(private val fileName: String = FILE) {
     fun plusMinute(id: String) = timer(id) { t, n -> if (t.running) t.copy(endsAt = maxOf(t.endsAt!!, n) + 60_000) else t.copy(leftMs = t.leftMs + 60_000) }
     fun deleteTimer(id: String) = update { d -> d.copy(timers = d.timers.filterNot { it.id == id }) }
 
+    // IPTV
+    fun addPlaylist(name: String, channels: List<Channel>): String {
+        require(channels.isNotEmpty())
+        val id = newId()
+        update { d -> d.copy(playlists = d.playlists + Playlist(id, name.trim().ifBlank { "Lista ${d.playlists.size + 1}" }, channels, now())) }
+        return id
+    }
+    fun deletePlaylist(id: String) = update { d -> d.copy(playlists = d.playlists.filterNot { it.id == id }) }
+    fun toggleChannelFav(playlistId: String, url: String) = update { d ->
+        d.copy(playlists = d.playlists.map { p -> if (p.id != playlistId) p else p.copy(channels = p.channels.map { if (it.url == url) it.copy(favorite = !it.favorite) else it }) })
+    }
+
+    // File Finder
+    fun toggleFinderFav(repo: String) = update { d -> d.copy(finderFavs = if (repo in d.finderFavs) d.finderFavs - repo else d.finderFavs + repo) }
+    fun addFinderSearch(q: String) = update { d -> val t = q.trim(); if (t.isBlank()) d else d.copy(finderHistory = (listOf(t) + d.finderHistory.filter { it != t }).take(15)) }
+
     // Resumen diario
     fun setDaily(on: Boolean) = update { it.copy(dailyOn = on) }
     fun setDailyHour(h: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23)) }
@@ -175,6 +191,8 @@ class Store(private val fileName: String = FILE) {
                 shopping = merge(d.shopping, other.shopping) { it.id },
                 records = merge(d.records, other.records) { it.id },
                 clock = merge(d.clock, other.clock) { it.id },
+                playlists = merge(d.playlists, other.playlists) { it.id },
+                finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
             )
         }
         return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."

@@ -6,6 +6,8 @@ import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
 import platform.Foundation.dataTaskWithURL
+import platform.Foundation.dataTaskWithRequest
+import platform.Foundation.HTTPMethod
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
 import platform.Foundation.stringWithContentsOfURL
@@ -82,8 +84,12 @@ actual object BackupFiles {
         top()?.presentViewController(sheet, animated = true, completion = null)
     }
 
-    actual fun pick(onPicked: (String?) -> Unit) {
-        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeJSON), asCopy = true)
+    actual fun pickText(onPicked: (String?) -> Unit) = present(listOf(platform.UniformTypeIdentifiers.UTTypePlainText, platform.UniformTypeIdentifiers.UTTypeData), onPicked)
+
+    actual fun pick(onPicked: (String?) -> Unit) = present(listOf(UTTypeJSON), onPicked)
+
+    private fun present(types: List<*>, onPicked: (String?) -> Unit) {
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = types, asCopy = true)
         val d = PickerDelegate { text -> delegate = null; onPicked(text) }
         delegate = d
         picker.delegate = d
@@ -94,7 +100,7 @@ actual object BackupFiles {
         override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
             val url = didPickDocumentsAtURLs.firstOrNull() as? NSURL
             val scoped = url?.startAccessingSecurityScopedResource() == true
-            val text = url?.let { NSString.stringWithContentsOfURL(it, NSUTF8StringEncoding, null) }
+            val text = url?.let { NSString.stringWithContentsOfURL(it, NSUTF8StringEncoding, null) ?: NSString.stringWithContentsOfURL(it, platform.Foundation.NSISOLatin1StringEncoding, null) }
             if (scoped) url?.stopAccessingSecurityScopedResource()
             done(text)
         }
@@ -113,4 +119,16 @@ actual object Net {
         })
         task.resume()
     }
+
+    actual fun probe(url: String, onResult: (Int?, String?) -> Unit) = netProbe(url, onResult)
+}
+
+internal fun netProbe(url: String, onResult: (Int?, String?) -> Unit) {
+    val u = NSURL.URLWithString(url) ?: return onResult(null, null)
+    val req = platform.Foundation.NSMutableURLRequest(uRL = u, cachePolicy = platform.Foundation.NSURLRequestReloadIgnoringLocalCacheData, timeoutInterval = 8.0).apply { HTTPMethod = "HEAD" }
+    val task = platform.Foundation.NSURLSession.sharedSession.dataTaskWithRequest(req, completionHandler = { _: platform.Foundation.NSData?, response: platform.Foundation.NSURLResponse?, _: platform.Foundation.NSError? ->
+        val http = response as? platform.Foundation.NSHTTPURLResponse
+        dispatch_async(dispatch_get_main_queue()) { onResult(http?.statusCode?.toInt(), http?.MIMEType) }
+    })
+    task.resume()
 }

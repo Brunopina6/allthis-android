@@ -61,14 +61,18 @@ expect object Notifier {
     fun schedule(list: List<PlannedReminder>)
 }
 
-/** Copia de seguridad: compartir un archivo y elegir uno para importarlo. */
 /** Descargas sencillas por HTTPS (tipos de cambio, gasolineras…). [onResult] llega en el hilo principal; null si falla. */
 expect object Net {
     fun get(url: String, onResult: (String?) -> Unit)
+    /** Solo comprueba si responde (petición HEAD, 8 s): código HTTP y tipo, o null si no hay respuesta. */
+    fun probe(url: String, onResult: (Int?, String?) -> Unit)
 }
 
+/** Copia de seguridad: compartir un archivo y elegir uno para importarlo. */
 expect object BackupFiles {
     fun share(fileName: String, text: String)
+    /** Elegir un archivo de texto cualquiera (listas M3U, TXT…). */
+    fun pickText(onPicked: (String?) -> Unit)
     /** [onPicked] recibe el texto del archivo elegido, o null si se cancela o no se puede leer. */
     fun pick(onPicked: (String?) -> Unit)
 }

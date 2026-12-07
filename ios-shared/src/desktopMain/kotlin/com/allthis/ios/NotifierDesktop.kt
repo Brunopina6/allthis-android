@@ -13,6 +13,7 @@ actual object BackupFiles {
     var toPick: String? = null
     actual fun share(fileName: String, text: String) { lastShared = fileName to text }
     actual fun pick(onPicked: (String?) -> Unit) = onPicked(toPick)
+    actual fun pickText(onPicked: (String?) -> Unit) = onPicked(toPick)
 }
 
 actual object Net {
@@ -23,6 +24,14 @@ actual object Net {
         Thread {
             val text = runCatching { java.net.URI(url).toURL().readText() }.getOrNull()
             javax.swing.SwingUtilities.invokeLater { onResult(text) }
+        }.start()
+    }
+    var fakeProbe: ((String) -> Int?)? = null
+    actual fun probe(url: String, onResult: (Int?, String?) -> Unit) {
+        fakeProbe?.let { onResult(it(url), null); return }
+        Thread {
+            val r = runCatching { (java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection).run { requestMethod = "HEAD"; connectTimeout = 8000; readTimeout = 8000; responseCode to contentType } }.getOrNull()
+            javax.swing.SwingUtilities.invokeLater { onResult(r?.first, r?.second) }
         }.start()
     }
 }

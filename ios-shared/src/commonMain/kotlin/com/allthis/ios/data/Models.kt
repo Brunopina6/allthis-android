@@ -61,6 +61,11 @@ data class AppData(
     /** Resumen diario por aviso: apagado hasta que la persona lo activa. */
     val dailyOn: Boolean = false,
     val dailyHour: Int = 8,
+    /** Listas IPTV importadas (solo en este iPhone). */
+    val playlists: List<Playlist> = emptyList(),
+    /** File Finder: proyectos favoritos y últimas búsquedas. */
+    val finderFavs: List<String> = emptyList(),
+    val finderHistory: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
