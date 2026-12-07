@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Tráfico http en claro permitido (aprobado por la propietaria el 7-dic-2026) para que
+  IPTV Analyzer pueda comprobar listas http, que son la mayoría. El resto de la app sigue
+  usando direcciones https fijas; solo se confía en los certificados del sistema
+  (nunca en los que instale el usuario).
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -50,7 +50,7 @@ Herramientas › IPTV Analyzer. Módulos: `:feature-iptv` (pantalla) y `:core-ip
 - `IptvFileProvider` no exportado, solo `cache/iptv-share/`.
 
 ## Límites conocidos
-- **http sin cifrar:** con `targetSdk 36` Android bloquea el tráfico http en claro y AllThis no tiene `networkSecurityConfig`. Las URL `http://` (la mayoría de listas IPTV) salen como «HTTP sin cifrar bloqueado por Android». Permitirlo es una decisión de seguridad de toda la app que debe aprobar el propietario (p. ej. una `network-security-config` con `cleartextTrafficPermitted`).
+- **http sin cifrar:** desde 0.9.22 AllThis tiene `network_security_config` con `cleartextTrafficPermitted="true"` (aprobado por la propietaria el 7-dic-2026), así que las URL `http://` se comprueban. Solo se confía en los certificados del sistema. El aviso de permiso explica que http viaja sin cifrar.
 - **DNS rebinding:** la IP se comprueba antes de conectar, pero HttpURLConnection vuelve a resolver el nombre; un DNS malicioso podría cambiar la respuesta entre ambos pasos.
 - Las listas **no entran en las copias de seguridad** ni pasan a otro teléfono (la clave es del Keystore de este). Si el Keystore pierde la clave, las listas no se pueden abrir (no se borran).
 - Listas grandes: se cargan enteras en memoria al abrirlas; con 100.000 entradas puede tardar. El texto solo es editable por debajo de 64.000 caracteres (si no, se corrige entrada a entrada).

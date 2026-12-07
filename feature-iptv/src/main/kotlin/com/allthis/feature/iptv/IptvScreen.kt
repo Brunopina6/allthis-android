@@ -441,7 +441,7 @@ private fun PlaylistPane(p: IptvPlaylist, s: IptvUiState, vm: IptvViewModel) {
     if (confirmPermission) AlertDialog(
         onDismissRequest = { confirmPermission = false },
         title = { Text("¿Tienes permiso?") },
-        text = { Text("Confirma que esta lista es tuya, es pública y autorizada o que tu proveedor te da acceso legítimo. AllThis solo pedirá a cada servidor la cabecera o el primer kilobyte, como mucho 4 a la vez, y nunca probará otros usuarios ni contraseñas.") },
+        text = { Text("Confirma que esta lista es tuya, es pública y autorizada o que tu proveedor te da acceso legítimo. AllThis solo pedirá a cada servidor la cabecera o el primer kilobyte, como mucho 4 a la vez, y nunca probará otros usuarios ni contraseñas. Las direcciones http viajan sin cifrar: quien controle la red podría ver la dirección y los datos de acceso que lleve.") },
         confirmButton = { TextButton({ vm.setPermission(true); confirmPermission = false }) { Text("Tengo permiso") } },
         dismissButton = { TextButton({ confirmPermission = false }) { Text("Cancelar") } },
     )
