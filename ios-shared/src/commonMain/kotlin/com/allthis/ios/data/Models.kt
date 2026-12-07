@@ -66,6 +66,8 @@ data class AppData(
     /** File Finder: proyectos favoritos y últimas búsquedas. */
     val finderFavs: List<String> = emptyList(),
     val finderHistory: List<String> = emptyList(),
+    /** Códigos QR leídos y creados (historial y favoritos). */
+    val qr: List<QrItem> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

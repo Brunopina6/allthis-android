@@ -66,7 +66,7 @@ actual object BackupFiles {
     /** El selector de archivos no guarda su delegado: se mantiene aquí mientras está abierto. */
     private var delegate: PickerDelegate? = null
 
-    private fun top(): UIViewController? {
+    internal fun top(): UIViewController? {
         @Suppress("DEPRECATION")
         val window = UIApplication.sharedApplication.windows.mapNotNull { it as? UIWindow }.firstOrNull { it.isKeyWindow() }
             ?: UIApplication.sharedApplication.windows.firstOrNull() as? UIWindow

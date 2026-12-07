@@ -109,6 +109,8 @@ sealed interface Screen {
     data object Chargers : Screen
     data object Finder : Screen
     data object Iptv : Screen
+    data object QrGen : Screen
+    data object QrRead : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -130,6 +132,8 @@ object IosAvailability {
         "garage.charge" to Screen.Chargers,
         "tools.finder" to Screen.Finder,
         "tools.iptv" to Screen.Iptv,
+        "tools.qrgen" to Screen.QrGen,
+        "tools.qr" to Screen.QrRead,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
@@ -232,6 +236,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Chargers -> com.allthis.ios.ui.ChargersScreen(back)
                         Screen.Finder -> com.allthis.ios.ui.FinderScreen(data, store, back)
                         Screen.Iptv -> com.allthis.ios.ui.IptvScreen(data, store, back)
+                        Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
+                        Screen.QrRead -> com.allthis.ios.ui.QrReadScreen(data, store, back)
                         is Screen.Records -> com.allthis.ios.data.RecordSpecs.byNode[s.nodeId]?.let { node ->
                             RecordsScreen(node, data.records, s.tab,
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },

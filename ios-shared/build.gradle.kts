@@ -60,6 +60,8 @@ kotlin {
                 implementation(kotlin("test"))
                 implementation(compose.desktop.uiTestJUnit4)
                 implementation(libs.junit)
+                // Solo en las pruebas: lector QR de referencia para comprobar el generador propio.
+                implementation(libs.zxing.core)
             }
         }
     }

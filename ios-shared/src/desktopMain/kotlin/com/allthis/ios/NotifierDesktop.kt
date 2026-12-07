@@ -45,3 +45,16 @@ actual object Links {
     var opened: String? = null
     actual fun open(url: String) { opened = url }
 }
+
+actual object QrDevice {
+    var toScan: String? = null
+    var sharedImage: String? = null
+    actual fun scan(onResult: (String?, String?) -> Unit) = onResult(toScan, if (toScan == null) "Sin cámara en el ordenador." else null)
+    actual fun fromPhoto(onResult: (String?, String?) -> Unit) = onResult(toScan, if (toScan == null) "No se encontró ningún código en la foto." else null)
+    actual fun shareImage(matrix: Array<BooleanArray>, fileName: String) { sharedImage = fileName }
+}
+
+actual object Clipboard {
+    var text: String? = null
+    actual fun copy(text: String) { this.text = text }
+}

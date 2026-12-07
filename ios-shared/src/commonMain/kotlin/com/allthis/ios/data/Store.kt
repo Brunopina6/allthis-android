@@ -158,6 +158,14 @@ class Store(private val fileName: String = FILE) {
     fun toggleFinderFav(repo: String) = update { d -> d.copy(finderFavs = if (repo in d.finderFavs) d.finderFavs - repo else d.finderFavs + repo) }
     fun addFinderSearch(q: String) = update { d -> val t = q.trim(); if (t.isBlank()) d else d.copy(finderHistory = (listOf(t) + d.finderHistory.filter { it != t }).take(15)) }
 
+    // Códigos QR
+    fun addQr(text: String, origin: String) = update { d ->
+        val old = d.qr.firstOrNull { it.text == text }
+        d.copy(qr = listOf(QrItem(old?.id ?: newId(), text, origin, now(), old?.favorite ?: false)) + d.qr.filter { it.text != text }.take(199))
+    }
+    fun toggleQrFav(id: String) = update { d -> d.copy(qr = d.qr.map { if (it.id == id) it.copy(favorite = !it.favorite) else it }) }
+    fun deleteQr(id: String) = update { d -> d.copy(qr = d.qr.filterNot { it.id == id }) }
+
     // Resumen diario
     fun setDaily(on: Boolean) = update { it.copy(dailyOn = on) }
     fun setDailyHour(h: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23)) }
@@ -192,6 +200,7 @@ class Store(private val fileName: String = FILE) {
                 records = merge(d.records, other.records) { it.id },
                 clock = merge(d.clock, other.clock) { it.id },
                 playlists = merge(d.playlists, other.playlists) { it.id },
+                qr = merge(d.qr, other.qr) { it.id },
                 finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
             )
         }
