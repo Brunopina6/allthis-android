@@ -42,7 +42,7 @@ actual object Notifier {
     }
 
     actual fun schedule(list: List<PlannedReminder>) {
-        if (center.delegate == null) center.delegate = Foreground
+        if (center.delegate == null) center.delegate = foreground
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->
             val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(ReminderPlan.PREFIX) }
             if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
@@ -143,7 +143,10 @@ internal fun netProbe(url: String, onResult: (Int?, String?) -> Unit) {
 }
 
 /** Con la app abierta, iOS no muestra los avisos salvo que se le pida: banner, sonido y lista. */
-private object Foreground : NSObject(), platform.UserNotifications.UNUserNotificationCenterDelegateProtocol {
+// La delegada es débil en iOS: se guarda aquí para que no se libere. Una clase (no un object) porque Kotlin/Native no admite objects que heredan de NSObject.
+private val foreground = Foreground()
+
+private class Foreground : NSObject(), platform.UserNotifications.UNUserNotificationCenterDelegateProtocol {
     override fun userNotificationCenter(center: UNUserNotificationCenter, willPresentNotification: platform.UserNotifications.UNNotification, withCompletionHandler: (platform.UserNotifications.UNNotificationPresentationOptions) -> Unit) {
         withCompletionHandler(platform.UserNotifications.UNNotificationPresentationOptionBanner or platform.UserNotifications.UNNotificationPresentationOptionSound or platform.UserNotifications.UNNotificationPresentationOptionList)
     }
