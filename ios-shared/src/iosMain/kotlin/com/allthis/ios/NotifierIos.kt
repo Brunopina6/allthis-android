@@ -5,6 +5,7 @@ import platform.Foundation.NSDateComponents
 import platform.Foundation.NSString
 import platform.Foundation.NSTemporaryDirectory
 import platform.Foundation.NSURL
+import platform.Foundation.dataTaskWithURL
 import platform.Foundation.NSUTF8StringEncoding
 import platform.Foundation.create
 import platform.Foundation.stringWithContentsOfURL
@@ -49,7 +50,7 @@ actual object Notifier {
                 }
                 val when_ = NSDateComponents().apply {
                     year = r.at.year.toLong(); month = r.at.month.ordinal.toLong() + 1; day = r.at.day.toLong()
-                    hour = r.at.hour.toLong(); minute = r.at.minute.toLong()
+                    hour = r.at.hour.toLong(); minute = r.at.minute.toLong(); second = r.at.second.toLong()
                 }
                 val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(when_, repeats = false)
                 center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(r.id, content, trigger), withCompletionHandler = null)
@@ -99,5 +100,17 @@ actual object BackupFiles {
         }
 
         override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = done(null)
+    }
+}
+
+actual object Net {
+    actual fun get(url: String, onResult: (String?) -> Unit) {
+        val u = NSURL.URLWithString(url) ?: return onResult(null)
+        val task = platform.Foundation.NSURLSession.sharedSession.dataTaskWithURL(url = u, completionHandler = { data: platform.Foundation.NSData?, response: platform.Foundation.NSURLResponse?, error: platform.Foundation.NSError? ->
+            val code = (response as? platform.Foundation.NSHTTPURLResponse)?.statusCode ?: 0L
+            val text = if (error == null && data != null && code in 200L..299L) NSString.create(data = data, encoding = NSUTF8StringEncoding)?.toString() else null
+            dispatch_async(dispatch_get_main_queue()) { onResult(text) }
+        })
+        task.resume()
     }
 }

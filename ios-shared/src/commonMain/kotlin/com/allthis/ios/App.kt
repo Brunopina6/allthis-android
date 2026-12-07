@@ -100,6 +100,11 @@ sealed interface Screen {
     data object Calendar : Screen
     data class Records(val nodeId: String, val tab: Int = 0) : Screen
     data class RecordEdit(val kind: String, val id: String?) : Screen
+    data object Clock : Screen
+    data object Timers : Screen
+    data object TripCalc : Screen
+    data object Calc : Screen
+    data object Daily : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -112,6 +117,11 @@ object IosAvailability {
         "agenda.reminders" to Screen.Tasks,
         "finance.main" to Screen.Finance,
         "system.settings" to Screen.Settings,
+        "work.clock" to Screen.Clock,
+        "tools.timers" to Screen.Timers,
+        "garage.calculator" to Screen.TripCalc,
+        "tools.calc" to Screen.Calc,
+        "agenda.daily" to Screen.Daily,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
@@ -140,7 +150,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.tasks, data.events, data.records, data.remindersOn, data.reminderHour) {
+    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
@@ -205,6 +215,11 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
                         Screen.Shopping -> ShoppingScreen(data.shopping, store::addShopping, store::toggleShopping, store::deleteShopping, back)
                         Screen.Calendar -> AgendaScreen(data, back)
+                        Screen.Clock -> com.allthis.ios.ui.ClockScreen(data, store, back)
+                        Screen.Timers -> com.allthis.ios.ui.TimersScreen(data, store, back)
+                        Screen.TripCalc -> com.allthis.ios.ui.TripCalcScreen(data, back)
+                        Screen.Calc -> com.allthis.ios.ui.CalcScreen(back)
+                        Screen.Daily -> com.allthis.ios.ui.DailyScreen(data, store, back)
                         is Screen.Records -> com.allthis.ios.data.RecordSpecs.byNode[s.nodeId]?.let { node ->
                             RecordsScreen(node, data.records, s.tab,
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },

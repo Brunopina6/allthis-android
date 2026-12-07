@@ -128,6 +128,24 @@ class Store(private val fileName: String = FILE) {
     fun deleteClock(id: String) = update { d -> d.copy(clock = d.clock.filterNot { it.id == id }) }
     fun setWeeklyHours(h: Double) = update { it.copy(weeklyHours = h) }
 
+    // Temporizadores
+    fun addTimer(label: String, seconds: Int, start: Boolean = true): String {
+        require(seconds > 0)
+        val t = TimerItem(newId(), label.trim().ifBlank { Time.clock(seconds * 1000L) }, seconds)
+        update { d -> d.copy(timers = d.timers + if (start) t.copy(endsAt = now() + seconds * 1000L) else t) }
+        return t.id
+    }
+    private fun timer(id: String, f: (TimerItem, Long) -> TimerItem) = update { d -> val n = now(); d.copy(timers = d.timers.map { if (it.id == id) f(it, n) else it }) }
+    fun startTimer(id: String) = timer(id) { t, n -> if (t.running) t else t.copy(endsAt = n + (if (t.leftMs > 0) t.leftMs else t.totalSec * 1000L)) }
+    fun pauseTimer(id: String) = timer(id) { t, n -> if (!t.running) t else t.copy(endsAt = null, leftMs = t.left(n)) }
+    fun resetTimer(id: String) = timer(id) { t, _ -> t.copy(endsAt = null, leftMs = t.totalSec * 1000L) }
+    fun plusMinute(id: String) = timer(id) { t, n -> if (t.running) t.copy(endsAt = maxOf(t.endsAt!!, n) + 60_000) else t.copy(leftMs = t.leftMs + 60_000) }
+    fun deleteTimer(id: String) = update { d -> d.copy(timers = d.timers.filterNot { it.id == id }) }
+
+    // Resumen diario
+    fun setDaily(on: Boolean) = update { it.copy(dailyOn = on) }
+    fun setDailyHour(h: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23)) }
+
     fun setTheme(key: String) = update { it.copy(themeKey = key) }
     fun setReminders(on: Boolean) = update { it.copy(remindersOn = on) }
     fun setReminderHour(hour: Int) = update { it.copy(reminderHour = hour.coerceIn(0, 23)) }

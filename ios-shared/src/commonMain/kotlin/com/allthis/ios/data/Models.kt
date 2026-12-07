@@ -56,6 +56,11 @@ data class AppData(
     val clock: List<ClockEntry> = emptyList(),
     /** Jornada semanal para el fichaje, en horas. */
     val weeklyHours: Double = 40.0,
+    /** Temporizadores (avisan aunque la app esté cerrada). */
+    val timers: List<TimerItem> = emptyList(),
+    /** Resumen diario por aviso: apagado hasta que la persona lo activa. */
+    val dailyOn: Boolean = false,
+    val dailyHour: Int = 8,
 )
 
 @kotlinx.serialization.Serializable

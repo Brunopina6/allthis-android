@@ -5,6 +5,7 @@ import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
+import kotlinx.datetime.plus
 
 /** Un aviso programado en el iPhone. */
 data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime)
@@ -16,9 +17,21 @@ object ReminderPlan {
     const val MAX = 60
 
     fun plan(d: AppData, now: LocalDateTime): List<PlannedReminder> {
-        if (!d.remindersOn) return emptyList()
-        val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
         val out = mutableListOf<PlannedReminder>()
+        // Temporizadores en marcha: avisan siempre (la persona los acaba de poner).
+        d.timers.filter { it.endsAt != null }.forEach { t ->
+            out += PlannedReminder("${PREFIX}timer.${t.id}", "Temporizador", "${t.label}: se acabó el tiempo", Time.local(t.endsAt!!))
+        }
+        if (d.dailyOn) {
+            val dt = LocalTime(d.dailyHour.coerceIn(0, 23), 0)
+            for (i in 0..6) {
+                val day = now.date.plus(i, DateTimeUnit.DAY)
+                val lines = Daily.lines(d, day)
+                if (lines.isNotEmpty()) out += PlannedReminder("${PREFIX}daily.$day", "Tu día", lines.joinToString("\n"), LocalDateTime(day, dt))
+            }
+        }
+        if (!d.remindersOn) return out.filter { it.at > now }.sortedBy { it.at }.take(MAX)
+        val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
         d.tasks.filter { !it.done && it.due != null }.forEach { t ->
             val day = parse(t.due!!) ?: return@forEach
             out += PlannedReminder("${PREFIX}task.${t.id}", "Tarea para hoy", t.title, LocalDateTime(day, time))
@@ -49,6 +62,11 @@ expect object Notifier {
 }
 
 /** Copia de seguridad: compartir un archivo y elegir uno para importarlo. */
+/** Descargas sencillas por HTTPS (tipos de cambio, gasolineras…). [onResult] llega en el hilo principal; null si falla. */
+expect object Net {
+    fun get(url: String, onResult: (String?) -> Unit)
+}
+
 expect object BackupFiles {
     fun share(fileName: String, text: String)
     /** [onPicked] recibe el texto del archivo elegido, o null si se cancela o no se puede leer. */

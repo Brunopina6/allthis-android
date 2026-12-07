@@ -14,3 +14,15 @@ actual object BackupFiles {
     actual fun share(fileName: String, text: String) { lastShared = fileName to text }
     actual fun pick(onPicked: (String?) -> Unit) = onPicked(toPick)
 }
+
+actual object Net {
+    /** En las pruebas se fija aquí la respuesta de cada dirección; sin él, descarga de verdad. */
+    var fake: ((String) -> String?)? = null
+    actual fun get(url: String, onResult: (String?) -> Unit) {
+        fake?.let { onResult(it(url)); return }
+        Thread {
+            val text = runCatching { java.net.URI(url).toURL().readText() }.getOrNull()
+            javax.swing.SwingUtilities.invokeLater { onResult(text) }
+        }.start()
+    }
+}
