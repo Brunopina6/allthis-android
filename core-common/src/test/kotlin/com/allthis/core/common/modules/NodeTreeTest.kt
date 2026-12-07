@@ -285,7 +285,35 @@ class CleanDroidNodeTest {
         assertFalse(n.functions.any { "cuarentena" in it.lowercase() || "shizuku" in it.lowercase() })
         assertEquals(listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS), NodeTree.permissionsOf("tools.cleandroid"))
         // Los demás dominios de la ampliación siguen previstos.
-        listOf("tools.cyberlab", "tools.device", "tools.finder").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+        listOf("tools.device", "tools.finder").forEach { assertEquals(it, ModuleStatus.PLANNED, NodeTree.byId(it)!!.status) }
+    }
+}
+
+class CyberLabNodeTest {
+    @Test fun cyberLabImplementadoConLoPrevistoAparte() {
+        val n = NodeTree.byId("tools.cyberlab")!!
+        assertEquals(ModuleStatus.IMPLEMENTED, n.status)
+        assertEquals("NODE-CYB", n.code)
+        assertEquals(NodeIds.AREA_TOOLS, n.parent)
+        assertEquals(ModuleIds.CYBERLAB, n.moduleId)
+        assertEquals(NodeTarget(ModuleIds.CYBERLAB), n.target)
+        assertEquals(":feature-cyberlab", n.gradleModule)
+        val m = ModuleCatalog.byId(ModuleIds.CYBERLAB)!!
+        assertEquals("NODE-CYB", m.diagnosticId)
+        assertEquals(":feature-cyberlab", m.gradleModule)
+        assertTrue(ModuleCatalog.isUsable(ModuleIds.CYBERLAB))
+        assertEquals(listOf("tools.cyberlab"), NodeTree.nodesOfModule(ModuleIds.CYBERLAB).map { it.id })
+        assertTrue("system.scan" in n.dependsOn)
+        // Lo que no existe sigue previsto y no se repite entre las funciones.
+        listOf("Monitor de conexiones (VPN local)", "Cortafuegos y bloqueo DNS", "Motor profesional externo (Nmap, YARA…)", "Laboratorio CTF local", "Exportar informes a PDF")
+            .forEach { assertTrue("$it debe seguir previsto", it in n.planned) }
+        assertTrue(n.planned.none { p -> n.functions.any { it.startsWith(p) } })
+        assertTrue(n.functions.any { it.startsWith("Puertos de un equipo autorizado") })
+        assertFalse(n.functions.any { "vpn local" in it.lowercase() || "nmap" in it.lowercase() || "pdf" in it.lowercase() })
+        assertEquals(listOf(NodePermission.LOCATION), NodeTree.permissionsOf("tools.cyberlab"))
+        assertTrue(n in NodeTree.usableChildren(NodeIds.AREA_TOOLS, emptySet()))
+        val rest = NodeTree.usableChildren(NodeIds.AREA_TOOLS, setOf(ModuleIds.CYBERLAB)).map { it.id }
+        assertFalse("tools.cyberlab" in rest); assertTrue("tools.iptv" in rest)
     }
 }
 

@@ -160,6 +160,7 @@ object Routes {
     const val CYCLE = "cycle"
     // Ampliación de Herramientas
     const val CLEANDROID = "cleandroid"
+    const val CYBERLAB = "cyberlab"
     /** Pantalla de un nodo principal (área) con sus subnodos. */
     const val NODE = "node/{id}"
     fun node(id: String) = "node/$id"
@@ -289,6 +290,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             ModuleIds.RECIPES, ModuleIds.SUPPLIES, ModuleIds.CLOCK -> nav.navigate(Routes.records(id))
             ModuleIds.CYCLE -> nav.navigate(Routes.CYCLE)
             ModuleIds.CLEANDROID -> nav.navigate(Routes.CLEANDROID)
+            ModuleIds.CYBERLAB -> nav.navigate(Routes.CYBERLAB)
             ModuleIds.IPTV -> nav.navigate(Routes.IPTV)
         }
     }
@@ -465,6 +467,7 @@ fun AllThisApp(versionName: String, deepLink: DeepLink?, onDeepLinkHandled: () -
             }
             composable(Routes.CYCLE) { Guard(ModuleIds.CYCLE) { com.allthis.feature.records.CycleScreen(onBack = back) } }
             composable(Routes.CLEANDROID) { Guard(ModuleIds.CLEANDROID) { com.allthis.feature.cleandroid.CleanDroidScreen(onBack = back) } }
+            composable(Routes.CYBERLAB) { Guard(ModuleIds.CYBERLAB) { com.allthis.feature.cyberlab.CyberLabScreen(onBack = back) } }
             composable(Routes.NODE, listOf(navArgument("id") { type = NavType.StringType })) { e ->
                 com.allthis.feature.dashboard.NodeHubScreen(e.arguments?.getString("id").orEmpty(), onBack = back, openTarget = openTarget)
             }

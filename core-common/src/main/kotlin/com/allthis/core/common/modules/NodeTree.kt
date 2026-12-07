@@ -238,8 +238,15 @@ object NodeTree {
             moduleId = ModuleIds.TIMERS, target = NodeTarget(ModuleIds.TIMERS), gradle = ":feature-tools", version = "0.9.0", dependsOn = listOf("system.alarms")),
         sub("tools.nfc", "NODE-NFC", "Etiquetas NFC", NodeIds.AREA_TOOLS, P, planned = listOf("Abrir una ficha al acercar el móvil")),
         // Ampliación (docs/HERRAMIENTAS.md): cinco módulos de dominio; cada uno pasa a implementado solo cuando funciona de verdad.
-        sub("tools.cyberlab", "NODE-CYB", "CyberLab", NodeIds.AREA_TOOLS, P,
-            planned = listOf("Redes y dispositivos de tu red", "Protección y análisis de archivos", "Auditoría de equipos autorizados", "Informes")),
+        // CyberLab: uso defensivo sin root sobre la red y los equipos PROPIOS (nada de explotación ni escaneo de Internet).
+        sub("tools.cyberlab", "NODE-CYB", "CyberLab", NodeIds.AREA_TOOLS, I,
+            listOf(
+                "Red y conexión: IP, router, DNS, VPN, señal, ping y diagnóstico por pasos", "Inventario de mi red (/24, mDNS, nuevos y desaparecidos)",
+                "Puertos de un equipo autorizado con recomendaciones", "Hash, tipo real de archivo y certificado TLS", "Generador de contraseñas con entropía",
+                "Inspección de URL y QR sin abrirlos", "Señales estáticas de apps y APK (permisos, firma)", "Informes en texto o Markdown",
+            ),
+            listOf("Monitor de conexiones (VPN local)", "Cortafuegos y bloqueo DNS", "Motor profesional externo (Nmap, YARA…)", "Laboratorio CTF local", "Exportar informes a PDF"),
+            ModuleIds.CYBERLAB, NodeTarget(ModuleIds.CYBERLAB), ":feature-cyberlab", "0.9.21", listOf("system.scan")),
         sub("tools.device", "NODE-DEV", "Device Tools (TV y TV Box)", NodeIds.AREA_TOOLS, P,
             planned = listOf("Conexión ADB autorizada", "Mando y aplicaciones", "Optimización reversible", "Monitorización")),
         sub("tools.iptv", "NODE-IPT", "IPTV Analyzer", NodeIds.AREA_TOOLS, I,
@@ -309,6 +316,8 @@ object NodeTree {
         "system.alarms" to listOf(NodePermission.NOTIFICATIONS, NodePermission.EXACT_ALARMS),
         "system.security" to listOf(NodePermission.DEVICE_LOCK),
         "tools.cleandroid" to listOf(NodePermission.MEDIA, NodePermission.USAGE_ACCESS),
+        // Solo para ver el nombre (SSID) de la Wi-Fi, y solo si el usuario lo pide.
+        "tools.cyberlab" to listOf(NodePermission.LOCATION),
     )
 
     /** Permisos que usa un nodo. Casi todos son opcionales: sin ellos el resto del nodo sigue funcionando. */

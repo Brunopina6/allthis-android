@@ -73,6 +73,8 @@ object ModuleIds {
     const val CLEANDROID = "cleandroid"
     // Ampliación de Herramientas: IPTV Analyzer (módulos :feature-iptv y :core-iptv)
     const val IPTV = "iptv"
+    // Ampliación de Herramientas: CyberLab (módulos :feature-cyberlab y :core-cyberlab)
+    const val CYBERLAB = "cyberlab"
     const val SEARCH = "search"
     const val SETTINGS = "settings"
     const val ALARMS = "alarms"
@@ -140,6 +142,7 @@ object ModuleCatalog {
         ModuleDescriptor(ModuleIds.CLEANDROID, "NODE-CLN", "CleanDroid", ":feature-cleandroid", 11, ModuleStatus.IMPLEMENTED, true),
         // Ampliación de Herramientas (docs/HERRAMIENTAS.md)
         ModuleDescriptor(ModuleIds.IPTV, "NODE-IPT", "IPTV Analyzer", ":feature-iptv", 11, ModuleStatus.IMPLEMENTED, true),
+        ModuleDescriptor(ModuleIds.CYBERLAB, "NODE-CYB", "CyberLab", ":feature-cyberlab", 11, ModuleStatus.IMPLEMENTED, true),
     )
 
     fun byId(id: String): ModuleDescriptor? = all.firstOrNull { it.id == id }
