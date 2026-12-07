@@ -20,6 +20,7 @@ object AllThisNotifications {
     const val CHANNEL_EVENTS = "events"
     const val CHANNEL_REMINDERS = "reminders"
     const val CHANNEL_ALARMS = "alarms"
+    const val CHANNEL_QUIET = "quiet"
     const val GROUP_ALERTS = "allthis_alerts"
     private const val SAGE = 0xFF5E8F62.toInt()
 
@@ -41,6 +42,8 @@ object AllThisNotifications {
         val modules: List<String> = emptyList(),
         /** Texto en la pantalla de bloqueo cuando se oculta el contenido; si es null, uno genérico según el tipo. */
         val publicText: String? = null,
+        /** Aviso discreto (0.9.21): canal de importancia baja, sin sonido, sin vibración y sin ventana emergente. */
+        val quiet: Boolean = false,
     )
 
     /** Extras guardados en cada notificación para poder ocultarla después (no contienen datos del usuario). */
@@ -78,6 +81,12 @@ object AllThisNotifications {
      */
     private fun channelFor(context: Context, c: Content): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return if (c.alarm) CHANNEL_ALARMS else CHANNEL_EVENTS
+        if (c.quiet) {
+            val nm = context.getSystemService(NotificationManager::class.java)
+            if (nm.getNotificationChannel(CHANNEL_QUIET) == null) nm.createNotificationChannel(
+                NotificationChannel(CHANNEL_QUIET, "Avisos discretos", NotificationManager.IMPORTANCE_LOW).apply { description = "Información sin sonido, p. ej. dónde aparcaste" })
+            return CHANNEL_QUIET
+        }
         if (c.soundUri == null && c.vibrate) return if (c.alarm) CHANNEL_ALARMS else if (c.category == NotificationCompat.CATEGORY_REMINDER) CHANNEL_REMINDERS else CHANNEL_EVENTS
         val nm = context.getSystemService(NotificationManager::class.java)
         val key = "${if (c.alarm) "alarm" else "notif"}_${if (c.vibrate) "v" else "nv"}_${(c.soundUri ?: "default").hashCode().toUInt().toString(16)}"
@@ -118,7 +127,7 @@ object AllThisNotifications {
             .setAutoCancel(!c.alarm)
             .setOngoing(c.alarm)
             .setCategory(if (c.alarm) NotificationCompat.CATEGORY_ALARM else c.category)
-            .setPriority(if (c.alarm) NotificationCompat.PRIORITY_MAX else NotificationCompat.PRIORITY_HIGH)
+            .setPriority(if (c.alarm) NotificationCompat.PRIORITY_MAX else if (c.quiet) NotificationCompat.PRIORITY_LOW else NotificationCompat.PRIORITY_HIGH)
             .setVisibility(if (c.hideOnLockScreen) NotificationCompat.VISIBILITY_PRIVATE else NotificationCompat.VISIBILITY_PUBLIC)
             .setPublicVersion(publicVersion)
             .addExtras(android.os.Bundle().apply { putStringArray(EXTRA_MODULES, c.modules.toTypedArray()) })
