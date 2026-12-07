@@ -235,6 +235,17 @@ object NodeTree {
         sub("tools.timers", "NODE-TMP", "Temporizadores", NodeIds.AREA_TOOLS, I, listOf("Varios a la vez", "Pomodoro", "Aviso con la app cerrada", "Pausar y +1 minuto"),
             moduleId = ModuleIds.TIMERS, target = NodeTarget(ModuleIds.TIMERS), gradle = ":feature-tools", version = "0.9.0", dependsOn = listOf("system.alarms")),
         sub("tools.nfc", "NODE-NFC", "Etiquetas NFC", NodeIds.AREA_TOOLS, P, planned = listOf("Abrir una ficha al acercar el móvil")),
+        // Ampliación (docs/HERRAMIENTAS.md): cinco módulos de dominio; cada uno pasa a implementado solo cuando funciona de verdad.
+        sub("tools.cyberlab", "NODE-CYB", "CyberLab", NodeIds.AREA_TOOLS, P,
+            planned = listOf("Redes y dispositivos de tu red", "Protección y análisis de archivos", "Auditoría de equipos autorizados", "Informes")),
+        sub("tools.device", "NODE-DEV", "Device Tools (TV y TV Box)", NodeIds.AREA_TOOLS, P,
+            planned = listOf("Conexión ADB autorizada", "Mando y aplicaciones", "Optimización reversible", "Monitorización")),
+        sub("tools.iptv", "NODE-IPT", "IPTV Analyzer", NodeIds.AREA_TOOLS, P,
+            planned = listOf("Importar listas y OCR", "Diagnóstico de listas autorizadas", "Exportación")),
+        sub("tools.finder", "NODE-FND", "File Finder", NodeIds.AREA_TOOLS, P,
+            planned = listOf("Fuentes y búsqueda", "Versiones y seguimiento", "Descargas verificadas")),
+        sub("tools.cleandroid", "NODE-CLN", "CleanDroid", NodeIds.AREA_TOOLS, P,
+            planned = listOf("Análisis del almacenamiento", "Duplicados y archivos grandes", "Papelera e historial")),
 
         // ---- Automatizaciones ----
         area(NodeIds.AREA_AUTOMATIONS, "AREA-AUT", "Automatizaciones"),

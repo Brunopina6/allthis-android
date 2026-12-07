@@ -1,0 +1,32 @@
+# Ampliación de Herramientas (rama `ampliacion-herramientas`)
+
+Plan de origen: `AllThis_Prompt_Expansion_Completo.md` (propietario, 7-dic-2026). Este documento es el inventario de capacidades y el estado real de cada dominio. **Nada se marca como hecho sin prueba**; lo que no se puede hacer en el Redmi sin root aparece como «No disponible» o «Pronto», nunca como un botón falso.
+
+## Cimientos (fase A)
+- Cinco subnodos nuevos en Herramientas: `tools.cyberlab`, `tools.device`, `tools.iptv`, `tools.finder` y `tools.cleandroid`. Empiezan como previstos y cada fase los pasa a implementados.
+- Cada dominio vive en su propio módulo `feature-*` (ningún `feature-*` depende de otro). La lógica pura y comprobable va en módulos `core-*`.
+- Se reutiliza lo que ya existe: OCR local (`core-scan/OcrEngine`), lector de QR (`feature-tools`), permisos y temas.
+- Cada dominio documenta su matriz en `docs/herramientas/<dominio>.md`.
+
+## Clasificación de capacidades
+| Clase | Significado |
+|---|---|
+| Nativa sin root | Funciona en el Redmi con APIs públicas de Android |
+| Con permiso especial | Requiere que el usuario conceda un acceso del sistema (uso de apps, archivos, VPN…) |
+| ADB autorizado | Requiere que el usuario acepte la conexión en la pantalla del otro equipo |
+| PC externo | Herramienta que no es viable en Android (se documenta, no se integra) |
+| Root / hardware | No se ofrece en el Redmi sin root; no se pide root ni se desbloquea nada |
+| No disponible | Falta cuenta, API o permiso; se muestra como tal |
+
+## Aislamiento
+Las funciones de auditoría y ADB van en módulos separados, sin acceso a las tablas de Finanzas ni a la Bóveda. Un proceso distinto con el mismo UID **no** es aislamiento de seguridad; un complemento firmado aparte queda documentado como mejora futura.
+
+## Estado por dominio
+| Dominio | Estado | Documento |
+|---|---|---|
+| Garaje › Aparcamiento por Bluetooth y trayectos | En curso | — |
+| CleanDroid | En curso | docs/herramientas/cleandroid.md |
+| IPTV Analyzer | En curso | docs/herramientas/iptv.md |
+| Device Tools | Pendiente | docs/herramientas/device-tools.md |
+| File Finder | Pendiente | docs/herramientas/file-finder.md |
+| CyberLab | Pendiente | docs/herramientas/cyberlab.md |
