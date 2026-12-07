@@ -50,7 +50,16 @@ data class AppData(
     val remindersOn: Boolean = false,
     /** Hora del aviso (0–23). */
     val reminderHour: Int = 9,
+    /** Registros de las demás secciones (despensa, plantas, viajes…). */
+    val records: List<Rec> = emptyList(),
+    /** Fichajes: entrada y salida en milisegundos. */
+    val clock: List<ClockEntry> = emptyList(),
+    /** Jornada semanal para el fichaje, en horas. */
+    val weeklyHours: Double = 40.0,
 )
+
+@kotlinx.serialization.Serializable
+data class ClockEntry(val id: String, val start: Long, val end: Long? = null, val pauseMinutes: Int = 0, val note: String = "")
 
 object Categories {
     val expense = listOf("Comida", "Casa", "Transporte", "Ocio", "Salud", "Ropa", "Regalos", "Otros")

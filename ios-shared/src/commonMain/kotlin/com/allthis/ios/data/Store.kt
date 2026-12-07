@@ -103,6 +103,31 @@ class Store(private val fileName: String = FILE) {
     fun toggleShopping(id: String) = update { d -> d.copy(shopping = d.shopping.map { if (it.id == id) it.copy(done = !it.done) else it }) }
     fun deleteShopping(id: String) = update { d -> d.copy(shopping = d.shopping.filterNot { it.id == id }) }
 
+    // Registros
+    fun saveRec(r: Rec): String {
+        val rec = if (r.id.isBlank()) r.copy(id = newId(), createdAt = now()) else r
+        update { d -> if (d.records.any { it.id == rec.id }) d.copy(records = d.records.map { if (it.id == rec.id) rec else it }) else d.copy(records = d.records + rec) }
+        return rec.id
+    }
+    fun deleteRec(id: String) = update { d -> d.copy(records = d.records.filterNot { it.id == id }) }
+    /** Acción rápida («Regada hoy», «Hecho hoy»…): fecha de hoy y al historial; otra vez el mismo día la deshace. */
+    fun recAction(id: String) = update { d ->
+        val today = Format.today().toString()
+        d.copy(records = d.records.map { r ->
+            if (r.id != id) r
+            else if (today in r.history) r.copy(history = r.history - today, date = r.history.filter { it != today }.maxOrNull() ?: r.date.takeIf { it != today })
+            else r.copy(history = r.history + today, date = today)
+        })
+    }
+    fun toggleRecDone(id: String) = update { d -> d.copy(records = d.records.map { if (it.id == id) it.copy(done = !it.done, doneAt = if (it.done) null else Format.today().toString()) else it }) }
+
+    // Fichaje
+    fun clockIn() = update { d -> if (d.clock.any { it.end == null }) d else d.copy(clock = d.clock + ClockEntry(newId(), now())) }
+    fun clockOut() = update { d -> d.copy(clock = d.clock.map { if (it.end == null) it.copy(end = now()) else it }) }
+    fun saveClock(e: ClockEntry) = update { d -> if (d.clock.any { it.id == e.id }) d.copy(clock = d.clock.map { if (it.id == e.id) e else it }) else d.copy(clock = d.clock + e.copy(id = newId())) }
+    fun deleteClock(id: String) = update { d -> d.copy(clock = d.clock.filterNot { it.id == id }) }
+    fun setWeeklyHours(h: Double) = update { it.copy(weeklyHours = h) }
+
     fun setTheme(key: String) = update { it.copy(themeKey = key) }
     fun setReminders(on: Boolean) = update { it.copy(remindersOn = on) }
     fun setReminderHour(hour: Int) = update { it.copy(reminderHour = hour.coerceIn(0, 23)) }
@@ -130,6 +155,8 @@ class Store(private val fileName: String = FILE) {
                 movements = merge(d.movements, other.movements) { it.id },
                 events = merge(d.events, other.events) { it.id },
                 shopping = merge(d.shopping, other.shopping) { it.id },
+                records = merge(d.records, other.records) { it.id },
+                clock = merge(d.clock, other.clock) { it.id },
             )
         }
         return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."

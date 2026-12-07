@@ -1,0 +1,233 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.ThemeState
+import com.allthis.feature.dashboard.nodeStyle
+import com.allthis.ios.data.Badge
+import com.allthis.ios.data.Field
+import com.allthis.ios.data.FieldSpec
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.KindSpec
+import com.allthis.ios.data.NodeSpec
+import com.allthis.ios.data.Rec
+import com.allthis.ios.data.Tone
+
+private fun toneColors(t: Tone): Pair<Color, Color> = when (t) {
+    Tone.GOOD -> AllThisColors.SageContainer to AllThisColors.SageDeep
+    Tone.WARN -> AllThisColors.YellowContainer to AllThisColors.Ink
+    Tone.BAD -> AllThisColors.PinkContainer to AllThisColors.Danger
+    Tone.INFO -> AllThisColors.SurfaceSubtle to AllThisColors.InkSoft
+}
+
+@Composable
+fun BadgePill(b: Badge) {
+    val (c, t) = toneColors(b.tone)
+    Pill(b.text, container = c, content = t)
+}
+
+/** Lista de una sección hecha con registros (una pestaña por tipo). */
+@Composable
+fun RecordsScreen(
+    node: NodeSpec,
+    records: List<Rec>,
+    tabIndex: Int,
+    onTab: (Int) -> Unit,
+    onOpen: (kind: String, id: String?) -> Unit,
+    onAction: (String) -> Unit,
+    onBack: () -> Unit,
+) {
+    val spec = node.kinds[tabIndex.coerceIn(0, node.kinds.lastIndex)]
+    var query by remember(spec.kind) { mutableStateOf("") }
+    val today = Format.today()
+    val mine = records.filter { it.kind == spec.kind }
+    val shown = mine
+        .filter { r -> query.isBlank() || listOf(r.title, r.person, r.place, r.note, r.status, r.tags.joinToString(" ")).any { it.contains(query, ignoreCase = true) } }
+        .sortedWith(compareBy<Rec>({ it.done }, { spec.sortKey(it, today) }))
+    val st = nodeStyle(node.nodeId)
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(node.title, onBack, icon = st.icon) {
+            IconButton({ onOpen(spec.kind, null) }) { Icon(AllThisIcons.Add, spec.addLabel, tint = AllThisColors.SageDark) }
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (node.kinds.size > 1) item {
+                ChoiceChips(node.kinds.indices.toList(), tabIndex, { node.kinds[it].tab }, onTab)
+            }
+            val summary = if (mine.isEmpty()) null else spec.summary(mine, today)
+            if (summary != null) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("resumen")) { Text(summary, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink) }
+            }
+            if (mine.size > 4) item { AllThisTextField(query, { query = it }, "Buscar", Modifier.fillMaxWidth(), leading = AllThisIcons.Search) }
+            if (shown.isEmpty()) item {
+                EmptyState(st.icon, if (mine.isEmpty()) "Todavía no hay nada" else "Nada coincide", if (mine.isEmpty()) node.intro else "Prueba con otras palabras.")
+            }
+            if (mine.isEmpty()) item { PrimaryButton(spec.addLabel, { onOpen(spec.kind, null) }, Modifier.fillMaxWidth().testTag("anadir-registro"), icon = AllThisIcons.Add) }
+            items(shown, key = { it.id }) { r -> RecordCard(spec, r, today, { onOpen(spec.kind, r.id) }, { onAction(r.id) }) }
+        }
+    }
+}
+
+@Composable
+private fun RecordCard(spec: KindSpec, r: Rec, today: kotlinx.datetime.LocalDate, onOpen: () -> Unit, onAction: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(r.title.ifBlank { r.person.ifBlank { r.date?.let(Format::date) ?: "Sin nombre" } }, style = MaterialTheme.typography.titleMedium,
+                    color = if (r.done) AllThisColors.InkMuted else AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sub = spec.subtitle(r)
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                spec.badge(r, today)?.let { Spacer(Modifier.height(6.dp)); BadgePill(it) }
+            }
+            if (spec.action != null) {
+                val doneToday = today.toString() in r.history
+                SubtleButton(if (doneToday) "✓ ${spec.action}" else spec.action, onAction, color = if (doneToday) AllThisColors.SageDeep else ThemeState.current.accent)
+            }
+        }
+    }
+}
+
+/** Crear o editar un registro: los campos de su tipo. */
+@Composable
+fun RecordEditScreen(
+    spec: KindSpec,
+    existing: Rec?,
+    onSave: (Rec) -> Unit,
+    onDelete: () -> Unit,
+    onToggleDone: () -> Unit,
+    onBack: () -> Unit,
+) {
+    var r by remember {
+        mutableStateOf(existing ?: Rec(
+            id = "", kind = spec.kind,
+            title = spec.fields.firstOrNull { it.field == Field.TITLE && it.options.isNotEmpty() }?.options?.first().orEmpty(),
+            status = spec.fields.firstOrNull { it.field == Field.STATUS }?.options?.first().orEmpty(),
+            date = if (spec.fields.any { it.field == Field.DATE } && spec.action == null) Format.today().toString() else null,
+        ))
+    }
+    val current = androidx.compose.runtime.rememberUpdatedState(existing)
+    // Textos de los campos numéricos, tal cual se escriben.
+    val texts = remember { mutableStateOf(mapOf<Field, String>()) }
+    var confirm by remember { mutableStateOf(false) }
+    var saved by remember { mutableStateOf(false) }
+    fun text(f: Field, initial: String) = texts.value[f] ?: initial
+    fun setText(f: Field, v: String) { texts.value = texts.value + (f to v) }
+    val required = spec.fields.filter { it.required }
+    val valid = required.all { fs -> fieldText(r, fs.field).isNotBlank() } && (required.isNotEmpty() || listOf(r.title, r.person, r.date.orEmpty(), r.note).any { it.isNotBlank() })
+    val save = {
+        if (valid && !saved) {
+            saved = true
+            val live = current.value
+            onSave(r.copy(title = r.title.trim(), person = r.person.trim(), place = r.place.trim(),
+                done = live?.done ?: r.done, doneAt = live?.doneAt ?: r.doneAt, history = live?.history ?: r.history))
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(if (existing == null) spec.addLabel else "Editar", onBack) {
+            if (existing != null) IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar", tint = AllThisColors.Danger) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            spec.fields.forEach { fs ->
+                val tag = Modifier.fillMaxWidth().testTag("campo-${fs.field.name.lowercase()}")
+                when (fs.field) {
+                    Field.DATE, Field.END_DATE -> DateField(fs.label, if (fs.field == Field.DATE) r.date else r.endDate,
+                        { v -> r = if (fs.field == Field.DATE) r.copy(date = v) else r.copy(endDate = v) }, allowClear = true)
+                    Field.AMOUNT -> {
+                        val t = text(fs.field, r.amountCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty())
+                        AllThisTextField(t, { v -> setText(fs.field, v); r = r.copy(amountCents = Format.parseMoney(v)) }, fs.label, tag, number = true,
+                            isError = t.isNotBlank() && Format.parseMoney(t) == null, supporting = if (t.isNotBlank() && Format.parseMoney(t) == null) "Escribe un importe como 12,50" else null)
+                    }
+                    Field.NUMBER, Field.TARGET, Field.EVERY_DAYS -> {
+                        val init = when (fs.field) { Field.NUMBER -> r.number; Field.TARGET -> r.target; else -> r.everyDays?.toDouble() }
+                        val t = text(fs.field, init?.let { if (it == it.toLong().toDouble()) it.toLong().toString() else it.toString().replace('.', ',') }.orEmpty())
+                        val parsed = t.trim().replace(".", "").replace(',', '.').toDoubleOrNull()
+                        AllThisTextField(t, { v ->
+                            setText(fs.field, v)
+                            val n = v.trim().replace(".", "").replace(',', '.').toDoubleOrNull()
+                            r = when (fs.field) { Field.NUMBER -> r.copy(number = n); Field.TARGET -> r.copy(target = n); else -> r.copy(everyDays = n?.toInt()?.takeIf { it > 0 }) }
+                        }, fs.label, tag, number = true, isError = t.isNotBlank() && parsed == null, supporting = if (t.isNotBlank() && parsed == null) "Escribe un número" else null)
+                    }
+                    Field.STATUS -> {
+                        Text(fs.label, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                        ChoiceChips(fs.options, r.status.ifBlank { fs.options.first() }, { it }, { r = r.copy(status = it) })
+                    }
+                    Field.TITLE -> if (fs.options.isNotEmpty()) {
+                        Text(fs.label, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                        ChoiceChips(fs.options, r.title.ifBlank { fs.options.first() }, { it }, { r = r.copy(title = it) })
+                    } else AllThisTextField(r.title, { r = r.copy(title = it) }, fs.label, tag)
+                    Field.TAGS -> {
+                        val t = text(fs.field, r.tags.joinToString(", "))
+                        AllThisTextField(t, { v -> setText(fs.field, v); r = r.copy(tags = v.split(',').map { it.trim() }.filter { it.isNotEmpty() }) }, fs.label, tag)
+                    }
+                    Field.PERSON -> AllThisTextField(r.person, { r = r.copy(person = it) }, fs.label, tag)
+                    Field.PLACE -> AllThisTextField(r.place, { r = r.copy(place = it) }, fs.label, tag, singleLine = !fs.multiline, minLines = if (fs.multiline) 4 else 1)
+                    Field.NOTE -> AllThisTextField(r.note, { r = r.copy(note = it) }, fs.label, tag, singleLine = !fs.multiline, minLines = if (fs.multiline) 4 else 1)
+                    Field.UNIT -> AllThisTextField(r.unit, { r = r.copy(unit = it) }, fs.label, tag)
+                }
+            }
+            if (spec.doneLabel != null && existing != null) AllThisCard(Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(spec.doneLabel, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                    Switch(existing.done, { onToggleDone() }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent), modifier = Modifier.testTag("hecho"))
+                }
+            }
+            if (spec.action != null && r.history.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Historial", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                Text(r.history.sortedDescending().take(30).joinToString(" · ") { Format.date(it) }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            }
+            if (confirm) ConfirmDelete("¿Borrar «${existing?.title?.ifBlank { "este registro" }}»? No se puede deshacer.", { confirm = false; saved = true; onDelete() }, { confirm = false })
+            PrimaryButton("Guardar", { save(); onBack() }, Modifier.fillMaxWidth().testTag("guardar-registro"), enabled = valid)
+            if (!valid) Text("Rellena: " + required.joinToString(", ") { it.label }.ifBlank { "algún dato" }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        }
+    }
+    // Como en las notas: al volver con cambios válidos, se guarda solo.
+    val latest = androidx.compose.runtime.rememberUpdatedState(save)
+    val changed = androidx.compose.runtime.rememberUpdatedState(r != existing && valid)
+    DisposableEffect(Unit) { onDispose { if (changed.value) latest.value() } }
+}
+
+private fun fieldText(r: Rec, f: Field): String = when (f) {
+    Field.TITLE -> r.title; Field.PERSON -> r.person; Field.PLACE -> r.place; Field.STATUS -> r.status; Field.NOTE -> r.note
+    Field.TAGS -> r.tags.joinToString(); Field.AMOUNT -> r.amountCents?.toString().orEmpty(); Field.DATE -> r.date.orEmpty()
+    Field.END_DATE -> r.endDate.orEmpty(); Field.EVERY_DAYS -> r.everyDays?.toString().orEmpty(); Field.NUMBER -> r.number?.toString().orEmpty()
+    Field.TARGET -> r.target?.toString().orEmpty(); Field.UNIT -> r.unit
+}
