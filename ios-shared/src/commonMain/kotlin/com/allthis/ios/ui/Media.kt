@@ -222,6 +222,7 @@ fun PdfToolsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            item { SignPdfCard(store) { msg = it } }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Quitar la ubicación de una foto", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)

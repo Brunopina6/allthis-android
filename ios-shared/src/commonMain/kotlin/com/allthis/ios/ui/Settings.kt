@@ -117,8 +117,9 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }, modifier = Modifier.fillMaxWidth().testTag("importar"))
                 }
             }
-            item { AndroidImportCard(store) { message = it } }
             message?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-ajustes")) { Text(m, color = AllThisColors.Ink) } } }
+            item { DriveCard(store) { message = it } }
+            item { AndroidImportCard(store) { message = it } }
             item { Section("Tema") }
             items(AppThemes.all, key = { it.key }) { t ->
                 AllThisCard(Modifier.fillMaxWidth().testTag("tema-${t.key}"), onClick = { store.setTheme(t.key) }) {
@@ -138,7 +139,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     )
                 }
             }
-            item { Text("AllThis para iPhone · versión de prueba 0.5", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+            item { Text("AllThis para iPhone · versión de prueba 0.6", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
         }
     }
 }

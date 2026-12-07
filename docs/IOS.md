@@ -1,6 +1,6 @@
 # AllThis para iPhone
 
-Versión de prueba 0.5, en la rama `ios`. La app de Android no cambia: no depende de nada de esta carpeta.
+Versión de prueba 0.6, en la rama `ios`. La app de Android no cambia: no depende de nada de esta carpeta.
 
 ## Cómo está hecha
 
@@ -28,7 +28,7 @@ Versión de prueba 0.5, en la rama `ios`. La app de Android no cambia: no depend
   - En el plan gratuito, cada minuto de macOS cuenta como diez.
 - **`-Pallthis.iosOnly=true`**: Gradle configura solo `:ios-shared`, así que el Mac de GitHub no necesita el SDK de Android.
 
-## Qué hay en la 0.5
+## Qué hay en la 0.6
 
 | Área | En iPhone |
 |---|---|
@@ -48,13 +48,16 @@ Versión de prueba 0.5, en la rama `ios`. La app de Android no cambia: no depend
 | Generar QR (web, texto, Wi-Fi, contacto, correo, teléfono, SMS y evento) y compartir la imagen | Hecho, con un generador propio comprobado con ZXing |
 | Grabadora: notas de voz, escuchar, renombrar, compartir y transcribir en el propio iPhone | Hecho |
 | Escanear a PDF con el escáner de iOS | Hecho |
-| PDF e imágenes: unir, sacar páginas, comprimir y quitar la ubicación de una foto | Hecho, sin firma visual todavía |
+| PDF e imágenes: unir, sacar páginas, comprimir, firmar (firma dibujada, con fecha opcional) y quitar la ubicación de una foto | Hecho. Al firmar, la página firmada se rehace (sigue siendo texto) y el resto no se toca |
 | File Finder: buscar en GitHub o pegar un enlace; versiones y archivos por sistema; favoritos e historial | Hecho, sin descargas verificadas ni avisos de versión nueva |
 | IPTV Analyzer: importar M3U (archivo o pegado), vista previa, credenciales ocultas, grupos, buscador y favoritos; comprobar hasta 30 canales y exportar sin credenciales | Hecho, sin leer listas desde una foto |
 | Bloqueo con Face ID o el código, al abrir y al volver a la app | Hecho |
-| Asistente con IA local, traductor y CyberLab | Todavía solo en Android |
+| Traductor con la traducción de Apple (iOS 18 o posterior), en el propio iPhone | Hecho (0.6). Los idiomas se descargan la primera vez que iOS lo pide |
+| Asistente: organizar un texto en tareas, notas y enlaces, y buscar en tus datos | Hecho (0.6), sin modelo de IA: el iPhone 13 no tiene Apple Intelligence y la pantalla lo dice |
+| CyberLab: contraseñas y frases, inspector de URL y QR, huella SHA-256 y tipo real de archivos | Hecho (0.6). iOS no deja escanear la red ni los puertos ni inspeccionar apps |
+| **Traer los datos de Android** desde la copia cifrada `.allthis` | Hecho (0.6): Ajustes › Traer de Android, o restaurando una copia de Android desde Google Drive |
 | CleanDroid, avisos del banco y Device Tools | «No disponible en iPhone», con el motivo |
-| Copia en Google Drive | Pendiente: hace falta un ID de cliente OAuth de tipo iOS en Google Cloud, que crea la propietaria |
+| Copia en Google Drive (cifrada, las 5 últimas; ve también las copias de Android) | Hecha, pero inactiva hasta poner el ID de cliente OAuth de tipo iOS (`GoogleDrive.CLIENT_ID`) |
 
 Secciones de Registros:
 - **Hábitos y metas:** rutinas, gestiones, «¿cuándo fue la última vez?», hábitos con racha, objetivos, bandeja de ideas y diario.
@@ -74,7 +77,7 @@ Secciones de Registros:
 
 La propietaria la usa dentro de **LiveContainer**, firmado con el certificado de **SideStore** (Apple ID gratuito):
 
-1. Descarga `AllThis-ios.ipa` de la release `v0.9.22` en GitHub, o del artefacto **AllThis-ios** en Actions › iOS.
+1. La IPA se compila en GitHub (artefacto **AllThis-ios** en Actions › iOS) y se guarda en el PC, en `ipa/<versión>/`. No se publica en releases.
 2. En el iPhone, ábrelo con LiveContainer e instálalo. Si instalas una versión nueva encima, los datos se conservan.
 3. Si LiveContainer dice «firma no válida», renueva el certificado en SideStore y vuelve a importarlo en LiveContainer.
 4. Los permisos de cámara, micrófono, ubicación y avisos los concede iOS a LiveContainer. Si una función dice «sin permiso», actívalo en *Ajustes del iPhone › LiveContainer*.
@@ -83,7 +86,7 @@ También funciona con Sideloadly. No se debe usar el mismo Apple ID con Sideload
 
 ## Pruebas
 
-- **`./gradlew :ios-shared:desktopTest` (Windows): 79 pruebas, todas pasan.** Pulsan y escriben en las pantallas con el mismo código de la app:
+- **`./gradlew :ios-shared:desktopTest` (Windows): 110 pruebas, todas pasan.** Pulsan y escriben en las pantallas con el mismo código de la app:
   - `IosFlowTest` (12): notas, guardado al volver, borrar con confirmación, tareas, finanzas, tema, espacios, gesto de volver y aviso si los datos no se leen.
   - `RecordsTest` (11):
     - Que cada sección existe en el árbol de Android.
@@ -95,15 +98,17 @@ También funciona con Sideloadly. No se debe usar el mismo Apple ID con Sideload
   - `RemindersBackupTest` (8), `OnlineTest` (6), `IosAppTest` (6), `MediaTest` (5) y `OrganizerTest` (2).
   - `QrTest` y `QrScreensTest` (6). El generador se lee con ZXing, desde la versión 1 hasta 2.000 caracteres.
   - `PlacesLockTest` y `LockBackgroundTest` (5).
+  - `AndroidImportTest` (8): descifra una copia hecha como en Android (comprobado con Java), convierte cada tabla, no duplica al repetir, contraseña mala y copia dañada.
+  - `CyberLabTest` (10): punycode, porcentajes, IP y SHA-256 comparados con Java; avisos de URL como en Android; generador sin sesgo.
+  - `DriveTest` (4), `PdfSignTest` (3), `TranslateTest` (3) y `AssistantTest` (3).
 - **`./gradlew :ios-shared:compileKotlinIosArm64 :ios-shared:compileKotlinIosSimulatorArm64`** compila en Windows todo lo del iPhone (`kotlin.native.enableKlibsCrossCompilation`). El enlace final y la app solo se hacen en macOS.
 - **iPhone simulado** (Actions «iOS», trabajo «simulador»): recorre notas, gesto de volver, tareas, finanzas, avisos, exportar copia, tema Neón y datos tras cerrar y reabrir. Pasó con la 0.4 y con las gasolineras de la 0.5.
 
 ## Límites conocidos
 
-- **El 7-dic GitHub dejó de arrancar los trabajos de macOS** («recent account payments have failed or your spending limit needs to be increased»).
-  - Mientras no haya minutos, no se genera la IPA ni se prueba en el simulador.
-  - El código de iPhone sí compila en Windows y las pruebas pasan.
-  - Se puede esperar al mes siguiente o subir el límite de gasto; lo decide la propietaria.
+- El repositorio es público desde el 7-dic, por petición de la propietaria, para que GitHub compile macOS gratis. La IPA no se sube a releases.
 - Cámara, micrófono, escáner, Face ID y avisos por lugar **no se pueden probar en Windows ni en el simulador**. Hay que probarlos en el iPhone real.
-- La copia en Google Drive no está porque falta el ID de cliente OAuth de iOS. Mientras tanto, usa «Exportar copia» y guárdala en Archivos o en la app de Google Drive.
+- La copia en Google Drive necesita un ID de cliente OAuth de tipo iOS del proyecto de Google Cloud de AllThis (mismo proyecto que Android, para ver sus copias). Mientras no esté, la tarjeta lo dice y se puede usar «Exportar copia».
+- El traductor necesita iOS 18 o posterior; la primera vez iOS pide descargar los idiomas.
+- Al firmar un PDF, la página firmada pierde enlaces y anotaciones propias (el texto se conserva); las demás páginas no cambian.
 - Los datos no se sincronizan con Android.

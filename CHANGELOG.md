@@ -1,5 +1,26 @@
 # Changelog
 
+## Sin publicar (rama ios) – App de iPhone 0.6
+- **Traer los datos de Android** (Ajustes › Traer de Android):
+  - Lee la copia cifrada `.allthis` de Android con su contraseña: PBKDF2-SHA256 y AES-256-GCM, el mismo formato «ALLTHIS1».
+  - Añade notas, tareas, eventos, movimientos, compra, lugares, QR, temporizadores, todos los registros, fichajes y archivos (PDF, voz e imágenes).
+  - Enseña un resumen antes de añadir nada. No borra nada y, si se trae dos veces, no duplica.
+- **Traductor** con la traducción de Apple, en el propio iPhone (iOS 18 o posterior), con detección del idioma.
+- **Asistente** sin IA en la nube:
+  - Organiza un texto en tareas, notas y enlaces.
+  - Busca en todos tus datos.
+  - Dice claramente que no es un modelo de IA, porque el iPhone 13 no tiene Apple Intelligence.
+- **CyberLab**:
+  - Generador de contraseñas y frases.
+  - Inspector de URL y QR (homógrafos, punycode, IP ocultas, acortadores).
+  - Huella SHA-256 y tipo real de un archivo.
+- **Firmar un PDF**: dibujar la firma con el dedo y elegir página, sitio, tamaño y fecha. El texto se mantiene y el original no cambia. Es una firma de imagen, no con certificado.
+- **Copia en Google Drive**:
+  - Sube copias cifradas y conserva las 5 últimas.
+  - Puede restaurar las de Android o las del iPhone.
+  - Queda inactiva hasta tener el ID de cliente OAuth de iOS.
+- 110 pruebas en Windows, todas pasan.
+
 ## Sin publicar (rama ios) – App de iPhone 0.5
 - **Registros:** las ~30 secciones de Android, con estado, resumen, buscador, «hecho hoy» y avisos. Incluyen rutinas, hábitos, objetivos, diario, documentos, préstamos, suscripciones, trabajo, coche, casa, plantas, mascotas, salud, ciclo y viajes.
 - **Herramientas:**

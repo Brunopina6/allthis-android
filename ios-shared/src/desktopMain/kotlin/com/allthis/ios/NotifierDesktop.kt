@@ -91,6 +91,11 @@ actual object Device {
     actual fun mergePdfs(absPaths: List<String>, outPath: String): Int? { created += outPath; return absPaths.sumOf { pageCounts[it] ?: 0 } }
     actual fun extractPages(absPath: String, pages: List<Int>, outPath: String): Int? { created += outPath; return pages.size }
     actual fun compressPdf(absPath: String, outPath: String): Long? { created += outPath; return 1000 }
+    var signed: List<Pair<String, PdfSign.Placed?>> = emptyList()
+    actual fun signPdf(absPath: String, pageIndex: Int, strokes: List<Stroke>, strokeWidth: Double, spot: SignSpot, size: SignSize, text: String?, outPath: String): String? {
+        val placed = PdfSign.place(strokes, strokeWidth, 595.0, 842.0, spot, size, text != null) ?: return "Dibuja primero tu firma."
+        created += outPath; signed = signed + (outPath to placed); return null
+    }
     actual fun photoWithoutLocation(onResult: (String?, String?) -> Unit) = onResult(photo, if (photo == null) null else null)
     actual fun fileSize(path: String): Long? = 2048
     actual fun share(path: String) { shared = path }
@@ -121,4 +126,24 @@ actual object Translator {
         onResult(r, if (r == null) error else null)
     }
     actual fun detect(text: String): String? = detected
+}
+
+actual object Http {
+    /** En las pruebas: respuesta para cada petición (método, url, cabeceras, cuerpo) → (código, cuerpo). */
+    var handler: ((String, String, Map<String, String>, ByteArray?) -> Pair<Int, ByteArray?>)? = null
+    val log = mutableListOf<Pair<String, String>>()
+    actual fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, onResult: (Int, ByteArray?) -> Unit) {
+        log += method to url
+        val (c, b) = handler?.invoke(method, url, headers, body) ?: (0 to null)
+        onResult(c, b)
+    }
+}
+
+actual object WebAuth {
+    /** En las pruebas: recibe la URL de Google y devuelve la URL de vuelta (o null = cancelado). */
+    var answer: ((String) -> String?)? = null
+    actual fun start(url: String, callbackScheme: String, onResult: (String?, String?) -> Unit) {
+        val r = answer?.invoke(url)
+        onResult(r, if (r == null) "Inicio de sesión cancelado." else null)
+    }
 }

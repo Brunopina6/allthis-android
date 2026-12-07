@@ -118,6 +118,8 @@ sealed interface Screen {
     data object PdfTools : Screen
     data object Places : Screen
     data object Translate : Screen
+    data object Assistant : Screen
+    data object CyberLab : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -146,6 +148,8 @@ object IosAvailability {
         "tools.pdf" to Screen.PdfTools,
         "auto.places" to Screen.Places,
         "tools.translate" to Screen.Translate,
+        "ai.assistant" to Screen.Assistant,
+        "tools.cyberlab" to Screen.CyberLab,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
@@ -255,6 +259,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Iptv -> com.allthis.ios.ui.IptvScreen(data, store, back)
                         Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
                         Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
+                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(data, store, back)
+                        Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(back)
                         Screen.QrRead -> com.allthis.ios.ui.QrReadScreen(data, store, back)
                         Screen.Recorder -> com.allthis.ios.ui.RecorderScreen(data, store, back)
                         Screen.Scanner -> com.allthis.ios.ui.ScannerScreen(data, store, back)

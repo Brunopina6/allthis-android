@@ -17,6 +17,41 @@ import platform.AVFAudio.AVSampleRateKey
 import platform.AVFAudio.setActive
 import platform.CoreAudioTypes.kAudioFormatMPEG4AAC
 import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGPointMake
+import platform.CoreGraphics.kCGPDFCropBox
+import platform.CoreGraphics.CGLineCap
+import platform.CoreGraphics.CGLineJoin
+import platform.CoreGraphics.CGPDFPageGetBoxRect
+import platform.CoreGraphics.CGPDFPageGetRotationAngle
+import platform.CoreGraphics.CGPDFPageGetDrawingTransform
+import platform.CoreGraphics.CGContextDrawPDFPage
+import platform.CoreGraphics.CGContextSaveGState
+import platform.CoreGraphics.CGContextRestoreGState
+import platform.CoreGraphics.CGContextTranslateCTM
+import platform.CoreGraphics.CGContextScaleCTM
+import platform.CoreGraphics.CGContextConcatCTM
+import platform.CoreGraphics.CGContextSetRGBStrokeColor
+import platform.CoreGraphics.CGContextSetRGBFillColor
+import platform.CoreGraphics.CGContextSetLineWidth
+import platform.CoreGraphics.CGContextSetLineCap
+import platform.CoreGraphics.CGContextSetLineJoin
+import platform.CoreGraphics.CGContextFillEllipseInRect
+import platform.CoreGraphics.CGContextMoveToPoint
+import platform.CoreGraphics.CGContextAddQuadCurveToPoint
+import platform.CoreGraphics.CGContextAddLineToPoint
+import platform.CoreGraphics.CGContextStrokePath
+import platform.Foundation.NSMutableData
+import platform.Foundation.NSString
+import platform.Foundation.create
+import platform.UIKit.NSFontAttributeName
+import platform.UIKit.NSForegroundColorAttributeName
+import platform.UIKit.UIColor
+import platform.UIKit.UIFont
+import platform.UIKit.UIGraphicsBeginPDFContextToData
+import platform.UIKit.UIGraphicsBeginPDFPageWithInfo
+import platform.UIKit.UIGraphicsEndPDFContext
+import platform.UIKit.UIGraphicsGetCurrentContext
+import platform.UIKit.drawAtPoint
 import platform.Foundation.NSData
 import platform.Foundation.NSError
 import platform.Foundation.NSFileManager
@@ -208,6 +243,64 @@ actual object Device {
         val out = PDFDocument()
         for (p in pages) d.pageAtIndex((p - 1).toULong())?.let { out.insertPage(it, atIndex = out.pageCount) }
         return if (out.pageCount > 0uL && out.writeToURL(url(outPath))) out.pageCount.toInt() else null
+    }
+
+    actual fun signPdf(absPath: String, pageIndex: Int, strokes: List<Stroke>, strokeWidth: Double, spot: SignSpot, size: SignSize, text: String?, outPath: String): String? {
+        val d = PDFDocument(uRL = NSURL.fileURLWithPath(absPath)) ?: return "No parece un PDF válido."
+        if (d.isLocked || d.isEncrypted) return "Ese PDF está protegido y no se puede firmar."
+        if (pageIndex !in 0 until d.pageCount.toInt()) return "Ese PDF no tiene la página ${pageIndex + 1}."
+        val page = d.pageAtIndex(pageIndex.toULong()) ?: return "No se pudo leer la página."
+        val ref = page.pageRef ?: return "No se pudo leer la página."
+        // Tamaño de la página tal como se ve (con el giro aplicado).
+        val (cw, ch) = CGPDFPageGetBoxRect(ref, kCGPDFCropBox).useContents { this.size.width to this.size.height }
+        val rot = ((CGPDFPageGetRotationAngle(ref) % 360) + 360) % 360
+        val turned = rot == 90 || rot == 270
+        val w = if (turned) ch else cw
+        val h = if (turned) cw else ch
+        val placed = PdfSign.place(strokes, strokeWidth, w, h, spot, size, !text.isNullOrBlank()) ?: return "Dibuja primero tu firma."
+        // Se rehace solo esa página (el contenido sigue siendo vectorial: el texto se puede seleccionar) y se cambia en el documento.
+        val bounds = CGRectMake(0.0, 0.0, w, h)
+        val data = NSMutableData()
+        UIGraphicsBeginPDFContextToData(data, bounds, null)
+        UIGraphicsBeginPDFPageWithInfo(bounds, null)
+        val ctx = UIGraphicsGetCurrentContext() ?: run { UIGraphicsEndPDFContext(); return "No se pudo preparar la página." }
+        CGContextSaveGState(ctx)
+        CGContextTranslateCTM(ctx, 0.0, h)
+        CGContextScaleCTM(ctx, 1.0, -1.0)
+        CGContextConcatCTM(ctx, CGPDFPageGetDrawingTransform(ref, kCGPDFCropBox, bounds, 0, true))
+        CGContextDrawPDFPage(ctx, ref)
+        CGContextRestoreGState(ctx)
+        CGContextSetRGBStrokeColor(ctx, 0x1A / 255.0, 0x1F / 255.0, 0x33 / 255.0, 1.0)
+        CGContextSetRGBFillColor(ctx, 0x1A / 255.0, 0x1F / 255.0, 0x33 / 255.0, 1.0)
+        CGContextSetLineWidth(ctx, placed.width)
+        CGContextSetLineCap(ctx, CGLineCap.kCGLineCapRound)
+        CGContextSetLineJoin(ctx, CGLineJoin.kCGLineJoinRound)
+        for (s in placed.strokes) {
+            if (s.size == 1) {
+                val r = placed.width / 2
+                CGContextFillEllipseInRect(ctx, CGRectMake(s[0].first - r, s[0].second - r, r * 2, r * 2))
+                continue
+            }
+            CGContextMoveToPoint(ctx, s[0].first, s[0].second)
+            for (i in 1 until s.size) {
+                val a = s[i - 1]; val b = s[i]
+                CGContextAddQuadCurveToPoint(ctx, a.first, a.second, (a.first + b.first) / 2, (a.second + b.second) / 2)
+            }
+            CGContextAddLineToPoint(ctx, s.last().first, s.last().second)
+            CGContextStrokePath(ctx)
+        }
+        if (!text.isNullOrBlank()) {
+            val attrs = mapOf<Any?, Any?>(
+                NSFontAttributeName to UIFont.systemFontOfSize(PdfSign.FONT_SIZE),
+                NSForegroundColorAttributeName to UIColor(red = 0.1, green = 0.12, blue = 0.2, alpha = 1.0),
+            )
+            NSString.create(string = text).drawAtPoint(CGPointMake(placed.rect.x, placed.rect.y + placed.rect.h + 2), withAttributes = attrs)
+        }
+        UIGraphicsEndPDFContext()
+        val signedPage = PDFDocument(data = data)?.pageAtIndex(0uL) ?: return "No se pudo preparar la página."
+        d.removePageAtIndex(pageIndex.toULong())
+        d.insertPage(signedPage, atIndex = pageIndex.toULong())
+        return if (d.writeToURL(url(outPath))) null else "No se pudo guardar el PDF firmado."
     }
 
     actual fun compressPdf(absPath: String, outPath: String): Long? {

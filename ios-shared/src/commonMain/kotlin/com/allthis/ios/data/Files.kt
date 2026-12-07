@@ -42,6 +42,8 @@ expect object Device {
     fun extractPages(absPath: String, pages: List<Int>, outPath: String): Int?
     /** Rehace cada página como imagen comprimida. Devuelve los bytes del resultado. */
     fun compressPdf(absPath: String, outPath: String): Long?
+    /** Pinta la firma en la página [pageIndex] (desde 0) y guarda un PDF nuevo; el original no cambia. Devuelve un error o null si fue bien. */
+    fun signPdf(absPath: String, pageIndex: Int, strokes: List<Stroke>, strokeWidth: Double, spot: SignSpot, size: SignSize, text: String?, outPath: String): String?
     /** Elige una foto y la guarda sin ubicación ni datos de la cámara; devuelve la ruta absoluta del archivo limpio. */
     fun photoWithoutLocation(onResult: (String?, String?) -> Unit)
 

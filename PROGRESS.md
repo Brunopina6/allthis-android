@@ -211,7 +211,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 
 | Parte | Estado | Notas |
 |---|---|---|
-| AllThis para iPhone 0.5 (`:ios-shared`, `iosApp/`) | 🟡 | Todo lo de la 0.4 más las ~30 secciones de Registros, fichaje, temporizadores, calculadoras, resumen diario, gasolineras, recarga, aparcamiento, lugares con aviso, QR, grabadora con transcripción, escáner y herramientas PDF, File Finder, IPTV Analyzer y bloqueo con Face ID. 79 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y simulador. **IPA 0.5 sin generar**: GitHub Actions no arranca macOS desde el 7-dic (pago o límite de gasto). Pendiente: IA local, traductor, CyberLab y copia en Google Drive (falta ID de cliente OAuth de iOS). Cámara, micrófono, Face ID y lugares solo se pueden probar en el iPhone real. Ver docs/IOS.md |
+| AllThis para iPhone 0.6 (`:ios-shared`, `iosApp/`) | 🟡 | Todo lo de la 0.5 más: traer los datos de Android (copia `.allthis` cifrada, sin borrar nada), traductor de Apple, asistente sin IA en la nube, CyberLab, firmar PDF y copia en Google Drive (inactiva hasta tener el ID de cliente OAuth de iOS). 110 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y simulador. La IPA se genera en GitHub y se guarda solo en el PC (`ipa/`). Pendiente: descargas verificadas y avisos de versión en File Finder, leer listas IPTV con la cámara. Cámara, micrófono, Face ID, traductor y lugares solo se pueden probar en el iPhone real. Ver docs/IOS.md |
 
 
 ## iOS — ampliación en validación

@@ -32,8 +32,20 @@ object AndroidImport {
     }
 
     /** Descifra, descomprime y convierte. Lanza [AndroidImportException] con un mensaje para el usuario. */
-    fun read(bytes: ByteArray, password: String, newPath: (String) -> String = { "android/$it" }): Result {
-        val zip = SecureStreamReader.decrypt(bytes, password)
+    fun read(bytes: ByteArray, password: String, newPath: (String) -> String = { "android/$it" }): Result =
+        readZip(SecureStreamReader.decrypt(bytes, password), newPath)
+
+    /** Copia cifrada de Android (ZIP dentro) o del iPhone (JSON dentro, las que se suben a Google Drive). */
+    fun open(bytes: ByteArray, password: String): OpenedBackup {
+        val plain = SecureStreamReader.decrypt(bytes, password)
+        return when {
+            plain.size >= 2 && plain[0] == 0x50.toByte() && plain[1] == 0x4B.toByte() -> OpenedBackup.Android(readZip(plain) { "android/$it" })
+            plain.isNotEmpty() && plain[0] == '{'.code.toByte() -> OpenedBackup.IPhone(plain.decodeToString())
+            else -> throw AndroidImportException("La copia no tiene un formato conocido.")
+        }
+    }
+
+    fun readZip(zip: ByteArray, newPath: (String) -> String): Result {
         val entries = Zip.entries(zip)
         val dataEntry = entries.firstOrNull { it.name == "data.json" } ?: throw AndroidImportException("La copia no tiene datos (falta data.json).")
         val manifest = entries.firstOrNull { it.name == "manifest.json" }?.let { runCatching { Json.parseToJsonElement(Zip.read(zip, it).decodeToString()).jsonObject }.getOrNull() }

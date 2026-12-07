@@ -154,10 +154,28 @@ internal class Aes(key: ByteArray) {
 }
 
 internal object Gcm {
+    /** Cifra y añade la etiqueta de 16 bytes (lo inverso de [decrypt]). */
+    fun encrypt(aes: Aes, nonce: ByteArray, aad: ByteArray, plain: ByteArray): ByteArray {
+        require(nonce.size == 12)
+        val j0 = nonce + byteArrayOf(0, 0, 0, 1)
+        val ct = ctr(aes, j0, plain, plain.size)
+        return ct + tag(aes, j0, aad, ct, ct.size)
+    }
+
     /** Descifra [ct] (texto cifrado seguido de la etiqueta de 16 bytes). null si la etiqueta no coincide. */
     fun decrypt(aes: Aes, nonce: ByteArray, aad: ByteArray, ct: ByteArray): ByteArray? {
         require(nonce.size == 12 && ct.size >= 16)
         val n = ct.size - 16
+        val j0 = nonce + byteArrayOf(0, 0, 0, 1)
+        val expected = tag(aes, j0, aad, ct, n)
+        var diff = 0
+        for (i in 0 until 16) diff = diff or (expected[i].toInt() xor ct[n + i].toInt())
+        if (diff != 0) return null
+        return ctr(aes, j0, ct, n)
+    }
+
+    /** Etiqueta: GHASH(datos asociados, texto cifrado, longitudes) XOR AES(J0). */
+    private fun tag(aes: Aes, j0: ByteArray, aad: ByteArray, ct: ByteArray, n: Int): ByteArray {
         val h = ByteArray(16).also { aes.encrypt(ByteArray(16), it) }
         val hHi = long(h, 0); val hLo = long(h, 8)
         var yHi = 0L; var yLo = 0L
@@ -186,14 +204,13 @@ internal object Gcm {
         val lens = ByteArray(16)
         putLong(lens, 0, aad.size.toLong() * 8); putLong(lens, 8, n.toLong() * 8)
         ghash(lens, 16)
-        val j0 = nonce + byteArrayOf(0, 0, 0, 1)
         val ek = ByteArray(16).also { aes.encrypt(j0, it) }
-        var diff = 0
-        for (i in 0 until 16) {
-            val s = ((if (i < 8) (yHi ushr (56 - 8 * i)) else (yLo ushr (56 - 8 * (i - 8)))).toInt() and 0xff)
-            diff = diff or ((s xor (ek[i].toInt() and 0xff)) xor (ct[n + i].toInt() and 0xff))
-        }
-        if (diff != 0) return null
+        val s = ByteArray(16); putLong(s, 0, yHi); putLong(s, 8, yLo)
+        return ByteArray(16) { (s[it].toInt() xor ek[it].toInt()).toByte() }
+    }
+
+    /** Modo contador desde J0 + 1 sobre los [n] primeros bytes de [data]. */
+    private fun ctr(aes: Aes, j0: ByteArray, data: ByteArray, n: Int): ByteArray {
         val out = ByteArray(n)
         val ctr = j0.copyOf(); val ks = ByteArray(16)
         var counter = 1
@@ -203,7 +220,7 @@ internal object Gcm {
             ctr[12] = (counter ushr 24).toByte(); ctr[13] = (counter ushr 16).toByte(); ctr[14] = (counter ushr 8).toByte(); ctr[15] = counter.toByte()
             aes.encrypt(ctr, ks)
             val k = minOf(16, n - off)
-            for (i in 0 until k) out[off + i] = (ct[off + i].toInt() xor ks[i].toInt()).toByte()
+            for (i in 0 until k) out[off + i] = (data[off + i].toInt() xor ks[i].toInt()).toByte()
             off += 16
         }
         return out
@@ -422,4 +439,26 @@ internal class Inflate(private val src: ByteArray, private var pos: Int, private
         private val FIXED_LEN = build(IntArray(288) { when { it < 144 -> 8; it < 256 -> 9; it < 280 -> 7; else -> 8 } }, 288)
         private val FIXED_DIST = build(IntArray(30) { 5 }, 30)
     }
+}
+
+/** Cifrar con el mismo formato `ALLTHIS1` (copias del iPhone que se suben a Google Drive). [random] da bytes aleatorios seguros. */
+object SecureStreamWriter {
+    private const val CHUNK = 64 * 1024
+    fun encrypt(plain: ByteArray, password: String, random: (Int) -> ByteArray, iterations: Int = 600_000): ByteArray {
+        val salt = random(16); val prefix = random(8)
+        val header = "ALLTHIS1".encodeToByteArray() + byteArrayOf(1, 1) + be32(iterations) + salt + prefix
+        val aes = Aes(Pbkdf2.sha256(password, salt, iterations))
+        val parts = if (plain.isEmpty()) listOf(ByteArray(0)) else (plain.indices step CHUNK).map { plain.copyOfRange(it, minOf(plain.size, it + CHUNK)) }
+        val out = ArrayList<ByteArray>()
+        out += header
+        parts.forEachIndexed { i, p ->
+            val last = i == parts.lastIndex
+            val ct = Gcm.encrypt(aes, prefix + be32(i), header + be32(i) + byteArrayOf(if (last) 1 else 0), p)
+            out += byteArrayOf(if (last) 1 else 0) + be32(ct.size) + ct
+        }
+        val all = ByteArray(out.sumOf { it.size }); var o = 0
+        for (b in out) { b.copyInto(all, o); o += b.size }
+        return all
+    }
+    private fun be32(v: Int) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
 }
