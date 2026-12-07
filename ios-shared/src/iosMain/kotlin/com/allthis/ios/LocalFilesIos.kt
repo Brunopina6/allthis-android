@@ -21,8 +21,13 @@ actual object LocalFiles {
 
     private fun url(name: String): NSURL = dir.URLByAppendingPathComponent(name)!!
 
-    actual fun read(name: String): String? =
-        NSString.stringWithContentsOfURL(url(name), NSUTF8StringEncoding, null)
+    /** null solo si el archivo no existe; si existe y no se puede leer, falla (para no empezar de cero encima). */
+    actual fun read(name: String): String? {
+        val u = url(name)
+        if (!NSFileManager.defaultManager.fileExistsAtPath(u.path!!)) return null
+        return NSString.stringWithContentsOfURL(u, NSUTF8StringEncoding, null)
+            ?: throw IllegalStateException("No se pudo leer $name")
+    }
 
     actual fun write(name: String, text: String) {
         @Suppress("CAST_NEVER_SUCCEEDS")
@@ -33,6 +38,6 @@ actual object LocalFiles {
     }
 
     actual fun keepCopy(name: String, copyName: String) {
-        NSFileManager.defaultManager.copyItemAtURL(url(name), url(copyName), null)
+        if (!NSFileManager.defaultManager.copyItemAtURL(url(name), url(copyName), null)) throw IllegalStateException("No se pudo copiar $name")
     }
 }

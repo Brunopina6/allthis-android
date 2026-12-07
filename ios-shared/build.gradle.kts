@@ -44,6 +44,7 @@ kotlin {
                 implementation(compose.components.resources)
                 implementation(libs.cmp.icons.extended)
                 implementation(libs.cmp.lifecycle.runtime.compose)
+                implementation(libs.cmp.ui.backhandler)
                 implementation(libs.kotlinx.coroutines.core)
                 implementation(libs.kotlinx.serialization.json)
                 implementation(libs.kotlinx.datetime)

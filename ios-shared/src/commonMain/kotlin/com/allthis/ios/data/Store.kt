@@ -10,36 +10,68 @@ import kotlin.time.ExperimentalTime
 /** Datos de la app en el iPhone: un JSON en la carpeta de la app que se guarda tras cada cambio. */
 class Store(private val fileName: String = FILE) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /** Aviso para el usuario (datos ilegibles o que no se pudieron guardar). Nunca se borra nada. */
+    private val _problem = MutableStateFlow<String?>(null)
+    val problem: StateFlow<String?> = _problem
+    val loadProblem: String? get() = _problem.value
+
+    /**
+     * Si el archivo existe pero no se pudo leer ni copiar, no se escribe encima: así nunca se pierden
+     * los datos anteriores por guardar una lista vacía.
+     */
+    private var savingBlocked = false
+
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data
 
-    /** Mensaje para el usuario si el archivo no se pudo leer (se conserva una copia; no se borra nada). */
-    var loadProblem: String? = null
-        private set
-
     private fun load(): AppData {
-        val text = LocalFiles.read(fileName) ?: return AppData()
+        val text = try {
+            LocalFiles.read(fileName) ?: return AppData()
+        } catch (e: Exception) {
+            savingBlocked = true
+            _problem.value = "No se pudieron abrir tus datos (¿iPhone bloqueado?). Cierra AllThis y vuelve a abrirla; no se ha borrado nada."
+            return AppData()
+        }
         return try {
             json.decodeFromString(AppData.serializer(), text)
         } catch (e: Exception) {
             val copy = "$fileName.ilegible-${now()}"
-            runCatching { LocalFiles.keepCopy(fileName, copy) }
-            loadProblem = "No se pudieron leer los datos guardados. Se ha guardado una copia ($copy) y se empieza de cero."
+            val copied = runCatching { LocalFiles.keepCopy(fileName, copy) }.isSuccess
+            if (copied) {
+                _problem.value = "No se pudieron leer los datos guardados. Se ha guardado una copia ($copy) y se empieza de cero."
+            } else {
+                savingBlocked = true
+                _problem.value = "No se pudieron leer los datos guardados. No se guardará nada nuevo para no tocarlos."
+            }
             AppData()
         }
     }
 
     fun update(change: (AppData) -> AppData) {
         val next = change(_data.value)
-        LocalFiles.write(fileName, json.encodeToString(AppData.serializer(), next))
         _data.value = next
+        if (savingBlocked) return
+        try {
+            LocalFiles.write(fileName, json.encodeToString(AppData.serializer(), next))
+            if (_problem.value?.startsWith(SAVE_ERROR) == true) _problem.value = null
+        } catch (e: Exception) {
+            // Sin cerrar la app: el cambio queda en pantalla y se reintenta en el próximo cambio.
+            _problem.value = "$SAVE_ERROR Comprueba que el iPhone tiene espacio libre."
+        }
     }
 
+    fun dismissProblem() { if (!savingBlocked) _problem.value = null }
+
     // Notas
-    fun saveNote(id: String?, title: String, body: String) = update { d ->
-        val t = now()
-        if (id == null) d.copy(notes = d.notes + Note(newId(), title.trim(), body, createdAt = t, updatedAt = t))
-        else d.copy(notes = d.notes.map { if (it.id == id) it.copy(title = title.trim(), body = body, updatedAt = t) else it })
+    fun saveNote(id: String?, title: String, body: String): String {
+        val noteId = id ?: newId()
+        update { d ->
+            val t = now()
+            if (d.notes.none { it.id == noteId }) d.copy(notes = d.notes + Note(noteId, title.trim(), body, createdAt = t, updatedAt = t))
+            else d.copy(notes = d.notes.map { if (it.id == noteId) it.copy(title = title.trim(), body = body, updatedAt = t) else it })
+        }
+        return noteId
     }
     fun togglePin(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }) }
     fun deleteNote(id: String) = update { d -> d.copy(notes = d.notes.filterNot { it.id == id }) }
@@ -75,6 +107,7 @@ class Store(private val fileName: String = FILE) {
 
     companion object {
         const val FILE = "allthis.json"
+        private const val SAVE_ERROR = "No se pudo guardar el último cambio."
         @OptIn(ExperimentalTime::class)
         fun now(): Long = Clock.System.now().toEpochMilliseconds()
         private fun newId(): String = now().toString(36) + Random.nextLong(0, Long.MAX_VALUE).toString(36).take(6)

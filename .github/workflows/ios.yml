@@ -55,3 +55,57 @@ jobs:
             iosApp/AllThis-ios.ipa
             iosApp/AllThis-ios.ipa.sha256
           retention-days: 14
+
+  # Prueba de uso en un iPhone simulado: notas, tareas, finanzas, tema, gesto de volver y datos tras reabrir.
+  simulador:
+    runs-on: macos-15
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Caché de Kotlin/Native
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-${{ runner.os }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Generar el proyecto de Xcode
+        run: |
+          brew install xcodegen
+          cd iosApp && xcodegen
+      - name: Elegir el iPhone simulado
+        id: sim
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; d=json.load(sys.stdin)['devices']; c=[x for k,v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]; p=[x for x in c if 'Pro Max' in x['name']] or c; print(p[-1]['udid'])")
+          xcrun simctl list devices available | grep "$UDID"
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+      - name: Probar en el iPhone simulado
+        run: |
+          cd iosApp
+          if ! xcodebuild test -project AllThis.xcodeproj -scheme AllThis -destination "id=${{ steps.sim.outputs.udid }}" \
+               -derivedDataPath build -resultBundlePath Resultados.xcresult CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1; then
+            grep -E "error|failed|No aparece|XCTAssert" xcodebuild.log | tail -40
+            tail -60 xcodebuild.log
+            exit 1
+          fi
+          grep -E "Test Case|Executed" xcodebuild.log | tail -10
+      - name: Sacar las capturas
+        if: always()
+        run: |
+          cd iosApp
+          mkdir -p capturas fallos
+          xcrun xcresulttool export attachments --path Resultados.xcresult --output-path capturas || true
+          ls -la capturas
+          cp ~/Library/Logs/DiagnosticReports/AllThis* fallos/ 2>/dev/null || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: AllThis-ios-simulador
+          path: |
+            iosApp/capturas
+            iosApp/fallos
+            iosApp/xcodebuild.log
+          retention-days: 14

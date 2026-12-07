@@ -51,10 +51,13 @@ import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.TaskItem
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 
 /** Inicio de iPhone con el estilo de cada tema de Android: adorno, saludo, cápsula de líquido, resumen y espacios. */
 @Composable
-fun HomeScreen(data: AppData, problem: String?, go: (Screen) -> Unit, onToggleTask: (String) -> Unit) {
+fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Unit) {
     val theme = ThemeState.current
     val today = Format.today()
     val todayIso = today.toString()
@@ -76,7 +79,6 @@ fun HomeScreen(data: AppData, problem: String?, go: (Screen) -> Unit, onToggleTa
             }
         }
         item(key = "greeting") { Greeting() }
-        if (problem != null) item(key = "problem") { AllThisCard(Modifier.fillMaxWidth()) { Text(problem, color = AllThisColors.Danger) } }
         item(key = "hero") { TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
         item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -90,9 +92,9 @@ fun HomeScreen(data: AppData, problem: String?, go: (Screen) -> Unit, onToggleTa
         }
         item(key = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat(pending.size.toString(), "Tareas", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f)) { go(Screen.Tasks) }
-                Stat(data.notes.size.toString(), "Notas", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Modifier.weight(1f)) { go(Screen.Notes) }
-                Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f)) { go(Screen.Finance) }
+                Stat(pending.size.toString(), "Tareas", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f).testTag("ir-tareas")) { go(Screen.Tasks) }
+                Stat(data.notes.size.toString(), "Notas", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Modifier.weight(1f).testTag("ir-notas")) { go(Screen.Notes) }
+                Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f).testTag("ir-finanzas")) { go(Screen.Finance) }
             }
         }
         item(key = "today") {
@@ -245,7 +247,8 @@ private fun TaskLine(t: TaskItem, todayIso: String, onToggle: () -> Unit) {
     val late = t.due != null && t.due < todayIso
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(24.dp).clip(CircleShape).border(2.dp, if (late) AllThisColors.Danger else AllThisColors.Sage, CircleShape).pressable(onClick = onToggle),
+            Modifier.size(24.dp).clip(CircleShape).border(2.dp, if (late) AllThisColors.Danger else AllThisColors.Sage, CircleShape).pressable(onClick = onToggle)
+                .semantics { contentDescription = "Marcar como hecha: ${t.title}" },
         )
         Spacer(Modifier.width(12.dp))
         Text(t.title, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),

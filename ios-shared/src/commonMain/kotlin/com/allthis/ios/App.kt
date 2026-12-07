@@ -54,7 +54,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.ui.graphics.Brush
@@ -107,32 +111,27 @@ object IosAvailability {
     fun areaHasReady(areaId: String) = NodeTree.children(areaId).any { it.id in ready }
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val data by store.data.collectAsState()
+    val problem by store.problem.collectAsState()
     ThemeState.current = AppThemes.byKey(data.themeKey)
     val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
-    val go: (Screen) -> Unit = { stack.add(it) }
-    val back: () -> Unit = { if (stack.size > 1) stack.removeAt(stack.lastIndex) }
+    val focus = LocalFocusManager.current
+    val go: (Screen) -> Unit = { focus.clearFocus(); stack.add(it) }
+    val back: () -> Unit = { focus.clearFocus(); if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     ApplySystemBars(ThemeState.current.isDark)
+    // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
+    BackHandler(enabled = stack.size > 1, onBack = back)
 
     AllThisTheme {
         val theme = ThemeState.current
-        val edge = with(LocalDensity.current) { 28.dp.toPx() }
-        val swipe = with(LocalDensity.current) { 90.dp.toPx() }
         Box(
             Modifier.fillMaxSize()
                 .background(Brush.verticalGradient(listOf(theme.background, theme.backgroundAlt)))
-                // Gesto de iPhone: deslizar desde el borde izquierdo para volver.
-                .pointerInput(Unit) {
-                    var startX = 0f
-                    var dx = 0f
-                    detectHorizontalDragGestures(
-                        onDragStart = { startX = it.x; dx = 0f },
-                        onDragEnd = { if (startX < edge && dx > swipe) back() },
-                        onHorizontalDrag = { _, d -> dx += d },
-                    )
-                }
+                // Tocar fuera de un campo cierra el teclado (el numérico de iPhone no tiene tecla para cerrarlo).
+                .pointerInput(Unit) { detectTapGestures { focus.clearFocus() } }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         ) {
             AnimatedContent(
@@ -148,11 +147,17 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             ) { st ->
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                     when (val s = st.last()) {
-                        Screen.Home -> HomeScreen(data, store.loadProblem, go, store::toggleTask)
+                        Screen.Home -> HomeScreen(data, go, store::toggleTask)
                         is Screen.Area -> AreaScreen(s.id, go, back)
                         is Screen.Node -> NodeInfoScreen(s.id, back)
                         Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
-                        is Screen.NoteEdit -> NoteEditScreen(data.notes.firstOrNull { it.id == s.id }, onSave = { t, b -> store.saveNote(s.id, t, b); back() }, onDelete = { s.id?.let(store::deleteNote); back() }, onBack = back)
+                        is Screen.NoteEdit -> NoteEditScreen(
+                            note = data.notes.firstOrNull { it.id == s.id },
+                            isNew = s.id == null,
+                            onSave = store::saveNote,
+                            onDelete = { s.id?.let(store::deleteNote); back() },
+                            onBack = back,
+                        )
                         Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
                         Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back)
                         Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
@@ -160,6 +165,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Calendar -> AgendaScreen(data, back)
                         Screen.Settings -> SettingsScreen(data.themeKey, store::setTheme, back)
                     }
+                }
+            }
+            val msg = problem
+            if (msg != null) {
+                AllThisCard(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).testTag("aviso"), onClick = store::dismissProblem) {
+                    Text(msg, color = AllThisColors.Danger, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
