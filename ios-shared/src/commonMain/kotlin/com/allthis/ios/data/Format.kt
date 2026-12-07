@@ -45,6 +45,10 @@ object Format {
     /** «Lunes, 7 de diciembre». */
     fun longDate(d: LocalDate): String = "${weekdays[d.dayOfWeek.ordinal]}, ${d.day} de ${monthsLong[d.month.ordinal]}".replaceFirstChar { it.uppercase() }
 
+    /** Fecha y hora actuales en la zona del teléfono. */
+    @OptIn(ExperimentalTime::class)
+    fun nowLocal(): kotlinx.datetime.LocalDateTime = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault())
+
     @OptIn(ExperimentalTime::class)
     fun hourNow(): Int = Clock.System.now().toLocalDateTime(TimeZone.currentSystemDefault()).hour
 

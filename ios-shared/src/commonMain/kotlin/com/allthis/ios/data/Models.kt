@@ -46,6 +46,10 @@ data class AppData(
     val movements: List<Movement> = emptyList(),
     val events: List<CountdownEvent> = emptyList(),
     val shopping: List<ShoppingItem> = emptyList(),
+    /** Avisos de tareas con fecha y de cuentas atrás (apagados hasta que la persona los activa). */
+    val remindersOn: Boolean = false,
+    /** Hora del aviso (0–23). */
+    val reminderHour: Int = 9,
 )
 
 object Categories {

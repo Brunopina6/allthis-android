@@ -280,34 +280,6 @@ fun FinanceScreen(
 
 // ---------- Ajustes ----------
 
-@Composable
-fun SettingsScreen(themeKey: String, onTheme: (String) -> Unit, onBack: () -> Unit) {
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar("Ajustes", onBack, icon = AllThisIcons.Settings)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Text("Tema", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink) }
-            items(AppThemes.all, key = { it.key }) { t ->
-                AllThisCard(Modifier.fillMaxWidth().testTag("tema-${t.key}"), onClick = { onTheme(t.key) }) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(t.name + if (t.isDark) " (oscuro)" else "", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
-                        if (t.key == themeKey) Icon(AllThisIcons.Check, "Elegido", tint = ThemeState.current.accent)
-                    }
-                }
-            }
-            item {
-                AllThisCard(Modifier.fillMaxWidth()) {
-                    Text("Tus datos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                    Text(
-                        "Se guardan solo en este iPhone, en la carpeta de AllThis, y iOS los cifra mientras el teléfono está bloqueado. " +
-                            "Todavía no se sincronizan con la app de Android.",
-                        style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
-            }
-            item { Text("AllThis para iPhone · versión de prueba 0.3", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
-        }
-    }
-}
 
 /** Casilla redonda, como en el Inicio y en iOS. */
 @Composable

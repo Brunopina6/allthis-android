@@ -166,6 +166,7 @@ class IosFlowTest {
     @Test fun cambiarDeTemaSeGuarda() {
         val store = abrir()
         rule.onNodeWithContentDescription("Ajustes").performClick()
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasTestTag("tema-neon"))
         rule.onNodeWithTag("tema-neon").performClick()
         rule.waitForIdle()
         assertEquals("neon", store.data.value.themeKey)

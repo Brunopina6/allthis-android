@@ -1,0 +1,50 @@
+package com.allthis.ios.data
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.minus
+
+/** Un aviso programado en el iPhone. */
+data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime)
+
+/** Qué avisos tocan según los datos: tareas pendientes con fecha y cuentas atrás (el día antes y el mismo día). */
+object ReminderPlan {
+    const val PREFIX = "allthis."
+    /** iOS solo guarda 64 avisos pendientes por app; se dejan los más próximos. */
+    const val MAX = 60
+
+    fun plan(d: AppData, now: LocalDateTime): List<PlannedReminder> {
+        if (!d.remindersOn) return emptyList()
+        val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
+        val out = mutableListOf<PlannedReminder>()
+        d.tasks.filter { !it.done && it.due != null }.forEach { t ->
+            val day = parse(t.due!!) ?: return@forEach
+            out += PlannedReminder("${PREFIX}task.${t.id}", "Tarea para hoy", t.title, LocalDateTime(day, time))
+        }
+        d.events.forEach { e ->
+            val day = parse(e.date) ?: return@forEach
+            out += PlannedReminder("${PREFIX}event.${e.id}.1", e.title, "Es mañana", LocalDateTime(day.minus(1, DateTimeUnit.DAY), time))
+            out += PlannedReminder("${PREFIX}event.${e.id}.0", e.title, "Es hoy", LocalDateTime(day, time))
+        }
+        return out.filter { it.at > now }.sortedBy { it.at }.take(MAX)
+    }
+
+    private fun parse(iso: String): LocalDate? = runCatching { LocalDate.parse(iso) }.getOrNull()
+}
+
+/** Avisos del sistema (iPhone: centro de notificaciones de iOS). */
+expect object Notifier {
+    /** Pide permiso a iOS; [onResult] llega en el hilo principal. */
+    fun requestPermission(onResult: (Boolean) -> Unit)
+    /** Sustituye los avisos de AllThis pendientes por [list] (no toca los de otras apps). */
+    fun schedule(list: List<PlannedReminder>)
+}
+
+/** Copia de seguridad: compartir un archivo y elegir uno para importarlo. */
+expect object BackupFiles {
+    fun share(fileName: String, text: String)
+    /** [onPicked] recibe el texto del archivo elegido, o null si se cancela o no se puede leer. */
+    fun pick(onPicked: (String?) -> Unit)
+}

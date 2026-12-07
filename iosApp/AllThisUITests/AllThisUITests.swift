@@ -37,6 +37,12 @@ final class AllThisUITests: XCTestCase {
         app.typeText(text)
     }
 
+    private func scrollTo(_ id: String) {
+        var tries = 0
+        while !el(id).isHittable && tries < 8 { app.swipeUp(velocity: .slow); tries += 1 }
+        XCTAssertTrue(el(id).isHittable, "No se llega a: (id)")
+    }
+
     private func swipeBackFromEdge() {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
@@ -98,9 +104,28 @@ final class AllThisUITests: XCTestCase {
         // Tema Neón
         wait(el("Ajustes"), "Inicio")
         el("Ajustes").tap()
+
+        // Avisos: el permiso de iOS y la hora
+        wait(el("avisos"), "el interruptor de avisos")
+        el("avisos").tap()
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        for label in ["Allow", "Permitir"] where springboard.buttons[label].waitForExistence(timeout: 4) { springboard.buttons[label].tap(); break }
+        wait(el("18:00"), "la hora de los avisos (avisos activados)")
+        el("18:00").tap()
+        shot("08a Avisos activados")
+
+        // Copia: se abre la hoja de compartir de iOS
+        el("exportar").tap()
+        sleep(3)
+        shot("08b Compartir copia")
+        if app.buttons["Close"].exists { app.buttons["Close"].tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap() }
+        sleep(1)
+        wait(el("exportar"), "volver a Ajustes tras compartir")
+
+        scrollTo("tema-neon")
         el("tema-neon").tap()
         sleep(1)
-        shot("08 Ajustes Neón")
+        shot("08c Ajustes Neón")
         el("Volver").tap()
         sleep(2)
         shot("09 Inicio Neón")

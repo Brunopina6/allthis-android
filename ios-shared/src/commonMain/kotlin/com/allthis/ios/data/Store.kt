@@ -104,6 +104,36 @@ class Store(private val fileName: String = FILE) {
     fun deleteShopping(id: String) = update { d -> d.copy(shopping = d.shopping.filterNot { it.id == id }) }
 
     fun setTheme(key: String) = update { it.copy(themeKey = key) }
+    fun setReminders(on: Boolean) = update { it.copy(remindersOn = on) }
+    fun setReminderHour(hour: Int) = update { it.copy(reminderHour = hour.coerceIn(0, 23)) }
+
+    // Copia de seguridad
+    fun exportJson(): String = json.encodeToString(AppData.serializer(), _data.value)
+
+    /**
+     * Importa una copia sin borrar nada: añade solo lo que aún no está (por identificador).
+     * Devuelve el mensaje para la persona.
+     */
+    fun importJson(text: String): String {
+        val other = try { json.decodeFromString(AppData.serializer(), text) } catch (e: Exception) { return "Ese archivo no es una copia de AllThis para iPhone. No se ha cambiado nada." }
+        var added = 0
+        update { d ->
+            fun <T> merge(mine: List<T>, theirs: List<T>, id: (T) -> String): List<T> {
+                val have = mine.map(id).toSet()
+                val extra = theirs.filter { id(it) !in have }
+                added += extra.size
+                return mine + extra
+            }
+            d.copy(
+                notes = merge(d.notes, other.notes) { it.id },
+                tasks = merge(d.tasks, other.tasks) { it.id },
+                movements = merge(d.movements, other.movements) { it.id },
+                events = merge(d.events, other.events) { it.id },
+                shopping = merge(d.shopping, other.shopping) { it.id },
+            )
+        }
+        return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."
+    }
 
     companion object {
         const val FILE = "allthis.json"

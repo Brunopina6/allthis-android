@@ -44,6 +44,10 @@ import com.allthis.core.designsystem.theme.AppThemes
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.Notifier
+import com.allthis.ios.data.ReminderPlan
+import com.allthis.ios.data.Format
+import androidx.compose.runtime.LaunchedEffect
 import com.allthis.ios.ui.FinanceScreen
 import com.allthis.ios.ui.HomeScreen
 import androidx.compose.animation.AnimatedContent
@@ -131,6 +135,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez.
     val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
     ApplySystemBars(ThemeState.current.isDark)
+    // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
+    LaunchedEffect(data.tasks, data.events, data.remindersOn, data.reminderHour) {
+        runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
+    }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1, onBack = gestureBack)
 
@@ -193,7 +201,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
                         Screen.Shopping -> ShoppingScreen(data.shopping, store::addShopping, store::toggleShopping, store::deleteShopping, back)
                         Screen.Calendar -> AgendaScreen(data, back)
-                        Screen.Settings -> SettingsScreen(data.themeKey, store::setTheme, back)
+                        Screen.Settings -> SettingsScreen(data, store, back)
                     }
                 }
             }

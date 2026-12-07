@@ -1,0 +1,103 @@
+package com.allthis.ios.data
+
+import kotlinx.cinterop.ExperimentalForeignApi
+import platform.Foundation.NSDateComponents
+import platform.Foundation.NSString
+import platform.Foundation.NSTemporaryDirectory
+import platform.Foundation.NSURL
+import platform.Foundation.NSUTF8StringEncoding
+import platform.Foundation.create
+import platform.Foundation.stringWithContentsOfURL
+import platform.Foundation.writeToURL
+import platform.UIKit.UIActivityViewController
+import platform.UIKit.UIApplication
+import platform.UIKit.UIDocumentPickerDelegateProtocol
+import platform.UIKit.UIDocumentPickerViewController
+import platform.UIKit.UIViewController
+import platform.UIKit.UIWindow
+import platform.UniformTypeIdentifiers.UTTypeJSON
+import platform.UserNotifications.UNAuthorizationOptionAlert
+import platform.UserNotifications.UNAuthorizationOptionBadge
+import platform.UserNotifications.UNAuthorizationOptionSound
+import platform.UserNotifications.UNCalendarNotificationTrigger
+import platform.UserNotifications.UNMutableNotificationContent
+import platform.UserNotifications.UNNotificationRequest
+import platform.UserNotifications.UNNotificationSound
+import platform.UserNotifications.UNUserNotificationCenter
+import platform.darwin.NSObject
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+
+actual object Notifier {
+    private val center get() = UNUserNotificationCenter.currentNotificationCenter()
+
+    actual fun requestPermission(onResult: (Boolean) -> Unit) {
+        center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge) { granted, _ ->
+            dispatch_async(dispatch_get_main_queue()) { onResult(granted) }
+        }
+    }
+
+    actual fun schedule(list: List<PlannedReminder>) {
+        center.getPendingNotificationRequestsWithCompletionHandler { pending ->
+            val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(ReminderPlan.PREFIX) }
+            if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
+            list.forEach { r ->
+                val content = UNMutableNotificationContent().apply {
+                    setTitle(r.title)
+                    setBody(r.body)
+                    setSound(UNNotificationSound.defaultSound())
+                }
+                val when_ = NSDateComponents().apply {
+                    year = r.at.year.toLong(); month = r.at.month.ordinal.toLong() + 1; day = r.at.day.toLong()
+                    hour = r.at.hour.toLong(); minute = r.at.minute.toLong()
+                }
+                val trigger = UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(when_, repeats = false)
+                center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(r.id, content, trigger), withCompletionHandler = null)
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalForeignApi::class)
+actual object BackupFiles {
+    /** El selector de archivos no guarda su delegado: se mantiene aquí mientras está abierto. */
+    private var delegate: PickerDelegate? = null
+
+    private fun top(): UIViewController? {
+        @Suppress("DEPRECATION")
+        val window = UIApplication.sharedApplication.windows.mapNotNull { it as? UIWindow }.firstOrNull { it.isKeyWindow() }
+            ?: UIApplication.sharedApplication.windows.firstOrNull() as? UIWindow
+        var vc = window?.rootViewController
+        while (vc?.presentedViewController != null) vc = vc.presentedViewController
+        return vc
+    }
+
+    actual fun share(fileName: String, text: String) {
+        val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + fileName)
+        @Suppress("CAST_NEVER_SUCCEEDS")
+        val ok = (text as NSString).writeToURL(url, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+        if (!ok) throw IllegalStateException("No se pudo preparar la copia")
+        val sheet = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
+        top()?.presentViewController(sheet, animated = true, completion = null)
+    }
+
+    actual fun pick(onPicked: (String?) -> Unit) {
+        val picker = UIDocumentPickerViewController(forOpeningContentTypes = listOf(UTTypeJSON), asCopy = true)
+        val d = PickerDelegate { text -> delegate = null; onPicked(text) }
+        delegate = d
+        picker.delegate = d
+        top()?.presentViewController(picker, animated = true, completion = null)
+    }
+
+    private class PickerDelegate(private val done: (String?) -> Unit) : NSObject(), UIDocumentPickerDelegateProtocol {
+        override fun documentPicker(controller: UIDocumentPickerViewController, didPickDocumentsAtURLs: List<*>) {
+            val url = didPickDocumentsAtURLs.firstOrNull() as? NSURL
+            val scoped = url?.startAccessingSecurityScopedResource() == true
+            val text = url?.let { NSString.stringWithContentsOfURL(it, NSUTF8StringEncoding, null) }
+            if (scoped) url?.stopAccessingSecurityScopedResource()
+            done(text)
+        }
+
+        override fun documentPickerWasCancelled(controller: UIDocumentPickerViewController) = done(null)
+    }
+}
