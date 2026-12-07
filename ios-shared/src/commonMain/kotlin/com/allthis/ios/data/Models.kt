@@ -68,6 +68,8 @@ data class AppData(
     val finderHistory: List<String> = emptyList(),
     /** Códigos QR leídos y creados (historial y favoritos). */
     val qr: List<QrItem> = emptyList(),
+    /** Notas de voz, escaneos y PDF hechos con la app. */
+    val files: List<StoredFile> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

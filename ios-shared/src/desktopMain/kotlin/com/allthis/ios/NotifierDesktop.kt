@@ -58,3 +58,37 @@ actual object Clipboard {
     var text: String? = null
     actual fun copy(text: String) { this.text = text }
 }
+
+/** En el ordenador: simulación para las pruebas (no hay micrófono ni cámara). */
+actual object Device {
+    var micAllowed = true
+    var recordSeconds: Double? = 4.0
+    var transcript: String? = "hola mundo"
+    var scanPages: Int? = 2
+    var pickedPdfs: List<String> = emptyList()
+    var pageCounts: Map<String, Int> = emptyMap()
+    var photo: String? = null
+    val created = mutableListOf<String>()
+    val deleted = mutableListOf<String>()
+    var shared: String? = null
+    var recording = false
+    var playing: String? = null
+
+    actual fun requestMic(onResult: (Boolean) -> Unit) = onResult(micAllowed)
+    actual fun startRecording(path: String): Boolean { recording = true; created += path; return true }
+    actual fun stopRecording(): Double? { recording = false; return recordSeconds }
+    actual fun recordingLevel(): Float = if (recording) 0.5f else 0f
+    actual fun play(path: String, onEnd: () -> Unit): Boolean { playing = path; return true }
+    actual fun stopPlaying() { playing = null }
+    actual fun transcribe(path: String, onResult: (String?, String?) -> Unit) = onResult(transcript, if (transcript == null) "No se pudo transcribir." else null)
+    actual fun scanDocument(path: String, onResult: (Int?, String?) -> Unit) { if (scanPages != null) created += path; onResult(scanPages, null) }
+    actual fun pickPdfs(multiple: Boolean, onPicked: (List<String>) -> Unit) = onPicked(if (multiple) pickedPdfs else pickedPdfs.take(1))
+    actual fun pdfPageCount(absPath: String): Int = pageCounts[absPath] ?: 0
+    actual fun mergePdfs(absPaths: List<String>, outPath: String): Int? { created += outPath; return absPaths.sumOf { pageCounts[it] ?: 0 } }
+    actual fun extractPages(absPath: String, pages: List<Int>, outPath: String): Int? { created += outPath; return pages.size }
+    actual fun compressPdf(absPath: String, outPath: String): Long? { created += outPath; return 1000 }
+    actual fun photoWithoutLocation(onResult: (String?, String?) -> Unit) = onResult(photo, if (photo == null) null else null)
+    actual fun fileSize(path: String): Long? = 2048
+    actual fun share(path: String) { shared = path }
+    actual fun delete(path: String) { deleted += path }
+}

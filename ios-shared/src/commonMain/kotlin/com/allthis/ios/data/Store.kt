@@ -166,6 +166,13 @@ class Store(private val fileName: String = FILE) {
     fun toggleQrFav(id: String) = update { d -> d.copy(qr = d.qr.map { if (it.id == id) it.copy(favorite = !it.favorite) else it }) }
     fun deleteQr(id: String) = update { d -> d.copy(qr = d.qr.filterNot { it.id == id }) }
 
+    // Archivos (grabadora, escáner, PDF)
+    fun addFile(f: StoredFile): String { val id = f.id.ifBlank { newId() }; update { d -> d.copy(files = listOf(f.copy(id = id)) + d.files) }; return id }
+    fun renameFile(id: String, name: String) = update { d -> d.copy(files = d.files.map { if (it.id == id && name.isNotBlank()) it.copy(name = name.trim()) else it }) }
+    fun setFileText(id: String, text: String) = update { d -> d.copy(files = d.files.map { if (it.id == id) it.copy(text = text) else it }) }
+    fun deleteFile(id: String) { data.value.files.firstOrNull { it.id == id }?.let { runCatching { Device.delete(it.path) } }; update { d -> d.copy(files = d.files.filterNot { it.id == id }) } }
+    fun newFileName(prefix: String, ext: String) = "$prefix/${newId()}.$ext"
+
     // Resumen diario
     fun setDaily(on: Boolean) = update { it.copy(dailyOn = on) }
     fun setDailyHour(h: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23)) }
