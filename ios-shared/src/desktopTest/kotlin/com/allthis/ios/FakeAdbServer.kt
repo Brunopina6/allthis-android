@@ -1,0 +1,277 @@
+package com.allthis.ios
+
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.OutputStream
+import java.math.BigInteger
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.security.KeyFactory
+import java.security.SecureRandom
+import java.security.Signature
+import java.security.spec.RSAPublicKeySpec
+import java.util.Base64
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.concurrent.thread
+
+/**
+ * Servidor ADB simulado (solo pruebas, en 127.0.0.1) escrito con Java puro, independiente del cliente:
+ * - Saludo CNXN, AUTH con token aleatorio, comprobación de la firma con java.security y aceptación de la clave pública
+ *   en formato de adbd (Base64 de la estructura mincrypt), como hace un TV al pulsar «Permitir».
+ * - Servicios `shell,v2,raw:`, `shell:` (sin shell v2), `exec:` y `sync:` con control de flujo WRTE/OKAY.
+ * - Un TV falso detrás: paquetes de usuario y de sistema con estado activado/desactivado, como `pm`.
+ */
+class FakeAdbServer(
+    private val shellV2: Boolean = true,
+    private val maxData: Int = 4096,
+    @Volatile var autoApprove: Boolean = true,
+) : AutoCloseable {
+    private val server = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
+    val port: Int get() = server.localPort
+    @Volatile private var closed = false
+
+    val authorized = CopyOnWriteArrayList<BigInteger>()
+    val events = CopyOnWriteArrayList<String>()
+    val commands = CopyOnWriteArrayList<String>()
+    val files = ConcurrentHashMap<String, ByteArray>()
+    @Volatile var keyLine: String? = null
+    @Volatile var badChecksums = 0
+    @Volatile var clientBanner: String? = null
+    var png: ByteArray = ByteArray(0)
+
+    val userApps = linkedSetOf("com.netflix.ninja", "org.videolan.vlc")
+    val system = linkedMapOf(
+        "android" to true, "com.android.systemui" to true, "com.google.android.tvlauncher" to true,
+        "com.android.egg" to true, "com.android.traceur" to true, "com.android.printspooler" to true, "com.vendor.raro" to true,
+    )
+
+    init {
+        thread(isDaemon = true, name = "adb-simulado") {
+            while (!closed) {
+                val s = runCatching { server.accept() }.getOrNull() ?: break
+                thread(isDaemon = true) { runCatching { Conn(s).run() }; runCatching { s.close() } }
+            }
+        }
+    }
+
+    override fun close() { closed = true; server.close() }
+
+    private class Msg(val cmd: Int, val a0: Int, val a1: Int, val data: ByteArray)
+
+    private inner class Conn(private val s: Socket) {
+        private val inp = DataInputStream(s.getInputStream())
+        private val out: OutputStream = s.getOutputStream()
+        private var nextId = 100
+
+        private fun le(b: ByteArray, o: Int) = (0..3).fold(0) { acc, k -> acc or ((b[o + k].toInt() and 0xFF) shl (8 * k)) }
+
+        fun read(): Msg {
+            val h = ByteArray(24).also { inp.readFully(it) }
+            val v = IntArray(6) { le(h, it * 4) }
+            check(v[5] == v[0].inv()) { "mágico incorrecto" }
+            val data = ByteArray(v[3]).also { inp.readFully(it) }
+            if (data.sumOf { it.toInt() and 0xFF } != v[4]) badChecksums++
+            return Msg(v[0], v[1], v[2], data)
+        }
+
+        fun send(cmd: Int, a0: Int, a1: Int, data: ByteArray = ByteArray(0)) {
+            val b = ByteArray(24 + data.size)
+            intArrayOf(cmd, a0, a1, data.size, data.sumOf { it.toInt() and 0xFF }, cmd.inv()).forEachIndexed { i, x -> for (k in 0..3) b[i * 4 + k] = (x ushr (8 * k)).toByte() }
+            data.copyInto(b, 24)
+            synchronized(out) { out.write(b); out.flush() }
+        }
+
+        fun run() {
+            val cnxn = read()
+            check(cnxn.cmd == CNXN)
+            clientBanner = String(cnxn.data).trimEnd('\u0000')
+            var token = ByteArray(20).also(SecureRandom()::nextBytes)
+            send(AUTH, 1, 0, token)
+            while (true) {
+                val m = read()
+                check(m.cmd == AUTH)
+                when (m.a0) {
+                    2 -> if (verify(token, m.data)) { events += "firma-aceptada"; break } else {
+                        events += "firma-rechazada"
+                        token = ByteArray(20).also(SecureRandom()::nextBytes)
+                        send(AUTH, 1, 0, token)
+                    }
+                    3 -> {
+                        events += "clave-publica"
+                        val line = String(m.data).trimEnd('\u0000')
+                        keyLine = line
+                        if (!autoApprove) { Thread.sleep(60_000); return }
+                        authorized += modulusOf(line)
+                        break
+                    }
+                }
+            }
+            val features = if (shellV2) "shell_v2,cmd,stat_v2" else "cmd"
+            send(CNXN, 0x01000001, maxData, "device::ro.product.name=sk1;ro.product.model=SK1;ro.product.device=sk1;features=$features\u0000".toByteArray())
+            while (!closed) {
+                val m = read()
+                if (m.cmd != OPEN) continue
+                val service = String(m.data).trimEnd('\u0000')
+                val local = m.a0
+                val remote = nextId++
+                when {
+                    service.startsWith("shell,v2,raw:") -> {
+                        val (text, code) = shell(service.removePrefix("shell,v2,raw:"))
+                        send(OKAY, remote, local)
+                        val packets = ByteArrayOutputStream()
+                        fun packet(id: Int, d: ByteArray) { packets.write(id); for (k in 0..3) packets.write(d.size ushr (8 * k)); packets.write(d) }
+                        packet(1, text.toByteArray())
+                        packet(3, byteArrayOf(code.toByte()))
+                        writeChunks(remote, local, packets.toByteArray())
+                        send(CLSE, remote, local)
+                    }
+                    service.startsWith("shell:") -> {
+                        val cmd = service.removePrefix("shell:")
+                        val marker = " ; echo __ALLTHIS_FIN__\$?"
+                        check(cmd.endsWith(marker)) { "falta el marcador" }
+                        val (text, code) = shell(cmd.removeSuffix(marker))
+                        send(OKAY, remote, local)
+                        writeChunks(remote, local, (text + "__ALLTHIS_FIN__$code\n").toByteArray())
+                        send(CLSE, remote, local)
+                    }
+                    service == "exec:screencap -p" -> {
+                        commands += "exec:screencap -p"
+                        send(OKAY, remote, local)
+                        writeChunks(remote, local, png)
+                        send(CLSE, remote, local)
+                    }
+                    service == "sync:" -> { send(OKAY, remote, local); sync(remote, local) }
+                    else -> send(CLSE, 0, local)
+                }
+            }
+        }
+
+        private fun writeChunks(remote: Int, local: Int, data: ByteArray) {
+            var off = 0
+            while (off < data.size) {
+                val n = minOf(maxData, data.size - off)
+                send(WRTE, remote, local, data.copyOfRange(off, off + n))
+                off += n
+                while (true) { val r = read(); if (r.cmd == OKAY && r.a1 == remote) break }
+            }
+        }
+
+        private fun sync(remote: Int, local: Int) {
+            val buf = ByteArrayOutputStream()
+            var pos = 0
+            fun need(n: Int): ByteArray {
+                while (buf.size() - pos < n) {
+                    val m = read()
+                    if (m.cmd == WRTE && m.a1 == remote) {
+                        check(m.data.size <= maxData) { "el cliente no respetó maxdata" }
+                        buf.write(m.data); send(OKAY, remote, local)
+                    }
+                }
+                return buf.toByteArray().copyOfRange(pos, pos + n).also { pos += n }
+            }
+            var path = ""
+            val content = ByteArrayOutputStream()
+            while (true) {
+                val h = need(8)
+                val id = String(h, 0, 4)
+                val n = le(h, 4)
+                when (id) {
+                    "SEND" -> path = String(need(n)).substringBefore(',')
+                    "DATA" -> { check(n <= 64 * 1024); content.write(need(n)) }
+                    "DONE" -> {
+                        files[path] = content.toByteArray()
+                        events += "archivo:$path"
+                        writeChunks(remote, local, "OKAY".toByteArray() + ByteArray(4))
+                        content.reset()
+                    }
+                    "QUIT" -> { send(CLSE, remote, local); return }
+                    else -> error("orden de sync desconocida $id")
+                }
+            }
+        }
+
+        private fun verify(token: ByteArray, sig: ByteArray): Boolean = authorized.any { n ->
+            val key = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(n, BigInteger.valueOf(65537)))
+            val digestInfo = byteArrayOf(0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14)
+            runCatching { Signature.getInstance("NONEwithRSA").run { initVerify(key); update(digestInfo + token); verify(sig) } }.getOrDefault(false)
+        }
+    }
+
+    /** Del formato de adbd (Base64 de la estructura mincrypt) al módulo RSA. */
+    fun modulusOf(line: String): BigInteger {
+        val struct = Base64.getDecoder().decode(line.substringBefore(' '))
+        check(struct.size == 524)
+        val words = (0..3).fold(0) { acc, k -> acc or ((struct[k].toInt() and 0xFF) shl (8 * k)) }
+        check(words == 64)
+        val nLe = struct.copyOfRange(8, 8 + 256)
+        return BigInteger(1, nLe.reversedArray())
+    }
+
+    // ---------- El TV falso ----------
+
+    private fun tokens(cmd: String): List<String> {
+        val out = mutableListOf<String>()
+        val cur = StringBuilder()
+        var i = 0
+        var inToken = false
+        while (i < cmd.length) {
+            val c = cmd[i]
+            when {
+                c == '\'' -> { inToken = true; val j = cmd.indexOf('\'', i + 1); cur.append(cmd, i + 1, j); i = j }
+                c == '\\' && i + 1 < cmd.length -> { inToken = true; cur.append(cmd[i + 1]); i++ }
+                c == ' ' -> { if (inToken) { out += cur.toString(); cur.clear(); inToken = false } }
+                else -> { inToken = true; cur.append(c) }
+            }
+            i++
+        }
+        if (inToken) out += cur.toString()
+        return out
+    }
+
+    @Synchronized
+    fun shell(cmd: String): Pair<String, Int> {
+        commands += cmd
+        val a = tokens(cmd)
+        fun pmList(filter: (String, Boolean) -> Boolean, needle: String?) =
+            system.filter { (p, e) -> filter(p, e) && (needle == null || needle in p) }.keys.joinToString("") { "package:$it\n" }
+        return when {
+            a == listOf("getprop") -> "[ro.product.manufacturer]: [Ugoos]\n[ro.product.model]: [SK1]\n[ro.build.version.release]: [11]\n[ro.build.version.sdk]: [30]\n[ro.product.device]: [sk1]\n" to 0
+            a == listOf("echo", "ok") -> "ok\n" to 0
+            a.take(2) == listOf("input", "keyevent") -> "" to 0
+            a.take(2) == listOf("input", "text") -> "" to 0
+            a.take(4) == listOf("pm", "list", "packages", "-3") -> userApps.joinToString("") { "package:$it versionCode:${it.length}\n" } to 0
+            a.take(4) == listOf("pm", "list", "packages", "-s") -> pmList({ _, _ -> true }, null) to 0
+            a.take(4) == listOf("pm", "list", "packages", "-d") -> pmList({ _, e -> !e }, a.getOrNull(4)) to 0
+            a.take(4) == listOf("pm", "list", "packages", "-e") -> pmList({ _, e -> e }, a.getOrNull(4)) to 0
+            a.take(2) == listOf("pm", "disable-user") -> change(a.last(), false)
+            a.take(2) == listOf("pm", "enable") -> change(a.last(), true)
+            a.take(2) == listOf("pm", "uninstall") -> if (userApps.remove(a.last())) "Success\n" to 0 else "Failure [DELETE_FAILED_INTERNAL_ERROR]\n" to 1
+            a.take(3) == listOf("pm", "install", "-r") -> if (files.containsKey(a.last())) { userApps += "com.ejemplo.instalada"; "Success\n" to 0 } else "Failure [INSTALL_FAILED_INVALID_URI]\n" to 1
+            a.take(2) == listOf("rm", "-f") -> { files.remove(a.last()); "" to 0 }
+            a.firstOrNull() == "monkey" -> "Events injected: 1\n" to 0
+            a.take(2) == listOf("am", "force-stop") -> "" to 0
+            a.take(2) == listOf("dumpsys", "package") -> "Packages:\n  Package [${a.last()}]\n    versionCode=123 minSdk=21 targetSdk=30\n    versionName=8.1.0\n    User 0: ceDataInode=1 installed=true hidden=false suspended=false stopped=false notLaunched=false enabled=0\n" to 0
+            a == listOf("uptime") -> " 10:00:00 up 3 days,  2:01,  0 users,  load average: 0.10, 0.20, 0.30\n" to 0
+            a == listOf("df", "-h") -> "Filesystem Size Used Avail Use% Mounted on\n/dev/block/dm-5 25G 9.1G 16G 37% /data\n" to 0
+            a == listOf("reboot") -> "" to 0
+            else -> "/system/bin/sh: ${a.firstOrNull()}: not found\n" to 127
+        }
+    }
+
+    private fun change(pkg: String, to: Boolean): Pair<String, Int> {
+        if (pkg !in system) return "Error: Unknown package: $pkg\n" to 0
+        system[pkg] = to
+        return "Package $pkg new state: ${if (to) "enabled" else "disabled-user"}\n" to 0
+    }
+
+    companion object {
+        const val CNXN = 0x4e584e43
+        const val OPEN = 0x4e45504f
+        const val OKAY = 0x59414b4f
+        const val CLSE = 0x45534c43
+        const val WRTE = 0x45545257
+        const val AUTH = 0x48545541
+    }
+}

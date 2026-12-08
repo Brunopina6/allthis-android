@@ -142,6 +142,10 @@ data class AppData(
     val finderCheckedAt: Long = 0,
     /** Asistente: servidor propio compatible con OpenAI (apagado hasta que la persona lo configura). */
     val aiServer: AiServer = AiServer(),
+    /** Device Tools: TV y TV Box guardados (alias, IP privada y puerto). Las claves ADB viven solo en el Llavero. */
+    val tvDevices: List<com.allthis.ios.adb.TvDevice> = emptyList(),
+    /** Device Tools: historial de la optimización reversible de cada equipo (para poder restaurar). */
+    val tvHistory: List<com.allthis.ios.adb.TvHistory> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

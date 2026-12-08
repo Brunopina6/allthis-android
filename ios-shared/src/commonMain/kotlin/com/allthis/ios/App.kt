@@ -141,6 +141,7 @@ sealed interface Screen {
     data object Garage : Screen
     data class Vehicle(val id: String) : Screen
     data object CleanThis : Screen
+    data object DeviceTools : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -173,6 +174,8 @@ object IosAvailability {
         "tools.cyberlab" to Screen.CyberLab,
         // En iPhone, CleanThis: solo los archivos de AllThis (iOS no deja tocar los de otras apps; la pantalla lo explica).
         "tools.cleandroid" to Screen.CleanThis,
+        // Device Tools: cliente ADB propio por TCP (depuración por red, puerto 5555) con la clave en el Llavero.
+        "tools.device" to Screen.DeviceTools,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
         // Secciones con pantalla propia (sus registros antiguos siguen a un toque desde ella).
         // El diario abre su línea temporal («un día como hoy»); Documentos tiene archivo, OCR y bóveda.
@@ -182,7 +185,6 @@ object IosAvailability {
 
     val impossible: Map<String, String> = mapOf(
         "finance.bank" to "iOS no deja a las apps leer las notificaciones de otras apps (los avisos del banco).",
-        "tools.device" to "Necesita reescribir la conexión ADB para iPhone; se estudiará más adelante.",
     )
 
     fun areaHasReady(areaId: String) = NodeTree.children(areaId).any { it.id in ready }
@@ -314,6 +316,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(data, store, back)
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
                         Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)
+                        Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
                         Screen.Search -> com.allthis.ios.ui.SearchScreen(data, go, back)

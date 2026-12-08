@@ -1,0 +1,422 @@
+package com.allthis.ios.adb
+
+import com.allthis.ios.data.Digests
+import com.allthis.ios.data.FileIo
+import com.allthis.ios.data.NetProbe
+import com.allthis.ios.data.Store
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlin.random.Random
+
+internal enum class DevTab(val label: String) {
+    Remote("Mando"), Apps("Apps"), Capture("Captura"), Optimize("Optimizar"), Console("Consola"), Files("Archivos"),
+}
+
+internal enum class LinkState(val label: String) {
+    Disconnected("Desconectado"), Connecting("Conectando"), WaitingApproval("Esperando «Permitir» en el TV"), Connected("Conectado"), Error("Sin conexión"),
+}
+
+internal data class AppRow(val pkg: String, val versionCode: Long?, val user: Boolean, val versionName: String? = null)
+
+internal data class InvRow(val pkg: String, val enabled: Boolean, val c: Classification)
+
+/** Un TV encontrado por Bonjour. [tls] = solo anuncia «Depuración inalámbrica» con emparejamiento (no compatible). */
+internal data class Discovered(val name: String, val endpoint: LanEndpoint?, val tls: Boolean)
+
+/** APK elegido en Archivos, comprobado en el iPhone antes de pedir confirmación. */
+internal class ApkChoice(val name: String, val bytes: ByteArray, val sha256: String)
+
+internal data class Transfer(val name: String, val total: Long, val sent: Long, val done: Boolean = false, val error: String? = null)
+
+/** Acciones que piden confirmación expresa antes de ejecutarse. */
+internal sealed interface Confirm {
+    data class ForceStop(val pkg: String) : Confirm
+    data class Uninstall(val pkg: String) : Confirm
+    data class Install(val apk: ApkChoice) : Confirm
+    data object Reboot : Confirm
+    data class ApplyPlan(val plan: DebloatPlan) : Confirm
+    data class Restore(val packages: List<String>) : Confirm
+    data class Forget(val device: TvDevice) : Confirm
+    data class Revoke(val device: TvDevice) : Confirm
+}
+
+internal data class DevState(
+    val activeId: String? = null,
+    val link: LinkState = LinkState.Disconnected,
+    val linkMessage: String? = null,
+    val fingerprint: String? = null,
+    val info: DeviceInfo? = null,
+    val tab: DevTab = DevTab.Remote,
+    val busy: String? = null,
+    val message: String? = null,
+    val confirm: Confirm? = null,
+    val discovering: Boolean = false,
+    val discovered: List<Discovered> = emptyList(),
+    val discoverError: String? = null,
+    // Apps
+    val apps: List<AppRow>? = null,
+    val userPackages: Set<String> = emptySet(),
+    val appQuery: String = "",
+    // Captura
+    val screenshot: ByteArray? = null,
+    // Optimización
+    val inventory: List<InvRow>? = null,
+    val selected: Set<String> = emptySet(),
+    val plan: DebloatPlan? = null,
+    // Consola
+    val console: Pair<DiagCommand, String>? = null,
+    // Archivos
+    val transfer: Transfer? = null,
+) {
+    val connected: Boolean get() = link == LinkState.Connected
+    val visibleApps: List<AppRow> get() = apps.orEmpty().filter { appQuery.isBlank() || it.pkg.contains(appQuery.trim(), ignoreCase = true) }.sortedBy { it.pkg }
+}
+
+/**
+ * Device Tools en el iPhone: administra por ADB un TV o TV Box de TU red local, tras la autorización en su pantalla.
+ * Nada se simula: si algo falla, el estado lo dice. Nunca se registran claves, salidas ni IP completas.
+ */
+internal class DeviceToolsController(
+    private val store: Store,
+    private val scope: CoroutineScope,
+    private val clock: () -> Long = { Store.now() },
+) {
+    private val _state = MutableStateFlow(DevState())
+    val state: StateFlow<DevState> = _state.asStateFlow()
+    private var client: AdbClient? = null
+    private var job: Job? = null
+    private val ops = SupervisorJob()
+    private var stopBrowse: (() -> Unit)? = null
+    private val catalog: DebloatCatalog = DebloatCatalog.builtIn
+
+    val devices: List<TvDevice> get() = store.data.value.tvDevices
+    private val history: List<TvHistory> get() = store.data.value.tvHistory
+    fun historyOf(id: String): List<TvHistory> = history.filter { it.deviceId == id }
+    fun pendingRestore(id: String): List<String> = DebloatPlanner.pendingRestore(historyOf(id))
+
+    fun consumeMessage() = _state.update { it.copy(message = null) }
+    fun dismissConfirm() = _state.update { it.copy(confirm = null) }
+    private fun say(m: String) = _state.update { it.copy(message = m) }
+
+    fun setTab(t: DevTab) {
+        _state.update { it.copy(tab = t) }
+        when (t) {
+            DevTab.Apps -> if (_state.value.apps == null) loadApps()
+            DevTab.Optimize -> if (_state.value.inventory == null) loadInventory()
+            else -> Unit
+        }
+    }
+
+    // ---------- Equipos ----------
+
+    /** @return el problema o null si se guardó. */
+    fun addDevice(alias: String, address: String): String? {
+        val ep = when (val r = LanAddress.parse(address)) {
+            is LanAddress.Result.Error -> return r.reason
+            is LanAddress.Result.Ok -> r.endpoint
+        }
+        if (devices.any { it.host == ep.host && it.port == ep.port }) return "Ese equipo ya está guardado"
+        val id = (1..16).map { "abcdefghijklmnopqrstuvwxyz0123456789"[Random.nextInt(36)] }.joinToString("")
+        val clean = alias.map { if (it.isISOControl()) ' ' else it }.joinToString("").trim().take(40).ifBlank { "TV" }
+        store.update { d -> d.copy(tvDevices = d.tvDevices + TvDevice(id, clean, ep.host, ep.port)) }
+        return null
+    }
+
+    fun askForget(d: TvDevice) = _state.update { it.copy(confirm = Confirm.Forget(d)) }
+    fun askRevoke(d: TvDevice) = _state.update { it.copy(confirm = Confirm.Revoke(d)) }
+
+    private fun revoke(d: TvDevice) {
+        if (_state.value.activeId == d.id) disconnect()
+        AdbKeyStore.delete(d.id)
+        store.update { data -> data.copy(tvDevices = data.tvDevices.map { if (it.id == d.id) it.copy(authorized = false) else it }) }
+        say("Clave borrada del Llavero. Ese TV ya no reconoce al iPhone; si vuelves a conectar, pedirá permiso otra vez. En el TV puedes quitar también la autorización: Opciones de desarrollador › Revocar autorizaciones de depuración.")
+    }
+
+    private fun forget(d: TvDevice) {
+        if (_state.value.activeId == d.id) disconnect()
+        AdbKeyStore.delete(d.id)
+        store.update { data -> data.copy(tvDevices = data.tvDevices.filterNot { it.id == d.id }) }
+        say("Equipo olvidado y su clave borrada del Llavero.")
+    }
+
+    // ---------- Descubrimiento (Bonjour) ----------
+
+    fun toggleDiscovery() {
+        if (_state.value.discovering) { stopDiscovery(); return }
+        _state.update { it.copy(discovering = true, discovered = emptyList(), discoverError = null) }
+        stopBrowse = NetProbe.browse(listOf("_adb._tcp", "_adb-tls-connect._tcp"), onFound = { svc ->
+            val tls = svc.type.contains("tls")
+            val host = svc.host ?: return@browse
+            NetProbe.resolve(host) { ips, _ ->
+                val ep = ips.orEmpty().firstNotNullOfOrNull { ip -> LanAddress.fromDiscovered(ip, if (tls) LanAddress.defaultPort else (svc.port ?: LanAddress.defaultPort)) }
+                val item = Discovered(svc.name.take(60), ep, tls)
+                _state.update { st -> st.copy(discovered = (st.discovered.filterNot { it.name == item.name && it.tls == tls } + item).take(20)) }
+            }
+        }, onError = { e -> _state.update { it.copy(discoverError = e, discovering = false) } })
+        scope.launch { kotlinx.coroutines.delay(20_000); if (_state.value.discovering) stopDiscovery() }
+    }
+
+    fun stopDiscovery() {
+        stopBrowse?.invoke(); stopBrowse = null
+        _state.update { it.copy(discovering = false) }
+    }
+
+    // ---------- Conexión ----------
+
+    fun connect(d: TvDevice) {
+        val ep = LanAddress.fromDiscovered(d.host, d.port) ?: return say("La dirección guardada no es válida")
+        disconnect()
+        _state.update {
+            DevState(activeId = d.id, link = LinkState.Connecting, discovered = it.discovered)
+        }
+        job = scope.launch {
+            try {
+                val pub = withContext(Dispatchers.Default) { AdbKeyStore.publicKey(d.id, create = true) }
+                    ?: throw AdbUnavailableException("No se pudo crear la clave en el Llavero del iPhone")
+                _state.update { it.copy(fingerprint = AdbKeyFormat.fingerprint(pub)) }
+                val c = AdbClient.connect(ep.host, ep.port, KeychainSigner(d.id)) { _state.update { it.copy(link = LinkState.WaitingApproval) } }
+                client = c
+                val props = AdbParsers.getprop(c.shell(AdbCommands.getprop()).output)
+                val info = DeviceInfo.fromProps(props.ifEmpty { c.props })
+                store.update { data ->
+                    data.copy(tvDevices = data.tvDevices.map {
+                        if (it.id == d.id) it.copy(manufacturer = info.manufacturer, model = info.model, androidVersion = info.androidVersion, lastConnected = clock(), authorized = true) else it
+                    })
+                }
+                _state.update { it.copy(link = LinkState.Connected, info = info, linkMessage = null) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdbUnavailableException) {
+                client?.close(); client = null
+                _state.update { it.copy(link = LinkState.Error, linkMessage = e.message) }
+            } catch (e: Exception) {
+                client?.close(); client = null
+                _state.update { it.copy(link = LinkState.Error, linkMessage = "No se pudo conectar") }
+            }
+        }
+    }
+
+    fun disconnect() {
+        job?.cancel(); job = null
+        ops.cancelChildren()
+        client?.close(); client = null
+        _state.update { it.copy(link = LinkState.Disconnected, activeId = null, busy = null, linkMessage = null) }
+    }
+
+    /** Ejecuta algo con la conexión; si cae, lo dice y ofrece reconectar. */
+    private fun withAdb(busy: String?, block: suspend (AdbClient) -> Unit) {
+        val c = client ?: return say("Conecta primero un equipo")
+        if (job?.isActive == true && !_state.value.connected) return say("Espera a que termine la conexión")
+        // Las órdenes van en fila (p. ej. varias pulsaciones seguidas del mando): cada una espera a la anterior.
+        val previous = job
+        job = scope.launch(ops) {
+            previous?.join()
+            if (client !== c) return@launch
+            if (busy != null) _state.update { it.copy(busy = busy) }
+            try { block(c) }
+            catch (e: CancellationException) { throw e }
+            catch (e: AdbUnavailableException) { client = null; _state.update { it.copy(link = LinkState.Error, linkMessage = e.message) } }
+            catch (e: IllegalArgumentException) { say(e.message ?: "Dato no válido") }
+            finally { if (busy != null) _state.update { it.copy(busy = null) } }
+        }
+    }
+
+    /** Cancela la operación en curso y las que esperaban en la fila. */
+    fun cancelBusy() {
+        ops.cancelChildren()
+        _state.update { it.copy(busy = null) }
+        say("Cancelado")
+    }
+
+    // ---------- Mando ----------
+
+    fun key(k: TvKey) = withAdb(null) { c -> c.shell(AdbCommands.keyEvent(k)) }
+
+    /** @return el problema del texto o null si se envió. */
+    fun sendText(text: String): String? {
+        TextInput.problem(text)?.let { return it }
+        withAdb("Enviando texto") { c -> c.shell(AdbCommands.inputText(text)) }
+        return null
+    }
+
+    // ---------- Aplicaciones ----------
+
+    fun setAppQuery(q: String) = _state.update { it.copy(appQuery = q.take(60)) }
+
+    fun loadApps() = withAdb("Leyendo aplicaciones") { c ->
+        var r = c.shell(AdbCommands.listPackages(PackageScope.User))
+        if (!r.ok) r = c.shell(AdbCommands.listPackages(PackageScope.User, withVersions = false)) // Android antiguo
+        val user = AdbParsers.packages(r.output)
+        _state.update { st -> st.copy(userPackages = user.map { it.name }.toSet(), apps = user.map { AppRow(it.name, it.versionCode, true) }) }
+    }
+
+    /** Versión visible de una app (`dumpsys package`). */
+    fun details(pkg: String) = withAdb("Leyendo la versión") { c ->
+        val d = AdbParsers.packageDetails(c.shell(AdbCommands.dumpsysPackage(pkg)).output)
+        _state.update { st -> st.copy(apps = st.apps?.map { if (it.pkg == pkg) it.copy(versionName = d.versionName ?: "No disponible", versionCode = d.versionCode ?: it.versionCode) else it }) }
+    }
+
+    fun openApp(pkg: String) = withAdb("Abriendo") { c ->
+        val r = c.shell(AdbCommands.launch(pkg, leanback = true))
+        if (!r.ok || r.output.contains("No activities found")) {
+            val r2 = c.shell(AdbCommands.launch(pkg, leanback = false))
+            if (!r2.ok || r2.output.contains("No activities found")) say("Esa app no tiene pantalla de inicio que abrir")
+        }
+    }
+
+    fun askForceStop(pkg: String) { if (PackageName.isValid(pkg)) _state.update { it.copy(confirm = Confirm.ForceStop(pkg)) } }
+
+    fun askUninstall(pkg: String) {
+        if (!UserAppGuard.canUninstall(pkg, _state.value.userPackages)) return say("Solo se pueden desinstalar apps de usuario")
+        _state.update { it.copy(confirm = Confirm.Uninstall(pkg)) }
+    }
+
+    // ---------- Captura ----------
+
+    fun capture() = withAdb("Capturando la pantalla del TV") { c ->
+        val png = c.exec(AdbCommands.screencap())
+        if (!ScreenCheck.isPng(png)) say("El TV no devolvió una imagen") else _state.update { it.copy(screenshot = png) }
+    }
+
+    fun shareCapture() {
+        val png = _state.value.screenshot ?: return
+        FileIo.shareBytes(png, "Captura-TV-${clock()}.png")
+    }
+
+    fun askReboot() = _state.update { it.copy(confirm = Confirm.Reboot) }
+
+    // ---------- Optimización reversible ----------
+
+    fun loadInventory() = withAdb("Leyendo paquetes del sistema") { c ->
+        val classifier = DebloatClassifier(catalog)
+        val system = AdbParsers.packages(c.shell(AdbCommands.listPackages(PackageScope.System, withVersions = false)).output)
+        val disabled = AdbParsers.packages(c.shell(DiagCommand.PmDisabled.command).output).map { it.name }.toSet()
+        val rows = system.map { InvRow(it.name, it.name !in disabled, classifier.classify(it.name)) }
+            .sortedWith(compareBy<InvRow>({ if (it.c.klass == DebloatClass.Candidate) -1 else it.c.klass.ordinal }, { it.pkg }))
+        _state.update { it.copy(inventory = rows, selected = emptySet(), plan = null) }
+    }
+
+    fun toggleSelected(pkg: String) {
+        val row = _state.value.inventory?.firstOrNull { it.pkg == pkg } ?: return
+        if (row.c.klass != DebloatClass.Candidate || !row.enabled) return // desconocido/protegido: nunca seleccionable
+        _state.update { it.copy(selected = if (pkg in it.selected) it.selected - pkg else it.selected + pkg, plan = null) }
+    }
+
+    fun makePlan() {
+        val s = _state.value
+        val inv = s.inventory ?: return
+        _state.update { it.copy(plan = DebloatPlanner.plan(s.selected, DebloatClassifier(catalog), inv.associate { r -> r.pkg to r.enabled })) }
+    }
+
+    fun askApplyPlan() { _state.value.plan?.takeIf { it.steps.isNotEmpty() }?.let { p -> _state.update { it.copy(confirm = Confirm.ApplyPlan(p)) } } }
+    fun askRestore(packages: List<String>) { if (packages.isNotEmpty()) _state.update { it.copy(confirm = Confirm.Restore(packages)) } }
+
+    private suspend fun refreshInventoryQuietly(c: AdbClient) {
+        if (_state.value.inventory == null) return
+        val disabled = runCatching { AdbParsers.packages(c.shell(DiagCommand.PmDisabled.command).output).map { it.name }.toSet() }.getOrNull() ?: return
+        _state.update { st -> st.copy(inventory = st.inventory?.map { r -> r.copy(enabled = r.pkg !in disabled) }) }
+    }
+
+    // ---------- Consola (solo lectura) ----------
+
+    fun runDiag(d: DiagCommand) = withAdb("Ejecutando ${d.argv.joinToString(" ")}") { c ->
+        val r = c.shell(d.command)
+        _state.update { it.copy(console = d to r.output.ifBlank { "(sin salida, código ${r.exitCode})" }) }
+    }
+
+    // ---------- Archivos e instalación ----------
+
+    /** Envía a /sdcard/Download del TV un archivo elegido en Archivos del iPhone. */
+    fun sendFile(path: String) {
+        val bytes = FileIo.readBytes(path) ?: return say("No se pudo leer el archivo")
+        if (bytes.size > maxTransfer) return say("Archivo demasiado grande (máximo ${maxTransfer / (1024 * 1024)} MB)")
+        val target = RemotePath.downloadTarget(path.substringAfterLast('/'))
+        withAdb("Enviando al TV") { c ->
+            _state.update { it.copy(transfer = Transfer(target.substringAfterLast('/'), bytes.size.toLong(), 0)) }
+            val err = c.push(bytes, target, (clock() / 1000).toInt()) { n -> _state.update { st -> st.copy(transfer = st.transfer?.copy(sent = n)) } }
+            _state.update { st -> st.copy(transfer = st.transfer?.copy(done = err == null, error = err)) }
+        }
+    }
+
+    /** Comprueba en el iPhone que es un APK (ZIP) y pide confirmación con su huella antes de instalar. */
+    fun prepareInstall(path: String) {
+        val name = path.substringAfterLast('/')
+        val bytes = FileIo.readBytes(path) ?: return say("No se pudo leer el archivo")
+        if (!name.lowercase().endsWith(".apk") || bytes.size < 4 || bytes[0] != 0x50.toByte() || bytes[1] != 0x4B.toByte()) return say("No es un APK válido")
+        if (bytes.size > maxTransfer) return say("APK demasiado grande (máximo ${maxTransfer / (1024 * 1024)} MB)")
+        _state.update { it.copy(confirm = Confirm.Install(ApkChoice(name, bytes, Digests.sha256(bytes)))) }
+    }
+
+    // ---------- Confirmaciones ----------
+
+    fun confirm() {
+        val c = _state.value.confirm ?: return
+        _state.update { it.copy(confirm = null) }
+        when (c) {
+            is Confirm.Forget -> forget(c.device)
+            is Confirm.Revoke -> revoke(c.device)
+            is Confirm.ForceStop -> withAdb("Deteniendo") { a ->
+                val r = a.shell(AdbCommands.forceStop(c.pkg)); say(if (r.ok) "App detenida" else "El TV no pudo detenerla")
+            }
+            is Confirm.Uninstall -> withAdb("Desinstalando") { a ->
+                if (!UserAppGuard.canUninstall(c.pkg, _state.value.userPackages)) return@withAdb say("Solo se pueden desinstalar apps de usuario")
+                val r = a.shell(AdbCommands.uninstallUserApp(c.pkg))
+                val ok = r.ok && r.output.contains("Success")
+                say(if (ok) "App desinstalada" else "El TV no la desinstaló")
+                if (ok) _state.update { it.copy(apps = it.apps?.filterNot { a2 -> a2.pkg == c.pkg }, userPackages = it.userPackages - c.pkg) }
+            }
+            is Confirm.Install -> withAdb("Instalando en el TV") { a ->
+                _state.update { it.copy(transfer = Transfer(c.apk.name, c.apk.bytes.size.toLong(), 0)) }
+                val err = a.push(c.apk.bytes, RemotePath.installTemp, (clock() / 1000).toInt()) { n -> _state.update { st -> st.copy(transfer = st.transfer?.copy(sent = n)) } }
+                if (err != null) {
+                    _state.update { st -> st.copy(transfer = st.transfer?.copy(error = err)) }
+                    return@withAdb say("El TV no aceptó el archivo: $err")
+                }
+                val r = try { a.shell(AdbCommands.installPushed()) } finally { runCatching { a.shell(AdbCommands.removePushed()) } }
+                val ok = r.output.contains("Success")
+                _state.update { st -> st.copy(transfer = st.transfer?.copy(done = ok, error = if (ok) null else "Instalación rechazada")) }
+                say(if (ok) "APK instalado" else "El TV rechazó la instalación: ${r.output.trim().take(160)}")
+                if (ok) _state.update { it.copy(apps = null) }
+            }
+            Confirm.Reboot -> withAdb("Reiniciando") { a ->
+                runCatching { a.shell(AdbCommands.reboot()) }
+                a.close(); client = null
+                _state.update { it.copy(link = LinkState.Error, linkMessage = "El TV se está reiniciando. Vuelve a conectar en un minuto.") }
+            }
+            is Confirm.ApplyPlan -> withAdb("Aplicando el plan") { a ->
+                val id = _state.value.activeId ?: return@withAdb
+                val report = DebloatRunner(a, id, clock).apply(c.plan)
+                store.update { it.copy(tvHistory = it.tvHistory + report.entries) }
+                _state.update { it.copy(plan = null, selected = emptySet()) }
+                say(report.error ?: "Hecho: ${report.done} desactivadas. Se pueden restaurar desde el historial.")
+                refreshInventoryQuietly(a)
+            }
+            is Confirm.Restore -> withAdb("Restaurando") { a ->
+                val id = _state.value.activeId ?: return@withAdb
+                val report = DebloatRunner(a, id, clock).restore(c.packages)
+                store.update { it.copy(tvHistory = it.tvHistory + report.entries) }
+                say(report.error ?: "Restauradas ${report.done}")
+                refreshInventoryQuietly(a)
+            }
+        }
+    }
+
+    fun close() {
+        stopDiscovery()
+        disconnect()
+    }
+
+    companion object {
+        const val maxTransfer = 300 * 1024 * 1024
+    }
+}
