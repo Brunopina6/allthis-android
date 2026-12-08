@@ -416,6 +416,8 @@ class Store(private val fileName: String = FILE) {
         val docs = r.data.docs.filter { Docs.isLink(it) || it.path in savedPaths }
         val added = mergeIn(r.data.copy(files = saved, events = events, docs = docs))
         if (data.value.weeklyHours == 40.0 && r.data.weeklyHours != 40.0) update { it.copy(weeklyHours = r.data.weeklyHours) }
+        // Precio por km de los trayectos: el de Android solo si aquí aún no hay uno.
+        if (data.value.drivePriceMilli == null && r.data.drivePriceMilli != null) update { it.copy(drivePriceMilli = r.data.drivePriceMilli) }
         // Ajustes de Android: solo los que aquí siguen como vienen de fábrica.
         var prefs = 0
         r.prefs?.let { p -> if (AndroidPrefs.apply(data.value, p).second > 0) update { d -> AndroidPrefs.apply(d, p).also { prefs = it.second }.first } }
@@ -441,7 +443,8 @@ class Store(private val fileName: String = FILE) {
                 movements = merge(d.movements, other.movements) { it.id },
                 events = merge(d.events, other.events) { it.id },
                 shopping = merge(d.shopping, other.shopping) { it.id },
-                records = merge(d.records, other.records) { it.id },
+                // Trayectos y aparcamientos traídos de Android con el fallo de las importaciones anteriores: se cambian por los buenos.
+                records = merge(GarageImportFix.repair(d.records, other.records), other.records) { it.id },
                 clock = merge(d.clock, other.clock) { it.id },
                 playlists = merge(d.playlists, other.playlists) { it.id },
                 qr = merge(d.qr, other.qr) { it.id },

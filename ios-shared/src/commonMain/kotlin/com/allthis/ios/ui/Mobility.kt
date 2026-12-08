@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.ui.draw.clip
 import com.allthis.core.designsystem.component.SwitchRow
 import com.allthis.core.designsystem.component.pressable
@@ -89,7 +90,13 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var showMap by remember { mutableStateOf(false) }
     /** Si la búsqueda es alrededor de un punto elegido en el mapa (y no de dónde estás). */
     var picked by remember { mutableStateOf(false) }
-    fun pickAt(p: LatLon) = Snapshot.withMutableSnapshot { center = p; picked = true; text = ""; locMsg = null }
+    // Revisión del garaje (8-dic): como Android, «Solo abiertas ahora», filtro por marca y buscar desde casa.
+    var openOnly by remember { mutableStateOf(false) }
+    var brand by remember { mutableStateOf<String?>(null) }
+    var moreFilters by remember { mutableStateOf(false) }
+    var fromHome by remember { mutableStateOf(false) }
+    val home = com.allthis.ios.data.Places.home(data.places)
+    fun pickAt(p: LatLon) = Snapshot.withMutableSnapshot { center = p; picked = true; fromHome = false; text = ""; locMsg = null }
     fun download() {
         status = "Descargando precios oficiales del Ministerio…"
         Net.get(Fuel.URL) { t1 ->
@@ -111,8 +118,16 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(if (center == null || picked) "Cerca de mí" else "Actualizar ubicación", {
                         locMsg = "Buscando dónde estás…"
-                        Location.current { p, err -> Snapshot.withMutableSnapshot { if (p != null) { center = p; picked = false; MobilityCache.here = p; locMsg = null; text = "" } else locMsg = err } }
+                        Location.current { p, err -> Snapshot.withMutableSnapshot { if (p != null) { center = p; picked = false; fromHome = false; MobilityCache.here = p; locMsg = null; text = "" } else locMsg = err } }
                     }, Modifier.weight(1f).testTag("cerca"), icon = AllThisIcons.Refresh)
+                    if (home != null) SubtleButton("Desde casa", {
+                        Snapshot.withMutableSnapshot { center = LatLon(home.lat, home.lon); picked = true; fromHome = true; text = ""; locMsg = null }
+                    }, Modifier.testTag("desde-casa"), icon = AllThisIcons.Home)
+                    // «Más filtros» en la misma fila (no empuja la lista hacia abajo); resaltado si hay alguno activo.
+                    IconButton({ moreFilters = !moreFilters }, Modifier.testTag("mas-filtros")) {
+                        Icon(AllThisIcons.Tune, if (moreFilters) "Menos filtros" else "Más filtros",
+                            tint = if (openOnly || brand != null || moreFilters) AllThisColors.SageDeep else AllThisColors.InkMuted)
+                    }
                 }
             }
             // Fila fija: lo que cambia al pulsar se recompone dentro, sin rehacer la lista.
@@ -120,12 +135,32 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 Column {
                     locMsg?.let { Text(it, color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall) }
                     val c = center
-                    if (picked && text.isBlank() && c != null) OriginText(c)
+                    if (picked && text.isBlank() && c != null) {
+                        if (fromHome && home != null) Text("Buscando alrededor de «${home.name}».", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.testTag("origen-casa"))
+                        else OriginText(c)
+                    }
                 }
             }
             item { AllThisTextField(text, { text = it }, "O busca municipio, código postal o marca", Modifier.fillMaxWidth().testTag("buscar-gasolinera"), leading = AllThisIcons.Search) }
             if (center != null && text.isBlank()) item { ChoiceChips(listOf(5, 10, 25, 50), radius, { "$it km" }, { store.setFuelPrefs(radiusKm = it) }, Modifier.testTag("radio-gasolineras")) }
             item { ChoiceChips(Fuel.Sort.entries.toList(), sort, { it.label }, { sort = it }) }
+            if (moreFilters) item(key = "mas-filtros") {
+                Column {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("panel-mas-filtros")) {
+                        SwitchRow("Solo abiertas ahora", openOnly, { openOnly = it }, Modifier.testTag("solo-abiertas"),
+                            subtitle = "Según el horario que publica el Ministerio (si no se entiende, se muestra)")
+                        val s0 = snap
+                        val near = if (s0 == null || (center == null && text.isBlank())) emptyList()
+                            else Fuel.search(s0.stations, product, center, radius.toDouble(), text, Fuel.Sort.PRICE, null)
+                        val brands = Fuel.brands(near)
+                        if (brands.isNotEmpty() || brand != null) {
+                            Text("Marca", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                            ChoiceChips(listOf<String?>(null) + (brands + listOfNotNull(brand)).distinct(), brand, { it ?: "Todas" }, { brand = it }, Modifier.testTag("filtro-marca"))
+                        }
+                    }
+                }
+            }
             item(key = "solo-favoritas") {
                 SwitchRow("Solo mis favoritas", onlyFavs, { store.setFuelOnlyFavs(it) }, Modifier.testTag("solo-favoritas"),
                     subtitle = if (favIds.isEmpty()) "Marca gasolineras con la estrella para verlas aquí" else "Estén donde estén, con el precio de hoy")
@@ -152,7 +187,7 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
             } else {
                 val results = if (onlyFavs) Fuel.onlyFavs(s.stations, favIds, product, center, sort, Format.nowLocal())
                     else if (center == null && text.isBlank()) emptyList()
-                    else Fuel.search(s.stations, product, center, radius.toDouble(), text, sort, Format.nowLocal())
+                    else Fuel.search(s.stations, product, center, radius.toDouble(), text, sort, Format.nowLocal(), openOnly, brand)
                 item { Text("Precios del ${s.date.ifBlank { "Ministerio" }} · ${s.stations.size} gasolineras en España", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
                 val searching = onlyFavs || center != null || text.isNotBlank()
                 if (showMap) item(key = "mapa-gasolineras") {
@@ -256,15 +291,27 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Recarga eléctrica", onBack, icon = nodeStyle("garage.charge").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
+            item { Column {
                 PrimaryButton(if (center == null || picked) "Buscar cerca de mí" else "Actualizar ubicación", {
                     status = "Buscando dónde estás…"
                     Location.current { p, err ->
                         Snapshot.withMutableSnapshot { if (p != null) { if (p == center) status = null; center = p; picked = false; MobilityCache.here = p } else status = err }
                     }
                 }, Modifier.fillMaxWidth().testTag("cerca"), icon = AllThisIcons.Refresh)
+                // Revisión del garaje (8-dic): buscar alrededor de casa, como Android (sin pedir la ubicación).
+                val home = com.allthis.ios.data.Places.home(data.places)
+                if (home != null) SubtleButton("Desde casa", { Snapshot.withMutableSnapshot { center = LatLon(home.lat, home.lon); picked = true } },
+                    Modifier.testTag("desde-casa"), icon = AllThisIcons.Home)
+            } }
+            item(key = "estado-origen") {
+                val c = center
+                val home = com.allthis.ios.data.Places.home(data.places)
+                if (picked && c != null) {
+                    if (home != null && c == LatLon(home.lat, home.lon)) Text("Buscando alrededor de «${home.name}».", color = AllThisColors.InkSoft,
+                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("origen-casa"))
+                    else OriginText(c)
+                }
             }
-            item(key = "estado-origen") { val c = center; if (picked && c != null) OriginText(c) }
             item { ChoiceChips(ChargeFilters.radii, radius, { "$it km" }, { setFilter(filter.copy(radiusKm = it)) }, Modifier.testTag("radio-recarga")) }
             // Filtros (como en Android): se guardan y valen igual para la lista y para el mapa.
             item(key = "filtros") {

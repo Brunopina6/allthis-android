@@ -45,6 +45,13 @@ import com.allthis.ios.data.Badge
 import com.allthis.ios.data.Days
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.GarageCalc
+import com.allthis.ios.data.GarageMore
+import com.allthis.ios.data.ItvRules
+import com.allthis.ios.data.RecEntry
+import com.allthis.ios.data.VehicleKind
+import com.allthis.ios.data.addVehicleCost
+import com.allthis.ios.data.deleteVehicleCost
+import com.allthis.ios.data.itvPassed
 import com.allthis.ios.data.Maintenance
 import com.allthis.ios.data.Rec
 import com.allthis.ios.data.Store
@@ -63,7 +70,7 @@ private fun x10(v: Long): String = "${v / 10},${v % 10}"
 /** Lo más urgente de un vehículo: ITV, seguro, impuesto o un mantenimiento. */
 internal fun vehicleBadge(v: Rec, ms: List<Maintenance>, today: kotlinx.datetime.LocalDate): Badge? {
     val b = listOfNotNull(Days.dueBadge(v.date, today, "ITV", 30), Days.dueBadge(v.endDate, today, "Seguro", 30), Days.dueBadge(v.extra["tax"], today, "Impuesto", 30)) +
-        ms.filter { it.vehicleId == v.id }.mapNotNull { m -> GarageCalc.badge(m, v.number, today)?.let { Badge("${m.type}: ${it.text}", it.tone) } }
+        ms.filter { it.vehicleId == v.id }.mapNotNull { m -> GarageCalc.badge(m, v.number, today)?.let { Badge("${GarageMore.maintLabel(m.type)}: ${it.text}", it.tone) } }
     return b.minByOrNull { when (it.tone) { Tone.BAD -> 0; Tone.WARN -> 1; Tone.GOOD -> 2; Tone.INFO -> 3 } }
 }
 
@@ -112,6 +119,7 @@ fun GarageScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun VehicleForm(v: Rec?, store: Store, onSaved: (String) -> Unit) {
     var name by remember(v?.id) { mutableStateOf(v?.title.orEmpty()) }
@@ -127,15 +135,47 @@ private fun VehicleForm(v: Rec?, store: Store, onSaved: (String) -> Unit) {
     var taxCost by remember(v?.id) { mutableStateOf(v?.extra?.get("taxCents")?.toLongOrNull()?.let { Format.money(it).removeSuffix(" €") }.orEmpty()) }
     var model by remember(v?.id) { mutableStateOf(v?.extra?.get("model").orEmpty()) }
     var note by remember(v?.id) { mutableStateOf(v?.note.orEmpty()) }
+    // Revisión del garaje (8-dic): los datos de la ficha de Android (tipo, matriculación, carburante, consumos, depósito y batería).
+    var kind by remember(v?.id) { mutableStateOf(VehicleKind.of(v?.extra?.get(GarageMore.KEY_KIND))) }
+    var registered by remember(v?.id) { mutableStateOf(v?.extra?.get(GarageMore.KEY_REGISTERED)) }
+    var product by remember(v?.id) { mutableStateOf(v?.extra?.get(GarageMore.KEY_PRODUCT).orEmpty()) }
+    fun extraNum(key: String) = v?.let { GarageMore.numText(GarageMore.number(it, key)) }.orEmpty().replace('.', ',')
+    var cons by remember(v?.id) { mutableStateOf(extraNum(GarageMore.KEY_CONS)) }
+    var econs by remember(v?.id) { mutableStateOf(extraNum(GarageMore.KEY_ECONS)) }
+    var tank by remember(v?.id) { mutableStateOf(extraNum(GarageMore.KEY_TANK)) }
+    var battery by remember(v?.id) { mutableStateOf(extraNum(GarageMore.KEY_BATTERY)) }
+    val electric = fuel == GarageMore.electric
+    val plugIn = fuel == GarageMore.plugIn
+    val products = GarageMore.productsFor(fuel)
+    val estimate = registered?.let(Days::parse)?.let { ItvRules.next(kind, it, null) }
     AllThisCard(Modifier.fillMaxWidth().testTag("ficha")) {
         Text(if (v == null) "Nuevo vehículo" else "Ficha", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         AllThisTextField(name, { name = it }, "Nombre (p. ej. «Coche»)", Modifier.fillMaxWidth().testTag("vehiculo-nombre"))
+        ChoiceChips(VehicleKind.entries, kind, { it.label }, { kind = it }, Modifier.testTag("vehiculo-tipo"))
         AllThisTextField(plate, { plate = it.uppercase() }, "Matrícula", Modifier.fillMaxWidth().testTag("vehiculo-matricula"))
         AllThisTextField(model, { model = it }, "Marca y modelo", Modifier.fillMaxWidth())
         Text("Combustible", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         ChoiceChips(GarageCalc.fuels, fuel, { it }, { fuel = it })
+        if (products.size > 1) {
+            Text("Carburante de la gasolinera", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            ChoiceChips(products, products.firstOrNull { it.name == product } ?: products.first(), { it.label }, { product = it.name }, Modifier.testTag("vehiculo-carburante"))
+        }
         AllThisTextField(km, { km = it }, "Kilómetros", Modifier.fillMaxWidth().testTag("vehiculo-km"), number = true, isError = km.isNotBlank() && num(km) == null)
+        if (!electric) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AllThisTextField(cons, { cons = it }, "Consumo (L/100 km)", Modifier.weight(1f).testTag("vehiculo-consumo"), number = true, isError = cons.isNotBlank() && num(cons) == null)
+            AllThisTextField(tank, { tank = it }, "Depósito (L)", Modifier.weight(1f).testTag("vehiculo-deposito"), number = true, isError = tank.isNotBlank() && num(tank) == null)
+        }
+        if (electric || plugIn) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AllThisTextField(econs, { econs = it }, "Consumo (kWh/100 km)", Modifier.weight(1f).testTag("vehiculo-econsumo"), number = true, isError = econs.isNotBlank() && num(econs) == null)
+            AllThisTextField(battery, { battery = it }, "Batería (kWh)", Modifier.weight(1f).testTag("vehiculo-bateria"), number = true, isError = battery.isNotBlank() && num(battery) == null)
+        }
+        DateField("Primera matriculación", registered, { registered = it }, allowClear = true)
         DateField("Próxima ITV", itv, { itv = it }, allowClear = true)
+        if (estimate != null && estimate.toString() != itv) {
+            Text("Por antigüedad (${kind.label.lowercase()}), la próxima ITV sería el ${Format.date(estimate.toString())}. Comprueba la fecha en tu tarjeta ITV.",
+                style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("itv-estimacion"))
+            SubtleButton("Usar estimación", { itv = estimate.toString() }, Modifier.testTag("itv-usar-estimacion"))
+        }
         DateField("Vence el seguro", insurance, { insurance = it }, allowClear = true)
         AllThisTextField(insurer, { insurer = it }, "Aseguradora", Modifier.fillMaxWidth())
         AllThisTextField(policy, { policy = it }, "N.º de póliza", Modifier.fillMaxWidth())
@@ -148,9 +188,24 @@ private fun VehicleForm(v: Rec?, store: Store, onSaved: (String) -> Unit) {
                 listOfNotNull(Format.parseMoney(insCost)?.let { "insuranceCents" to it.toString() }, Format.parseMoney(taxCost)?.let { "taxCents" to it.toString() }, tax?.let { "tax" to it })
             val cleaned = extra.filterValues { it.isNotBlank() }.let { m -> if (tax == null) m - "tax" else m }.let { m -> if (Format.parseMoney(insCost) == null) m - "insuranceCents" else m }
                 .let { m -> if (Format.parseMoney(taxCost) == null) m - "taxCents" else m }
-            val id = store.saveRec((v ?: Rec("", "vehicle", "")).copy(title = name.trim(), place = plate.trim(), number = num(km), date = itv, endDate = insurance, note = note, extra = cleaned))
+            // Los datos nuevos van en `extra`; un campo vacío se quita (no se guarda «0»).
+            fun put(m: Map<String, String>, key: String, value: String?) = if (value.isNullOrBlank()) m - key else m + (key to value)
+            var more = put(cleaned, GarageMore.KEY_KIND, if (kind == VehicleKind.CAR && v?.extra?.get(GarageMore.KEY_KIND) == null) null else kind.name)
+            more = put(more, GarageMore.KEY_REGISTERED, registered)
+            more = put(more, GarageMore.KEY_PRODUCT, product.takeIf { p -> products.any { it.name == p } })
+            more = put(more, GarageMore.KEY_CONS, if (electric) null else num(cons)?.takeIf { it > 0 }?.toString())
+            more = put(more, GarageMore.KEY_TANK, if (electric) null else num(tank)?.takeIf { it > 0 }?.toString())
+            more = put(more, GarageMore.KEY_ECONS, if (electric || plugIn) num(econs)?.takeIf { it > 0 }?.toString() else null)
+            more = put(more, GarageMore.KEY_BATTERY, if (electric || plugIn) num(battery)?.takeIf { it > 0 }?.toString() else null)
+            val id = store.saveRec((v ?: Rec("", "vehicle", "")).copy(title = name.trim(), place = plate.trim(), number = num(km), date = itv, endDate = insurance, note = note, extra = more))
             onSaved(id)
         }, Modifier.fillMaxWidth().testTag("vehiculo-guardar"), enabled = name.isNotBlank())
+        if (v != null) {
+            SubtleButton("ITV pasada hoy", { store.itvPassed(v.id)?.let { itv = it.toString() } }, Modifier.testTag("itv-pasada"))
+            v.entries.filter { it.note == GarageMore.ITV_ENTRY }.maxByOrNull { it.date }?.let {
+                Text("Última ITV: ${Format.date(it.date)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("itv-ultima"))
+            }
+        }
     }
 }
 
@@ -170,7 +225,7 @@ fun VehicleScreen(id: String, data: AppData, store: Store, onBack: () -> Unit) {
                 0 -> item { VehicleForm(v, store) {} }
                 1 -> maintenanceItems(this, v, data, store)
                 2 -> item { RefuelPanel(v, data, store) }
-                else -> item { CostsPanel(v, data) }
+                else -> item { CostsPanel(v, data, store) }
             }
         }
     }
@@ -185,14 +240,16 @@ private fun maintenanceItems(scope: androidx.compose.foundation.lazy.LazyListSco
 
 @Composable
 private fun MaintenanceForm(v: Rec, store: Store) {
-    var type by remember { mutableStateOf(GarageCalc.maintenanceTypes.first()) }
+    // Como Android: en un eléctrico no se ofrecen aceite, filtros ni distribución.
+    val types = GarageMore.maintenanceTypesFor(v)
+    var type by remember(types) { mutableStateOf(types.first()) }
     var last by remember { mutableStateOf<String?>(Format.today().toString()) }
     var lastKm by remember { mutableStateOf(numText(v.number)) }
     var months by remember { mutableStateOf("12") }
     var everyKm by remember { mutableStateOf("15000") }
     AllThisCard(Modifier.fillMaxWidth()) {
         Text("Añadir mantenimiento", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
-        ChoiceChips(GarageCalc.maintenanceTypes, type, { it }, { t ->
+        ChoiceChips(types, type, { it }, { t ->
             type = t
             GarageCalc.suggested[t]?.let { (m, k) -> months = m.toString(); everyKm = k?.toLong()?.toString().orEmpty() }
         })
@@ -220,7 +277,7 @@ private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store) {
     AllThisCard(Modifier.fillMaxWidth().testTag("mant-${m.type}")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(m.type, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                Text(GarageMore.maintLabel(m.type), style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
                 Text(listOfNotNull(m.everyMonths?.let { "cada $it meses" }, m.everyKm?.let { "cada ${GarageCalc.fmtKm(it)} km" },
                     GarageCalc.nextDate(m)?.let { "próximo ${Format.date(it)}" }, GarageCalc.nextKm(m)?.let { "a los ${GarageCalc.fmtKm(it)} km" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
@@ -239,13 +296,20 @@ private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store) {
             PrimaryButton("Guardar", { store.maintenanceDone(m.id, today.toString(), num(km), Format.parseMoney(cost), toFin); doing = false; cost = "" }, Modifier.fillMaxWidth().testTag("mant-guardar"))
         }
     }
-    if (confirm) ConfirmDelete("¿Borrar el mantenimiento «${m.type}» y su historial?", { store.deleteMaintenance(m.id); confirm = false }, { confirm = false })
+    if (confirm) ConfirmDelete("¿Borrar el mantenimiento «${GarageMore.maintLabel(m.type)}» y su historial?", { store.deleteMaintenance(m.id); confirm = false }, { confirm = false })
 }
 
 @Composable
 private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
     val list = GarageCalc.refuels(data.records, v).sortedWith(compareByDescending<Rec> { it.date ?: "" }.thenByDescending { it.target ?: 0.0 })
-    val stats = GarageCalc.fuel(list)
+    // Revisión del garaje (8-dic): en un híbrido enchufable, repostajes (L) y recargas (kWh) van aparte, como en Android.
+    val electric = GarageMore.isElectric(v)
+    val plugIn = GarageMore.isPlugIn(v)
+    val stats = GarageCalc.fuel(if (plugIn) GarageMore.fuelRefuels(data.records, v) else list)
+    val chargeStats = if (plugIn) GarageCalc.fuel(GarageMore.chargeRefuels(data.records, v)) else null
+    val unit = if (electric) "kWh" else "L"
+    val monthly = GarageMore.monthlyAverageCents(list, Format.today())
+    var charge by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<Rec?>(null) }
     var day by remember { mutableStateOf<String?>(Format.today().toString()) }
     var litres by remember { mutableStateOf("") }
@@ -260,17 +324,24 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         AllThisCard(Modifier.fillMaxWidth().testTag("consumo")) {
             Text("Consumo", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
-            Text(stats.per100x10?.let { "Media: ${x10(it)} L/100 km" } ?: "Con dos llenados completos (con los km) verás el consumo real.", color = AllThisColors.Ink, modifier = Modifier.testTag("consumo-medio"))
-            stats.centsPerKmX100?.let { Text("Combustible por km: ${it / 100},${(it % 100).toString().padStart(2, '0')} céntimos", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
-            Text("Total: ${Format.money(stats.totalCents)} en ${numText(kotlin.math.round(stats.totalLitres * 10) / 10)} L", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-            stats.spans.takeLast(3).reversed().forEach { s -> Text("${GarageCalc.fmtKm(s.km)} km · ${x10(s.per100x10)} L/100 km", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+            Text(stats.per100x10?.let { "Media: ${x10(it)} $unit/100 km" } ?: "Con dos llenados completos (con los km) verás el consumo real.", color = AllThisColors.Ink, modifier = Modifier.testTag("consumo-medio"))
+            stats.centsPerKmX100?.let { Text("${if (electric) "Energía" else "Combustible"} por km: ${it / 100},${(it % 100).toString().padStart(2, '0')} céntimos", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+            Text("Total: ${Format.money(stats.totalCents)} en ${numText(kotlin.math.round(stats.totalLitres * 10) / 10)} $unit", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            stats.spans.takeLast(3).reversed().forEach { s -> Text("${GarageCalc.fmtKm(s.km)} km · ${x10(s.per100x10)} $unit/100 km", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+            chargeStats?.let { cs ->
+                Text(cs.per100x10?.let { "Recargas: ${x10(it)} kWh/100 km" } ?: "Recargas: ${numText(kotlin.math.round(cs.totalLitres * 10) / 10)} kWh · ${Format.money(cs.totalCents)}",
+                    color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp).testTag("consumo-recargas"))
+            }
+            if (monthly > 0) Text("Gasto medio mensual: ${Format.money(monthly)} (últimos 12 meses)", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
+                modifier = Modifier.testTag("gasto-mensual"))
         }
         FuelCharts(v, data)
         AllThisCard(Modifier.fillMaxWidth()) {
             Text(if (editing != null) "Editar repostaje" else "Añadir repostaje", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+            if (plugIn) ChoiceChips(listOf(false, true), charge, { if (it) "Recarga (kWh)" else "Repostaje (L)" }, { charge = it }, Modifier.testTag("repostaje-tipo"))
             DateField("Día", day, { day = it })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AllThisTextField(litres, { litres = it }, if (v.extra["fuel"] == "Eléctrico") "kWh" else "Litros", Modifier.weight(1f).testTag("repostaje-litros"), number = true)
+                AllThisTextField(litres, { litres = it }, if (electric || (plugIn && charge)) "kWh" else "Litros", Modifier.weight(1f).testTag("repostaje-litros"), number = true)
                 AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.weight(1f).testTag("repostaje-importe"), number = true)
             }
             AllThisTextField(km, { km = it }, "Km del cuentakilómetros", Modifier.fillMaxWidth().testTag("repostaje-km"), number = true)
@@ -281,7 +352,8 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
                 PrimaryButton(if (editing != null) "Guardar cambios" else "Añadir", {
                     val base = editing ?: Rec("", "refuel", v.title)
                     store.saveRefuel(base.copy(title = v.title, date = day, number = l, amountCents = c, target = k, place = station.trim(),
-                        extra = base.extra + mapOf("vehicle" to v.id, "full" to if (full) "1" else "0")), toFin, v.title)
+                        extra = (base.extra + mapOf("vehicle" to v.id, "full" to if (full) "1" else "0")).let { e ->
+                            if (plugIn && charge) e + (GarageMore.KEY_CHARGE to "1") else e - GarageMore.KEY_CHARGE }), toFin, v.title)
                     clear()
                 }, Modifier.weight(1f).testTag("repostaje-guardar"), enabled = day != null && (l != null || c != null))
                 if (editing != null) SubtleButton("Cancelar", { clear() })
@@ -292,13 +364,15 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
             AllThisCard(Modifier.fillMaxWidth(), onClick = {
                 editing = r; day = r.date; litres = numText(r.number); amount = r.amountCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
                 km = numText(r.target); full = r.extra["full"] != "0"; station = r.place; toFin = linked || r.extra["movement"] == null
+                charge = r.extra[GarageMore.KEY_CHARGE] == "1"
             }) {
+                val u = if (electric || r.extra[GarageMore.KEY_CHARGE] == "1") "kWh" else "L"
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
-                        Text(listOfNotNull(r.date?.let(Format::date), r.number?.let { "${numText(it)} L" }, r.amountCents?.let(Format::money)).joinToString(" · "), color = AllThisColors.Ink)
+                        Text(listOfNotNull(r.date?.let(Format::date), r.number?.let { "${numText(it)} $u" }, r.amountCents?.let(Format::money)).joinToString(" · "), color = AllThisColors.Ink)
                         Text(listOfNotNull(r.target?.let { "${GarageCalc.fmtKm(it)} km" }, if (r.extra["full"] == "0") "no lleno" else "lleno", r.place.takeIf { it.isNotBlank() },
                             if (linked) "en Finanzas" else null,
-                            if (r.number != null && r.amountCents != null && r.number > 0) "${Format.money((r.amountCents / r.number).toLong())}/L" else null).joinToString(" · "),
+                            if (r.number != null && r.amountCents != null && r.number > 0) "${Format.money((r.amountCents / r.number).toLong())}/$u" else null).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     }
                     IconButton({ confirm = r }) { Icon(AllThisIcons.Delete, "Borrar repostaje", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
@@ -310,10 +384,11 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
 }
 
 @Composable
-private fun CostsPanel(v: Rec, data: AppData) {
+private fun CostsPanel(v: Rec, data: AppData, store: Store) {
     var year by remember { mutableStateOf(Format.today().year) }
     val refuels = GarageCalc.refuels(data.records, v)
-    val rows = GarageCalc.yearCosts(v, refuels, data.maintenance, year)
+    // Revisión del garaje (8-dic): suma también «Otros gastos» (peajes, lavados, reparaciones, ITV…), como los registros de Android.
+    val rows = GarageMore.yearCosts(v, refuels, data.maintenance, year)
     val total = rows.sumOf { it.second }
     val kms = refuels.filter { it.date?.startsWith("$year-") == true }.mapNotNull { it.target }
     val km = if (kms.size >= 2) kms.max() - kms.min() else null
@@ -330,4 +405,53 @@ private fun CostsPanel(v: Rec, data: AppData) {
             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         Text("Seguro e impuesto cuentan con su importe anual de la ficha.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
     }
+    OtherCosts(v, year, store)
+}
+
+/** Otros gastos del vehículo (Android: ITV, seguro, reparación u otro en el registro del coche), guardados en [Rec.entries]. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun OtherCosts(v: Rec, year: Int, store: Store) {
+    val kinds = listOf("Reparación", "ITV", "Peaje", "Lavado", "Multa", "Otro")
+    var kind by remember(v.id) { mutableStateOf(kinds.first()) }
+    var concept by remember(v.id) { mutableStateOf("") }
+    var day by remember(v.id) { mutableStateOf<String?>(Format.today().toString()) }
+    var amount by remember(v.id) { mutableStateOf("") }
+    var km by remember(v.id) { mutableStateOf("") }
+    var toFin by remember(v.id) { mutableStateOf(true) }
+    var confirm by remember(v.id) { mutableStateOf<RecEntry?>(null) }
+    val cents = Format.parseMoney(amount)
+    Column(Modifier.padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        AllThisCard(Modifier.fillMaxWidth().testTag("otro-gasto")) {
+            Text("Añadir otro gasto", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+            ChoiceChips(kinds, kind, { it }, { kind = it })
+            AllThisTextField(concept, { concept = it }, "Concepto (opcional)", Modifier.fillMaxWidth().testTag("otro-gasto-concepto"))
+            DateField("Día", day, { day = it })
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.weight(1f).testTag("otro-gasto-importe"), number = true, isError = amount.isNotBlank() && cents == null)
+                AllThisTextField(km, { km = it }, "Km (opcional)", Modifier.weight(1f), number = true)
+            }
+            SwitchRow("Apuntar el gasto en Finanzas", toFin, { toFin = it })
+            PrimaryButton("Añadir gasto", {
+                val note = if (concept.isBlank()) kind else "$kind: ${concept.trim()}"
+                store.addVehicleCost(v.id, RecEntry(day ?: Format.today().toString(), cents, num(km), note), toFin)
+                concept = ""; amount = ""; km = ""
+            }, Modifier.fillMaxWidth().testTag("otro-gasto-guardar"), enabled = day != null && cents != null && cents > 0)
+        }
+        val list = GarageMore.otherCosts(v, year).sortedByDescending { it.date }
+        if (list.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("otros-gastos")) {
+            Text("Otros gastos de $year", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+            list.forEach { e ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.note.ifBlank { "Gasto" }, color = AllThisColors.Ink)
+                        Text(listOfNotNull(Format.date(e.date), e.number?.let { "${GarageCalc.fmtKm(it)} km" }).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Text(Format.money(e.cents ?: 0), color = AllThisColors.Ink)
+                    IconButton({ confirm = e }) { Icon(AllThisIcons.Delete, "Borrar gasto", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                }
+            }
+        }
+    }
+    confirm?.let { e -> ConfirmDelete("¿Borrar «${e.note}»? Si estaba en Finanzas, el gasto se queda allí.", { store.deleteVehicleCost(v.id, e); confirm = null }, { confirm = null }) }
 }
