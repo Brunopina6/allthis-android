@@ -206,6 +206,8 @@ fun GarageTripsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Scre
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp))
                 }
             }
+            // En el iPhone no hay inicio y fin por Bluetooth: tramos en coche de Movimiento (últimos 7 días).
+            item(key = "movimiento") { Column { MotionTripsCard(data, store, go) } }
             item {
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SubtleButton("Añadir trayecto", { go(Screen.RecordEdit("drive", null)) }, Modifier.testTag("anadir-trayecto"), icon = AllThisIcons.Add)

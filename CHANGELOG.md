@@ -1,5 +1,15 @@
 # Changelog
 
+## Sin publicar (rama ios) – Garaje: trayectos detectados con Movimiento
+
+- En Android los trayectos empiezan y acaban solos con el Bluetooth del coche; iOS no deja hacerlo ni en segundo plano. Alternativa del iPhone: «Detectar trayectos con Movimiento» en «Resumen de trayectos» (apagado por defecto; al activarlo pide el permiso de Movimiento y forma física). Al abrir la pantalla se miran los últimos 7 días que guarda iOS (`CMMotionActivityManager`, también con la app cerrada) y la tarjeta «Trayectos detectados» enseña cada tramo en coche con día, salida, llegada y duración.
+- Tramos: se unen las paradas de menos de 4 min (semáforos), se descartan los de menos de 3 min, los de confianza baja y el que sigue en curso; no se proponen los que se solapan con un trayecto guardado ni los descartados.
+- «Guardar» crea el trayecto con sus horas, el vehículo por defecto (el del último trayecto) y los km vacíos, y abre su ficha: Core Motion no da distancia ni lugares, y se dice. «No era yo / Descartar» no lo vuelve a proponer.
+- Trayectos: campos nuevos «Salida (hh:mm)» y «Llegada (hh:mm)» (en `Rec.extra`). `AppData`: `motionTripsOn` (false) y `motionDismissed` (lista vacía), con valor por defecto; no se borra nada.
+- iPhone: `NSMotionUsageDescription` y `-framework CoreMotion` en `iosApp/project.yml`.
+- 458 pruebas en Windows pasan a la primera (8 nuevas en `MotionTripsTest`: tramos, solapes y descartes, guardar, datos antiguos y pantalla con el doble) y compila para iPhone y simulador (`compileKotlinIosArm64`, `compileKotlinIosSimulatorArm64`).
+- **Sin probar en el iPhone real:** aviso de permiso, consulta real de Core Motion y si los tramos reales salen bien (autobús o tren también cuentan como «en coche»).
+
 ## Sin publicar (rama ios) – Garaje: «Solo mis favoritas», radio y orden por precio en la recarga
 
 - Gasolineras: interruptor «Solo mis favoritas», como en Android. Enseña las favoritas estén donde estén, con el precio del producto elegido, sin necesidad de ubicación, y se recuerda entre sesiones (`AppData.fuelOnlyFavs`).

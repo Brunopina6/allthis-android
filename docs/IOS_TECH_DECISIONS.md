@@ -32,6 +32,18 @@ Registro breve de por qué la versión de iPhone está hecha como está. Cada en
 | Recibir lo compartido sin extensión | La extensión de compartir necesita otra firma y otro bundle | Enlaces `allthis://capturar` desde Atajos |
 | ADB por USB | iOS no da acceso USB | ADB por la red con cliente propio (`adb/`): clásico (puerto 5555) y «Depuración inalámbrica» de Android 11+ (emparejamiento con código y TLS 1.3), ver «Depuración inalámbrica en el iPhone» |
 | Procesos o servicios permanentes | iOS suspende las apps | Avisos programados con UserNotifications y comprobaciones al abrir |
+| Trayectos que empiezan y acaban solos con el Bluetooth del coche | No hay eventos de Bluetooth del sistema ni ejecución continua en segundo plano | Tramos en coche de Movimiento (Core Motion, últimos 7 días) propuestos al abrir «Resumen de trayectos», ver «Trayectos con Movimiento» |
+
+## Trayectos con Movimiento (nodo garage.trips)
+
+- **Qué se usa:** `CMMotionActivityManager`. iOS anota la actividad (en coche, parado, andando…) con el coprocesador de movimiento y la guarda unos 7 días; `queryActivityStartingFromDate:toDate:toQueue:withHandler:` la devuelve aunque AllThis estuviera cerrada. Así no hace falta segundo plano ni Bluetooth, que iOS no permite.
+- **Permiso:** no hay API para pedirlo; lo pide la primera consulta (`requestAccess` hace una consulta de un minuto y mira `authorizationStatus`). `NSMotionUsageDescription` en `iosApp/project.yml` y `-framework CoreMotion` en el enlazado (el framework de Kotlin es estático). Apagado por defecto (`AppData.motionTripsOn`).
+- **Tramos (lógica común, `data/MotionTrips.kt`, probada en escritorio):** cada muestra dura hasta la siguiente (como mucho 6 h); «en coche» = `automotive` (también con `stationary`, que es el coche parado). Se unen las paradas de menos de 4 min (semáforos, atascos), se descartan los tramos de menos de 3 min, aquellos con más de la mitad del tiempo en coche de confianza baja y el que sigue en curso.
+- **Qué no se propone:** lo que se solapa con un trayecto guardado (por sus ms de Movimiento o por «Salida» y «Llegada» escritas, campos nuevos del trayecto) o con un tramo descartado («No era yo», guardado en `AppData.motionDismissed` como «inicio-fin»; nunca se borra).
+- **Guardar:** crea el trayecto con el día, salida y llegada, el vehículo por defecto (el del último trayecto, si no el primero del garaje) y los km vacíos, y abre su ficha. Core Motion no da distancia ni lugares: los km los pone la persona.
+- **Hilos:** el resultado llega en la cola principal y se entrega a la pantalla con un `MutableStateFlow` recogido con `collectAsState`. Los logs no llevan horas ni actividades.
+- **Descartado:** CoreLocation con cambios significativos o visitas (necesita ubicación «siempre», gasta batería y sí guarda lugares); una automatización de Atajos con CarPlay o Bluetooth (hay que crearla a mano en cada iPhone y abre AllThis en cada conexión; se sigue usando para «Aparcar aquí»).
+- **Sin probar en el iPhone real:** el aviso de permiso desde la primera consulta, la calidad de `automotive` en trayectos reales (autobús o tren también salen como «en coche») y los valores de confianza.
 
 ## Compilación y distribución
 

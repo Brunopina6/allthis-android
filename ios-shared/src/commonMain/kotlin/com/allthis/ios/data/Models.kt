@@ -167,6 +167,10 @@ data class AppData(
     // ── Garaje: trayectos ──
     /** Precio por km de los trayectos, en milésimas de euro (260 = 0,26 €/km); null = no calcular costes. */
     val drivePriceMilli: Long? = null,
+    /** Detectar trayectos con Movimiento (Core Motion, últimos 7 días): apagado hasta que la persona lo activa. */
+    val motionTripsOn: Boolean = false,
+    /** Tramos detectados que la persona descartó («No era yo»), como «inicio-fin» en ms: no se vuelven a proponer. */
+    val motionDismissed: List<String> = emptyList(),
     // ── Seguridad: bloqueo por nodo ──
     /** Nodos protegidos con Face ID o el código ([NodeLock]): piden autenticación al abrirlos y no se ven en el buscador ni en el resumen. */
     val lockedNodes: List<String> = emptyList(),

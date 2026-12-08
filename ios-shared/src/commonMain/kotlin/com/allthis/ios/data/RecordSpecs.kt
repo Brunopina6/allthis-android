@@ -261,7 +261,8 @@ object RecordSpecs {
     )
     val drives = KindSpec(
         "drive", "Trayectos", "Añadir trayecto",
-        listOf(f(Field.DATE, "Día"), t("De dónde a dónde"), f(Field.NUMBER, "Kilómetros"), f(Field.STATUS, "Tipo", "Personal", "Laboral"), f(Field.PERSON, "Vehículo"), f(Field.NOTE, "Nota", multiline = true)),
+        listOf(f(Field.DATE, "Día"), t("De dónde a dónde"), ex("start", "Salida (hh:mm)"), ex("end", "Llegada (hh:mm)", hint = "Si la llegada es antes que la salida, es del día siguiente."),
+            f(Field.NUMBER, "Kilómetros"), f(Field.STATUS, "Tipo", "Personal", "Laboral"), f(Field.PERSON, "Vehículo"), f(Field.NOTE, "Nota", multiline = true)),
         subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.number?.let { "${num(it)} km" }.orEmpty(), r.status) },
         sortKey = { r, _ -> invert(r.date ?: "") },
         summary = { l, today ->
