@@ -71,3 +71,6 @@ compose.resources {
     packageOfResClass = "com.allthis.ios.res"
     publicResClass = false
 }
+
+// Las 270+ pruebas de interfaz no caben en los 512 MB por defecto: con poca memoria el recolector frena la JVM y las esperas caducan.
+tasks.withType<Test>().configureEach { maxHeapSize = "1536m" }

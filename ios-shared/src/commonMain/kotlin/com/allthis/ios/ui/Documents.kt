@@ -60,6 +60,8 @@ import com.allthis.ios.data.deleteDoc
 import com.allthis.ios.data.saveDoc
 import com.allthis.ios.data.toggleDocFav
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -78,6 +80,10 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
     var fromApp by remember { mutableStateOf(false) }
     var attachTo by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // El resultado de una importación llega por un flujo, como los datos del Store: la pantalla lo recoge en su hilo aunque el bucle termine en otro.
+    val imported = remember { MutableStateFlow<ImportDone?>(null) }
+    val importDone by imported.collectAsState()
+    LaunchedEffect(importDone) { importDone?.let { r -> busy = false; msg = r.msg; if (r.open != null) open = r.open } }
 
     // Abierto desde el buscador: «Volver» regresa al buscador.
     data.docs.firstOrNull { it.id == open }?.let { d -> DocDetailScreen(d, store, onBack = { if (d.id == openId) onBack() else open = null }); return }
@@ -98,9 +104,8 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
                 }
                 if (cleanup) runCatching { Device.delete(path) }
             }
-            busy = false
-            msg = (if (count > 1) listOf("Guardados $count documentos.") else emptyList<String>()).plus(problems).joinToString("\n").ifBlank { null }
-            if (count == 1 && problems.isEmpty()) open = added?.id
+            val text = (if (count > 1) listOf("Guardados $count documentos.") else emptyList<String>()).plus(problems).joinToString("\n").ifBlank { null }
+            imported.value = ImportDone(text, if (count == 1 && problems.isEmpty()) added?.id else null, Store.now())
         }
     }
 
@@ -315,3 +320,6 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
     }
     if (confirm) ConfirmDelete("¿Borrar «${d.title}» de AllThis? Se borra la copia guardada aquí; el original (en Archivos, Fotos…) no se toca.", { confirm = false; store.deleteDoc(d.id); onBack() }, { confirm = false })
 }
+
+/** Lo que deja una importación de documentos: el aviso, el documento que abrir y cuándo (para que dos resultados iguales cuenten como dos). */
+private data class ImportDone(val msg: String?, val open: String?, val at: Long)

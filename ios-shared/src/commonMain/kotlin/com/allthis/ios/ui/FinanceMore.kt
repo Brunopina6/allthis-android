@@ -438,6 +438,7 @@ private fun SplitGroupDetail(g: SplitGroup, store: Store) {
 fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
     when (r.kind) {
         "subscription" -> SubscriptionExtras(r, store)
+        "inbox" -> if (r.id.isNotBlank() && store.data.value.records.any { it.id == r.id }) InboxConvertCard(r, store)
         "debt" -> DebtExtras(r, store)
         "loan" -> LoanExtras(r, store)
         "order", "inventory" -> ToFinanceExtras(r, store)

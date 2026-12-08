@@ -1,0 +1,79 @@
+package com.allthis.ios.data
+
+import kotlinx.datetime.LocalDate
+
+/** Evento del Calendario de Apple (solo lectura en AllThis: no se copia ni se guarda). Una aparición por día de inicio. */
+data class AppleEvent(
+    /** Identificador del evento en el iPhone (los repetidos comparten identificador; cada aparición tiene su [date]). */
+    val id: String,
+    val title: String,
+    /** AAAA-MM-DD. */
+    val date: String,
+    val time: String? = null,
+    val endDate: String? = null,
+    val endTime: String? = null,
+    val allDay: Boolean = false,
+    /** Nombre del calendario («Casa», «Trabajo», «Festivos»…). */
+    val calendar: String = "",
+    val place: String = "",
+)
+
+/** Cita de AllThis que se añade al Calendario de Apple. */
+data class AppleDraft(val title: String, val date: String, val time: String?, val endDate: String?, val endTime: String?, val place: String, val note: String)
+
+/** Estado del permiso de calendarios de iOS. */
+internal object CalAccess {
+    const val UNKNOWN = "sin decidir"
+    const val GRANTED = "concedido"
+    const val DENIED = "denegado"
+    const val RESTRICTED = "restringido"
+    /** iOS 17: solo puede añadir eventos, no leerlos. */
+    const val WRITE_ONLY = "solo añadir"
+
+    fun explain(status: String): String = when (status) {
+        GRANTED -> "AllThis puede leer tus calendarios del iPhone para enseñarlos aquí."
+        DENIED -> "Has denegado el acceso a los calendarios. Para verlos aquí, abre Ajustes del iPhone › Privacidad y seguridad › Calendarios › AllThis y elige «Acceso total»."
+        RESTRICTED -> "Este iPhone no deja a las apps usar los calendarios (restricción o control parental)."
+        WRITE_ONLY -> "AllThis solo puede añadir eventos. Para verlos aquí, en Ajustes del iPhone › Privacidad y seguridad › Calendarios › AllThis elige «Acceso total»."
+        else -> "AllThis te pedirá permiso para leer los calendarios del iPhone. Solo se leen: no se copian ni se cambian."
+    }
+}
+
+/** Calendario de Apple (EventKit). Todo pasa en el propio iPhone; los callbacks llegan en el hilo principal. */
+expect object AppleCalendar {
+    fun status(): String
+    /** Pide acceso total (iOS 17: `requestFullAccessToEvents`). (concedido, motivo si no). */
+    fun requestAccess(onResult: (Boolean, String?) -> Unit)
+    /** Eventos entre [from] y [to] (AAAA-MM-DD, ambos incluidos). Lista vacía y motivo si no se puede. */
+    fun events(from: String, to: String, onResult: (List<AppleEvent>, String?) -> Unit)
+    /** Añade una cita al calendario predeterminado. (identificador, motivo si falla). */
+    fun add(draft: AppleDraft, onResult: (String?, String?) -> Unit)
+}
+
+object AppleMerge {
+    /** Rango que se pide a EventKit para enseñar el mes elegido y los próximos 60 días de la agenda. */
+    fun window(selected: LocalDate, today: LocalDate): Pair<LocalDate, LocalDate> {
+        val first = LocalDate(selected.year, selected.month, 1)
+        val a = minOf(Days.parse(Days.plus(first.toString(), -7))!!, today)
+        val b = maxOf(Days.parse(Days.plus(first.toString(), 45))!!, Days.parse(Days.plus(today.toString(), 61))!!)
+        return a to b
+    }
+
+    /**
+     * Eventos de Apple que se enseñan: sin los que AllThis añadió (ya salen como cita propia) ni los que coinciden en título,
+     * día y hora con una cita de AllThis. Así nada sale dos veces.
+     */
+    fun visible(apple: List<AppleEvent>, d: AppData): List<AppleEvent> {
+        val mine = d.appleLinks.values.toSet()
+        val own = d.calendar.map { Triple(TextNorm.normalize(it.title), it.date, it.time) }.toSet()
+        val seen = mutableSetOf<String>()
+        return apple.filter { e ->
+            e.id !in mine && Triple(TextNorm.normalize(e.title), e.date, e.time) !in own && seen.add(e.id + "|" + e.date + "|" + e.time)
+        }
+    }
+
+    fun draft(c: CalendarEntry): AppleDraft = AppleDraft(c.title, c.date, c.time, c.endDate, c.endTime, c.place, c.note)
+}
+
+fun Store.setAppleCalendar(on: Boolean) = update { it.copy(appleCalendarOn = on) }
+fun Store.linkApple(entryId: String, appleId: String) = update { it.copy(appleLinks = it.appleLinks + (entryId to appleId)) }

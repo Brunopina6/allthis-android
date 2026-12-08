@@ -1,5 +1,40 @@
 # Changelog
 
+## Sin publicar (rama ios) – App de iPhone 0.7
+- **Agenda completa**:
+  - Tareas con hora, prioridad, notas, repetición e insistencia.
+  - Cuentas atrás con icono, color, fijadas y varios avisos.
+  - Calendario mensual, semanal, diario y de agenda, con importación y exportación ICS.
+  - Diario personal.
+  - Horas de silencio.
+- **Calendario de Apple** (EventKit): con tu permiso, ver tus eventos junto a los de AllThis y añadir citas.
+- **Documentos**:
+  - Guardar desde Archivos, Fotos o el escáner, sin duplicados.
+  - Leer el texto con Vision.
+  - Buscar en todo y avisar de caducidades.
+- **Bóveda** cifrada con AES-GCM y clave en el Llavero.
+- **Finanzas**:
+  - Reglas por comercio, alertas de presupuesto y gastos compartidos.
+  - **Tique con la cámara** (OCR) a gasto, con el tique guardado en Documentos.
+  - **Sugerir suscripciones** a partir de los movimientos.
+- **Trabajo**: turnos y **nómina con OCR**.
+- **Garaje**: mantenimiento y etapas (ITV, seguro).
+- **Hogar y compra**: favoritos e historial.
+- **Atajos de Apple**:
+  - `allthis://capturar?texto=…` lleva a la bandeja.
+  - `allthis://gasto?importe=…&comercio=…` crea un gasto rápido; se confirma antes de guardar.
+- **Herramientas**:
+  - CyberLab de red.
+  - Descargas verificadas y avisos de versión en File Finder.
+  - CleanThis y resumen del día.
+- **Device Tools**: cliente ADB propio por la red local (puerto 5555) para un TV o TV Box Android tuyo:
+  - Mando, apps, captura y consola de solo lectura.
+  - Optimización reversible con historial.
+- **Pruebas**:
+  - Corregido un fallo intermitente: el aviso de documentos duplicados a veces no aparecía. Las operaciones ADB ya no dependen del hilo de la interfaz.
+  - Las pruebas de escritorio usan 1,5 GB de memoria: la suite completa baja de 25 minutos a unos 2.
+- 274 pruebas en Windows. Nada se ha probado aún en el iPhone real.
+
 ## Sin publicar (rama ios) – App de iPhone 0.6
 - **Traer los datos de Android** (Ajustes › Traer de Android):
   - Lee la copia cifrada `.allthis` de Android con su contraseña: PBKDF2-SHA256 y AES-256-GCM, el mismo formato «ALLTHIS1».

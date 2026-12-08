@@ -141,7 +141,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     )
                 }
             }
-            item { Text("AllThis para iPhone · versión de prueba 0.6", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+            item { Text("AllThis para iPhone · versión de prueba 0.7", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
         }
     }
 }

@@ -142,6 +142,11 @@ sealed interface Screen {
     data class Vehicle(val id: String) : Screen
     data object CleanThis : Screen
     data object DeviceTools : Screen
+    // Captura: tiques, nóminas, Atajos y enlaces allthis://
+    data object Receipt : Screen
+    data object Payslip : Screen
+    data object Shortcuts : Screen
+    data class Incoming(val item: com.allthis.ios.data.Incoming) : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -219,6 +224,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     }
     // File Finder: versiones nuevas de los favoritos al abrir la app (solo si la persona lo activó; como mucho cada 6 h).
     LaunchedEffect(Unit) { runCatching { com.allthis.ios.data.FinderUpdates.check(store) } }
+    // Enlaces allthis:// (Atajos, otras apps): se abre la vista previa; nada se guarda sin confirmar.
+    val incoming by com.allthis.ios.data.IncomingLinks.pending.collectAsState()
+    LaunchedEffect(incoming) { incoming?.let { go(Screen.Incoming(it)); com.allthis.ios.data.IncomingLinks.consume() } }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1, onBack = gestureBack)
 
@@ -285,7 +293,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back,
                             links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) },
                                 "Estadísticas" to { go(Screen.FinanceStats) }, "Préstamos e hipotecas" to { go(Screen.Records("finance.subscriptions", 2)) },
-                                "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) }),
+                                "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) },
+                                "Tique a gasto (foto o PDF)" to { go(Screen.Receipt) }, "Gasto al pagar (Atajos)" to { go(Screen.Shortcuts) }),
                             onUpdate = store::updateMovement,
                             monthCards = { y, m ->
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -317,6 +326,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
                         Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
+                        Screen.Receipt -> com.allthis.ios.ui.ReceiptScreen(data, store, back)
+                        Screen.Payslip -> com.allthis.ios.ui.PayslipScreen(data, store, back)
+                        Screen.Shortcuts -> com.allthis.ios.ui.ShortcutsScreen(back)
+                        is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
                         Screen.Search -> com.allthis.ios.ui.SearchScreen(data, go, back)
@@ -334,6 +347,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     com.allthis.ios.ui.RecHeader(k, data, store)
                                     if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
                                     if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
+                                    if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))
+                                    if (k == "inbox") com.allthis.ios.ui.InboxCaptureCard(store, go)
+                                    if (k == "subscription") com.allthis.ios.ui.SubSuggestionsCard(data, store)
                                     if (k == "vehicle" || k == "refuel") com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
                                 })
                         }

@@ -16,7 +16,7 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
-| agenda.calendar | Mes, semana, día y agenda; importar y exportar ICS; calendarios del sistema | Hecho, salvo la sincronización | `ui/Calendar.kt`, `data/Ics.kt`; `AgendaTest`, `AgendaFlowTest` | Leer los eventos del Calendario de Apple (EventKit), en curso. Las reglas ICS con días concretos o excepciones se simplifican |
+| agenda.calendar | Mes, semana, día y agenda; importar y exportar ICS; calendarios del sistema | Hecho, salvo la sincronización | `ui/Calendar.kt`, `data/Ics.kt`, `data/AppleCalendar.kt` (EventKit: leer y añadir, con permiso); `AgendaTest`, `AgendaFlowTest`, `CapturaTest`, `CapturaFlowTest` | Probar el permiso de calendario dentro de LiveContainer. Las reglas ICS con días concretos o excepciones se simplifican |
 | agenda.countdown | Cápsulas, varios avisos, recurrencia y ciclos | Hecho | `ui/Countdowns.kt`, `data/Agenda.kt`; 29-feb, día 31, cambio de hora | — |
 | agenda.reminders | Tareas, posponer, insistir, horas de descanso | Hecho. Los avisos son notificaciones normales, no alarmas | `ui/Tasks.kt`, `ReminderPlan` | Botones de posponer en la propia notificación |
 | agenda.routines, errands, lasttime, goals | Pasos, estados, plazos, rachas, «última vez» con aviso | Hecho, con registros | `RecordSpecs`; `RecordsTest` | — |
@@ -27,7 +27,7 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
 | mind.notes | Notas, fijadas y favoritas | Hecho | `IosFlowTest` | — |
-| mind.inbox | Bandeja, dictado, recibir lo compartido, convertir | Parcial | Registros `inbox` | En curso: dictado, convertir y `allthis://capturar` para Atajos |
+| mind.inbox | Bandeja, dictado, recibir lo compartido, convertir | Hecho | `ui/Inbox.kt`, `data/IncomingLinks.kt` (`allthis://capturar?texto=`); `CapturaTest`, `CapturaFlowTest` | Sin probar en el iPhone: que LiveContainer reenvíe el enlace `allthis://` |
 | mind.journal | Entradas por día, línea temporal, «hace 1, 2 y 5 años» | Hecho | `ui/Journal.kt`; `AgendaFlowTest` | — |
 | mind.recorder | Notas de voz, renombrar, compartir, transcripción | Hecho (0.5) | `MediaTest` | — |
 | mind.screenshots | OCR de capturas | Planeado | — | Se puede apoyar en el OCR de Vision ya hecho |
@@ -44,10 +44,10 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
-| finance.main | Movimientos, presupuestos, tickets, suscripciones, préstamos, estadísticas | Parcial: falta el tique por OCR | `data/Finance.kt`, `ui/FinanceMore.kt`; `FinanzasTest`, `FinanzasFlowTest` (amortización en céntimos, CSV) | En curso: tique con OCR y detectar suscripciones |
-| finance.bank | Gastos desde los avisos del banco | **Límite iOS**: no se pueden leer avisos de otras apps | Alternativas: CSV del banco (hecho) y entrada rápida | En curso: `allthis://gasto` para la automatización «Transacción» de Wallet en Atajos |
+| finance.main | Movimientos, presupuestos, tickets, suscripciones, préstamos, estadísticas | Hecho | `data/Finance.kt`, `data/Receipts.kt` (tique por OCR de Vision), `data/SubDetect.kt` (sugerir suscripciones), `ui/Receipt.kt`, `ui/SubSuggestions.kt`; `FinanzasTest`, `FinanzasFlowTest`, `CapturaTest`, `CapturaFlowTest` | Probar el OCR con tiques reales en el iPhone |
+| finance.bank | Gastos desde los avisos del banco | **Límite iOS**: no se pueden leer avisos de otras apps | Alternativas: CSV del banco (hecho) y entrada rápida | Hecho: `allthis://gasto?importe=…&comercio=…` (se confirma antes de guardar) para la automatización «Transacción» de Wallet en Atajos. Sin probar en el iPhone |
 | finance.lent | Me deben y debo, repartos con el mínimo de pagos | Hecho | `ui/FinanceMore.kt` (`SplitScreen`) | — |
-| work.main | Calendario laboral, extras, nóminas con OCR, ausencias | Parcial: falta la nómina con OCR | `data/Work.kt`; `TrabajoGarajeHogarTest` | En curso: nómina con OCR. Horas nocturnas automáticas |
+| work.main | Calendario laboral, extras, nóminas con OCR, ausencias | Hecho | `data/Work.kt`, `data/Payslips.kt`, `ui/Payslip.kt` (nómina con OCR); `TrabajoGarajeHogarTest`, `CapturaTest`, `CapturaFlowTest` | Horas nocturnas automáticas |
 | work.clock | Fichaje, pausas, correcciones, semana, CSV | Hecho (0.5) | `ToolsTest` | — |
 
 ## Garaje y movilidad

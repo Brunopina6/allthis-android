@@ -146,6 +146,15 @@ data class AppData(
     val tvDevices: List<com.allthis.ios.adb.TvDevice> = emptyList(),
     /** Device Tools: historial de la optimización reversible de cada equipo (para poder restaurar). */
     val tvHistory: List<com.allthis.ios.adb.TvHistory> = emptyList(),
+    // ── Captura y agenda del sistema (tiques, nóminas, suscripciones, Atajos y Calendario de Apple) ──
+    /** Precios por producto leídos de los tiques confirmados. */
+    val prices: List<PricePoint> = emptyList(),
+    /** Comercios que la persona descartó como suscripción (no se vuelven a proponer). */
+    val subsDismissed: List<String> = emptyList(),
+    /** Enseñar en el calendario los eventos del Calendario de Apple (solo lectura; apagado hasta que la persona lo activa). */
+    val appleCalendarOn: Boolean = false,
+    /** Citas de AllThis añadidas al Calendario de Apple: id de la cita → identificador del evento en el iPhone. */
+    val appleLinks: Map<String, String> = emptyMap(),
 )
 
 @kotlinx.serialization.Serializable

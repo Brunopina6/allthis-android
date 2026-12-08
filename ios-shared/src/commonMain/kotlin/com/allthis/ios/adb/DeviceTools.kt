@@ -219,7 +219,8 @@ internal class DeviceToolsController(
         if (job?.isActive == true && !_state.value.connected) return say("Espera a que termine la conexión")
         // Las órdenes van en fila (p. ej. varias pulsaciones seguidas del mando): cada una espera a la anterior.
         val previous = job
-        job = scope.launch(ops) {
+        // Fuera del hilo de la interfaz: todo lo que cambia va por flujos (estado y Store), que la pantalla recoge en su hilo.
+        job = scope.launch(ops + Dispatchers.Default) {
             previous?.join()
             if (client !== c) return@launch
             if (busy != null) _state.update { it.copy(busy = busy) }

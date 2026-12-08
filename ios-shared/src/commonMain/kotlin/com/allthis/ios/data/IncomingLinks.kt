@@ -1,0 +1,138 @@
+package com.allthis.ios.data
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+
+/** Lo que llega desde fuera por un enlace `allthis://` (Atajos de Apple, otra app, Safari…). Nada se guarda sin que la persona lo confirme. */
+sealed interface Incoming {
+    /** `allthis://capturar?texto=…` → a la bandeja «Vaciar mi mente» (o a tarea, nota, cita o enlace). */
+    data class Capture(val text: String) : Incoming
+    /** `allthis://gasto?importe=12,50&comercio=…` → gasto rápido. [cents] es null si el importe no se entiende (se escribe a mano). */
+    data class Expense(val cents: Long?, val merchant: String, val note: String = "", val date: String? = null, val rawAmount: String = "") : Incoming
+    /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
+    data class Invalid(val reason: String) : Incoming
+}
+
+/**
+ * Puente para los enlaces `allthis://`: Swift (`AllThisApp.swift`, `onOpenURL`) llama a [handle] con la URL; la app de Compose
+ * escucha [pending] y abre la vista previa. Todo lo que llega se trata como texto ajeno: se limita su tamaño y se quitan
+ * los caracteres de control.
+ */
+object IncomingLinks {
+    internal const val SCHEME = "allthis"
+    internal const val MAX_URL = 16_384
+    internal const val MAX_TEXT = 4_000
+    internal const val MAX_MERCHANT = 80
+    internal const val MAX_NOTE = 500
+    /** Importe más alto que se acepta por un enlace (100.000 €). */
+    internal const val MAX_CENTS = 10_000_000L
+
+    private val _pending = MutableStateFlow<Incoming?>(null)
+    val pending: StateFlow<Incoming?> = _pending
+
+    /** Lo llama Swift con la URL recibida. Devuelve false si no es un enlace de AllThis (se ignora). */
+    fun handle(url: String): Boolean {
+        val r = parse(url) ?: return false
+        _pending.value = r
+        return true
+    }
+
+    /** La app ya abrió la vista previa. */
+    fun consume() { _pending.value = null }
+
+    fun parse(url: String): Incoming? {
+        val colon = url.indexOf(':')
+        if (colon <= 0 || !url.substring(0, colon).equals(SCHEME, ignoreCase = true)) return null
+        if (url.length > MAX_URL) return Incoming.Invalid("El enlace es demasiado largo; no se ha guardado nada.")
+        var rest = url.substring(colon + 1).removePrefix("//")
+        rest = rest.substringBefore('#')
+        val host = rest.substringBefore('?').trim('/').lowercase()
+        val query = params(rest.substringAfter('?', ""))
+        fun get(vararg names: String): String? = names.firstNotNullOfOrNull { n -> query[n]?.takeIf { it.isNotBlank() } }
+        return when (host) {
+            "capturar", "capture", "bandeja", "apuntar" -> {
+                val text = listOfNotNull(get("texto", "text", "t"), get("url", "enlace", "link")).joinToString("\n")
+                val clean = clean(text, MAX_TEXT, multiline = true)
+                if (clean.isBlank()) Incoming.Invalid("No llegó ningún texto. El atajo debe abrir allthis://capturar?texto= seguido del texto.") else Incoming.Capture(clean)
+            }
+            "gasto", "expense", "pago" -> {
+                val raw = get("importe", "amount", "cantidad").orEmpty()
+                val merchant = clean(get("comercio", "merchant", "tienda").orEmpty(), MAX_MERCHANT, multiline = false)
+                val note = clean(get("nota", "concepto", "note").orEmpty(), MAX_NOTE, multiline = false)
+                val date = get("fecha", "date")?.let { BankCsv.date(it.take(30)) }
+                Incoming.Expense(amount(raw), merchant, note, date, clean(raw, 40, multiline = false))
+            }
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar o allthis://gasto.")
+        }
+    }
+
+    /** «12,50», «12.50 €», «€12.50», «EUR 1.234,56», «-12,50» → céntimos positivos; null si no se entiende o es absurdo. */
+    private val amountShape = Regex("^[-+−]?(\\d{1,3}(\\.\\d{3})+(,\\d{1,2})?|\\d{1,3}(,\\d{3})+(\\.\\d{1,2})?|\\d+([.,]\\d{1,2})?)$")
+
+    internal fun amount(raw: String): Long? {
+        val t = raw.take(40).replace("€", "").replace("EUR", "", ignoreCase = true).replace("$", "").replace("£", "")
+            .replace(" ", "").replace(" ", "").replace(" ", "").trim()
+        // Solo formas claras: «12», «12,5», «1.234,56», «1,234.56» (con signo delante si acaso).
+        if (!amountShape.matches(t)) return null
+        val cents = BankCsv.amount(t) ?: return null
+        val a = if (cents < 0) -cents else cents
+        return a.takeIf { it in 1..MAX_CENTS }
+    }
+
+    /** Parámetros de la consulta ya descodificados (el primero de cada nombre). */
+    internal fun params(q: String): Map<String, String> {
+        val out = linkedMapOf<String, String>()
+        if (q.isEmpty()) return out
+        for (part in q.split('&').take(50)) {
+            if (part.isEmpty()) continue
+            val k = decode(part.substringBefore('=')).lowercase().take(30)
+            val v = decode(part.substringAfter('=', ""))
+            if (k !in out) out[k] = v
+        }
+        return out
+    }
+
+    /** Descodifica %XX (UTF-8) y «+» como espacio. Las secuencias rotas se dejan tal cual; los bytes no válidos se cambian por �. */
+    internal fun decode(s: String): String {
+        if ('%' !in s && '+' !in s) return s
+        val bytes = ArrayList<Byte>(s.length)
+        var i = 0
+        while (i < s.length) {
+            val c = s[i]
+            when {
+                c == '+' -> { bytes += ' '.code.toByte(); i++ }
+                c == '%' && i + 2 < s.length && hex(s[i + 1]) >= 0 && hex(s[i + 2]) >= 0 -> {
+                    bytes += ((hex(s[i + 1]) shl 4) or hex(s[i + 2])).toByte(); i += 3
+                }
+                else -> { c.toString().encodeToByteArray().forEach { bytes += it }; i++ }
+            }
+        }
+        return bytes.toByteArray().decodeToString()
+    }
+
+    private fun hex(c: Char): Int = when (c) { in '0'..'9' -> c - '0'; in 'a'..'f' -> c - 'a' + 10; in 'A'..'F' -> c - 'A' + 10; else -> -1 }
+
+    /** Quita caracteres de control (salvo saltos de línea si [multiline]), compacta espacios y recorta a [max]. */
+    internal fun clean(s: String, max: Int, multiline: Boolean): String {
+        val t = s.replace("\r\n", "\n").replace('\r', '\n').filter { ch ->
+            when {
+                ch == '\n' -> true
+                ch == '\t' -> true
+                ch.isISOControl() -> false
+                // Caracteres invisibles de dirección del texto (se usan para disfrazar enlaces).
+                ch in '‪'..'‮' || ch in '⁦'..'⁩' || ch == '‎' || ch == '‏' -> false
+                else -> true
+            }
+        }.replace('\t', ' ')
+        val lines = (if (multiline) t.split('\n') else listOf(t.replace('\n', ' '))).map { it.replace(Regex(" {2,}"), " ").trim() }
+        val joined = lines.joinToString("\n").replace(Regex("\n{3,}"), "\n\n").trim()
+        return if (joined.length > max) joined.take(max).trimEnd() else joined
+    }
+
+    /** Enlace de AllThis para abrir desde LiveContainer (`livecontainer://open-url?url=` + la URL en Base64). */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    fun viaLiveContainer(url: String): String {
+        val b64 = kotlin.io.encoding.Base64.encode(url.encodeToByteArray())
+        return "livecontainer://open-url?url=" + b64.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D")
+    }
+}

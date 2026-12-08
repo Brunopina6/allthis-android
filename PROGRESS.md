@@ -212,6 +212,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | Parte | Estado | Notas |
 |---|---|---|
 | AllThis para iPhone 0.6 (`:ios-shared`, `iosApp/`) | 🟡 | Todo lo de la 0.5 más: traer los datos de Android (copia `.allthis` cifrada, sin borrar nada), traductor de Apple, asistente sin IA en la nube, CyberLab, firmar PDF y copia en Google Drive (inactiva hasta tener el ID de cliente OAuth de iOS). 110 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y simulador. La IPA se genera en GitHub y se guarda solo en el PC (`ipa/`). Pendiente: descargas verificadas y avisos de versión en File Finder, leer listas IPTV con la cámara. Cámara, micrófono, Face ID, traductor y lugares solo se pueden probar en el iPhone real. Ver docs/IOS.md |
+| AllThis para iPhone 0.7 | 🟡 | Paridad por bloques con Android: agenda completa, Calendario de Apple, documentos con OCR y bóveda, finanzas (tique con OCR, suscripciones), trabajo (nómina con OCR), garaje, hogar, enlaces de Atajos (`allthis://capturar`, `allthis://gasto`), herramientas de red, File Finder, CleanThis y Device Tools (ADB por la red local). 274 pruebas en Windows: pasan (dos vueltas seguidas); compila para iPhone y simulador. Matriz de paridad en docs/IOS_PARITY_MATRIX.md y decisiones en docs/IOS_TECH_DECISIONS.md. **Nada probado aún en el iPhone real**; falta el ID de cliente OAuth de iOS para Drive y Gmail |
 
 
 ## iOS — ampliación en validación
