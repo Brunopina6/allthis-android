@@ -62,6 +62,8 @@ jobs:
 
   # Prueba de uso en un iPhone simulado: notas, tareas, finanzas, tema, gesto de volver y datos tras reabrir.
   simulador:
+    # Va después de la IPA: con dos trabajos macOS 26 a la vez, uno se quedaba sin máquina y se cancelaba a los 15 min.
+    needs: ipa
     # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
     runs-on: macos-26
     timeout-minutes: 50
