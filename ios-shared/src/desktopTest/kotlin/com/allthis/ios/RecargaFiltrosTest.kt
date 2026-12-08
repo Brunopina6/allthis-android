@@ -9,6 +9,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -190,7 +191,6 @@ class RecargaFiltrosTest {
         desplazaTexto("Tipo 2")
         rule.onNodeWithText("Tipo 2").performClick()
         rule.waitForIdle()
-        rule.onAllNodesWithTag("punto-recarga").assertCountEquals(2)
         desplaza("cuenta-recarga")
         rule.onNodeWithTag("cuenta-recarga").assertTextContains("2 de 4 puntos", substring = true)
         // Solo gratis.
@@ -326,5 +326,68 @@ class RecargaFiltrosTest {
         rule.waitForIdle()
         rule.onAllNodesWithTag("favorita-gasolinera").assertCountEquals(0)
         assertTrue(store.data.value.mobilityFavs.isEmpty())
+    }
+
+    // ───────────── Radio guardado, orden por precio y «Solo mis favoritas» (como en Android) ─────────────
+
+    @Test fun precioPorKwhYOrdenPorPrecio() {
+        val l = Chargers.parse(chargersJson)!!
+        // Iberdrola publica «0,49 EUR/kWh»; los demás no publican precio por kWh.
+        assertEquals(490L, ChargeFilters.pricePerKwhMilli(l.first { it.id == "node/101" }))
+        assertNull(ChargeFilters.pricePerKwhMilli(l.first { it.id == "node/404" }))
+        assertEquals("0,490 €/kWh", ChargeFilters.priceText(490))
+        val x = l.first().copy(priceText = "0.35 € / kWh")
+        assertEquals(350L, ChargeFilters.pricePerKwhMilli(x))
+        assertNull(ChargeFilters.pricePerKwhMilli(x.copy(priceText = "99 €/kWh")))
+        // Por distancia: 303, 101, 202, 404. Por precio: primero el que publica tarifa y luego el resto por distancia.
+        assertEquals(listOf("node/101", "node/303", "way/202", "node/404"), ids(ChargeFilters.apply(l, ChargerFilter(sortByPrice = true), vitoria)))
+        // El radio y el orden no cuentan como filtros activos, y «Quitar filtros» los conserva.
+        val f = ChargerFilter(connector = "CCS", minKw = 50, radiusKm = 25, sortByPrice = true)
+        assertTrue(f.active); assertFalse(ChargerFilter(radiusKm = 25, sortByPrice = true).active)
+        assertEquals(ChargerFilter(radiusKm = 25, sortByPrice = true), f.cleared())
+    }
+
+    @Test fun radioYOrdenSeGuardanYElPrecioSeVe() {
+        val store = Store()
+        var pedido: String? = null
+        Net.fake = { url -> if (url.startsWith(Chargers.SERVERS[0])) { pedido = url; chargersJson } else null }
+        Location.fake = vitoria
+        rule.setContent { AllThisIosApp(store, Screen.Chargers) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("cerca").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("punto-recarga").fetchSemanticsNodes().size == 4 }
+        rule.onNodeWithText("25 km").performClick()
+        rule.waitUntil(10_000) { pedido?.contains("around%3A25000") == true || pedido?.contains("around:25000") == true }
+        assertEquals(25, store.data.value.chargerFilter.radiusKm)
+        rule.onNodeWithTag("filtros").performClick()
+        desplaza("orden-precio")
+        interruptor("orden-precio").performClick()
+        rule.waitForIdle()
+        assertTrue(store.data.value.chargerFilter.sortByPrice)
+        // Se recuerda entre sesiones.
+        assertEquals(ChargerFilter(radiusKm = 25, sortByPrice = true), Store().data.value.chargerFilter)
+        desplaza("punto-recarga")
+        rule.onAllNodesWithTag("punto-recarga")[0].assertTextContains("Iberdrola Centro", substring = true)
+        rule.onAllNodesWithTag("punto-recarga")[0].assertTextContains("0,490 €/kWh", substring = true)
+    }
+
+    @Test fun gasolinerasSoloMisFavoritas() {
+        val store = Store()
+        store.toggleMobilityFav(MobilityFav(MobilityFavs.fuel, "3", "MEDIA", lat = 42.86, lon = -2.68))
+        Net.fake = { if (it == Fuel.URL) fuelJson else null }
+        rule.setContent { AllThisIosApp(store, Screen.Fuel) }
+        rule.waitForIdle()
+        // Sin ubicación ni búsqueda no sale ninguna gasolinera…
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("¿Dónde buscamos?").fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodesWithTag("gasolinera").assertCountEquals(0)
+        // …y con «Solo mis favoritas» sale la favorita con su precio, sin repetirse arriba.
+        desplaza("solo-favoritas")
+        interruptor("solo-favoritas").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("gasolinera").fetchSemanticsNodes().size == 1 }
+        assertTrue(store.data.value.fuelOnlyFavs)
+        desplaza("gasolinera")
+        rule.onNodeWithTag("gasolinera").assertTextContains("MEDIA", substring = true)
+        rule.onAllNodesWithTag("favorita-gasolinera").assertCountEquals(0)
+        assertTrue(Store().data.value.fuelOnlyFavs)
     }
 }

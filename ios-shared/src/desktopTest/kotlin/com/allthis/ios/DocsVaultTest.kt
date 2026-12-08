@@ -106,7 +106,8 @@ class DocsVaultTest {
         // En disco y en los datos solo hay cifrado.
         assertFalse(Device.written.getValue(item.path!!).decodeToString().contains("pasaporte"))
         val saved = File(dir, Store.FILE).readText()
-        assertFalse(saved.contains("PIN") || saved.contains("4321") || saved.contains("Pasaporte"))
+        // Textos completos: el cifrado va en base64 y puede contener «PIN» o «4321» por azar.
+        assertFalse(saved.contains("PIN de la tarjeta") || saved.contains("\"4321\"") || saved.contains("Pasaporte.pdf") || saved.contains("contenido del pasaporte"))
         // La copia general (y Google Drive) no lleva la bóveda.
         val export = store.exportJson()
         assertFalse(export.contains(item.meta) || export.contains(d.vaultCheck))

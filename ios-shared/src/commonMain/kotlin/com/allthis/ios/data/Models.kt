@@ -175,6 +175,8 @@ data class AppData(
     val chargerFilter: ChargerFilter = ChargerFilter(),
     /** Puntos de recarga y gasolineras favoritos ([MobilityFavs]); quitar filtros no los toca. */
     val mobilityFavs: List<MobilityFav> = emptyList(),
+    /** Gasolineras: enseñar solo las favoritas, estén donde estén (el «Solo mis favoritas» de Android); se recuerda. */
+    val fuelOnlyFavs: Boolean = false,
     // ── Salud: ciclo ──
     /** Aviso el día antes de la próxima regla estimada (apagado por defecto, como en Android). */
     val cycleReminder: Boolean = false,

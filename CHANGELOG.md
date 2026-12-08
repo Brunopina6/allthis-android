@@ -1,5 +1,12 @@
 # Changelog
 
+## Sin publicar (rama ios) – Garaje: «Solo mis favoritas», radio y orden por precio en la recarga
+
+- Gasolineras: interruptor «Solo mis favoritas», como en Android. Enseña las favoritas estén donde estén, con el precio del producto elegido, sin necesidad de ubicación, y se recuerda entre sesiones (`AppData.fuelOnlyFavs`).
+- Recarga eléctrica: el radio (2, 5, 10 o 25 km) se guarda con los filtros. Nuevo «Ordenar por precio por kWh»: primero los puntos que publican tarifa, del más barato al más caro, y el resto detrás por distancia. El precio se lee como en Android («0,49 EUR/kWh» → «0,490 €/kWh»).
+- «Quitar filtros» conserva el radio y el orden, y estos no cuentan como filtros activos.
+- Pruebas: 3 nuevas en `RecargaFiltrosTest`.
+
 ## Sin publicar (rama ios) – Device Tools: emparejamiento con código y TLS de la «Depuración inalámbrica»
 Para TV y TV Box con Android 11 o posterior que solo tienen «Depuración inalámbrica». Detalle y fuentes en docs/IOS_TECH_DECISIONS.md («Depuración inalámbrica en el iPhone»).
 - **Emparejar:** botón «Emparejar» en cada equipo guardado; se escriben el puerto y el código de 6 cifras de «Vincular dispositivo con código de sincronización» (el puerto se rellena solo si Bonjour encuentra `_adb-tls-pairing._tcp` de esa IP). TLS 1.3 con certificado de cliente, 64 bytes exportados con la etiqueta «adb-label», SPAKE2 de BoringSSL (Edwards25519 escrito en Kotlin, sin dependencias), AES-128-GCM con HKDF-SHA256 y PeerInfo con la clave pública del Llavero. Código incorrecto, puerto que no responde o sistema sin exportador: se explica. El equipo queda «Emparejado».

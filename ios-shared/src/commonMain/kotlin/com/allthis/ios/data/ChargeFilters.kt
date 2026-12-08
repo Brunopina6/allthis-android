@@ -16,8 +16,16 @@ data class ChargerFilter(
     val freeOnly: Boolean = false,
     /** Ocultar los privados o solo para clientes. */
     val hideRestricted: Boolean = false,
+    /** Radio de búsqueda en km (2, 5, 10 o 25), como en Android; se recuerda. */
+    val radiusKm: Int = 5,
+    /** Ordenar por precio por kWh (primero los que publican tarifa; los demás, detrás por distancia). */
+    val sortByPrice: Boolean = false,
 ) {
-    val active get() = this != ChargerFilter()
+    /** Si algún filtro oculta puntos (el radio y el orden no ocultan nada). */
+    val active get() = connector != null || minKw > 0 || freeOnly || hideRestricted
+
+    /** Quita los filtros que ocultan puntos; conserva el radio y el orden. */
+    fun cleared() = ChargerFilter(radiusKm = radiusKm, sortByPrice = sortByPrice)
 }
 
 /** Punto favorito (recarga o gasolinera). Se guarda con nombre y posición para enseñarlo aunque no salga en la búsqueda. */
@@ -67,10 +75,30 @@ object ChargeFilters {
             (!f.freeOnly || isFree(c)) &&
             (!f.hideRestricted || !c.isPrivate)
 
-    /** Lo que se enseña en la lista y en el mapa: lo que pasa los filtros, del más cercano a [from] al más lejano. */
-    fun apply(list: List<Charger>, f: ChargerFilter, from: LatLon?): List<Charger> = list
-        .filter { matches(it, f) }
-        .sortedBy { if (from != null) Geo.distanceMeters(from, it.position) else 0.0 }
+    /** Radios que se ofrecen (los de Android hasta 25 km). */
+    val radii = listOf(2, 5, 10, 25)
+
+    private val perKwh = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(?:eur|€)\\s*/\\s*kwh", RegexOption.IGNORE_CASE)
+
+    /** Precio por kWh en milésimas de euro si la tarifa lo publica como «0,35 €/kWh» o «0.35 EUR/kWh» (como en Android); si no, null. */
+    fun pricePerKwhMilli(c: Charger): Long? {
+        val m = perKwh.find(c.priceText) ?: return null
+        val v = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
+        return kotlin.math.round(v * 1000).toLong().takeIf { it in 1..5000 }
+    }
+
+    /** «0,350 €/kWh». */
+    fun priceText(milli: Long): String = "${milli / 1000},${(milli % 1000).toString().padStart(3, '0')} €/kWh"
+
+    /**
+     * Lo que se enseña en la lista y en el mapa: lo que pasa los filtros, del más cercano a [from] al más lejano;
+     * con [ChargerFilter.sortByPrice], primero los que publican precio por kWh, del más barato al más caro.
+     */
+    fun apply(list: List<Charger>, f: ChargerFilter, from: LatLon?): List<Charger> {
+        val shown = list.filter { matches(it, f) }
+        val dist = { c: Charger -> if (from != null) Geo.distanceMeters(from, c.position) else 0.0 }
+        return if (f.sortByPrice) shown.sortedWith(compareBy<Charger> { pricePerKwhMilli(it) ?: Long.MAX_VALUE }.thenBy(dist)) else shown.sortedBy(dist)
+    }
 
     fun powerLabel(kw: Int): String = if (kw <= 0) "Cualquier potencia" else "≥ $kw kW"
 
@@ -78,8 +106,7 @@ object ChargeFilters {
     fun summary(f: ChargerFilter): String =
         if (!f.active) "Sin filtros: todos los conectores y potencias"
         else listOfNotNull(f.connector, f.minKw.takeIf { it > 0 }?.let(::powerLabel), if (f.freeOnly) "solo gratis" else null,
-            if (f.hideRestricted) "sin acceso restringido" else null).joinToString(" · ")
-}
+            if (f.hideRestricted) "sin acceso restringido" else null).joinToString(" · ")}
 
 /** Favoritos de recarga y gasolineras: marcar, desmarcar y la sección de arriba de la lista. */
 object MobilityFavs {
@@ -117,3 +144,9 @@ fun Store.setChargerFilter(f: ChargerFilter) = update { it.copy(chargerFilter = 
 fun Store.toggleMobilityFav(f: MobilityFav) = update { d ->
     d.copy(mobilityFavs = MobilityFavs.toggle(d.mobilityFavs, if (f.addedAt == 0L) f.copy(addedAt = Store.now()) else f))
 }
+
+fun Store.setFuelOnlyFavs(on: Boolean) = update { it.copy(fuelOnlyFavs = on) }
+
+/** Gasolineras favoritas del listado descargado, con su precio, ordenadas igual que la búsqueda (sin radio ni texto). */
+fun Fuel.onlyFavs(all: List<FuelStation>, favIds: Set<String>, product: FuelProduct, center: LatLon?, sort: Fuel.Sort, at: kotlinx.datetime.LocalDateTime?) =
+    search(all.filter { it.id in favIds }, product, center, Double.MAX_VALUE, "", sort, at)

@@ -15,6 +15,8 @@ import com.allthis.ios.data.ChargeFilters
 import com.allthis.ios.data.ChargerFilter
 import com.allthis.ios.data.MobilityFavs
 import com.allthis.ios.data.setChargerFilter
+import com.allthis.ios.data.setFuelOnlyFavs
+import com.allthis.ios.data.onlyFavs
 import com.allthis.ios.data.toggleMobilityFav
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -74,6 +76,7 @@ internal object MobilityCache {
 @Composable
 fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
     val favIds = remember(data.mobilityFavs) { data.mobilityFavs.filter { it.kind == MobilityFavs.fuel }.map { it.id }.toSet() }
+    val onlyFavs = data.fuelOnlyFavs
     var snap by remember { mutableStateOf(MobilityCache.fuel.takeIf { Store.now() - MobilityCache.fuelAt < 30 * 60_000 }) }
     var status by remember { mutableStateOf(if (snap == null) "Descargando precios oficiales del Ministerio…" else "") }
     var product by remember { mutableStateOf(FuelProduct.G95E5) }
@@ -122,9 +125,14 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
             item { AllThisTextField(text, { text = it }, "O busca municipio, código postal o marca", Modifier.fillMaxWidth().testTag("buscar-gasolinera"), leading = AllThisIcons.Search) }
             if (center != null && text.isBlank()) item { ChoiceChips(listOf(5, 10, 25, 50), radius, { "$it km" }, { radius = it }) }
             item { ChoiceChips(Fuel.Sort.entries.toList(), sort, { it.label }, { sort = it }) }
+            item(key = "solo-favoritas") {
+                SwitchRow("Solo mis favoritas", onlyFavs, { store.setFuelOnlyFavs(it) }, Modifier.testTag("solo-favoritas"),
+                    subtitle = if (favIds.isEmpty()) "Marca gasolineras con la estrella para verlas aquí" else "Estén donde estén, con el precio de hoy")
+            }
             if (snap != null) item { ChoiceChips(listOf(false, true), showMap, { if (it) "Mapa" else "Lista" }, { showMap = it }, Modifier.testTag("lista-o-mapa")) }
             // Favoritas arriba de la lista (como en Android), con el precio del producto elegido si está en el listado descargado.
-            val favs = if (showMap) emptyList() else MobilityFavs.section(data.mobilityFavs, MobilityFavs.fuel, center)
+            // Con «Solo mis favoritas» las favoritas son los resultados: no se repiten arriba.
+            val favs = if (showMap || onlyFavs) emptyList() else MobilityFavs.section(data.mobilityFavs, MobilityFavs.fuel, center)
             if (favs.isNotEmpty()) {
                 val byId = snap?.stations?.filter { it.id in favIds }?.associateBy { it.id }.orEmpty()
                 item(key = "titulo-favoritos") { SectionTitle("Favoritas", "titulo-favoritos") }
@@ -141,10 +149,11 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             } else {
-                val results = if (center == null && text.isBlank()) emptyList()
+                val results = if (onlyFavs) Fuel.onlyFavs(s.stations, favIds, product, center, sort, Format.nowLocal())
+                    else if (center == null && text.isBlank()) emptyList()
                     else Fuel.search(s.stations, product, center, radius.toDouble(), text, sort, Format.nowLocal())
                 item { Text("Precios del ${s.date.ifBlank { "Ministerio" }} · ${s.stations.size} gasolineras en España", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
-                val searching = center != null || text.isNotBlank()
+                val searching = onlyFavs || center != null || text.isNotBlank()
                 if (showMap) item(key = "mapa-gasolineras") {
                     val origin = if (picked && text.isBlank()) center else null
                     MapPanel(MapPins.withOrigin(MapPins.fuel(results), origin, radius), { p -> Geo.mapsUrl(p.position, p.title) }, Modifier.fillMaxWidth(),
@@ -153,7 +162,10 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             else "Verde: las más baratas · amarillo: precio medio · rojo: las más caras. Toca un pin para ver la gasolinera o mantén pulsado el mapa para buscar en otro punto.")
                 }
                 if (!searching && !showMap) item { EmptyState(AllThisIcons.Car, "¿Dónde buscamos?", "Pulsa «Cerca de mí», escribe un municipio o código postal, o elige un punto en el mapa.") }
-                else if (searching && results.isEmpty()) item { EmptyState(AllThisIcons.Car, "Sin resultados", "Prueba con otro producto, más radio u otra búsqueda.") }
+                else if (searching && results.isEmpty()) item {
+                    EmptyState(AllThisIcons.Car, "Sin resultados", if (onlyFavs) "Ninguna favorita vende este producto. Marca gasolineras con la estrella o quita «Solo mis favoritas»."
+                        else "Prueba con otro producto, más radio u otra búsqueda.")
+                }
                 else if (searching) {
                     val prices = results.map { it.price }
                     item {
@@ -224,7 +236,7 @@ private fun SectionTitle(text: String, tag: String) =
 @Composable
 fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var center by remember { mutableStateOf(MobilityCache.here) }
-    var radius by remember { mutableStateOf(5) }
+    val radius = data.chargerFilter.radiusKm
     var list by remember { mutableStateOf<List<Charger>?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var showMap by remember { mutableStateOf(false) }
@@ -252,7 +264,7 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 }, Modifier.fillMaxWidth().testTag("cerca"), icon = AllThisIcons.Refresh)
             }
             item(key = "estado-origen") { val c = center; if (picked && c != null) OriginText(c) }
-            item { ChoiceChips(listOf(2, 5, 10, 25), radius, { "$it km" }, { radius = it }) }
+            item { ChoiceChips(ChargeFilters.radii, radius, { "$it km" }, { setFilter(filter.copy(radiusKm = it)) }, Modifier.testTag("radio-recarga")) }
             // Filtros (como en Android): se guardan y valen igual para la lista y para el mapa.
             item(key = "filtros") {
                 Column {
@@ -273,7 +285,9 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             subtitle = "Los que OpenStreetMap marca como gratuitos")
                         SwitchRow("Ocultar acceso restringido", filter.hideRestricted, { setFilter(filter.copy(hideRestricted = it)) }, Modifier.testTag("sin-restringidos"),
                             subtitle = "Privados o solo para clientes")
-                        if (filter.active) SubtleButton("Quitar filtros", { setFilter(ChargerFilter()) }, Modifier.testTag("quitar-filtros"))
+                        SwitchRow("Ordenar por precio por kWh", filter.sortByPrice, { setFilter(filter.copy(sortByPrice = it)) }, Modifier.testTag("orden-precio"),
+                            subtitle = "Solo cuando el punto publica su tarifa; los demás van detrás")
+                        if (filter.active) SubtleButton("Quitar filtros", { setFilter(filter.cleared()) }, Modifier.testTag("quitar-filtros"))
                     }
                 }
             }
@@ -304,7 +318,7 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
             if (list != null && shown.isEmpty() && status == null) item {
                 Column {
                     EmptyState(AllThisIcons.Car, "No hay puntos", if (filter.active) "Ningún punto cumple los filtros. Amplía el radio o quita algún filtro." else "Amplía el radio o busca en otro sitio.")
-                    if (filter.active) SubtleButton("Quitar filtros", { setFilter(ChargerFilter()) }, Modifier.testTag("quitar-filtros-vacio"))
+                    if (filter.active) SubtleButton("Quitar filtros", { setFilter(filter.cleared()) }, Modifier.testTag("quitar-filtros-vacio"))
                 }
             }
             if (favs.isNotEmpty() && shown.isNotEmpty()) item(key = "titulo-cerca") { SectionTitle("Cerca", "titulo-cerca") }
@@ -316,7 +330,7 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             if (p.operator.isNotBlank() && p.operator != p.title) Text(p.operator, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                             Text(p.connectors.joinToString(" · ") { (n, kw) -> n + (kw?.let { " ${com.allthis.ios.data.Calc.show(it, 1)} kW" } ?: "") }.ifBlank { "Conectores sin dato" },
                                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                            Text(listOfNotNull(c?.let { Geo.distanceText(Geo.distanceMeters(it, p.position)) }, p.priceText.ifBlank { null } ?: when (p.fee) { false -> "Gratis"; true -> "De pago"; null -> "Precio sin dato" },
+                            Text(listOfNotNull(c?.let { Geo.distanceText(Geo.distanceMeters(it, p.position)) }, ChargeFilters.pricePerKwhMilli(p)?.let(ChargeFilters::priceText) ?: p.priceText.ifBlank { null }?.take(40) ?: when (p.fee) { false -> "Gratis"; true -> "De pago"; null -> "Precio sin dato" },
                                 if (p.isPrivate) "Acceso restringido" else null, p.hours.ifBlank { null }).joinToString(" · "),
                                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                         }
