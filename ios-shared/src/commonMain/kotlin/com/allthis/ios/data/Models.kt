@@ -12,6 +12,14 @@ data class Note(
     val updatedAt: Long,
     /** Dato de ejemplo ([Demo]): se quita con «Eliminar ejemplos» y nunca se mezcla con lo tuyo. */
     val isDemo: Boolean = false,
+    // ── Como en Android (revisión de la agenda, 8-dic) ──
+    /** Color de la nota (clave de EventPalettes, como `colorKey` en Android). */
+    val color: String = "sage",
+    /** Carpeta (vacía = sin carpeta). */
+    val folder: String = "",
+    /** Etiquetas, sin «#». */
+    val tags: List<String> = emptyList(),
+    val favorite: Boolean = false,
 )
 
 @Serializable
@@ -42,6 +50,14 @@ data class TaskItem(
     val nagMax: Int = 3,
     /** Dato de ejemplo ([Demo]). */
     val isDemo: Boolean = false,
+    // ── Como en Android (revisión de la agenda, 8-dic) ──
+    /** «Recordatorio» en vez de «Tarea» (`kind = REMINDER` en Android): se marca con una campana en lugar de casilla. */
+    val reminder: Boolean = false,
+    /** Aviso por ubicación: id de un [Place] (null = sin lugar) y si avisa al salir en vez de al llegar. */
+    val placeId: String? = null,
+    val placeLeave: Boolean = false,
+    /** «Dejar de insistir por ahora»: sigue avisando a su hora, pero sin repetir. */
+    val nagPaused: Boolean = false,
 )
 
 @Serializable
@@ -265,6 +281,15 @@ data class CountdownEvent(
     val note: String = "",
     /** Dato de ejemplo ([Demo]). */
     val isDemo: Boolean = false,
+    // ── Como en Android (revisión de la agenda, 8-dic) ──
+    /** Categoría libre («Viajes», «Familia»…). */
+    val category: String = "",
+    /** Foto: copia sin ubicación en la carpeta de la app (ruta relativa); vacía = sin foto. */
+    val photo: String = "",
+    /** «Avisos activos»: apagado no borra la lista de avisos ni detiene la repetición. */
+    val alertsOn: Boolean = true,
+    /** Avisos que en Android eran «Alarma sonora»: en el iPhone llegan como avisos urgentes (ver [Alerts.urgent]). */
+    val alarmAlerts: List<String> = emptyList(),
 )
 
 /** Cita del calendario (creada en el iPhone o importada de un archivo .ics). */

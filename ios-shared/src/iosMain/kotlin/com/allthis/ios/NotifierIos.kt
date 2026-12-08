@@ -52,6 +52,9 @@ actual object Notifier {
                     setBody(r.body)
                     setSound(UNNotificationSound.defaultSound())
                     r.category?.let { setCategoryIdentifier(it) }
+                    // «Alarma» de Android: aviso urgente de iOS (una sola vez, sin repetir el sonido). iOS solo lo trata como
+                    // urgente si la app tiene ese permiso; si no, llega como un aviso normal.
+                    if (r.urgent) setInterruptionLevel(platform.UserNotifications.UNNotificationInterruptionLevel.UNNotificationInterruptionLevelTimeSensitive)
                 }
                 val place = r.place
                 val trigger = if (place != null) {

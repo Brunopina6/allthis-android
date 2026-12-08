@@ -1,0 +1,230 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ColorDot
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.component.pressable
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.icon.EventIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.EventPalettes
+import com.allthis.ios.data.Alerts
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.CountdownEvent
+import com.allthis.ios.data.Countdowns
+import com.allthis.ios.data.Device
+import com.allthis.ios.data.FileIo
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.HourMin
+import com.allthis.ios.data.Repeat
+import com.allthis.ios.data.Store
+
+// ---------- Cuenta atrás: detalle (lo que falta, fase y ciclos) y editor completo, como en Android ----------
+
+@Composable
+internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: Store, onBack: () -> Unit) {
+    var title by remember { mutableStateOf(event?.title.orEmpty()) }
+    var date by remember { mutableStateOf(event?.date) }
+    var time by remember { mutableStateOf(event?.time) }
+    var start by remember { mutableStateOf(event?.start) }
+    var icon by remember { mutableStateOf(event?.icon ?: "event") }
+    var color by remember { mutableStateOf(event?.color ?: "sage") }
+    var pinned by remember { mutableStateOf(event?.pinned ?: false) }
+    var repeat by remember { mutableStateOf(event?.repeat ?: Repeat.NONE) }
+    var every by remember { mutableStateOf(event?.every ?: 1) }
+    var note by remember { mutableStateOf(event?.note.orEmpty()) }
+    var category by remember { mutableStateOf(event?.category.orEmpty()) }
+    var photo by remember { mutableStateOf(event?.photo.orEmpty()) }
+    var alertsOn by remember { mutableStateOf(event?.alertsOn ?: true) }
+    val initialCodes = if (event == null) listOf("0", "1d") else event.alerts ?: Alerts.legacy
+    // Los avisos se eligen por antelación («1d»); la hora fija de cada uno y si es urgente van aparte.
+    var alerts by remember { mutableStateOf(initialCodes.map(Alerts::base).toSet()) }
+    var fixed by remember { mutableStateOf(initialCodes.mapNotNull { c -> Alerts.timeOf(c)?.let { Alerts.base(c) to HourMin.text(it) } }.toMap()) }
+    var urgent by remember { mutableStateOf(event?.alarmAlerts.orEmpty().map(Alerts::base).toSet()) }
+    var custom by remember { mutableStateOf("") }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var photoMsg by remember { mutableStateOf<String?>(null) }
+    val now = Format.nowLocal()
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(if (event == null) "Nueva cuenta atrás" else "Editar cuenta atrás", onBack) {
+            if (event != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cuenta atrás", tint = AllThisColors.Danger) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (event != null) CountdownDetail(event, now, data, store)
+            AllThisTextField(title, { title = it }, "Nombre del acontecimiento", Modifier.fillMaxWidth().testTag("evento-titulo"))
+            AllThisCard(Modifier.fillMaxWidth()) {
+                DateField("Fecha", date, { date = it })
+                Spacer(Modifier.height(8.dp))
+                TimeField("Hora (opcional)", time, { time = it })
+                Hint(if (time == null) "Sin hora cuenta por días; los avisos llegan a las ${data.reminderHour}:00." else "Hora local del iPhone; si cambia la hora (verano/invierno) se mantiene a las $time.")
+                Spacer(Modifier.height(8.dp))
+                DateField("Inicio de la cuenta atrás", start, { start = it }, allowClear = true)
+                Hint("La cápsula se llena desde este día hasta el acontecimiento. Vacío: desde hoy.")
+                Spacer(Modifier.height(8.dp))
+                Text("Repetir", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                Spacer(Modifier.height(6.dp))
+                RepeatPicker(repeat, every) { r, n -> repeat = r; every = n }
+                if (repeat == Repeat.MONTHLY || repeat == Repeat.YEARLY) Hint("Si el día no existe (31, 29 de febrero) se usa el último día del mes, sin perder el día original.")
+            }
+            AllThisTextField(category, { category = it }, "Categoría (opcional)", Modifier.fillMaxWidth().testTag("evento-categoria"), placeholder = "Viajes, Familia, Trámites…")
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Icono", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                Spacer(Modifier.height(6.dp))
+                val pal = EventPalettes.byKey(color)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EventIcons.all.forEach { entry ->
+                        val sel = entry.key == icon
+                        Box(
+                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (sel) pal.container else AllThisColors.Surface)
+                                .border(if (sel) 2.dp else 1.dp, if (sel) pal.accent else AllThisColors.Outline, RoundedCornerShape(14.dp))
+                                .pressable { icon = entry.key }.semantics { contentDescription = "Icono ${entry.label}" },
+                            contentAlignment = Alignment.Center,
+                        ) { Icon(entry.icon, null, tint = if (sel) pal.accent else AllThisColors.InkSoft, modifier = Modifier.size(22.dp)) }
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Color", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                Spacer(Modifier.height(6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    EventPalettes.all.forEach { p -> ColorDot(p.accent, p.key == color, { color = p.key }, Modifier.semantics { contentDescription = "Color ${p.label}" }) }
+                }
+                Spacer(Modifier.height(12.dp))
+                // Fotografía (como en Android): copia sin ubicación en la carpeta de la app; la original no se toca.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Fotografía", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                    if (photo.isNotBlank()) SubtleButton("Quitar", { photo = "" }, Modifier.testTag("quitar-foto-evento"), color = AllThisColors.Danger)
+                    SubtleButton(if (photo.isBlank()) "Elegir foto" else "Cambiar", {
+                        Device.photoWithoutLocation { p, err ->
+                            if (p == null) { photoMsg = err; return@photoWithoutLocation }
+                            val bytes = FileIo.readBytes(p)
+                            val rel = "photos/event-${Store.now()}.jpg"
+                            if (bytes != null && Device.writeBytes(rel, bytes)) { photo = rel; photoMsg = null } else photoMsg = "No se pudo usar esa foto."
+                        }
+                    }, Modifier.testTag("elegir-foto-evento"))
+                }
+                val img = rememberAvatar(photo)
+                if (img != null) Image(img, "Foto de la cuenta atrás", Modifier.fillMaxWidth().height(140.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                photoMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger) }
+            }
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Avisos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                SwitchRow("Avisos activos", alertsOn, { alertsOn = it }, Modifier.testTag("avisos-activos"), subtitle = "Apagarlos no borra la cuenta atrás ni su repetición, y la lista se conserva")
+                Spacer(Modifier.height(6.dp))
+                val options = (Alerts.presets + alerts.filter { it !in Alerts.presets }.sortedBy(Alerts::order))
+                ToggleChips(options, alerts, { Alerts.label(it) }, { c -> alerts = if (c in alerts) alerts - c else alerts + c })
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    AllThisTextField(custom, { custom = it.filter { ch -> ch.isDigit() }.take(3) }, "Otro: días antes", Modifier.weight(1f).testTag("aviso-dias"), number = true)
+                    Spacer(Modifier.width(8.dp))
+                    SubtleButton("Añadir", { custom.toIntOrNull()?.let { n -> alerts = alerts + Alerts.days(n) }; custom = "" })
+                }
+                // Por cada aviso: hora fija del día del aviso (Android: «A las 09:00») y «urgente» (la «Alarma sonora» de Android).
+                alerts.sortedBy(Alerts::order).forEach { c ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(Alerts.label(c), style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkSoft)
+                    val withTime = Alerts.parse(c)?.let { (n, u) -> n > 0 && u != "min" && u != "h" } == true
+                    if (withTime) TimeField("Hora del aviso (vacío: la del acontecimiento)", fixed[c], { v -> fixed = if (v == null) fixed - c else fixed + (c to v) },
+                        Modifier.testTag("hora-aviso-$c"))
+                    SwitchRow("Urgente", c in urgent, { on -> urgent = if (on) urgent + c else urgent - c }, Modifier.testTag("urgente-$c"),
+                        subtitle = "Como la alarma de Android, hasta donde iOS deja: ver abajo")
+                }
+                if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
+                Hint(iosNotice)
+                Hint("«Urgente» usa los avisos urgentes de iOS: no esperan al resumen programado y pasan las concentraciones que los permitan. Suenan una vez; iOS no deja a una app normal sonar con el iPhone en silencio ni a pantalla completa (la alarma del reloj de iOS sí).")
+            }
+            AllThisCard(Modifier.fillMaxWidth()) {
+                SwitchRow("Destacar en Inicio", pinned, { pinned = it }, subtitle = "Sale primero en «Próximos eventos».")
+                AllThisTextField(note, { note = it }, "Descripción (opcional)", Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
+            }
+            PrimaryButton("Guardar", {
+                val d = date ?: return@PrimaryButton
+                val codes = alerts.sortedBy(Alerts::order).map { c -> Alerts.withTime(c, HourMin.parse(fixed[c])) }
+                val old = event?.photo.orEmpty()
+                store.saveCountdown(
+                    (event ?: CountdownEvent("", "", "", d)).copy(
+                        title = title, date = d, time = time, icon = icon, color = color, pinned = pinned, repeat = repeat, every = every, note = note,
+                        alerts = codes, category = category.trim(), photo = photo, alertsOn = alertsOn,
+                        alarmAlerts = urgent.filter { it in alerts }.sortedBy(Alerts::order),
+                        start = start?.takeIf { s -> s < d || Repeat.isOn(repeat) } ?: event?.start.orEmpty(),
+                    ),
+                )
+                // La foto anterior se borra solo si se cambió (como en Android).
+                if (old.isNotBlank() && old != photo) runCatching { Device.delete(old) }
+                onBack()
+            }, Modifier.fillMaxWidth().testTag("guardar-evento"), enabled = title.isNotBlank() && date != null)
+        }
+    }
+    if (confirmDelete && event != null) ConfirmDelete("¿Borrar la cuenta atrás «${event.title}»?", { store.deleteEvent(event.id); confirmDelete = false; onBack() }, { confirmDelete = false })
+}
+
+/** Detalle de Android: días, horas y minutos que faltan, porcentaje, fase, ciclo e historial de ciclos; y quitar la repetición. */
+@Composable
+private fun CountdownDetail(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, data: AppData, store: Store) {
+    val p = Countdowns.progress(e, now)
+    AllThisCard(Modifier.fillMaxWidth().testTag("detalle-cuenta")) {
+        val parts = Countdowns.parts(e, now)
+        if (parts == null) Text(Countdowns.remainingText(e, now), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+            listOf(parts.first to "días", parts.second to "horas", parts.third to "min").forEach { (v, l) ->
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("$v", style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    Text(l, style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkSoft)
+                }
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text("${Countdowns.percent(p)} % · Fase: ${Countdowns.stage(p)}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("fase-cuenta"))
+        Countdowns.cycleStart(e, now)?.let { Text("Ciclo desde ${Format.date(it.toString())} · ${Countdowns.whenText(e, now)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+        val img = rememberAvatar(e.photo)
+        if (img != null) Image(img, "Foto de ${e.title}", Modifier.padding(top = 8.dp).fillMaxWidth().height(160.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+        val cycles = Countdowns.pastCycles(e, now)
+        if (cycles.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            Text("Historial de ciclos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+            cycles.forEach { Text(Format.longDate(it), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+        }
+        if (Repeat.isOn(e.repeat)) SubtleButton("Desactivar repetición (mantener solo esta fecha)", {
+            store.saveCountdown(Countdowns.keepOnlyCurrent(e, now))
+        }, Modifier.testTag("quitar-repeticion"), icon = AllThisIcons.Repeat)
+    }
+}

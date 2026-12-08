@@ -166,7 +166,8 @@ internal object Alerts {
     val presets = listOf("0", "1d", "2d", "1w", "1m")
     /** Los avisos de siempre (antes de poder elegirlos): el día antes y el mismo día. */
     val legacy = listOf("1d", "0")
-    private val re = Regex("^(\\d{1,4})(min|h|d|w|m)?$")
+    /** «1d», y con hora fija del día del aviso «1d@09:00» (como `timeOfDayMinutes` de Android: «1 día antes a las 09:00»). */
+    private val re = Regex("^(\\d{1,4})(min|h|d|w|m)?(?:@(\\d{2}):(\\d{2}))?$")
 
     fun parse(code: String): Pair<Int, String>? {
         val m = re.matchEntire(code.trim()) ?: return null
@@ -174,6 +175,34 @@ internal object Alerts {
         val u = m.groupValues[2].ifEmpty { "d" }
         return if (n == 0) 0 to "d" else n to u
     }
+
+    /** Hora fija del aviso («1d@09:00» → 09:00); solo en avisos de días, semanas o meses antes. */
+    fun timeOf(code: String): LocalTime? {
+        val m = re.matchEntire(code.trim()) ?: return null
+        val (n, u) = parse(code) ?: return null
+        if (n == 0 || u == "min" || u == "h" || m.groupValues[3].isEmpty()) return null
+        return HourMin.parse("${m.groupValues[3]}:${m.groupValues[4]}")
+    }
+
+    /** Antelación sin la hora fija (para comparar avisos). */
+    fun base(code: String) = code.trim().substringBefore('@')
+
+    /** El mismo aviso con hora fija; [t] null = a la hora del acontecimiento. En minutos, horas o «en el momento» no hay hora fija. */
+    fun withTime(code: String, t: LocalTime?): String {
+        val b = base(code)
+        val (n, u) = parse(b) ?: return code
+        return if (t == null || n == 0 || u == "min" || u == "h") b else "$b@${HourMin.text(t)}"
+    }
+
+    /** Minutos de antelación aproximados (para ordenar los avisos). */
+    fun order(code: String): Int = parse(code)?.let { (n, u) -> n * when (u) { "min" -> 1; "h" -> 60; "w" -> 7 * 1440; "m" -> 30 * 1440; else -> 1440 } } ?: 0
+
+    /**
+     * ¿Es urgente? Los avisos que en Android eran «Alarma sonora» ([CountdownEvent.alarmAlerts]). iOS no deja a una app normal
+     * sonar con el teléfono en silencio ni a pantalla completa: se envían con el nivel «urgente» de iOS (time-sensitive), que no
+     * espera al resumen programado y se enseña durante una concentración que permita los avisos urgentes.
+     */
+    fun urgent(e: CountdownEvent, code: String): Boolean = e.alarmAlerts.any { base(it) == base(code) }
 
     fun days(n: Int) = if (n == 0) "0" else "${n}d"
 
@@ -187,19 +216,20 @@ internal object Alerts {
             "m" -> if (n == 1) "mes" else "meses"
             else -> if (n == 1) "día" else "días"
         }
-        return "$n $word antes"
+        return "$n $word antes" + timeOf(code)?.let { " a las ${HourMin.text(it)}" }.orEmpty()
     }
 
-    /** Momento del aviso. Sin hora del acontecimiento, los avisos por días van a [hour]. */
+    /** Momento del aviso. Sin hora del acontecimiento, los avisos por días van a [hour]; con hora fija («1d@09:00»), a esa hora. */
     fun at(day: LocalDate, time: LocalTime?, code: String, hour: Int): LocalDateTime? {
         val (n, u) = parse(code) ?: return null
         val base = LocalDateTime(day, time ?: LocalTime(hour.coerceIn(0, 23), 0))
+        val t = timeOf(code) ?: base.time
         return when (u) {
             "min" -> HourMin.plusMinutes(base, -n)
             "h" -> HourMin.plusMinutes(base, -n * 60)
-            "w" -> LocalDateTime(day.minus(n * 7, DateTimeUnit.DAY), base.time)
-            "m" -> LocalDateTime(day.minus(n, DateTimeUnit.MONTH), base.time)
-            else -> LocalDateTime(day.minus(n, DateTimeUnit.DAY), base.time)
+            "w" -> LocalDateTime(day.minus(n * 7, DateTimeUnit.DAY), t)
+            "m" -> LocalDateTime(day.minus(n, DateTimeUnit.MONTH), t)
+            else -> LocalDateTime(day.minus(n, DateTimeUnit.DAY), t)
         }
     }
 
@@ -286,6 +316,58 @@ internal object Countdowns {
         val d = next(e, now) ?: return e.date
         return listOfNotNull(Format.date(d.toString()), e.time, if (Repeat.isOn(e.repeat)) Repeat.label(e.repeat, e.every) else null).joinToString(" · ")
     }
+
+    /** «Próximos» de Android: lo que no ha pasado y llega en los próximos [days] días. */
+    fun within(e: CountdownEvent, now: LocalDateTime, days: Int = 30): Boolean {
+        if (isPast(e, now)) return false
+        val d = next(e, now) ?: return false
+        return now.date.daysUntil(d) in 0..days
+    }
+
+    /** Días, horas y minutos que faltan (como las casillas del detalle de Android); null si ya pasó. Sin hora, hasta las 00:00. */
+    @OptIn(ExperimentalTime::class)
+    fun parts(e: CountdownEvent, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): Triple<Long, Long, Long>? {
+        if (isPast(e, now)) return null
+        val m = minutesLeft(e, now, tz)?.takeIf { it >= 0 } ?: return null
+        return Triple(m / 1440, m % 1440 / 60, m % 60)
+    }
+
+    /** Fase de la cápsula, con los mismos nombres y tramos que la leyenda de Android (`CapsuleStage`). */
+    fun stage(progress: Float): String = when {
+        progress >= 1f -> "¡Hoy!"
+        progress > 0.75f -> "Muy cerca"
+        progress > 0.50f -> "Cerca"
+        progress > 0.25f -> "En camino"
+        else -> "Lejos"
+    }
+
+    /** Porcentaje sin llegar a 100 antes de tiempo (como `CountdownMath.percent`). */
+    fun percent(progress: Float): Int = if (progress >= 1f) 100 else (progress * 100).toInt().coerceIn(0, 99)
+
+    /**
+     * Ciclos ya cerrados de una cuenta atrás que se repite (el «Historial de ciclos» de Android), del más reciente al más antiguo:
+     * las ocurrencias anteriores a la actual desde el día en que se creó, como mucho [limit].
+     */
+    fun pastCycles(e: CountdownEvent, now: LocalDateTime, limit: Int = 10): List<LocalDate> {
+        val s = series(e)?.takeIf { it.repeating } ?: return emptyList()
+        val created = isoDate(e.start) ?: s.anchor
+        val out = mutableListOf<LocalDate>()
+        var n = index(e, now) - 1
+        while (n >= 0 && out.size < limit) {
+            val d = s.date(n)
+            if (d < created) break
+            out += d
+            n--
+        }
+        return out
+    }
+
+    /** «Desactivar repetición (mantener solo esta fecha)»: la ocurrencia actual queda como única; la cápsula no se vacía. */
+    fun keepOnlyCurrent(e: CountdownEvent, now: LocalDateTime): CountdownEvent {
+        if (!Repeat.isOn(e.repeat)) return e
+        val d = next(e, now) ?: return e
+        return e.copy(date = d.toString(), repeat = Repeat.NONE, every = 1, start = cycleStart(e, now)?.toString() ?: e.start)
+    }
 }
 
 internal enum class TaskView(val label: String) {
@@ -347,6 +429,22 @@ internal object Tasks {
     fun reminderAt(t: TaskItem, hour: Int): LocalDateTime? =
         HourMin.parseIso(t.snoozeUntil) ?: isoDate(t.due)?.let { LocalDateTime(it, HourMin.parse(t.time) ?: LocalTime(hour.coerceIn(0, 23), 0)) }
 
+    /** Insistencias que ofrece el editor (minutos; null = un solo aviso). «Cada día» como en Android. */
+    val nagOptions: List<Int?> = listOf(null, 5, 10, 15, 30, 60, 1440)
+
+    fun nagLabel(m: Int?): String = when (m) { null -> "No insistir"; 60 -> "Cada hora"; 1440 -> "Cada día"; else -> "Cada $m min" }
+
+    /** ¿Insiste ahora? (tiene insistencia y no se ha pausado con «Dejar de insistir»). */
+    fun nags(t: TaskItem): Boolean = t.nagMinutes != null && t.nagMinutes > 0 && !t.nagPaused
+
+    /** Línea de la lista como en Android: «insiste» o «con aviso», y «al llegar a Casa» si avisa por ubicación. */
+    fun meta(t: TaskItem, places: List<Place>): String? {
+        if (t.done) return null
+        val notify = t.remind && (t.due != null || t.snoozeUntil != null)
+        val place = t.placeId?.let { id -> places.firstOrNull { it.id == id } }?.let { (if (t.placeLeave) "al salir de " else "al llegar a ") + it.name }
+        return listOfNotNull(if (notify) (if (nags(t)) "insiste" else "con aviso") else null, place).joinToString(" · ").ifBlank { null }
+    }
+
     fun whenText(t: TaskItem, today: String): String? {
         val due = t.due ?: return HourMin.parseIso(t.snoozeUntil)?.let { "Pospuesta a ${Format.date(it.date.toString())} ${HourMin.text(it.time)}" }
         val day = when { due == today -> "Hoy"; !t.done && due < today -> "Vencida · ${Format.date(due)}"; else -> Format.date(due) }
@@ -367,6 +465,8 @@ internal data class CalItem(
     val done: Boolean = false,
     val detail: String = "",
     val kindKey: String = "",
+    /** Color de la cuenta atrás (clave de EventPalettes), para los puntos del mes como en Android; vacío = el del tema. */
+    val color: String = "",
 )
 
 internal object AgendaCalendar {
@@ -411,7 +511,7 @@ internal object AgendaCalendar {
             if (day in from..to) out += CalItem(day, t.time, t.title, CalKind.TASK, t.id, t.done, if (t.done) "Hecha" else Tasks.priorities.first { it.first == t.priority.coerceIn(0, 2) }.second.takeIf { t.priority > 0 }.orEmpty())
         }
         d.events.forEach { e ->
-            Countdowns.series(e)?.between(from, to)?.forEach { (_, day) -> out += CalItem(day, e.time, e.title, CalKind.EVENT, e.id, detail = if (Repeat.isOn(e.repeat)) Repeat.label(e.repeat, e.every) else "") }
+            Countdowns.series(e)?.between(from, to)?.forEach { (_, day) -> out += CalItem(day, e.time, e.title, CalKind.EVENT, e.id, detail = if (Repeat.isOn(e.repeat)) Repeat.label(e.repeat, e.every) else "", color = e.color) }
         }
         d.calendar.forEach { c ->
             entryDays(c, from, to).forEach { day ->
@@ -424,6 +524,29 @@ internal object AgendaCalendar {
         }
         return out.sortedWith(compareBy<CalItem>({ it.date }, { it.time ?: "" }, { it.kind.ordinal }, { it.title.lowercase() }))
     }
+
+    /** «Hoy», «Mañana», «Ayer», «En 3 días», «Hace 2 días» (como `DateText.relativeDays` de Android). */
+    fun relative(target: LocalDate, today: LocalDate): String {
+        val d = today.daysUntil(target)
+        return when {
+            d == 0 -> "Hoy"
+            d == 1 -> "Mañana"
+            d == -1 -> "Ayer"
+            d > 1 -> "En $d días"
+            else -> "Hace ${-d} días"
+        }
+    }
+
+    /** Vista «Día» de Android: lo que no tiene hora aparte y lo demás por horas (de 8 a 20 como mínimo, más las horas con algo y la actual). */
+    fun byHour(items: List<CalItem>, currentHour: Int?): Pair<List<CalItem>, List<Pair<Int, List<CalItem>>>> {
+        val untimed = items.filter { HourMin.parse(it.time) == null }
+        val timed = (items - untimed.toSet()).groupBy { HourMin.parse(it.time)!!.hour }
+        val marks = listOf(8, 20) + timed.keys + listOfNotNull(currentHour)
+        return untimed to (marks.min()..marks.max()).map { h -> h to timed[h].orEmpty() }
+    }
+
+    /** Días que enseña la vista «Agenda» (los mismos 90 de Android). */
+    const val agendaDays = 90
 
     /** Lunes de la semana de [d]. */
     fun weekStart(d: LocalDate): LocalDate = d.minus(d.dayOfWeek.ordinal, DateTimeUnit.DAY)

@@ -4,6 +4,52 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 483 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Agenda: revisión función a función frente a Android
+
+Calendario, tareas y recordatorios, cuentas atrás, notas y diario comparados con Android función a función. La tabla completa, con los límites de iOS, está en docs/IOS_AGENDA_REVIEW.md.
+- **Calendario:**
+  - botón «Hoy»;
+  - vista Día por horas, con «Sin hora» y la línea de la hora actual;
+  - agenda de 90 días con «Mañana», «En 3 días»…;
+  - en el mes, puntos con el color de cada cuenta atrás.
+- **Tareas:**
+  - «Tarea» o «Recordatorio» (con campana);
+  - aviso al llegar o al salir de un lugar guardado;
+  - «Dejar de insistir por ahora» en el editor;
+  - insistir «Cada día»;
+  - línea «insiste / con aviso / al llegar a Casa» en la lista.
+- **Cuentas atrás:**
+  - pestañas «Mis eventos», «Próximos 30 días» y «Pasados»;
+  - categoría y foto (guardada sin ubicación);
+  - inicio editable;
+  - «Avisos activos» (apagado no borra la lista);
+  - hora fija por aviso («1 día antes a las 09:00»);
+  - «Urgente» por aviso (la «Alarma sonora» de Android, con el aviso urgente de iOS; suena una vez);
+  - detalle con días, horas y minutos, porcentaje y fase, historial de ciclos y «Desactivar repetición».
+- **Notas:** favoritas (no estaban), color, carpeta, etiquetas, filtros Todas/Favoritas/carpetas y búsqueda sin tildes también en carpeta y etiquetas.
+- **Diario:** etiquetas.
+- **Copia de Android, pérdidas arregladas sin borrar nada:**
+  - carpeta, etiquetas, color y favorita de las notas (las notas importadas antes se arreglan al abrir);
+  - título y notas de la tarea tal cual;
+  - tipo, lugar y pausa de la insistencia;
+  - hora fija de los avisos, «Avisos activos» apagado y modo «Alarma»;
+  - categoría y foto de las cuentas atrás;
+  - etiquetas del diario.
+- `AppData`: solo campos nuevos con valor por defecto, que son:
+  - `Note`: `color`, `folder`, `tags`, `favorite`;
+  - `TaskItem`: `reminder`, `placeId`, `placeLeave`, `nagPaused`;
+  - `CountdownEvent`: `category`, `photo`, `alertsOn`, `alarmAlerts`.
+
+  Los datos antiguos se siguen leyendo (hay prueba de ello).
+- Límites documentados:
+  - alarmas a pantalla completa o con el iPhone en silencio: se usa el aviso urgente. AlarmKit (iOS 26+) es solo de Swift y necesita su clave en el Info.plist, que LiveContainer no tiene;
+  - sonido y vibración por aviso;
+  - widget de Inicio;
+  - botón «Dejar de insistir» en el aviso;
+  - el aviso por lugar se repite en cada entrada.
+- 497 pruebas en Windows pasan: 14 nuevas en `AgendaRevisionTest`. `AndroidImportTest.leeLaCopiaYColocaCadaCosa` comprueba ahora que las etiquetas y las notas de la tarea van a su campo. Compila para iPhone y simulador.
+- **Sin probar en el iPhone real:** aviso urgente, aviso por ubicación de una tarea y foto de la cuenta atrás.
+
 ## Sin publicar (rama ios) – Ajustes de Android en el iPhone
 
 Revisión campo a campo de los ajustes de Android (`feature-settings`, `PreferencesRepository`, `SecurityPrefsRepository` y el resto de DataStore). Lista completa con su estado en docs/IOS_PARITY_MATRIX.md («Ajustes»).

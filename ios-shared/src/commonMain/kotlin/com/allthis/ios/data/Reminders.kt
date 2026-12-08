@@ -8,7 +8,11 @@ import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
 /** Un aviso programado en el iPhone. [category]: botones del aviso ([NotificationActions.taskCategory] en las tareas). */
-data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime, val place: PlaceTrigger? = null, val category: String? = null)
+data class PlannedReminder(
+    val id: String, val title: String, val body: String, val at: LocalDateTime, val place: PlaceTrigger? = null, val category: String? = null,
+    /** Aviso urgente de iOS (time-sensitive): los que en Android eran «Alarma sonora». Suena una vez, como los demás. */
+    val urgent: Boolean = false,
+)
 
 /** Aviso por ubicación: iOS lo lanza al entrar o salir del círculo. */
 data class PlaceTrigger(val lat: Double, val lon: Double, val radius: Int, val onEntry: Boolean)
@@ -42,7 +46,14 @@ object ReminderPlan {
                 if (p.onArrive) Places.body(p, d, false).let { b -> PlannedReminder("${PREFIX}place.${p.id}.in", "Has llegado: ${p.name}", placeBody(b ?: "Has llegado a ${p.name}"), now, PlaceTrigger(p.lat, p.lon, p.radius, true)) } else null,
                 if (p.onLeave) Places.body(p, d, true)?.let { b -> PlannedReminder("${PREFIX}place.${p.id}.out", "Al salir de ${p.name}", placeBody(b), now, PlaceTrigger(p.lat, p.lon, p.radius, false)) } else null,
             )
-        }.take(20)
+        }.plus(
+            // Tareas con aviso por ubicación (como en Android: «Al llegar» o «Al salir» de un lugar guardado), mientras estén pendientes.
+            if (!d.remindersOn) emptyList() else d.tasks.filter { !it.done && it.placeId != null }.mapNotNull { t ->
+                val p = d.places.firstOrNull { it.id == t.placeId } ?: return@mapNotNull null
+                PlannedReminder("${PREFIX}task.${t.id}.place", (if (t.placeLeave) "Al salir de " else "Has llegado a ") + p.name,
+                    body("agenda.reminders", t.title), now, PlaceTrigger(p.lat, p.lon, p.radius, !t.placeLeave), NotificationActions.taskCategory)
+            },
+        ).take(20)
         // Lo demás respeta las horas de descanso; [group] junta los avisos de una misma cosa (p. ej. las insistencias de una tarea).
         val timed = mutableListOf<Pair<String, PlannedReminder>>()
         fun done(): List<PlannedReminder> {
@@ -82,14 +93,15 @@ object ReminderPlan {
             val cat = NotificationActions.taskCategory
             val taskText = body("agenda.reminders", t.title)
             timed += group to PlannedReminder("$PREFIX$group", title, taskText, at, category = cat)
-            // Insistir hasta completarla, con límite (iOS no deja repetir sin fin y se pierde el resto de avisos).
+            // Insistir hasta completarla, con límite (iOS no deja repetir sin fin y se pierde el resto de avisos). Pausada, no insiste.
+            if (!Tasks.nags(t)) return@forEach
             val every = t.nagMinutes?.takeIf { it > 0 } ?: return@forEach
             for (k in 1..t.nagMax.coerceIn(1, NAG_LIMIT)) {
                 timed += group to PlannedReminder("$PREFIX$group.n$k", "Sigue pendiente", taskText, HourMin.plusMinutes(at, every * k), category = cat)
             }
         }
         // Cuentas atrás y citas: sus avisos para las próximas ocurrencias (3 si se repiten).
-        fun series(kind: String, id: String, title: String, s: Series, codes: List<String>) {
+        fun series(kind: String, id: String, title: String, s: Series, codes: List<String>, urgent: (String) -> Boolean = { false }) {
             if (codes.isEmpty()) return
             val first = s.index(now) ?: return
             for (n in first until first + if (s.repeating) 3 else 1) {
@@ -98,11 +110,14 @@ object ReminderPlan {
                 codes.distinct().forEach { c ->
                     val at = Alerts.at(day, s.time, c, d.reminderHour) ?: return@forEach
                     val id2 = "$kind.$id.$c" + if (s.repeating) ".$day" else ""
-                    timed += "$kind.$id" to PlannedReminder("$PREFIX$id2", title, Alerts.body(c, s.time), at)
+                    timed += "$kind.$id" to PlannedReminder("$PREFIX$id2", title, Alerts.body(c, s.time), at, urgent = urgent(c))
                 }
             }
         }
-        d.events.forEach { e -> Countdowns.series(e)?.let { series("event", e.id, if ("agenda.countdown" in hidden) "Cuenta atrás" else e.title, it, e.alerts ?: Alerts.legacy) } }
+        // «Avisos activos» apagado: la cuenta atrás sigue (y su repetición), pero sin avisos; la lista se conserva.
+        d.events.filter { it.alertsOn }.forEach { e ->
+            Countdowns.series(e)?.let { series("event", e.id, if ("agenda.countdown" in hidden) "Cuenta atrás" else e.title, it, e.alerts ?: Alerts.legacy) { c -> Alerts.urgent(e, c) } }
+        }
         // Citas: con su regla completa, fechas sueltas y sin las ocurrencias borradas.
         d.calendar.forEach { c ->
             if (c.alerts.isEmpty()) return@forEach

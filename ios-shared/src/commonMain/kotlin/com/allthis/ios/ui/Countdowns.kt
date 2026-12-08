@@ -68,9 +68,12 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
     var now by remember { mutableStateOf(Format.nowLocal()) }
     // Con «Mostrar segundos» (Ajustes), cada segundo.
     androidx.compose.runtime.LaunchedEffect(data.showSeconds) { now = Format.nowLocal(); while (true) { kotlinx.coroutines.delay(if (data.showSeconds) 1_000 else 60_000); now = Format.nowLocal() } }
-    val upcoming = data.events.filterNot { Countdowns.isPast(it, now) }
+    // Pestañas de Android: «Mis eventos», «Próximos» (30 días) y «Completados» (aquí, «Pasados»).
+    var tab by remember { mutableStateOf(0) }
+    val active = data.events.filterNot { Countdowns.isPast(it, now) }
         .sortedWith(compareByDescending<CountdownEvent> { it.pinned }.thenBy { Countdowns.next(it, now)?.toString() ?: "" }.thenBy { it.time ?: "" })
-    val past = data.events.filter { Countdowns.isPast(it, now) }.sortedByDescending { it.date }
+    val upcoming = if (tab == 1) active.filter { Countdowns.within(it, now) }.sortedBy { Countdowns.next(it, now)?.toString() + (it.time ?: "") } else if (tab == 2) emptyList() else active
+    val past = if (tab == 1) emptyList() else data.events.filter { Countdowns.isPast(it, now) }.sortedByDescending { it.date }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Cuentas atrás", back, icon = AllThisIcons.Countdown) {
             IconButton({ onEdit(null) }) { Icon(AllThisIcons.Add, "Nueva cuenta atrás", tint = AllThisColors.SageDark) }
@@ -80,6 +83,11 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
                 EmptyState(AllThisIcons.Countdown, "Sin cuentas atrás", "Añade un viaje, un cumpleaños o lo que estés esperando.") {
                     PrimaryButton("Añadir cuenta atrás", { onEdit(null) }, Modifier.testTag("anadir-evento"))
                 }
+            } else item(key = "pestanas") {
+                com.allthis.core.designsystem.component.ChoiceChips(listOf(0, 1, 2), tab, { listOf("Mis eventos", "Próximos 30 días", "Pasados")[it] }, { tab = it }, Modifier.testTag("pestanas-cuentas"))
+            }
+            if (data.events.isNotEmpty() && upcoming.isEmpty() && past.isEmpty()) item(key = "vacio-pestana") {
+                EmptyState(AllThisIcons.Countdown, if (tab == 1) "Nada en los próximos 30 días" else "Sin cuentas atrás pasadas", "Aquí aparecerán cuando corresponda.")
             }
             items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, data.showSeconds, { onEdit(e.id) }) { store.togglePinEvent(e.id) } }
             if (past.isNotEmpty()) {
@@ -126,7 +134,7 @@ private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val n = (e.alerts ?: Alerts.legacy).size
-            Text(if (n == 0) "Sin avisos" else "$n aviso${if (n == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
+            Text(listOfNotNull(e.category.ifBlank { null }, if (!e.alertsOn) "Avisos apagados" else if (n == 0) "Sin avisos" else "$n aviso${if (n == 1) "" else "s"}").joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
             IconButton(onPin) {
                 Icon(if (e.pinned) AllThisIcons.StarFilled else AllThisIcons.Star, if (e.pinned) "Quitar del Inicio: ${e.title}" else "Destacar en Inicio: ${e.title}",
                     tint = if (e.pinned) pal.accent else AllThisColors.InkMuted)
@@ -135,89 +143,3 @@ private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime
     }
 }
 
-@Composable
-internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: Store, onBack: () -> Unit) {
-    var title by remember { mutableStateOf(event?.title.orEmpty()) }
-    var date by remember { mutableStateOf(event?.date) }
-    var time by remember { mutableStateOf(event?.time) }
-    var icon by remember { mutableStateOf(event?.icon ?: "event") }
-    var color by remember { mutableStateOf(event?.color ?: "sage") }
-    var pinned by remember { mutableStateOf(event?.pinned ?: false) }
-    var repeat by remember { mutableStateOf(event?.repeat ?: Repeat.NONE) }
-    var every by remember { mutableStateOf(event?.every ?: 1) }
-    var note by remember { mutableStateOf(event?.note.orEmpty()) }
-    var alerts by remember { mutableStateOf((if (event == null) listOf("0", "1d") else event.alerts ?: Alerts.legacy).toSet()) }
-    var custom by remember { mutableStateOf("") }
-    var confirmDelete by remember { mutableStateOf(false) }
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(if (event == null) "Nueva cuenta atrás" else "Editar cuenta atrás", onBack) {
-            if (event != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cuenta atrás", tint = AllThisColors.Danger) }
-        }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            AllThisTextField(title, { title = it }, "Nombre del acontecimiento", Modifier.fillMaxWidth().testTag("evento-titulo"))
-            AllThisCard(Modifier.fillMaxWidth()) {
-                DateField("Fecha", date, { date = it })
-                Spacer(Modifier.height(8.dp))
-                TimeField("Hora (opcional)", time, { time = it })
-                Hint(if (time == null) "Sin hora cuenta por días; los avisos llegan a las ${data.reminderHour}:00." else "Hora local del iPhone; si cambia la hora (verano/invierno) se mantiene a las $time.")
-                Spacer(Modifier.height(8.dp))
-                Text("Repetir", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                Spacer(Modifier.height(6.dp))
-                RepeatPicker(repeat, every) { r, n -> repeat = r; every = n }
-                if (repeat == Repeat.MONTHLY || repeat == Repeat.YEARLY) Hint("Si el día no existe (31, 29 de febrero) se usa el último día del mes, sin perder el día original.")
-            }
-            AllThisCard(Modifier.fillMaxWidth()) {
-                Text("Icono", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                Spacer(Modifier.height(6.dp))
-                val pal = EventPalettes.byKey(color)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EventIcons.all.forEach { entry ->
-                        val sel = entry.key == icon
-                        Box(
-                            Modifier.size(44.dp).clip(RoundedCornerShape(14.dp)).background(if (sel) pal.container else AllThisColors.Surface)
-                                .border(if (sel) 2.dp else 1.dp, if (sel) pal.accent else AllThisColors.Outline, RoundedCornerShape(14.dp))
-                                .pressable { icon = entry.key }.semantics { contentDescription = "Icono ${entry.label}" },
-                            contentAlignment = Alignment.Center,
-                        ) { Icon(entry.icon, null, tint = if (sel) pal.accent else AllThisColors.InkSoft, modifier = Modifier.size(22.dp)) }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text("Color", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                Spacer(Modifier.height(6.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    EventPalettes.all.forEach { p -> ColorDot(p.accent, p.key == color, { color = p.key }, Modifier.semantics { contentDescription = "Color ${p.label}" }) }
-                }
-            }
-            AllThisCard(Modifier.fillMaxWidth()) {
-                Text("Avisos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                Spacer(Modifier.height(6.dp))
-                val options = (Alerts.presets + alerts.filter { it !in Alerts.presets }.sortedBy { Alerts.parse(it)?.first ?: 0 })
-                ToggleChips(options, alerts, { Alerts.label(it) }, { c -> alerts = if (c in alerts) alerts - c else alerts + c })
-                Spacer(Modifier.height(8.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    AllThisTextField(custom, { custom = it.filter { ch -> ch.isDigit() }.take(3) }, "Otro: días antes", Modifier.weight(1f).testTag("aviso-dias"), number = true)
-                    Spacer(Modifier.width(8.dp))
-                    SubtleButton("Añadir", { custom.toIntOrNull()?.let { n -> alerts = alerts + Alerts.days(n) }; custom = "" })
-                }
-                if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
-                Hint(iosNotice)
-            }
-            AllThisCard(Modifier.fillMaxWidth()) {
-                SwitchRow("Destacar en Inicio", pinned, { pinned = it }, subtitle = "Sale primero en «Próximos eventos».")
-                AllThisTextField(note, { note = it }, "Nota (opcional)", Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
-            }
-            if (event != null) Hint("La cápsula se llena desde ${Format.date(event.start)} (o desde la vez anterior, si se repite). Editar no la vacía.")
-            PrimaryButton("Guardar", {
-                val d = date ?: return@PrimaryButton
-                store.saveCountdown(
-                    (event ?: CountdownEvent("", "", "", d)).copy(
-                        title = title, date = d, time = time, icon = icon, color = color, pinned = pinned, repeat = repeat, every = every, note = note,
-                        alerts = alerts.sortedBy { c -> Alerts.parse(c)?.let { (n, u) -> n * when (u) { "min" -> 1; "h" -> 60; "w" -> 7 * 1440; "m" -> 30 * 1440; else -> 1440 } } ?: 0 },
-                    ),
-                )
-                onBack()
-            }, Modifier.fillMaxWidth().testTag("guardar-evento"), enabled = title.isNotBlank() && date != null)
-        }
-    }
-    if (confirmDelete && event != null) ConfirmDelete("¿Borrar la cuenta atrás «${event.title}»?", { store.deleteEvent(event.id); confirmDelete = false; onBack() }, { confirmDelete = false })
-}

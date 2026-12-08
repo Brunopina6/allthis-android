@@ -30,7 +30,8 @@ object NotificationActions {
     fun taskId(requestId: String): String? {
         val prefix = ReminderPlan.PREFIX + "task."
         if (!requestId.startsWith(prefix)) return null
-        return requestId.removePrefix(prefix).replace(nagSuffix, "").takeIf { it.isNotBlank() }
+        // También el aviso por ubicación de la tarea («….place»).
+        return requestId.removePrefix(prefix).removeSuffix(".place").replace(nagSuffix, "").takeIf { it.isNotBlank() }
     }
 
     /** Datos tras pulsar [action] en el aviso [requestId], o null si no hay nada que cambiar (tarea borrada o ya hecha). */

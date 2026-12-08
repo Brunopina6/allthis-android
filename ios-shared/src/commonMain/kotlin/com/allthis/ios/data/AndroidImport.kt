@@ -106,36 +106,48 @@ object AndroidImport {
             Rec(id = "a-$table-$id", kind = kind, title = title.ifBlank { "Sin título" }, createdAt = created).f()
 
         fun run(appVersion: String): Result {
+            // Notas con su color, carpeta, etiquetas y favorita (antes la carpeta y las etiquetas iban al final del texto).
             val notes = rows("notes").map { r ->
-                val tags = r.s("tags").split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                val extra = listOfNotNull(r.so("folder")?.let { "Carpeta: $it" }, tags.takeIf { it.isNotEmpty() }?.joinToString(" ") { "#$it" })
-                Note("a-notes-${r.id}", r.s("title"), (listOf(r.s("body")) + extra).filter { it.isNotBlank() }.joinToString("\n\n"),
-                    pinned = r.b("pinned"), createdAt = r.l("createdAt") ?: 0, updatedAt = r.l("updatedAt") ?: 0)
+                Note("a-notes-${r.id}", r.s("title"), r.s("body"),
+                    pinned = r.b("pinned"), createdAt = r.l("createdAt") ?: 0, updatedAt = r.l("updatedAt") ?: 0,
+                    color = r.so("colorKey") ?: "sage", folder = r.s("folder").trim(), tags = tags(r.s("tags")), favorite = r.b("favorite"))
             }
             count("notas", notes.size)
 
             // Tareas del usuario (las que crean otros módulos para avisar, como caducidades, se generan solas en el iPhone).
             val tasks = rows("tasks").filter { it.so("ownerModule") == null }.map { r ->
                 val dueAt = r.l("dueAt")
-                TaskItem("a-tasks-${r.id}", r.s("title") + (r.so("notes")?.let { " — ${it.lineSequence().first()}" } ?: ""),
+                // Título y notas tal cual (antes la primera línea de las notas se pegaba al título).
+                TaskItem("a-tasks-${r.id}", r.s("title"),
                     due = dueAt?.let(::day), done = r.b("done"), createdAt = r.l("createdAt") ?: 0, doneAt = r.l("doneAt"),
                     // Campos nuevos (si la copia los trae): hora, prioridad, avisar e insistir (como mucho 10 veces en el iPhone).
                     time = if (dueAt != null && r.b("hasTime")) Time.hhmm(dueAt) else null,
                     priority = (r.l("priority") ?: 0).toInt().coerceIn(0, 2),
-                    notes = r.s("notes").lineSequence().drop(1).joinToString("\n").trim(),
+                    notes = r.s("notes").trim(),
                     remind = if (r.has("notify")) r.b("notify") else true,
                     nagMinutes = r.l("nagMinutes")?.toInt()?.takeIf { it > 0 },
-                    nagMax = (r.l("nagMax") ?: 3).toInt().coerceIn(1, 10))
+                    nagMax = (r.l("nagMax") ?: 3).toInt().coerceIn(1, 10),
+                    // Tarea o recordatorio, aviso por ubicación (el lugar se importa como «a-places-<id>») e insistencia en pausa.
+                    reminder = r.s("kind") == "REMINDER",
+                    placeId = r.l("placeId")?.let { "a-places-$it" }?.takeIf { id -> rows("places").any { "a-places-${it.id}" == id } },
+                    placeLeave = r.s("placeTrigger") == "LEAVE",
+                    nagPaused = r.b("nagPaused"))
             }
             count("tareas", tasks.size)
 
             // Avisos de cada cuenta atrás (tabla event_alerts): minutos, horas, días, semanas o meses antes.
-            val alerts = rows("event_alerts").filter { r -> !r.has("enabled") || r.b("enabled") }.groupBy { it.l("eventId") ?: -1 }.mapValues { (_, l) ->
-                l.mapNotNull { r ->
-                    val n = (r.l("amount") ?: return@mapNotNull null).toInt().coerceAtLeast(0)
-                    if (n == 0) "0" else when (r.s("unit")) { "MINUTES" -> "${n}min"; "HOURS" -> "${n}h"; "DAYS" -> "${n}d"; "WEEKS" -> "${n}w"; "MONTHS" -> "${n}m"; else -> null }
-                }.distinct()
+            // Con la hora fija del día del aviso («1 día antes a las 09:00», `timeOfDayMinutes`) y el modo «Alarma».
+            fun alertCode(r: Row): String? {
+                val n = (r.l("amount") ?: return null).toInt().coerceAtLeast(0)
+                val code = if (n == 0) "0" else when (r.s("unit")) { "MINUTES" -> "${n}min"; "HOURS" -> "${n}h"; "DAYS" -> "${n}d"; "WEEKS" -> "${n}w"; "MONTHS" -> "${n}m"; else -> null } ?: return null
+                val tod = r.l("timeOfDayMinutes")?.toInt()?.takeIf { it in 0 until 24 * 60 }
+                return Alerts.withTime(code, tod?.let { kotlinx.datetime.LocalTime(it / 60, it % 60) })
             }
+            val enabledAlerts = rows("event_alerts").filter { r -> !r.has("enabled") || r.b("enabled") }.groupBy { it.l("eventId") ?: -1 }
+            val alerts = enabledAlerts.mapValues { (_, l) -> l.mapNotNull(::alertCode).distinct() }
+            val alarmAlerts = enabledAlerts.mapValues { (_, l) -> l.filter { it.s("mode") == "ALARM" }.mapNotNull(::alertCode).map(Alerts::base).distinct() }
+            // Fotos de las cuentas atrás (`files/photos/…` en la copia de Android).
+            val photoBytes = mutableListOf<Pair<String, ByteArray>>()
             val events = rows("events").map { r ->
                 // anchorLocal: fecha y hora local original (la serie se cuenta desde ahí); si falta, la del objetivo.
                 val anchor = r.so("anchorLocal")?.let { runCatching { kotlinx.datetime.LocalDateTime.parse(it) }.getOrNull() }
@@ -145,8 +157,17 @@ object AndroidImport {
                 CountdownEvent("a-events-${r.id}", r.s("title"), start = day(r.l("startAt") ?: r.l("createdAt") ?: 0), date = target.date.toString(),
                     time = time, icon = r.so("iconKey") ?: "event", color = r.so("colorKey") ?: "sage", pinned = r.b("pinned"),
                     repeat = repeat, every = (r.l("recurrenceInterval") ?: 1).toInt().coerceIn(1, 999),
-                    alerts = if (r.has("alarmsEnabled") && !r.b("alarmsEnabled")) emptyList() else alerts[r.id] ?: if ("event_alerts" in t) emptyList() else null,
-                    note = r.s("description"))
+                    // «Avisos activos» apagado en Android: la lista se conserva y queda apagada (antes se perdía).
+                    alerts = alerts[r.id] ?: if ("event_alerts" in t) emptyList() else null,
+                    alertsOn = !(r.has("alarmsEnabled") && !r.b("alarmsEnabled")),
+                    alarmAlerts = alarmAlerts[r.id].orEmpty(),
+                    note = r.s("description"), category = r.s("category").trim(),
+                    photo = r.so("photoPath")?.let { rel ->
+                        val bytes = fileBytes(rel) ?: return@let null
+                        val path = newPath("event-${r.id}.${rel.substringAfterLast('.', "jpg").lowercase()}")
+                        photoBytes += path to bytes
+                        path
+                    }.orEmpty())
             }
             count("cuentas atrás", events.size)
 
@@ -193,7 +214,7 @@ object AndroidImport {
                 AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, records = records,
                     clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places,
                     splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules),
-                files.second, counts, appVersion,
+                files.second + photoBytes, counts, appVersion,
             )
         }
 
@@ -250,7 +271,7 @@ object AndroidImport {
                                 TripStop("a${i.id}", i.so("date"), TripPlan.parseTime(i.s("unit"))?.let { HourMin.text(it) }.orEmpty(), i.s("title").ifBlank { "Parada" }, i.s("place"), i.s("note"))
                             })
                     }, c)
-                    "JOURNAL" -> rec("life_records", r.id, "journal", r.s("title"), { copy(date = r.so("date") ?: day(c), status = r.s("status"), note = r.s("note")) }, c)
+                    "JOURNAL" -> rec("life_records", r.id, "journal", r.s("title"), { copy(date = r.so("date") ?: day(c), status = r.s("status"), note = r.s("note"), tags = tags(r.s("tags"))) }, c)
                     "HABIT" -> rec("life_records", r.id, "habit", r.s("title"), { copy(note = r.s("note"), history = hist(r)) }, c)
                     "GOAL" -> rec("life_records", r.id, "goal", r.s("title"), { copy(number = r.l("progress")?.toDouble(), target = r.l("target")?.toDouble(), unit = r.s("unit"), date = r.so("date"), note = r.s("note"), done = r.b("done")) }, c)
                     "PANTRY" -> rec("life_records", r.id, "pantry", r.s("title"), {

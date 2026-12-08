@@ -131,9 +131,12 @@ class AndroidImportTest {
         val r = AndroidImport.read(androidBackup("mi clave"), "mi clave")
         val d = r.data
         assertEquals(listOf("Lista del súper"), d.notes.map { it.title })
-        assertTrue(d.notes[0].body.contains("leche") && d.notes[0].body.contains("#casa"))
+        // Revisión de la agenda (8-dic): las etiquetas van a su campo (antes «#casa» se añadía al texto) y el título de la tarea
+        // queda como en Android, con sus notas aparte (antes se pegaba «— antes de las 14» al título). No se pierde nada.
+        assertTrue(d.notes[0].body.contains("leche") && d.notes[0].tags == listOf("casa"))
         // Las tareas que crean otros módulos y los datos de ejemplo no se traen.
-        assertEquals(listOf("Llamar al banco — antes de las 14"), d.tasks.map { it.title })
+        assertEquals(listOf("Llamar al banco"), d.tasks.map { it.title })
+        assertEquals("antes de las 14", d.tasks[0].notes)
         assertEquals("2026-12-20", d.tasks[0].due)
         assertEquals(1, d.movements.size)
         assertEquals("Supermercado", d.movements[0].category)

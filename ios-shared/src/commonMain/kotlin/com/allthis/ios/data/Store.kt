@@ -38,7 +38,10 @@ class Store(private val fileName: String = FILE) {
             json.decodeFromString(AppData.serializer(), text).let { d ->
                 // Pasa a su campo lo que estaba en la nota sin duda (n.º de serie, hora de la cita, equipaje…). No borra nada.
                 val fixed = d.records.map(RecordMigrations::apply)
-                if (fixed == d.records) d else d.copy(records = fixed)
+                val withRecs = if (fixed == d.records) d else d.copy(records = fixed)
+                // Notas traídas de Android antes de tener carpeta y etiquetas: «Carpeta: …» y «#…» al final pasan a su campo.
+                val notes = withRecs.notes.map(NotesLogic::fromImportedBody)
+                if (notes == withRecs.notes) withRecs else withRecs.copy(notes = notes)
             }
         } catch (e: Exception) {
             val copy = "$fileName.ilegible-${now()}"
@@ -69,16 +72,19 @@ class Store(private val fileName: String = FILE) {
     fun dismissProblem() { if (!savingBlocked) _problem.value = null }
 
     // Notas
-    fun saveNote(id: String?, title: String, body: String): String {
+    /** Guarda título y texto; con [meta], también color, carpeta, etiquetas y favorita (como en Android). */
+    fun saveNote(id: String?, title: String, body: String, meta: NoteMeta? = null): String {
         val noteId = id ?: newId()
         update { d ->
             val t = now()
-            if (d.notes.none { it.id == noteId }) d.copy(notes = d.notes + Note(noteId, title.trim(), body, createdAt = t, updatedAt = t))
-            else d.copy(notes = d.notes.map { if (it.id == noteId) it.copy(title = title.trim(), body = body, updatedAt = t) else it })
+            fun Note.withMeta() = if (meta == null) this else copy(color = meta.color, folder = meta.folder.trim(), tags = NotesLogic.tags(meta.tags), favorite = meta.favorite)
+            if (d.notes.none { it.id == noteId }) d.copy(notes = d.notes + Note(noteId, title.trim(), body, createdAt = t, updatedAt = t).withMeta())
+            else d.copy(notes = d.notes.map { if (it.id == noteId) it.copy(title = title.trim(), body = body, updatedAt = t).withMeta() else it })
         }
         return noteId
     }
     fun togglePin(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }) }
+    fun toggleNoteFav(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(favorite = !it.favorite) else it }) }
     fun deleteNote(id: String) = update { d -> d.copy(notes = d.notes.filterNot { it.id == id }) }
 
     // Tareas
@@ -135,7 +141,11 @@ class Store(private val fileName: String = FILE) {
         val event = old?.copy(title = title.trim(), date = date) ?: CountdownEvent(newId(), title.trim(), Format.today().toString(), date)
         d.copy(events = d.events.filterNot { it.id == event.id } + event)
     }
-    fun deleteEvent(id: String) = update { d -> d.copy(events = d.events.filterNot { it.id == id }) }
+    fun deleteEvent(id: String) {
+        // Como en Android: al borrar la cuenta atrás se borra también su foto (copia de la app).
+        data.value.events.firstOrNull { it.id == id }?.photo?.takeIf { it.isNotBlank() }?.let { p -> runCatching { Device.delete(p) } }
+        update { d -> d.copy(events = d.events.filterNot { it.id == id }) }
+    }
 
     /**
      * Crea o edita una cuenta atrás completa. Editar conserva el día de inicio ([CountdownEvent.start]) para no vaciar
@@ -147,7 +157,7 @@ class Store(private val fileName: String = FILE) {
         update { d ->
             val old = d.events.firstOrNull { it.id == id }
             val clean = e.copy(
-                id = id, title = e.title.trim(), note = e.note.trim(), start = old?.start ?: Format.today().toString(),
+                id = id, title = e.title.trim(), note = e.note.trim(), start = e.start.takeIf { isoDate(it) != null } ?: old?.start ?: Format.today().toString(),
                 time = HourMin.parse(e.time)?.let(HourMin::text), every = e.every.coerceIn(1, 999),
                 alerts = e.alerts?.filter { Alerts.parse(it) != null }?.distinct(),
             )
@@ -352,8 +362,10 @@ class Store(private val fileName: String = FILE) {
     fun importAndroid(r: AndroidImport.Result): String {
         val bytes = r.files.toMap()
         val saved = r.data.files.filter { f -> bytes[f.path]?.let { Device.writeBytes(f.path, it) } == true }
-        val lost = r.data.files.size - saved.size
-        val added = mergeIn(r.data.copy(files = saved))
+        // Fotos de las cuentas atrás: solo se anotan las que se han guardado (sin foto si no se pudo; la cuenta atrás se trae igual).
+        val events = r.data.events.map { e -> if (e.photo.isBlank() || bytes[e.photo]?.let { Device.writeBytes(e.photo, it) } == true) e else e.copy(photo = "") }
+        val lost = r.data.files.size - saved.size + events.count { it.photo.isBlank() } - r.data.events.count { it.photo.isBlank() }
+        val added = mergeIn(r.data.copy(files = saved, events = events))
         if (data.value.weeklyHours == 40.0 && r.data.weeklyHours != 40.0) update { it.copy(weeklyHours = r.data.weeklyHours) }
         // Ajustes de Android: solo los que aquí siguen como vienen de fábrica.
         var prefs = 0

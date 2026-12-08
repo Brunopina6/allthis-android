@@ -129,7 +129,8 @@ object RecordSpecs {
     // ---------------- Mi mente ----------------
     val journal = KindSpec(
         "journal", "Diario", "Escribir entrada",
-        listOf(f(Field.DATE, "Día"), t("Título"), f(Field.STATUS, "Ánimo", "Muy bien", "Bien", "Normal", "Regular", "Mal"), f(Field.NOTE, "Qué pasó", multiline = true)),
+        listOf(f(Field.DATE, "Día"), t("Título"), f(Field.STATUS, "Ánimo", "Muy bien", "Bien", "Normal", "Regular", "Mal"), f(Field.NOTE, "Qué pasó", multiline = true),
+            f(Field.TAGS, "Etiquetas (separadas por comas)")),
         subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.status, r.note.lineSequence().firstOrNull().orEmpty()) },
         sortKey = { r, _ -> invert(r.date ?: "") },
         summary = { l, today ->

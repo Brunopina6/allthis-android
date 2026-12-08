@@ -115,6 +115,8 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Calendario", back, icon = AllThisIcons.Calendar) {
+            // «Hoy», como en Android: vuelve al día de hoy si se ha navegado a otro.
+            if (selected != today) TextButton({ selected = today }, Modifier.testTag("ir-a-hoy")) { Text("Hoy", color = AllThisColors.SageDeep) }
             IconButton({ go(Screen.EntryEdit(null, selected.toString())) }) { Icon(AllThisIcons.Add, "Nueva cita", tint = AllThisColors.SageDark) }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -141,16 +143,41 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
                     }
                 }
                 CalMode.DAY -> {
-                    item(key = "dia") { Nav(Format.longDate(selected), { selected = selected.minus(1, DateTimeUnit.DAY) }, { selected = selected.plus(1, DateTimeUnit.DAY) }) }
-                    dayItems(data, selected, open, apple)
+                    item(key = "dia") {
+                        Column {
+                            Nav(Format.longDate(selected), { selected = selected.minus(1, DateTimeUnit.DAY) }, { selected = selected.plus(1, DateTimeUnit.DAY) })
+                            Text(AgendaCalendar.relative(selected, today), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.fillMaxWidth().testTag("dia-relativo"),
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        }
+                    }
+                    // Como Android: «Sin hora» arriba y el resto por horas (de 8 a 20 como mínimo), con la hora actual marcada.
+                    val list = AgendaCalendar.items(data, selected, selected, apple)
+                    val nowTime = Format.nowLocal()
+                    val (untimed, hours) = AgendaCalendar.byHour(list, if (selected == today) nowTime.hour else null)
+                    if (list.isEmpty()) item(key = "dia-vacio") { Text("Nada programado este día.", color = AllThisColors.InkSoft) }
+                    if (untimed.isNotEmpty()) {
+                        item(key = "sin-hora") { Text("Sin hora", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft) }
+                        items(untimed, key = { "u-${it.kind}-${it.refId}" }) { ItemRow(it, open) }
+                    }
+                    if (list.size > untimed.size) hours.forEach { (h, l) ->
+                        item(key = "h-$h") {
+                            val current = selected == today && h == nowTime.hour
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("${h.toString().padStart(2, '0')}:00", style = MaterialTheme.typography.labelMedium,
+                                    color = if (current) AllThisColors.SageDeep else AllThisColors.InkMuted, modifier = Modifier.width(52.dp))
+                                Box(Modifier.weight(1f).height(if (current) 2.dp else 1.dp).background(if (current) ThemeState.current.accent else AllThisColors.Outline))
+                            }
+                        }
+                        items(l, key = { "h-$h-${it.kind}-${it.refId}" }) { ItemRow(it, open) }
+                    }
                 }
                 CalMode.AGENDA -> {
-                    val end = today.plus(60, DateTimeUnit.DAY)
+                    val end = today.plus(AgendaCalendar.agendaDays, DateTimeUnit.DAY)
                     val all = AgendaCalendar.items(data, today, end, apple).groupBy { it.date }
                     item(key = "agenda") { Text("De hoy a ${Format.date(end.toString())}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft) }
-                    if (all.isEmpty()) item(key = "agenda-vacia") { EmptyState(AllThisIcons.Agenda, "Nada en los próximos 60 días", "Las tareas con fecha, las cuentas atrás, las citas y los registros con fecha salen aquí.") }
+                    if (all.isEmpty()) item(key = "agenda-vacia") { EmptyState(AllThisIcons.Agenda, "Nada en los próximos ${AgendaCalendar.agendaDays} días", "Las tareas con fecha, las cuentas atrás, las citas y los registros con fecha salen aquí.") }
                     all.forEach { (day, list) ->
-                        item(key = "a-$day") { DayHeader(day, today) }
+                        item(key = "a-$day") { DayHeader(day, today, relative = true) }
                         items(list, key = { "a-$day-${it.kind}-${it.refId}" }) { ItemRow(it, open) }
                     }
                 }
@@ -206,8 +233,8 @@ private fun Nav(title: String, prev: () -> Unit, next: () -> Unit) {
 }
 
 @Composable
-private fun DayHeader(day: LocalDate, today: LocalDate) {
-    Text(Format.longDate(day) + if (day == today) " · hoy" else "", style = MaterialTheme.typography.titleSmall,
+private fun DayHeader(day: LocalDate, today: LocalDate, relative: Boolean = false) {
+    Text(Format.longDate(day) + if (relative) " · ${AgendaCalendar.relative(day, today)}" else if (day == today) " · hoy" else "", style = MaterialTheme.typography.titleSmall,
         color = if (day == today) AllThisColors.SageDeep else AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
 }
 
@@ -215,7 +242,9 @@ private fun DayHeader(day: LocalDate, today: LocalDate) {
 private fun MonthGrid(data: AppData, selected: LocalDate, apple: List<AppleEvent>, onSelect: (LocalDate) -> Unit) {
     val first = LocalDate(selected.year, selected.month, 1)
     val last = first.plus(1, DateTimeUnit.MONTH).minus(1, DateTimeUnit.DAY)
-    val counts = AgendaCalendar.items(data, first, last, apple).groupingBy { it.date }.eachCount()
+    val monthItems = AgendaCalendar.items(data, first, last, apple)
+    val counts = monthItems.groupingBy { it.date }.eachCount()
+    val colors = monthItems.groupBy { it.date }.mapValues { (_, l) -> l.map { it.color }.distinct() }
     val today = Format.today()
     val accent = ThemeState.current.accent
     AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(10.dp)) {
@@ -237,7 +266,11 @@ private fun MonthGrid(data: AppData, selected: LocalDate, apple: List<AppleEvent
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
                         Text(d.day.toString(), color = if (inMonth) AllThisColors.Ink else AllThisColors.InkMuted, style = MaterialTheme.typography.bodyMedium)
-                        Box(Modifier.size(5.dp).clip(CircleShape).background(if (n > 0 && inMonth) accent else androidx.compose.ui.graphics.Color.Transparent))
+                        // Puntos por color, como en Android: uno por color distinto (hasta 3); las cuentas atrás con el suyo.
+                        val dots = if (inMonth) (colors[d] ?: emptyList()).take(3) else emptyList()
+                        Row(Modifier.height(5.dp), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            dots.forEach { c -> Box(Modifier.size(5.dp).clip(CircleShape).background(if (c.isEmpty()) accent else com.allthis.core.designsystem.theme.EventPalettes.byKey(c).accent)) }
+                        }
                     }
                     day = day.plus(1, DateTimeUnit.DAY)
                 }

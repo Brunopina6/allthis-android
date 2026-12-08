@@ -89,6 +89,8 @@ internal fun JournalScreen(data: AppData, go: (Screen) -> Unit, back: () -> Unit
                         Text(listOfNotNull(isoDate(e.date)?.let(Format::longDate), e.status.ifBlank { null }).joinToString(" · "), style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft)
                         Text(e.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
                         if (e.note.isNotBlank()) Text(e.note, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        // Etiquetas, como en Android.
+                        if (e.tags.isNotEmpty()) Text(e.tags.joinToString("  ") { "#$it" }, style = MaterialTheme.typography.labelMedium, color = AllThisColors.SageDeep)
                     }
                 }
             }

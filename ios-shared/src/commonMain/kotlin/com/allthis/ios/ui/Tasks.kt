@@ -19,6 +19,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -91,13 +93,13 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
                             Text("${v.label} (${list.size})", style = MaterialTheme.typography.titleSmall,
                                 color = if (v == TaskView.OVERDUE) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
                         }
-                        items(list, key = { it.id }) { t -> TaskRow(t, today, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+                        items(list, key = { it.id }) { t -> TaskRow(t, today, data.places, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
                     }
                 }
             } else {
                 val list = Tasks.list(tasks, view, today)
                 if (list.isEmpty()) item(key = "vacio-vista") { EmptyState(AllThisIcons.Check, "Nada en «${view.label}»", "Cambia de vista para ver las demás.") }
-                items(list, key = { it.id }) { t -> TaskRow(t, today, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+                items(list, key = { it.id }) { t -> TaskRow(t, today, data.places, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
             }
         }
     }
@@ -106,10 +108,13 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
 }
 
 @Composable
-private fun TaskRow(t: TaskItem, today: String, onToggle: () -> Unit, onOpen: () -> Unit, onSnooze: () -> Unit, onDelete: () -> Unit) {
+private fun TaskRow(t: TaskItem, today: String, places: List<com.allthis.ios.data.Place>, onToggle: () -> Unit, onOpen: () -> Unit, onSnooze: () -> Unit, onDelete: () -> Unit) {
     AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundCheck(t.done, t.title, onToggle)
+            // Recordatorio (como en Android): campana en vez de casilla; tocarla lo marca como hecho.
+            if (t.reminder) IconButton(onToggle, Modifier.semantics { contentDescription = if (t.done) "Hecho: ${t.title}" else "Marcar como hecho: ${t.title}" }) {
+                Icon(if (t.done) AllThisIcons.Check else AllThisIcons.Bell, null, tint = if (t.done) AllThisColors.Sage else AllThisColors.Bell)
+            } else RoundCheck(t.done, t.title, onToggle)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 Text(t.title, style = MaterialTheme.typography.bodyLarge, color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink,
@@ -118,6 +123,7 @@ private fun TaskRow(t: TaskItem, today: String, onToggle: () -> Unit, onOpen: ()
                     val late = !t.done && t.due != null && t.due < today
                     Text(w, style = MaterialTheme.typography.bodySmall, color = if (late) AllThisColors.Danger else AllThisColors.InkSoft)
                 }
+                Tasks.meta(t, places)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
                 if (t.priority > 0 && !t.done) Pill(Tasks.priorities[t.priority.coerceIn(0, 2)].second,
                     container = if (t.priority >= 2) AllThisColors.PeachContainer else AllThisColors.YellowContainer, content = AllThisColors.Ink)
             }
@@ -156,6 +162,10 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
     var remind by remember { mutableStateOf(task?.remind ?: true) }
     var nag by remember { mutableStateOf(task?.nagMinutes) }
     var nagMax by remember { mutableStateOf(task?.nagMax ?: 3) }
+    var nagPaused by remember { mutableStateOf(task?.nagPaused ?: false) }
+    var reminder by remember { mutableStateOf(task?.reminder ?: false) }
+    var placeId by remember { mutableStateOf(task?.placeId) }
+    var placeLeave by remember { mutableStateOf(task?.placeLeave ?: false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val today = Format.today().toString()
     Column(Modifier.fillMaxSize()) {
@@ -163,6 +173,7 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
             if (task != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar tarea", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            ChoiceChips(listOf(false, true), reminder, { if (it) "Recordatorio" else "Tarea" }, { reminder = it }, Modifier.testTag("tipo-tarea"))
             AllThisTextField(title, { title = it }, "Tarea", Modifier.fillMaxWidth().testTag("tarea-editar-titulo"))
             AllThisTextField(notes, { notes = it }, "Notas (opcional)", Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
             AllThisCard(Modifier.fillMaxWidth()) {
@@ -187,15 +198,27 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
                 if (remind) {
                     Text("Insistir hasta completarla", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                     Spacer(Modifier.height(6.dp))
-                    ChoiceChips(listOf<Int?>(null, 5, 10, 15, 30, 60), nag, { if (it == null) "No insistir" else "Cada $it min" }, { nag = it })
+                    ChoiceChips(Tasks.nagOptions, nag, Tasks::nagLabel, { nag = it })
                     if (nag != null) {
                         Spacer(Modifier.height(6.dp))
                         ChoiceChips(listOf(1, 2, 3, 5, 10), nagMax, { "Hasta $it ${if (it == 1) "vez" else "veces"}" }, { nagMax = it })
-                        Hint("Repite el aviso como mucho $nagMax ${if (nagMax == 1) "vez" else "veces"}; al marcarla como hecha se cancela el resto.")
+                        Hint("Repite el aviso como mucho $nagMax ${if (nagMax == 1) "vez" else "veces"}, cada uno con un solo sonido; al marcarla como hecha se cancela el resto.")
+                        if (task != null) SwitchRow("Dejar de insistir por ahora", nagPaused, { nagPaused = it }, Modifier.testTag("pausar-insistir"), subtitle = "Sigue avisando a su hora, pero sin repetir")
                     }
                     if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
                     if (data.quietOn) Hint("Horas de descanso: ${com.allthis.ios.data.Quiet.label(data.quietFrom, data.quietTo)}. Lo que caiga dentro avisa al terminar.")
                     Hint(iosNotice)
+                }
+            }
+            // Aviso por ubicación (como en Android): al llegar o al salir de un lugar guardado en «Lugares».
+            if (data.places.isNotEmpty() || placeId != null) AllThisCard(Modifier.fillMaxWidth().testTag("tarea-lugar")) {
+                Text("Avisarme por ubicación", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                Spacer(Modifier.height(6.dp))
+                ChoiceChips(listOf<String?>(null) + data.places.map { it.id }, placeId, { id -> data.places.firstOrNull { it.id == id }?.name ?: if (id == null) "No" else "Lugar borrado" }, { placeId = it })
+                if (placeId != null) {
+                    Spacer(Modifier.height(6.dp))
+                    ChoiceChips(listOf(false, true), placeLeave, { if (it) "Al salir" else "Al llegar" }, { placeLeave = it })
+                    Hint("iOS vigila el lugar aunque AllThis esté cerrada (necesita la ubicación «Siempre»). Avisa cada vez que llegues o salgas mientras la tarea siga pendiente.")
                 }
             }
             if (task != null && !task.done) AllThisCard(Modifier.fillMaxWidth()) {
@@ -214,6 +237,8 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
                         id = task?.id.orEmpty(), title = title, due = due, done = task?.done ?: false, createdAt = task?.createdAt ?: 0, doneAt = task?.doneAt,
                         time = if (due == null) null else time, priority = priority, notes = notes, repeat = if (due == null) Repeat.NONE else repeat, every = every,
                         anchor = task?.anchor, remind = remind, snoozeUntil = task?.snoozeUntil, nagMinutes = nag, nagMax = nagMax,
+                        isDemo = task?.isDemo ?: false, reminder = reminder, placeId = placeId, placeLeave = placeId != null && placeLeave,
+                        nagPaused = nag != null && nagPaused,
                     ),
                 )
                 onBack()

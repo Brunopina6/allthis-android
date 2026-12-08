@@ -346,7 +346,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Home -> HomeScreen(visible, go, store::toggleTask)
                         is Screen.Area -> AreaScreen(s.id, data, store, go, back)
                         is Screen.Node -> NodeInfoScreen(s.id, back)
-                        Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
+                        Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back, onFav = store::toggleNoteFav)
                         is Screen.NoteEdit -> NoteEditScreen(
                             note = data.notes.firstOrNull { it.id == s.id },
                             isNew = s.id == null,
