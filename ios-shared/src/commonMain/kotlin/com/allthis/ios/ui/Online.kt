@@ -154,6 +154,8 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var paste by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<Playlist?>(null) }
+    var reading by remember { mutableStateOf(false) }
+    var ocrNote by remember { mutableStateOf<String?>(null) }
     data.playlists.firstOrNull { it.id == openId }?.let { p -> PlaylistScreen(p, store, { openId = null }); return }
     fun load(text: String?) {
         if (text == null) return
@@ -173,7 +175,7 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         AllThisTextField(name, { name = it }, "Nombre de la lista", Modifier.fillMaxWidth().testTag("nombre-lista"))
                         Spacer(Modifier.height(8.dp))
-                        PrimaryButton("Guardar lista", { store.addPlaylist(name, pv.channels); preview = null; paste = ""; name = "" }, Modifier.fillMaxWidth().testTag("guardar-lista"))
+                        PrimaryButton("Guardar lista", { store.addPlaylist(name, pv.channels); preview = null; paste = ""; name = ""; ocrNote = null }, Modifier.fillMaxWidth().testTag("guardar-lista"))
                         SubtleButton("Descartar", { preview = null })
                     }
                 }
@@ -187,7 +189,24 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         PrimaryButton("Abrir archivo M3U", { BackupFiles.pickText(::load) }, Modifier.fillMaxWidth().testTag("abrir-m3u"))
                         Spacer(Modifier.height(8.dp))
                         AllThisTextField(paste, { paste = it }, "O pega aquí la lista o los enlaces", Modifier.fillMaxWidth().testTag("pegar-m3u"), singleLine = false, minLines = 3)
-                        SubtleButton("Revisar lo pegado", { load(paste) }, Modifier.testTag("revisar"))
+                        Row {
+                            SubtleButton("Revisar lo pegado", { load(paste) }, Modifier.testTag("revisar"))
+                            // Lista en una foto o captura: se lee con OCR y se deja en el cuadro para corregirla antes de revisarla y guardarla.
+                            SubtleButton(if (reading) "Leyendo…" else "Leer de una foto", {
+                                if (!reading) com.allthis.ios.data.Device.photoWithoutLocation { p, e ->
+                                    if (p == null) { if (e != null) msg = e; return@photoWithoutLocation }
+                                    reading = true
+                                    com.allthis.ios.data.Ocr.recognize(p, com.allthis.ios.data.Docs.ocrLanguages) { t, err ->
+                                        reading = false
+                                        runCatching { com.allthis.ios.data.Device.delete(p) }
+                                        val fixed = t?.let(com.allthis.ios.data.IptvOcr::fix).orEmpty()
+                                        if (fixed.isBlank()) { msg = err ?: "No se ha encontrado texto en la foto."; ocrNote = null }
+                                        else { paste = fixed; msg = null; ocrNote = "Texto leído de la foto. Corrige lo que haga falta (sobre todo los enlaces) y pulsa «Revisar lo pegado»." }
+                                    }
+                                }
+                            }, Modifier.testTag("iptv-foto"), icon = AllThisIcons.Photo)
+                        }
+                        ocrNote?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("iptv-ocr-aviso")) }
                     }
                 }
             }

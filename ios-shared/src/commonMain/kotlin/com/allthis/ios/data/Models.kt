@@ -97,6 +97,12 @@ data class AppData(
     val quietOn: Boolean = false,
     val quietFrom: Int = 22 * 60,
     val quietTo: Int = 8 * 60,
+    /** Documentos con archivo (copia en la carpeta de la app), categorías, caducidad y texto OCR. */
+    val docs: List<DocItem> = emptyList(),
+    /** Bóveda: todo cifrado con la clave del Llavero. No entra en la búsqueda, los avisos ni la copia general. */
+    val vault: List<VaultItem> = emptyList(),
+    /** Comprobación cifrada de la clave de la bóveda (vacía = aún no se ha creado). */
+    val vaultCheck: String = "",
 )
 
 @kotlinx.serialization.Serializable

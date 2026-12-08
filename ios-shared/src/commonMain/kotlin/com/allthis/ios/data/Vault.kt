@@ -1,0 +1,247 @@
+package com.allthis.ios.data
+
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+import kotlin.io.encoding.ExperimentalEncodingApi
+
+/**
+ * Elemento de la bóveda. En los datos de la app solo queda a la vista el identificador y la fecha: el tipo, el título, el texto
+ * y el nombre del archivo van cifrados en [meta] (AES-256-GCM) y el archivo, cifrado aparte en [path].
+ */
+@Serializable
+data class VaultItem(
+    val id: String,
+    /** [VaultMeta] cifrado y en Base64. */
+    val meta: String,
+    /** Archivo cifrado (relativo a la carpeta de la app), o null si es una nota. */
+    val path: String? = null,
+    val at: Long = 0,
+)
+
+/** Lo que se ve de un elemento de la bóveda una vez abierta. */
+@Serializable
+data class VaultMeta(val kind: String, val title: String, val body: String = "", val fileName: String = "", val mime: String = "", val size: Long = 0) {
+    companion object { const val NOTE = "nota"; const val FILE = "archivo" }
+}
+
+/** Clave de la bóveda en el Llavero de iOS (solo en este iPhone y solo con el iPhone desbloqueado; no va a iCloud ni a copias de iOS). */
+expect object VaultKeys {
+    /** La clave guardada (32 bytes) o null si no hay ninguna. */
+    fun load(): ByteArray?
+    /** Guarda una clave nueva; false si el Llavero no la acepta. Nunca sustituye una que ya exista. */
+    fun save(key: ByteArray): Boolean
+}
+
+/** Cifrado de la bóveda: versión (1 byte) + nonce aleatorio (12) + texto cifrado y etiqueta GCM (16). [aad] ata cada bloque a su elemento. */
+internal object VaultCrypto {
+    private const val VERSION: Byte = 1
+    private val CONTEXT = "allthis-boveda-1:".encodeToByteArray()
+
+    fun seal(key: ByteArray, plain: ByteArray, aad: String, random: (Int) -> ByteArray = SecureBytes::next): ByteArray {
+        val nonce = random(12)
+        return byteArrayOf(VERSION) + nonce + Gcm.encrypt(Aes(key), nonce, CONTEXT + aad.encodeToByteArray(), plain)
+    }
+
+    /** null si la clave no es la buena o si los datos se han cambiado. */
+    fun open(key: ByteArray, blob: ByteArray, aad: String): ByteArray? {
+        if (key.size != 32 || blob.size < 1 + 12 + 16 || blob[0] != VERSION) return null
+        return Gcm.decrypt(Aes(key), blob.copyOfRange(1, 13), CONTEXT + aad.encodeToByteArray(), blob.copyOfRange(13, blob.size))
+    }
+
+    @OptIn(ExperimentalEncodingApi::class)
+    fun b64(b: ByteArray): String = Base64.encode(b)
+    @OptIn(ExperimentalEncodingApi::class)
+    fun unb64(s: String): ByteArray? = runCatching { Base64.decode(s) }.getOrNull()
+}
+
+/**
+ * Bóveda cifrada. La clave (32 bytes aleatorios) vive en el Llavero; para usarla hay que pasar Face ID o el código, y se olvida al
+ * cerrar la bóveda o al pasar la app a segundo plano. Nada de la bóveda entra en la búsqueda, los avisos, el resumen diario, la
+ * copia general ni Google Drive: tiene su propia copia, cifrada con una contraseña que pone la persona.
+ */
+object Vault {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private const val CHECK = "allthis-boveda"
+    private const val CHECK_AAD = "comprobacion"
+    const val DIR = "Boveda"
+
+    private var key: ByteArray? = null
+    private val _unlocked = MutableStateFlow(false)
+    val unlocked: StateFlow<Boolean> = _unlocked
+
+    /** Cierra la bóveda: la clave se borra de la memoria. */
+    fun lock() { key?.fill(0); key = null; _unlocked.value = false }
+
+    /** ¿Está creada (hay una clave anotada en los datos)? */
+    fun isSetUp(d: AppData) = d.vaultCheck.isNotBlank()
+
+    /**
+     * Pide Face ID o el código y abre la bóveda. La primera vez crea la clave y la guarda en el Llavero. Si la bóveda ya existía y
+     * el Llavero no tiene su clave (app borrada y reinstalada, iPhone nuevo…), lo dice claro: sin la clave no se puede abrir.
+     */
+    fun unlock(store: Store, onResult: (String?) -> Unit) {
+        if (Biometrics.kind() == null) { onResult("Pon un código en el iPhone (Ajustes › Face ID y código) para usar la bóveda."); return }
+        Biometrics.authenticate("Abrir la bóveda") { ok ->
+            if (!ok) { onResult("No se ha abierto la bóveda."); return@authenticate }
+            onResult(open(store))
+        }
+    }
+
+    /** Tras pasar Face ID: carga o crea la clave y la comprueba. Devuelve el error o null. */
+    internal fun open(store: Store): String? {
+        val d = store.data.value
+        val saved = runCatching { VaultKeys.load() }.getOrNull()
+        val k = when {
+            saved != null -> saved
+            isSetUp(d) -> return "No se encuentra la clave de la bóveda en el Llavero de este iPhone (pasa si se borra la app o se cambia de iPhone). " +
+                "Lo cifrado no se puede abrir sin ella. Si tienes una copia de la bóveda con contraseña, recupérala abajo. No se ha borrado nada."
+            else -> SecureBytes.next(32).also { if (!runCatching { VaultKeys.save(it) }.getOrDefault(false)) return "El Llavero de iOS no ha dejado guardar la clave de la bóveda." }
+        }
+        if (k.size != 32) return "La clave del Llavero no es válida. No se ha borrado nada."
+        if (isSetUp(d)) {
+            val check = VaultCrypto.unb64(d.vaultCheck)?.let { VaultCrypto.open(k, it, CHECK_AAD) }
+            if (check?.decodeToString() != CHECK) return "La clave del Llavero no es la de esta bóveda. Lo cifrado no se puede abrir con ella; no se ha borrado nada."
+        } else {
+            store.update { it.copy(vaultCheck = VaultCrypto.b64(VaultCrypto.seal(k, CHECK.encodeToByteArray(), CHECK_AAD))) }
+        }
+        key = k
+        _unlocked.value = true
+        return null
+    }
+
+    /** ¿El error de [unlock] es que falta o no vale la clave? Entonces se puede empezar de nuevo (sin borrar lo anterior). */
+    fun isKeyProblem(message: String?) = message?.contains("Lo cifrado no se puede abrir") == true
+
+    /**
+     * Cuando la clave se perdió: deja de exigir la antigua para poder crear (o usar) otra. Lo cifrado con la antigua se queda tal
+     * cual, marcado como «no se puede abrir»; si luego se recupera una copia de la bóveda, esos elementos se sustituyen.
+     */
+    fun startOver(store: Store) = store.update { it.copy(vaultCheck = "") }
+
+    private fun k(): ByteArray = key ?: throw IllegalStateException("La bóveda está cerrada.")
+    private fun newId() = "v" + Store.now().toString(36) + SecureBytes.next(4).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
+
+    fun meta(item: VaultItem): VaultMeta? {
+        val kk = key ?: return null
+        val plain = VaultCrypto.unb64(item.meta)?.let { VaultCrypto.open(kk, it, "meta:" + item.id) } ?: return null
+        return runCatching { json.decodeFromString(VaultMeta.serializer(), plain.decodeToString()) }.getOrNull()
+    }
+
+    private fun sealMeta(id: String, m: VaultMeta) = VaultCrypto.b64(VaultCrypto.seal(k(), json.encodeToString(VaultMeta.serializer(), m).encodeToByteArray(), "meta:$id"))
+
+    fun saveNote(store: Store, id: String?, title: String, body: String): String {
+        val itemId = id ?: newId()
+        val m = VaultMeta(VaultMeta.NOTE, title.trim().ifBlank { "Nota" }, body)
+        val item = VaultItem(itemId, sealMeta(itemId, m), at = Store.now())
+        store.update { d -> d.copy(vault = if (d.vault.any { it.id == itemId }) d.vault.map { if (it.id == itemId) item.copy(path = it.path) else it } else listOf(item) + d.vault) }
+        return itemId
+    }
+
+    /** Cifra el archivo y lo guarda en la carpeta de la bóveda. null si no se pudo escribir. */
+    fun addFile(store: Store, bytes: ByteArray, fileName: String, id: String? = null, at: Long = Store.now()): String? =
+        prepareFile(bytes, fileName, id, at)?.let { commitFile(store, it) }
+
+    /** Archivo ya cifrado y escrito, pendiente de anotar en los datos. */
+    class Prepared internal constructor(internal val item: VaultItem)
+
+    /** Cifra y escribe el archivo (se puede hacer fuera del hilo principal). null si no se pudo escribir. */
+    fun prepareFile(bytes: ByteArray, fileName: String, id: String? = null, at: Long = Store.now()): Prepared? {
+        val itemId = id ?: newId()
+        val name = Docs.safeName(fileName)
+        val path = "$DIR/$itemId.bin"
+        if (!Device.writeBytes(path, VaultCrypto.seal(k(), bytes, "file:$itemId"))) return null
+        val m = VaultMeta(VaultMeta.FILE, Docs.titleFrom(name), fileName = name, mime = Docs.mime(name), size = bytes.size.toLong())
+        return Prepared(VaultItem(itemId, sealMeta(itemId, m), path, at))
+    }
+
+    /** Anota en los datos un archivo preparado con [prepareFile] (en el hilo principal). */
+    fun commitFile(store: Store, p: Prepared): String {
+        store.update { d -> d.copy(vault = listOf(p.item) + d.vault.filterNot { it.id == p.item.id }) }
+        return p.item.id
+    }
+
+    fun rename(store: Store, item: VaultItem, title: String) {
+        val m = meta(item) ?: return
+        val updated = item.copy(meta = sealMeta(item.id, m.copy(title = title.trim().ifBlank { m.title })))
+        store.update { d -> d.copy(vault = d.vault.map { if (it.id == item.id) updated else it }) }
+    }
+
+    /** El archivo descifrado, o null si falta, la clave no vale o alguien lo ha cambiado. */
+    fun fileBytes(item: VaultItem): ByteArray? {
+        val kk = key ?: return null
+        val blob = item.path?.let(FileIo::readBytes) ?: return null
+        return VaultCrypto.open(kk, blob, "file:" + item.id)
+    }
+
+    fun delete(store: Store, id: String) {
+        store.data.value.vault.firstOrNull { it.id == id }?.path?.let { runCatching { Device.delete(it) } }
+        store.update { d -> d.copy(vault = d.vault.filterNot { it.id == id }) }
+    }
+
+    /** Pasa un documento a la bóveda: se cifra su copia y se borra la copia sin cifrar de AllThis (el original de Archivos no se toca). */
+    fun moveDoc(store: Store, doc: DocItem): String? {
+        if (key == null) return "Abre primero la bóveda."
+        val bytes = FileIo.readBytes(doc.path) ?: return "No se pudo leer el documento."
+        val id = addFile(store, bytes, doc.fileName) ?: return "No se pudo guardar en la bóveda. Comprueba el espacio libre."
+        store.data.value.vault.firstOrNull { it.id == id }?.let { rename(store, it, doc.title) }
+        store.deleteDoc(doc.id)
+        return null
+    }
+
+    // ── Copia de la bóveda con contraseña ──
+
+    @Serializable
+    private data class ExportItem(val id: String, val at: Long, val meta: VaultMeta, val data: String? = null)
+    @Serializable
+    private data class Export(val format: String = FORMAT, val version: Int = 1, val items: List<ExportItem>)
+    private const val FORMAT = "allthis-boveda"
+    const val MIN_PASSWORD = 8
+
+    /**
+     * Copia de la bóveda cifrada con [password] (mismo formato `ALLTHIS1` que las copias de Android: AES-256-GCM con clave
+     * PBKDF2-SHA256). Sirve para recuperarla en otro iPhone o si se pierde el Llavero. Nunca se guarda en claro.
+     */
+    fun exportBytes(store: Store, password: String, iterations: Int = 600_000): ByteArray {
+        require(password.length >= MIN_PASSWORD) { "La contraseña debe tener al menos $MIN_PASSWORD caracteres." }
+        // Lo que ya no se puede descifrar (clave perdida) no puede ir en la copia.
+        val items = store.data.value.vault.mapNotNull { item ->
+            val m = meta(item) ?: return@mapNotNull null
+            ExportItem(item.id, item.at, m, item.path?.let { fileBytes(item) ?: throw IllegalStateException("Falta o está dañado el archivo «${m.title}».") }?.let(VaultCrypto::b64))
+        }
+        val plain = json.encodeToString(Export.serializer(), Export(items = items)).encodeToByteArray()
+        return SecureStreamWriter.encrypt(plain, password, SecureBytes::next, iterations)
+    }
+
+    /** Recupera una copia con contraseña: añade lo que falte (por identificador), cifrado con la clave de este iPhone. Devuelve el mensaje. */
+    fun importBytes(store: Store, bytes: ByteArray, password: String): String {
+        if (key == null) return "Abre primero la bóveda."
+        val plain = try { SecureStreamReader.decrypt(bytes, password) } catch (e: AndroidImportException) {
+            return if (SecureStreamReader.isAllThis(bytes)) "Contraseña incorrecta o copia dañada. No se ha cambiado nada." else "Ese archivo no es una copia de la bóveda."
+        }
+        val export = runCatching { json.decodeFromString(Export.serializer(), plain.decodeToString()) }.getOrNull()
+            ?.takeIf { it.format == FORMAT } ?: return "Ese archivo no es una copia de la bóveda."
+        // Los que ya se pueden abrir se dejan; los que no (cifrados con una clave perdida) se sustituyen por los de la copia.
+        val have = store.data.value.vault.filter { meta(it) != null }.map { it.id }.toSet()
+        var added = 0; var failed = 0
+        for (e in export.items.filter { it.id !in have }) {
+            // Si ya había uno ilegible con ese identificador, solo se sustituye cuando el nuevo se ha guardado bien.
+            val old = store.data.value.vault.firstOrNull { it.id == e.id }
+            if (e.data != null) {
+                val b = VaultCrypto.unb64(e.data)
+                if (old != null) store.update { d -> d.copy(vault = d.vault.filterNot { it.id == e.id }) }
+                val id = b?.let { addFile(store, it, e.meta.fileName.ifBlank { e.meta.title }, e.id, e.at) }
+                if (id == null) { failed++; if (old != null) store.update { d -> d.copy(vault = d.vault + old) }; continue }
+                store.data.value.vault.firstOrNull { it.id == id }?.let { rename(store, it, e.meta.title) }
+            } else {
+                val item = VaultItem(e.id, sealMeta(e.id, e.meta), at = e.at)
+                store.update { d -> d.copy(vault = d.vault.filterNot { it.id == e.id } + item) }
+            }
+            added++
+        }
+        return (if (added == 0) "La copia no tenía nada nuevo: ya estaba todo en la bóveda." else "Recuperado: $added elemento${if (added == 1) "" else "s"}. No se ha borrado nada.") +
+            if (failed > 0) " $failed no se pudo guardar." else ""
+    }
+}

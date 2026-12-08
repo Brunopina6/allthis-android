@@ -103,7 +103,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text(
                         "Guarda todo en un archivo (en Archivos, iCloud Drive, correo…) y recupéralo aquí cuando quieras. " +
-                            "Al importar solo se añade lo que falta: nunca se borra nada.",
+                            "Al importar solo se añade lo que falta: nunca se borra nada. " +
+                            "La bóveda no va en esta copia: tiene la suya, cifrada con contraseña, en Documentos › Bóveda.",
                         style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft,
                     )
                     Spacer(Modifier.height(10.dp))

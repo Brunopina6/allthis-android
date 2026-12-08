@@ -88,27 +88,151 @@ object Capture {
     }
 }
 
-/** «Preguntar sobre tus datos»: busca en todo lo guardado y devuelve dónde aparece. */
+/**
+ * Búsqueda en todo lo guardado («Preguntar sobre tus datos» y el buscador universal del Inicio): sin tildes ni mayúsculas, con meses
+ * en español («nómina julio»), fechas («15/7», «2025-07-15», «2025»), coincidencia aproximada (una o dos letras de diferencia) y
+ * filtro por sección. La bóveda nunca entra (está cifrada y no se mira).
+ */
 object DataSearch {
-    data class Hit(val section: String, val title: String, val detail: String)
+    /** [kind] e [id] dicen qué abrir: ver [Target]. [group] es la sección para los filtros («Registros» agrupa todas las fichas). */
+    data class Hit(val section: String, val title: String, val detail: String, val kind: String = "", val id: String = "", val group: String = section, val score: Int = 0, val recKind: String = "")
 
-    fun search(d: AppData, query: String, max: Int = 40): List<Hit> {
-        val stop = setOf("el", "la", "los", "las", "de", "del", "que", "cuando", "donde", "como", "mi", "mis", "un", "una", "y", "a", "en", "por", "para", "es", "fue", "hay", "tengo", "cual", "cuanto", "cuantos", "lo", "se", "me", "al", "con", "su")
-        val terms = TextNorm.words(query).filter { it.length > 1 && it !in stop }
-        if (terms.isEmpty()) return emptyList()
-        fun hit(text: String) = TextNorm.normalize(text).let { h -> terms.count { h.contains(it) } }
-        val out = mutableListOf<Pair<Int, Hit>>()
-        fun add(score: Int, h: Hit) { if (score > 0) out += score to h }
-        d.notes.forEach { add(hit(it.title + " " + it.body), Hit("Notas", it.title.ifBlank { "Sin título" }, it.body.lineSequence().firstOrNull().orEmpty().take(120))) }
-        d.tasks.forEach { add(hit(it.title), Hit("Tareas", it.title, listOfNotNull(it.due?.let(Format::date), if (it.done) "hecha" else "pendiente").joinToString(" · "))) }
-        d.events.forEach { add(hit(it.title), Hit("Cuentas atrás", it.title, Format.date(it.date))) }
-        d.shopping.forEach { add(hit(it.title), Hit("Compra", it.title, if (it.done) "comprado" else "pendiente")) }
-        d.movements.forEach { add(hit(it.category + " " + it.note), Hit("Finanzas", it.note.ifBlank { it.category }, "${if (it.income) "+" else "−"}${Format.money(it.cents)} · ${Format.date(it.date)}")) }
+    object Target { const val NOTE = "nota"; const val TASK = "tarea"; const val EVENT = "evento"; const val MOVEMENT = "movimiento"; const val REC = "registro"; const val SHOP = "compra"; const val QR = "qr"; const val FILE = "archivo"; const val DOC = "documento" }
+
+    /** Filtros del buscador. */
+    val groups = listOf("Notas", "Tareas", "Eventos", "Finanzas", "Registros", "Compra", "QR", "Archivos", "Documentos")
+
+    private val stop = setOf("el", "la", "los", "las", "de", "del", "que", "cuando", "donde", "como", "mi", "mis", "un", "una", "y", "a", "en", "por", "para", "es", "fue", "hay", "tengo", "cual", "cuanto", "cuantos", "lo", "se", "me", "al", "con", "su")
+    val months = mapOf("enero" to 1, "febrero" to 2, "marzo" to 3, "abril" to 4, "mayo" to 5, "junio" to 6, "julio" to 7, "agosto" to 8,
+        "septiembre" to 9, "setiembre" to 9, "octubre" to 10, "noviembre" to 11, "diciembre" to 12)
+    private val isoDate = Regex("\\b(\\d{4})-(\\d{1,2})-(\\d{1,2})\\b")
+    private val dmy = Regex("\\b(\\d{1,2})[/.-](\\d{1,2})(?:[/.-](\\d{2,4}))?\\b")
+
+    /** Un término de la búsqueda: palabra, mes, año o fecha (completa «2025-07-15» o sin año «-07-15»). */
+    internal sealed interface Term {
+        data class Word(val w: String) : Term
+        data class Month(val m: Int, val w: String) : Term
+        data class Year(val y: String) : Term
+        data class Day(val iso: String) : Term
+    }
+
+    internal fun terms(query: String): List<Term> {
+        var q = TextNorm.normalize(query)
+        val out = mutableListOf<Term>()
+        fun two(s: String) = s.padStart(2, '0')
+        isoDate.findAll(q).forEach { m -> out += Term.Day("${m.groupValues[1]}-${two(m.groupValues[2])}-${two(m.groupValues[3])}") }
+        q = q.replace(isoDate, " ")
+        dmy.findAll(q).forEach { m ->
+            val d = m.groupValues[1].toInt(); val mo = m.groupValues[2].toInt()
+            if (d in 1..31 && mo in 1..12) {
+                val y = m.groupValues[3].takeIf { it.isNotEmpty() }?.let { if (it.length == 2) "20$it" else it }
+                out += Term.Day("${y.orEmpty()}-${two(mo.toString())}-${two(d.toString())}")
+            }
+        }
+        q = q.replace(dmy, " ")
+        TextNorm.words(q).filter { it.length > 1 && it !in stop }.distinct().forEach { w ->
+            out += when {
+                w in months -> Term.Month(months.getValue(w), w)
+                w.length == 4 && (w.startsWith("19") || w.startsWith("20")) && w.all(Char::isDigit) -> Term.Year(w)
+                else -> Term.Word(w)
+            }
+        }
+        return out
+    }
+
+    /** Lo que se puede encontrar: texto donde buscar y fechas AAAA-MM-DD. */
+    private class Item(val hit: Hit, text: String, val dates: List<String>, val order: String) {
+        val norm = TextNorm.normalize(text)
+        val words by lazy { TextNorm.words(text).toSet() }
+    }
+
+    /** Distancia de edición con tope: si pasa de [max] devuelve max + 1. */
+    internal fun distance(a: String, b: String, max: Int): Int {
+        if (kotlin.math.abs(a.length - b.length) > max) return max + 1
+        var prev = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            val cur = IntArray(b.length + 1); cur[0] = i
+            var best = cur[0]
+            for (j in 1..b.length) {
+                cur[j] = minOf(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + if (a[i - 1] == b[j - 1]) 0 else 1)
+                best = minOf(best, cur[j])
+            }
+            if (best > max) return max + 1
+            prev = cur
+        }
+        return prev[b.length]
+    }
+
+    /** Errores que se perdonan según lo larga que es la palabra. */
+    private fun tolerance(w: String) = when { w.length < 4 -> 0; w.length < 8 -> 1; else -> 2 }
+
+    private fun score(item: Item, t: Term): Int = when (t) {
+        is Term.Day -> if (item.dates.any { if (t.iso.startsWith("-")) it.endsWith(t.iso) else it == t.iso }) 4 else 0
+        is Term.Year -> if (item.dates.any { it.startsWith(t.y) }) 2 else if (item.norm.contains(t.y)) 3 else 0
+        is Term.Month -> if (item.norm.contains(t.w)) 3 else if (item.dates.any { it.length >= 7 && it.substring(5, 7).toIntOrNull() == t.m }) 2 else 0
+        is Term.Word -> when {
+            item.norm.contains(t.w) -> 3
+            tolerance(t.w) > 0 && item.words.any { distance(it, t.w, tolerance(t.w)) <= tolerance(t.w) } -> 1
+            else -> 0
+        }
+    }
+
+    private fun items(d: AppData): List<Item> {
+        val out = mutableListOf<Item>()
+        fun day(ms: Long) = if (ms > 0) Format.dayOf(ms) else null
+        d.notes.forEach { out += Item(Hit("Notas", it.title.ifBlank { "Sin título" }, it.body.lineSequence().firstOrNull().orEmpty().take(120), Target.NOTE, it.id), it.title + " " + it.body, listOfNotNull(day(it.createdAt), day(it.updatedAt)), day(it.updatedAt).orEmpty()) }
+        d.tasks.forEach { out += Item(Hit("Tareas", it.title, listOfNotNull(it.due?.let(Format::date), if (it.done) "hecha" else "pendiente").joinToString(" · "), Target.TASK, it.id), it.title, listOfNotNull(it.due, day(it.createdAt)), it.due ?: day(it.createdAt).orEmpty()) }
+        d.events.forEach { out += Item(Hit("Cuentas atrás", it.title, Format.date(it.date), Target.EVENT, it.id, group = "Eventos"), it.title, listOf(it.date), it.date) }
+        d.shopping.forEach { out += Item(Hit("Compra", it.title, listOfNotNull(it.quantity.ifBlank { null }, if (it.done) "comprado" else "pendiente").joinToString(" · "), Target.SHOP, it.id), it.title + " " + it.quantity, emptyList(), "") }
+        d.movements.forEach { out += Item(Hit("Finanzas", it.note.ifBlank { it.category }, "${if (it.income) "+" else "−"}${Format.money(it.cents)} · ${it.category} · ${Format.date(it.date)}", Target.MOVEMENT, it.id), it.category + " " + it.note + " " + (if (it.income) "ingreso" else "gasto"), listOf(it.date), it.date) }
         val kindTitle = RecordSpecs.allKinds.associate { it.kind to it.tab }
         d.records.forEach { r ->
-            add(hit(listOf(r.title, r.person, r.place, r.status, r.note, r.tags.joinToString(" ")).joinToString(" ")),
-                Hit(kindTitle[r.kind] ?: "Registros", r.title, listOfNotNull(r.date?.let(Format::date), r.place.ifBlank { null }, r.person.ifBlank { null }, r.amountCents?.let(Format::money)).joinToString(" · ")))
+            out += Item(Hit(kindTitle[r.kind] ?: "Registros", r.title, listOfNotNull(r.date?.let(Format::date), r.place.ifBlank { null }, r.person.ifBlank { null }, r.amountCents?.let(Format::money)).joinToString(" · "), Target.REC, r.id, group = "Registros", recKind = r.kind),
+                listOf(r.title, r.person, r.place, r.status, r.note, r.tags.joinToString(" "), kindTitle[r.kind].orEmpty()).joinToString(" "), listOfNotNull(r.date, r.endDate, day(r.createdAt)) + r.history, r.date ?: day(r.createdAt).orEmpty())
         }
-        return out.sortedByDescending { it.first }.take(max).map { it.second }
+        d.qr.forEach { out += Item(Hit("QR", it.text.take(80), "${it.origin} · ${Format.date(Format.dayOf(it.at))}", Target.QR, it.id), it.text, listOfNotNull(day(it.at)), day(it.at).orEmpty()) }
+        d.files.forEach { out += Item(Hit("Archivos", it.name, listOfNotNull(it.kind, Format.date(Format.dayOf(it.at)), it.text.take(80).ifBlank { null }).joinToString(" · "), Target.FILE, it.id, recKind = it.kind), it.name + " " + it.text, listOfNotNull(day(it.at)), day(it.at).orEmpty()) }
+        d.docs.forEach { doc ->
+            out += Item(Hit("Documentos", doc.title, listOfNotNull(doc.category, doc.reference.ifBlank { null }, doc.expires?.let { "caduca ${Format.date(it)}" }).joinToString(" · "), Target.DOC, doc.id),
+                listOf(doc.title, doc.fileName, doc.category, doc.tags.joinToString(" "), doc.reference, doc.note, doc.ocr).joinToString(" "), listOfNotNull(doc.expires, day(doc.createdAt)), day(doc.createdAt).orEmpty())
+        }
+        return out
+    }
+
+    /** Trozo del texto alrededor de la primera palabra encontrada (para enseñar dónde aparece en el OCR). */
+    fun snippet(text: String, query: String, size: Int = 90): String? {
+        val words = terms(query).mapNotNull { (it as? Term.Word)?.w ?: (it as? Term.Month)?.w }
+        val flat = text.replace(Regex("\\s+"), " ").trim()
+        val norm = TextNorm.normalize(flat)
+        // normalize() conserva la longitud (cambia letra por letra y los espacios ya están compactados).
+        if (norm.length != flat.length) return null
+        val at = words.mapNotNull { w -> norm.indexOf(w).takeIf { it >= 0 } }.minOrNull() ?: return null
+        val from = (at - size / 3).coerceAtLeast(0)
+        val to = (from + size).coerceAtMost(flat.length)
+        return (if (from > 0) "…" else "") + flat.substring(from, to).trim() + if (to < flat.length) "…" else ""
+    }
+
+    /**
+     * Busca en todo. Con [requireAll] (buscador universal) quedan primero los que cumplen todos los términos; si ninguno los cumple
+     * todos, se enseñan los que cumplen alguno. Sin él (asistente) se ordena por cuántos términos coinciden. [group] filtra por sección.
+     */
+    fun search(d: AppData, query: String, max: Int = 40, group: String? = null, requireAll: Boolean = false): List<Hit> {
+        val ts = terms(query)
+        if (ts.isEmpty()) return emptyList()
+        val scored = items(d).filter { group == null || it.hit.group == group }.mapNotNull { item ->
+            val per = ts.map { score(item, it) }
+            val total = per.sum()
+            if (total == 0) null else Triple(item, per.count { it > 0 }, total)
+        }
+        val all = scored.filter { it.second == ts.size }
+        val chosen = if (requireAll && all.isNotEmpty()) all else scored
+        return chosen.sortedWith(compareByDescending<Triple<Item, Int, Int>> { it.second }.thenByDescending { it.third }.thenByDescending { it.first.order })
+            .take(max).map { (item, _, total) ->
+                val h = item.hit.copy(score = total)
+                if (h.kind != Target.DOC) return@map h
+                val doc = d.docs.firstOrNull { it.id == h.id }
+                if (doc == null || doc.ocr.isBlank() || TextNorm.matches(h.title + " " + h.detail, query)) h
+                else snippet(doc.ocr, query)?.let { h.copy(detail = it) } ?: h
+            }
     }
 }

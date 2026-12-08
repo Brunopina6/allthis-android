@@ -127,6 +127,10 @@ sealed interface Screen {
     data object Translate : Screen
     data object Assistant : Screen
     data object CyberLab : Screen
+    /** Documentos con archivo; [openId] abre uno (desde el buscador). */
+    data class Documents(val openId: String? = null) : Screen
+    data object Vault : Screen
+    data object Search : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -159,7 +163,8 @@ object IosAvailability {
         "tools.cyberlab" to Screen.CyberLab,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
         // El diario abre su línea temporal («un día como hoy»); la lista sigue a un toque.
-        mapOf("mind.journal" to Screen.Journal)
+        // Documentos tiene pantalla propia (con archivo, OCR y bóveda); sus fichas antiguas se ven dentro.
+        mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents())
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
 
@@ -187,10 +192,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
     // Bloqueo con Face ID: al abrir y cada vez que la app vuelve del segundo plano.
     var locked by remember { mutableStateOf(store.data.value.lockOn && Biometrics.kind() != null) }
-    androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { com.allthis.ios.data.Vault.lock(); if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
+    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
         data.calendar, data.quietOn, data.quietFrom, data.quietTo) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
@@ -275,6 +280,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
                         Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(data, store, back)
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(back)
+                        is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
+                        Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
+                        Screen.Search -> com.allthis.ios.ui.SearchScreen(data, go, back)
                         Screen.QrRead -> com.allthis.ios.ui.QrReadScreen(data, store, back)
                         Screen.Recorder -> com.allthis.ios.ui.RecorderScreen(data, store, back)
                         Screen.Scanner -> com.allthis.ios.ui.ScannerScreen(data, store, back)

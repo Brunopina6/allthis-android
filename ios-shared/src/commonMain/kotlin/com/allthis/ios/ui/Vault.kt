@@ -1,0 +1,229 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.FileTypeBadge
+import com.allthis.core.designsystem.component.LockedPanel
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.formatBytes
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.BackupFiles
+import com.allthis.ios.data.Device
+import com.allthis.ios.data.FileIo
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.Vault
+import com.allthis.ios.data.VaultItem
+import com.allthis.ios.data.VaultMeta
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Bóveda cifrada: notas y archivos con AES-256-GCM y la clave en el Llavero. Se abre con Face ID o el código y se cierra al salir
+ * de la pantalla o al pasar la app a segundo plano.
+ */
+@Composable
+fun VaultScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    val unlocked by Vault.unlocked.collectAsState()
+    var msg by remember { mutableStateOf<String?>(null) }
+    // Al salir de la bóveda la clave se olvida.
+    DisposableEffect(Unit) { onDispose { Vault.lock() } }
+
+    if (!unlocked) {
+        Column(Modifier.fillMaxSize()) {
+            ScreenTopBar("Bóveda", onBack, icon = AllThisIcons.Vault)
+            Box(Modifier.weight(1f).testTag("boveda-cerrada")) {
+                LockedPanel(
+                    "Bóveda cerrada",
+                    if (Vault.isSetUp(data)) "Lo que guardas aquí está cifrado. Se abre con Face ID o el código del iPhone."
+                    else "Guarda notas y archivos cifrados (AES-256) con una clave que solo está en el Llavero de este iPhone. Se abre con Face ID o el código.",
+                    onUnlock = { Vault.unlock(store) { e -> msg = e } },
+                    error = msg,
+                    buttonLabel = if (Vault.isSetUp(data)) "Abrir" else "Crear la bóveda",
+                )
+            }
+            if (Vault.isKeyProblem(msg)) AllThisCard(Modifier.fillMaxWidth().padding(16.dp)) {
+                Text("Lo guardado con la clave perdida se queda en la lista como «no se puede abrir» (no se borra). Puedes seguir con una clave nueva y recuperar después tu copia de la bóveda.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                SubtleButton("Seguir con una clave nueva", { Vault.startOver(store); Vault.unlock(store) { e -> msg = e } }, Modifier.testTag("boveda-clave-nueva"), icon = AllThisIcons.Key)
+            }
+        }
+        return
+    }
+    VaultOpenScreen(data, store, onBack)
+}
+
+@Composable
+private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    var msg by remember { mutableStateOf<String?>(null) }
+    var note by remember { mutableStateOf<Pair<String?, VaultMeta>?>(null) }
+    var file by remember { mutableStateOf<VaultItem?>(null) }
+    var confirm by remember { mutableStateOf<VaultItem?>(null) }
+    var password by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    note?.let { (id, m) -> VaultNoteScreen(id, m, store) { note = null }; return }
+
+    fun addFiles(paths: List<Pair<String, String>>) {
+        if (paths.isEmpty()) return
+        busy = true
+        scope.launch {
+            var ok = 0
+            for ((p, name) in paths) {
+                // Leer y cifrar fuera del hilo principal; anotarlo en los datos, en el principal.
+                val prepared = withContext(Dispatchers.Default) { FileIo.readBytes(p)?.let { Vault.prepareFile(it, name) } }
+                if (prepared != null) { Vault.commitFile(store, prepared); ok++ }
+                // La copia temporal sin cifrar se borra (el original de Archivos o Fotos no se toca).
+                runCatching { Device.delete(p) }
+            }
+            busy = false
+            msg = if (ok == paths.size) "Guardado cifrado en la bóveda." else "${paths.size - ok} archivo(s) no se pudieron guardar."
+        }
+    }
+
+    val entries = data.vault.map { it to Vault.meta(it) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Bóveda", onBack, icon = AllThisIcons.Vault)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SubtleButton("Nota", { note = null to VaultMeta(VaultMeta.NOTE, "") }, Modifier.testTag("boveda-nota"), icon = AllThisIcons.Note)
+                        SubtleButton(if (busy) "Cifrando…" else "Archivo", { if (!busy) FileIo.pickAny { l -> addFiles(l.map { it to it.substringAfterLast('/') }) } }, Modifier.testTag("boveda-archivo"), icon = AllThisIcons.Attach)
+                        SubtleButton("Foto", { if (!busy) Device.photoWithoutLocation { p, e -> if (p != null) addFiles(listOf(p to "Foto ${Format.today()}.jpg")) else if (e != null) msg = e } }, Modifier.testTag("boveda-foto"), icon = AllThisIcons.Photo)
+                    }
+                    SubtleButton("Cerrar la bóveda", { Vault.lock() }, Modifier.testTag("cerrar-boveda"), icon = AllThisIcons.Lock)
+                }
+            }
+            msg?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-boveda")) { Text(m, color = AllThisColors.Ink) } } }
+            if (entries.isEmpty()) item { EmptyState(AllThisIcons.Vault, "Bóveda vacía", "Añade notas, fotos o archivos que quieras tener cifrados.") }
+            items(entries, key = { it.first.id }) { (item, m) ->
+                AllThisCard(Modifier.fillMaxWidth().testTag("elemento-boveda"), onClick = {
+                    when {
+                        m == null -> msg = "Este elemento no se puede abrir con la clave actual (se cifró con otra). No se ha borrado."
+                        m.kind == VaultMeta.NOTE -> note = item.id to m
+                        else -> file = item
+                    }
+                }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (m?.kind == VaultMeta.FILE) FileTypeBadge(m.mime) else FileTypeBadge("text/plain")
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Text(m?.title ?: "No se puede abrir", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text(listOfNotNull(if (m?.kind == VaultMeta.FILE) formatBytes(m.size) else "Nota", Format.date(Format.dayOf(item.at))).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                    }
+                    fun withPlain(use: (ByteArray) -> Unit) = scope.launch {
+                        val b = withContext(Dispatchers.Default) { Vault.fileBytes(item) }
+                        if (b != null) use(b) else msg = "El archivo falta o se ha modificado: no se puede descifrar."
+                    }
+                    if (file?.id == item.id && m != null) Row {
+                        SubtleButton("Ver", { withPlain { FileIo.previewBytes(it, m.fileName) } }, Modifier.testTag("ver-boveda"), icon = AllThisIcons.Visibility)
+                        SubtleButton("Compartir", { withPlain { FileIo.shareBytes(it, m.fileName) } }, icon = AllThisIcons.Share)
+                        SubtleButton("Borrar", { confirm = item }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+                    }
+                    if (m == null) SubtleButton("Borrar", { confirm = item }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+                }
+            }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Importante", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    Text(
+                        "La clave solo está en el Llavero de este iPhone. Si se borra AllThis, se restablece el iPhone o cambias de teléfono, " +
+                            "lo de la bóveda no se puede recuperar salvo con una copia de la bóveda. La copia general de Ajustes y Google Drive no la incluyen.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
+                    )
+                }
+            }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Copia de la bóveda", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    Text("Se cifra con la contraseña que pongas (AES-256 y PBKDF2, el mismo formato .allthis de Android). Nunca se guarda en claro. Sin la contraseña no se puede abrir.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Spacer(Modifier.height(8.dp))
+                    AllThisTextField(password, { password = it }, "Contraseña de la copia (mín. ${Vault.MIN_PASSWORD})", Modifier.testTag("clave-copia-boveda"), password = true)
+                    Spacer(Modifier.height(8.dp))
+                    PrimaryButton(if (busy) "Cifrando…" else "Exportar copia cifrada", {
+                        if (busy) return@PrimaryButton
+                        if (password.length < Vault.MIN_PASSWORD) { msg = "La contraseña debe tener al menos ${Vault.MIN_PASSWORD} caracteres."; return@PrimaryButton }
+                        val pw = password
+                        busy = true
+                        scope.launch {
+                            val r = runCatching { withContext(Dispatchers.Default) { Vault.exportBytes(store, pw) } }
+                            busy = false
+                            r.onSuccess { FileIo.shareBytes(it, "AllThis-boveda-${Format.today()}.allthis"); password = ""; msg = "Copia de la bóveda preparada. Guárdala en Archivos o iCloud Drive y recuerda la contraseña." }
+                                .onFailure { msg = it.message ?: "No se pudo preparar la copia." }
+                        }
+                    }, Modifier.fillMaxWidth().testTag("exportar-boveda"), icon = AllThisIcons.Backup)
+                    SubtleButton("Recuperar una copia", {
+                        if (busy) return@SubtleButton
+                        if (password.isEmpty()) { msg = "Escribe primero la contraseña de la copia."; return@SubtleButton }
+                        val pw = password
+                        BackupFiles.pickBytes { bytes ->
+                            if (bytes == null) return@pickBytes
+                            busy = true
+                            scope.launch {
+                                val r = withContext(Dispatchers.Default) { Vault.importBytes(store, bytes, pw) }
+                                busy = false; password = ""; msg = r
+                            }
+                        }
+                    }, Modifier.testTag("recuperar-boveda"), icon = AllThisIcons.Restore)
+                }
+            }
+        }
+    }
+    confirm?.let { item ->
+        ConfirmDelete("¿Borrar «${Vault.meta(item)?.title ?: "este elemento"}» de la bóveda? No se puede deshacer.", { Vault.delete(store, item.id); confirm = null; file = null }, { confirm = null })
+    }
+}
+
+@Composable
+private fun VaultNoteScreen(id: String?, m: VaultMeta, store: Store, onBack: () -> Unit) {
+    var title by remember { mutableStateOf(m.title) }
+    var body by remember { mutableStateOf(m.body) }
+    var confirm by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(if (id == null) "Nota cifrada" else title.ifBlank { "Nota" }, onBack)
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AllThisTextField(title, { title = it }, "Título", Modifier.testTag("boveda-titulo"))
+            AllThisTextField(body, { body = it }, "Texto", Modifier.testTag("boveda-texto"), singleLine = false, minLines = 6)
+            PrimaryButton("Guardar cifrado", { Vault.saveNote(store, id, title, body); onBack() }, Modifier.fillMaxWidth().testTag("guardar-boveda"), enabled = title.isNotBlank() || body.isNotBlank())
+            if (id != null) SubtleButton("Borrar", { confirm = true }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+        }
+    }
+    if (confirm && id != null) ConfirmDelete("¿Borrar esta nota de la bóveda? No se puede deshacer.", { confirm = false; Vault.delete(store, id); onBack() }, { confirm = false })
+}
