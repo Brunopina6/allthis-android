@@ -140,6 +140,8 @@ sealed interface Screen {
     data object Work : Screen
     data object Garage : Screen
     data class Vehicle(val id: String) : Screen
+    /** Resumen mensual de los trayectos (km, coste, por vehículo y CSV). */
+    data object GarageTrips : Screen
     data object CleanThis : Screen
     data object DeviceTools : Screen
     // Captura: tiques, nóminas, Atajos y enlaces allthis://
@@ -309,6 +311,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Work -> com.allthis.ios.ui.WorkScreen(data, store, back, go)
                         Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
                         is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back)
+                        Screen.GarageTrips -> com.allthis.ios.ui.GarageTripsScreen(data, store, back, go)
                         Screen.Countdown -> CountdownsScreen(data, store, { go(Screen.CountdownEdit(it)) }, back)
                         Screen.Shopping -> com.allthis.ios.ui.ShoppingListScreen(data, store, back, store::deleteShopping)
                         Screen.Calendar -> CalendarScreen(data, store, go, back)
@@ -352,6 +355,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "inbox") com.allthis.ios.ui.InboxCaptureCard(store, go)
                                     if (k == "subscription") com.allthis.ios.ui.SubSuggestionsCard(data, store)
                                     if (k == "vehicle" || k == "refuel") com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
+                                    if (k == "drive") com.allthis.core.designsystem.component.SubtleButton("Resumen del mes, coste por km y CSV ›", { go(Screen.GarageTrips) }, Modifier.testTag("ir-resumen-trayectos"))
                                 })
                         }
                         is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { spec ->

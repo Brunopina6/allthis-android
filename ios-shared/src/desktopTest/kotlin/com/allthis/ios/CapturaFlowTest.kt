@@ -211,7 +211,8 @@ class CapturaFlowTest {
         rule.onNodeWithTag("atajo-gasto").performScrollTo()
         rule.onNodeWithText("No detecta los pagos con la tarjeta física", substring = true).assertExists()
         rule.onNodeWithTag("atajo-livecontainer").performScrollTo().assertExists()
-        rule.onAllNodesWithText("Copiar")[0].performClick()
+        rule.onNodeWithTag("atajo-aparcar").performScrollTo().assertExists()
+        rule.onAllNodesWithText("Copiar")[0].performScrollTo().performClick()
         rule.onNodeWithTag("atajo-copiado").assertExists()
     }
 

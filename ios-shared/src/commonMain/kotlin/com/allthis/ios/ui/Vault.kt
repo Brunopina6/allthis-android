@@ -12,10 +12,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -96,8 +100,36 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    var confirmOut by remember { mutableStateOf<VaultItem?>(null) }
+    // Resultado de «Sacar a Documentos» (pasa por Dispatchers.Default): llega por un flujo y se enseña en el hilo de Compose.
+    val outResult = remember { MutableStateFlow<Vault.OutResult?>(null) }
+    val out by outResult.collectAsState()
+    LaunchedEffect(out) { out?.let { msg = it.message; busy = false; if (it.docId != null) file = null; outResult.value = null } }
 
-    note?.let { (id, m) -> VaultNoteScreen(id, m, store) { note = null }; return }
+    fun takeOut(item: VaultItem) {
+        if (busy) return
+        busy = true; msg = null
+        scope.launch { outResult.value = Vault.toDocuments(store, item.id) }
+    }
+
+    if (note == null) confirmOut?.let { item ->
+        val m = Vault.meta(item)
+        AlertDialog(
+            onDismissRequest = { confirmOut = null },
+            containerColor = AllThisColors.Surface,
+            text = {
+                Text("¿Sacar «${m?.title ?: "este elemento"}» de la bóveda a Documentos? Quedará sin cifrar (sale en la búsqueda y en la copia general). " +
+                    "Se quita de la bóveda solo cuando la copia en Documentos se haya guardado y comprobado.", color = AllThisColors.Ink, style = MaterialTheme.typography.bodyLarge)
+            },
+            confirmButton = { TextButton({ confirmOut = null; takeOut(item) }, Modifier.testTag("confirmar-sacar")) { Text("Sacar a Documentos", color = AllThisColors.Ink) } },
+            dismissButton = { TextButton({ confirmOut = null }) { Text("Cancelar", color = AllThisColors.Ink) } },
+        )
+    }
+
+    note?.let { (id, m) ->
+        VaultNoteScreen(id, m, store, onToDocs = id?.let { i -> { note = null; confirmOut = store.data.value.vault.firstOrNull { it.id == i } } }) { note = null }
+        return
+    }
 
     fun addFiles(paths: List<Pair<String, String>>) {
         if (paths.isEmpty()) return
@@ -156,6 +188,8 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         SubtleButton("Compartir", { withPlain { FileIo.shareBytes(it, m.fileName) } }, icon = AllThisIcons.Share)
                         SubtleButton("Borrar", { confirm = item }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
                     }
+                    if (file?.id == item.id && m != null) SubtleButton(if (busy) "Sacando…" else "Sacar a Documentos", { if (!busy) confirmOut = item },
+                        Modifier.testTag("sacar-boveda"), icon = AllThisIcons.LockOpen)
                     if (m == null) SubtleButton("Borrar", { confirm = item }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
                 }
             }
@@ -212,7 +246,7 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
 }
 
 @Composable
-private fun VaultNoteScreen(id: String?, m: VaultMeta, store: Store, onBack: () -> Unit) {
+private fun VaultNoteScreen(id: String?, m: VaultMeta, store: Store, onToDocs: (() -> Unit)?, onBack: () -> Unit) {
     var title by remember { mutableStateOf(m.title) }
     var body by remember { mutableStateOf(m.body) }
     var confirm by remember { mutableStateOf(false) }
@@ -222,6 +256,7 @@ private fun VaultNoteScreen(id: String?, m: VaultMeta, store: Store, onBack: () 
             AllThisTextField(title, { title = it }, "Título", Modifier.testTag("boveda-titulo"))
             AllThisTextField(body, { body = it }, "Texto", Modifier.testTag("boveda-texto"), singleLine = false, minLines = 6)
             PrimaryButton("Guardar cifrado", { Vault.saveNote(store, id, title, body); onBack() }, Modifier.fillMaxWidth().testTag("guardar-boveda"), enabled = title.isNotBlank() || body.isNotBlank())
+            if (onToDocs != null) SubtleButton("Sacar a Documentos (sin cifrar)", onToDocs, Modifier.testTag("sacar-nota"), icon = AllThisIcons.LockOpen)
             if (id != null) SubtleButton("Borrar", { confirm = true }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
         }
     }

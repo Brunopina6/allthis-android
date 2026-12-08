@@ -7,6 +7,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performScrollToNode
 import com.allthis.ios.data.Chargers
 import com.allthis.ios.data.Fuel
 import com.allthis.ios.data.FuelProduct
@@ -110,6 +113,9 @@ class MobilityTest {
         // El listado se lee en segundo plano: con el PC cargado puede tardar más que un waitForIdle.
         rule.waitUntil(10_000) { rule.onAllNodesWithTag("gasolinera").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithTag("gasolinera").assertCountEquals(1) // 10 km
+        // La lista es perezosa: si quedó desplazada, se busca la fila de los radios antes de pulsar.
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("25 km"))
         rule.onNodeWithText("25 km").performClick()
         rule.waitForIdle()
         rule.onAllNodesWithTag("gasolinera").assertCountEquals(2)

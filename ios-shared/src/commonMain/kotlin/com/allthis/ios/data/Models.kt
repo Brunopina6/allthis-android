@@ -164,6 +164,9 @@ data class AppData(
     val eveningMinute: Int = 0,
     /** Apartados del resumen apagados (nombres de [SummarySection]). */
     val summaryOff: List<String> = emptyList(),
+    // ── Garaje: trayectos ──
+    /** Precio por km de los trayectos, en milésimas de euro (260 = 0,26 €/km); null = no calcular costes. */
+    val drivePriceMilli: Long? = null,
 )
 
 @kotlinx.serialization.Serializable
