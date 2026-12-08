@@ -4,6 +4,30 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android, garaje y la revisión función a función de agenda, finanzas, trabajo, documentos, herramientas y garaje. 587 pruebas en Windows pasan (con las revisiones de Agenda, Finanzas y Trabajo, Documentos, Herramientas y Garaje). **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Compras: revisión función a función frente a Android
+
+Lista de la compra, pedidos y garantías e historial de precios comparados con Android función a función. La tabla
+completa, con los límites, está en docs/IOS_SHOPPING_REVIEW.md. 603 pruebas en Windows (`:ios-shared:desktopTest`): pasan;
+compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Lista de la compra:** varios productos a la vez con la cantidad en el texto («leche x2, pan y 2 kg de tomates», como
+  `ShoppingText`), sin duplicar lo que ya está pendiente (se actualiza la cantidad); «Quizá necesites» por frecuencia de
+  compra (`ShoppingSuggestions`); coste estimado con tus últimos precios y la tienda más barata (`ShoppingEstimate`);
+  «Marcar desde mi último tique» (marca solo lo confirmado); cambiar la cantidad tocando el producto; compartir la lista
+  por pasillos; número de productos por pasillo y etiqueta «Ejemplo». Corregido: un producto con un pasillo que no es de la
+  lista (el del ejemplo, «Lácteos») no se veía.
+- **Pedidos:** los siete estados de Android, nº de pedido, transportista, seguimiento con enlace («Abrir el seguimiento»),
+  fecha del pedido, entrega prevista y fecha de entrega, días para devolver (14) y meses de garantía (36) con el plazo
+  calculado desde la entrega, «Recibido hoy», aviso 3 días antes del fin del plazo, resumen «En camino / Recibidos y
+  cerrados» y el orden de Android. Al pasarlo a Finanzas, si el gasto ya estaba (extracto del banco) se enlaza sin
+  duplicarlo; los cancelados no se apuntan.
+- **Garantías:** tarjeta con las de pedidos e inventario (vigentes o vencidas hace menos de 90 días).
+- **Copia de Android:** llegan los pedidos cancelados (antes se perdían), todos los estados y cada dato en su campo; el plazo
+  de devolución solo desde la entrega; gasto y factura enlazados; los pedidos importados antes se completan sin borrar nada.
+  Lo comprado de la lista, también lo ya retirado, pasa al historial con sus días; importar dos veces no duplica.
+- Datos: solo campos nuevos con valor por defecto (`ShopHist.dates`, `ShoppingItem.note`) y `Rec.extra` en los pedidos; los
+  datos antiguos se leen igual y los pedidos de antes siguen avisando con su fecha escrita a mano.
+
 ## Sin publicar (rama ios) – Herramientas: pendientes de la revisión frente a Android
 
 Lo que quedaba en amarillo en docs/IOS_TOOLS_REVIEW.md. 572 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y simulador. **Sin probar en el iPhone real.**

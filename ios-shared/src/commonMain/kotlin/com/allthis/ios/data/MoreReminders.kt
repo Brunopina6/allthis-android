@@ -17,7 +17,7 @@ internal object MoreReminders {
         // Garaje: ITV, seguro, impuesto y mantenimientos por etapas.
         out += GarageCalc.reminders(d, d.reminderHour)
         // Pedidos: fin de la garantía (un mes antes y el día).
-        d.records.filter { it.kind == "order" && it.status != "Devuelto" }.forEach { r ->
+        d.records.filter { it.kind == "order" && it.status != Orders.RETURNED && it.status != Orders.CANCELLED }.forEach { r ->
             val end = Days.parse(r.endDate) ?: return@forEach
             out += PlannedReminder("${ReminderPlan.PREFIX}warranty.${r.id}.30", "Garantía", "La garantía de ${r.title} acaba en un mes", LocalDateTime(end.plus(-30, DateTimeUnit.DAY), time))
             out += PlannedReminder("${ReminderPlan.PREFIX}warranty.${r.id}.0", "Garantía", "Hoy acaba la garantía de ${r.title}", LocalDateTime(end, time))

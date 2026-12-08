@@ -243,7 +243,8 @@ class Store(private val fileName: String = FILE) {
             val prev = d.records.firstOrNull { it.id == rec.id }
             // Gestiones: «Creada» y los cambios de estado quedan en su historial (como Android);
             // y, al pasar a un estado de espera, «Presentada o esperando desde» se rellena sola.
-            val saved = ErrandHistory.onSave(prev, ErrandCalc.fillSent(prev, rec, Format.today()), Format.today())
+            // Pedidos: fecha de entrega al recibirlo y plazos calculados como en Android (revisión de compras, 8-dic).
+            val saved = Orders.onSave(prev, ErrandHistory.onSave(prev, ErrandCalc.fillSent(prev, rec, Format.today()), Format.today()), Format.today())
             if (prev != null) d.copy(records = d.records.map { if (it.id == saved.id) saved else it }) else d.copy(records = d.records + saved)
         }
         return rec.id
@@ -444,7 +445,7 @@ class Store(private val fileName: String = FILE) {
                 events = merge(d.events, other.events) { it.id },
                 shopping = merge(d.shopping, other.shopping) { it.id },
                 // Trayectos y aparcamientos traídos de Android con el fallo de las importaciones anteriores: se cambian por los buenos.
-                records = merge(GarageImportFix.repair(d.records, other.records), other.records) { it.id },
+                records = merge(OrderImportFix.repair(GarageImportFix.repair(d.records, other.records), other.records), other.records) { it.id },
                 clock = merge(d.clock, other.clock) { it.id },
                 playlists = merge(d.playlists, other.playlists) { it.id },
                 qr = merge(d.qr, other.qr) { it.id },
@@ -461,7 +462,7 @@ class Store(private val fileName: String = FILE) {
                 // Reglas, favoritos e historial: se añaden sin contar como elementos nuevos.
                 merchantRules = d.merchantRules + other.merchantRules.filter { r -> d.merchantRules.none { it.key == r.key } },
                 shopFavs = d.shopFavs + other.shopFavs.filter { it !in d.shopFavs },
-                shopHistory = d.shopHistory + other.shopHistory.filter { h -> d.shopHistory.none { it.name == h.name } },
+                shopHistory = ShopHistMerge.merge(d.shopHistory, other.shopHistory),
                 mobilityFavs = MobilityFavs.merge(d.mobilityFavs, other.mobilityFavs),
                 heldMovements = merge(d.heldMovements, other.heldMovements.filter { o -> d.movements.none { it.id == o.id } }) { it.id },
                 shiftTypes = merge(d.shiftTypes, other.shiftTypes) { it.id },

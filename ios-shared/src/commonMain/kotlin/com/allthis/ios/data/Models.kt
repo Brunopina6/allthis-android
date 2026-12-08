@@ -358,4 +358,6 @@ data class ShoppingItem(
     val doneAt: Long? = null,
     /** Dato de ejemplo ([Demo]). */
     val isDemo: Boolean = false,
+    /** Nota del producto (la de Android; revisión de compras, 8-dic). */
+    val note: String = "",
 )

@@ -91,6 +91,10 @@ data class KindSpec(
     val summaryKinds: Set<String> = emptySet(),
     /** Aviso: (día, texto) o null. Recibe hoy para recolocar en hoy lo atrasado (riego, «ya toca»…). */
     val reminder: (Rec, LocalDate) -> Pair<String, String>? = { _, _ -> null },
+    /** Datos extra con los que empieza un registro nuevo (p. ej. los plazos orientativos de un pedido). */
+    val newExtra: (LocalDate) -> Map<String, String> = { emptyMap() },
+    /** Si es false, un registro nuevo no empieza con la fecha de hoy en [Field.DATE] (en los pedidos es el fin del plazo de devolución, que se calcula). */
+    val dateStartsToday: Boolean = true,
 )
 
 data class NodeSpec(val nodeId: String, val title: String, val kinds: List<KindSpec>, val intro: String)

@@ -7,10 +7,16 @@ import kotlinx.serialization.Serializable
 
 /** Producto comprado antes: para sugerir al escribir y recordar su pasillo. */
 @Serializable
-data class ShopHist(val name: String, val aisle: String = "", val count: Int = 1, val last: Long = 0)
+data class ShopHist(
+    val name: String, val aisle: String = "", val count: Int = 1, val last: Long = 0,
+    /** Días de compra (AAAA-MM-DD, los últimos [Shop.MAX_DATES]): para «Quizá necesites» (revisión de compras, 8-dic). */
+    val dates: List<String> = emptyList(),
+)
 
 /** Lista de la compra: pasillos, sugerencias e historial. */
 object Shop {
+    internal const val MAX_DATES = 24
+
     val aisles = listOf("Fruta y verdura", "Carne y pescado", "Lácteos y huevos", "Panadería", "Despensa", "Congelados", "Bebidas", "Limpieza", "Higiene", "Bebé y mascotas", "Otros")
 
     private val words: Map<String, List<String>> = mapOf(
@@ -42,6 +48,10 @@ object Shop {
         return best?.first ?: "Otros"
     }
 
+    /** Pasillo con el que se agrupa un producto: el guardado si es uno de [aisles]; si no (vacío o de otra versión), el probable. */
+    fun aisleOf(item: ShoppingItem, history: List<ShopHist> = emptyList()): String =
+        item.aisle.takeIf { it in aisles } ?: aisle(item.title, history)
+
     /** Sugerencias al escribir: favoritos y lo más comprado que empiece (o contenga) lo escrito y no esté ya en la lista. */
     fun suggest(text: String, d: AppData, limit: Int = 6): List<String> {
         val q = Norm.text(text)
@@ -57,7 +67,8 @@ object Shop {
     fun remember(h: List<ShopHist>, item: ShoppingItem, now: Long): List<ShopHist> {
         val n = Norm.text(item.title)
         val old = h.firstOrNull { Norm.text(it.name) == n }
-        val next = ShopHist(item.title.trim(), item.aisle.ifBlank { old?.aisle.orEmpty() }, (old?.count ?: 0) + 1, now)
+        val dates = ((old?.dates ?: emptyList()) + Format.dayOf(now)).distinct().sorted().takeLast(MAX_DATES)
+        val next = ShopHist(item.title.trim(), item.aisle.ifBlank { old?.aisle.orEmpty() }, (old?.count ?: 0) + 1, now, dates)
         return (listOf(next) + h.filter { Norm.text(it.name) != n }).take(300)
     }
 }

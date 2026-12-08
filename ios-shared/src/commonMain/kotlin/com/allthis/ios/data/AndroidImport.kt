@@ -207,9 +207,19 @@ object AndroidImport {
                 .map { UserCategory(it.s("name").trim(), it.b("income")) }
 
             val shopping = rows("shopping_items").filterNot { it.b("archived") }.map { r ->
-                ShoppingItem("a-shopping_items-${r.id}", r.s("name"), r.s("quantity"), done = r.b("purchased"), aisle = AISLES[r.s("category")].orEmpty(), doneAt = r.l("purchasedAt"))
+                ShoppingItem("a-shopping_items-${r.id}", r.s("name"), r.s("quantity"), done = r.b("purchased"), aisle = AISLES[r.s("category")].orEmpty(), doneAt = r.l("purchasedAt"),
+                    note = r.s("note"))
             }
             count("productos de la compra", shopping.size)
+            // Revisión de compras (8-dic): lo comprado (también lo ya retirado de la lista, que antes se perdía) pasa al historial
+            // con sus fechas, para sugerirlo al escribir y en «Quizá necesites», como hace Android.
+            val shopHistory = rows("shopping_items").filter { it.b("purchased") && it.l("purchasedAt") != null && it.s("name").isNotBlank() }
+                .groupBy { Norm.text(it.s("name")) }.map { (_, l) ->
+                    val last = l.maxBy { it.l("purchasedAt")!! }
+                    val dates = l.map { day(it.l("purchasedAt")!!) }.distinct().sorted().takeLast(Shop.MAX_DATES)
+                    ShopHist(last.s("name").trim(), AISLES[last.s("category")].orEmpty(), l.size, last.l("purchasedAt")!!, dates)
+                }
+            count("productos en el historial de la compra", shopHistory.size)
 
             // Los lugares llegan sin avisos activados: se activan en el iPhone si se quieren.
             val places = rows("places").map { r ->
@@ -255,7 +265,7 @@ object AndroidImport {
             val files = storedFiles()
             count("archivos", files.first.size)
             return Result(
-                AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, records = records,
+                AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, shopHistory = shopHistory, records = records,
                     clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places,
                     splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules,
                     heldMovements = held, userCategories = userCats.distinctBy { it.name.lowercase() }, shiftTypes = shiftTypes, prices = prices,
@@ -701,14 +711,28 @@ object AndroidImport {
                         extra = if (months != null) mapOf(LastTimeEvery.UNIT to "Meses") else emptyMap())
                 }, r.l("createdAt") ?: 0)
             }
-            val orders = rows("orders").filter { it.s("status") != "CANCELLED" }.map { r ->
+            // Revisión de compras (8-dic): llegan todos los estados (antes los cancelados se perdían y «Enviado», «En reparto» o
+            // «Devolución en curso» se quedaban en «Pedido»), cada dato en su campo (transportista, seguimiento, fechas, plazos),
+            // el plazo de devolución solo desde la entrega (como Android; antes se contaba desde el pedido) y el gasto y la
+            // factura enlazados. Lo recibido no se marca como hecho, para que siga avisando del plazo.
+            val orders = rows("orders").map { r ->
                 val st = r.s("status")
+                val status = ORDER_STATUS[st] ?: Orders.ORDERED
+                val delivered = r.so("deliveredDate")
+                val returnDays = r.l("returnDays")?.toInt()?.takeIf { it > 0 }
+                val months = r.l("warrantyMonths")?.toInt()?.takeIf { it > 0 }
                 rec("orders", r.id, "order", r.s("product"), {
-                    copy(place = r.s("store"), amountCents = r.l("amountCents"), status = when (st) { "DELIVERED" -> "Recibido"; "RETURNED" -> "Devuelto"; else -> "Pedido" },
-                        date = (r.so("deliveredDate") ?: r.so("orderDate"))?.let { d -> r.l("returnDays")?.let { plusDays(d, it.toInt()) } },
-                        endDate = (r.so("deliveredDate") ?: r.so("orderDate"))?.let { d -> r.l("warrantyMonths")?.let { plusMonths(d, it.toInt()) } },
-                        note = listOfNotNull(r.so("orderNumber")?.let { "Pedido $it" }, r.so("carrier"), r.so("trackingNumber")?.let { "Seguimiento $it" }, r.so("trackingUrl"), r.so("note")).joinToString("\n"),
-                        done = st == "RETURNED" || st == "DELIVERED", extra = listOfNotNull(r.so("orderDate")?.let { "bought" to it }).toMap())
+                    copy(place = r.s("store"), amountCents = r.l("amountCents"), status = status,
+                        date = delivered?.let { d -> returnDays?.let { plusDays(d, it) } },
+                        endDate = (delivered ?: r.so("orderDate"))?.let { d -> months?.let { plusMonths(d, it) } },
+                        note = r.s("note"),
+                        done = status == Orders.RETURNED || status == Orders.CANCELLED,
+                        extra = listOfNotNull(r.so("orderDate")?.let { Orders.BOUGHT to it }, r.so("orderNumber")?.let { Orders.ORDER_NO to it },
+                            r.so("carrier")?.let { Orders.CARRIER to it }, r.so("trackingNumber")?.let { Orders.TRACKING to it },
+                            r.so("trackingUrl")?.let { Orders.TRACKING_URL to it }, r.so("expectedDate")?.let { Orders.EXPECTED to it },
+                            delivered?.let { Orders.DELIVERED_ON to it }, returnDays?.let { Orders.RETURN_DAYS to it.toString() },
+                            months?.let { Orders.WARRANTY_MONTHS to it.toString() },
+                            r.l("transactionId")?.let { "movement" to "a-fin_transactions-$it" }, r.l("documentId")?.let { "doc" to "a-documents-$it" }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             records += items + loose + orders
@@ -902,6 +926,9 @@ object AndroidImport {
     private val LOG_KINDS = mapOf("ITV" to "ITV", "INSURANCE" to "Seguro", "REPAIR" to "Reparación", "OTHER" to "Otro gasto")
     private val AISLES = mapOf("FRUIT" to "Fruta y verdura", "BAKERY" to "Panadería", "DAIRY" to "Lácteos y huevos", "MEAT" to "Carne y pescado", "FISH" to "Carne y pescado",
         "PANTRY" to "Despensa", "FROZEN" to "Congelados", "DRINKS" to "Bebidas", "CLEANING" to "Limpieza", "HYGIENE" to "Higiene", "PETS" to "Bebé y mascotas", "OTHER" to "Otros")
+    /** `OrderStatus` de Android → estado del pedido en el iPhone. */
+    private val ORDER_STATUS = mapOf("ORDERED" to Orders.ORDERED, "SHIPPED" to Orders.SHIPPED, "OUT_FOR_DELIVERY" to Orders.OUT_FOR_DELIVERY, "DELIVERED" to Orders.DELIVERED,
+        "RETURN_REQUESTED" to Orders.RETURN_REQUESTED, "RETURNED" to Orders.RETURNED, "CANCELLED" to Orders.CANCELLED)
     private val MONTHS = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
     private fun day(ms: Long): String = Time.local(ms).date.toString()
     private fun tags(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }

@@ -390,20 +390,26 @@ object RecordSpecs {
     )
 
     // ---------------- Compras ----------------
+    // Pedidos revisados frente a Android (8-dic): estados, transportista, seguimiento, fechas y plazos ([Orders]).
     val orders = KindSpec(
         "order", "Pedidos", "Añadir pedido",
-        listOf(t("Qué"), f(Field.PLACE, "Tienda"), f(Field.AMOUNT, "Precio (€)"), f(Field.STATUS, "Estado", "Pedido", "Recibido", "Devuelto"), f(Field.DATE, "Fin del plazo de devolución"),
-            f(Field.END_DATE, "Fin de la garantía"), f(Field.NOTE, "Número de pedido y notas", multiline = true)),
-        badge = { r, today ->
-            when (r.status) {
-                "Devuelto" -> Badge("Devuelto", Tone.INFO)
-                "Pedido" -> Badge("En camino", Tone.INFO)
-                else -> Days.dueBadge(r.date, today, "Devolver", 5)?.takeIf { it.tone != Tone.BAD } ?: Days.dueBadge(r.endDate, today, "Garantía", 30)
-            }
-        },
-        subtitle = { r -> join(r.place, money(r.amountCents), r.status) },
-        sortKey = { r, _ -> r.date ?: "9999" },
-        reminder = { r, _ -> if (r.status != "Devuelto") Days.plus(r.date, -2)?.let { it to "Quedan 2 días para devolver ${r.title}" } else null },
+        listOf(t("Qué"), f(Field.PLACE, "Tienda"), f(Field.AMOUNT, "Precio (€)"), ex(Orders.ORDER_NO, "Nº de pedido"),
+            FieldSpec(Field.STATUS, "Estado", Orders.statuses, hint = "Al pasar a «Recibido» sin fecha de entrega, se pone la de hoy."),
+            ex(Orders.BOUGHT, "Fecha del pedido", ExtraType.DATE), ex(Orders.EXPECTED, "Entrega prevista", ExtraType.DATE), ex(Orders.DELIVERED_ON, "Fecha de entrega", ExtraType.DATE),
+            ex(Orders.CARRIER, "Transportista"), ex(Orders.TRACKING, "Nº de seguimiento"),
+            ex(Orders.TRACKING_URL, "Enlace de seguimiento", hint = "Opcional. Se abre en Safari; AllThis no lo consulta."),
+            ex(Orders.RETURN_DAYS, "Días para devolver", ExtraType.NUMBER), ex(Orders.WARRANTY_MONTHS, "Meses de garantía", ExtraType.NUMBER,
+                hint = "Orientativo: 14 días desde la entrega y 36 meses de garantía legal en productos nuevos. Revisa las condiciones de la tienda."),
+            FieldSpec(Field.DATE, "Fin del plazo de devolución", hint = "Con la fecha de entrega y los días para devolver se calcula solo (y te aviso 3 días antes). Sin días, escríbelo a mano."),
+            FieldSpec(Field.END_DATE, "Fin de la garantía", hint = "Con los meses de garantía se calcula desde la entrega (o desde el pedido)."),
+            f(Field.NOTE, "Notas", multiline = true)),
+        badge = { r, today -> Orders.badge(r, today) },
+        subtitle = { r -> Orders.subtitle(r) },
+        sortKey = { r, _ -> Orders.sortKey(r) },
+        summary = { l, _ -> Orders.summary(l) },
+        reminder = { r, today -> Orders.reminder(r, today) },
+        newExtra = { today -> Orders.newExtra(today) },
+        dateStartsToday = false,
     )
     val wishes = KindSpec(
         "wish", "Deseos", "Añadir deseo",
@@ -595,7 +601,7 @@ object RecordSpecs {
         NodeSpec("home.pantry", "Despensa y caducidades", listOf(pantry), "Nevera, congelador y despensa ordenados por caducidad."),
         NodeSpec("home.recipes", "Recetas y menú semanal", listOf(recipes, menu), "Recetas con ingredientes y pasos, y el menú de la semana."),
         NodeSpec("home.plants", "Plantas y jardín", listOf(plants), "Riego cada N días con aviso y «Regada hoy»."),
-        NodeSpec("shopping.orders", "Pedidos y garantías", listOf(orders), "Plazos de devolución y garantías de lo que compras."),
+        NodeSpec("shopping.orders", "Pedidos y garantías", listOf(orders), "Apunta tus compras en línea para seguir la entrega, el plazo de devolución y la garantía."),
         NodeSpec("shopping.prices", "Precios y deseos", listOf(wishes), "Lista de deseos con precio objetivo."),
         NodeSpec("family.people", "Personas y acontecimientos", listOf(people), "Cumpleaños, aniversarios, cole y citas con cuenta atrás."),
         NodeSpec("family.gifts", "Regalos y relaciones", listOf(gifts), "Ideas de regalo por persona y último contacto."),

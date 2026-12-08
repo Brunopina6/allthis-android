@@ -175,7 +175,7 @@ object Demo {
             Movement("demo-mov-2", 4500, false, "Transporte", "Gasolina de ejemplo", ago(2), nowMs, isDemo = true),
         )
         val shopping = listOf(
-            ShoppingItem("demo-shop-1", "Leche", "2", aisle = "Lácteos", isDemo = true),
+            ShoppingItem("demo-shop-1", "Leche", "2", aisle = "Lácteos y huevos", isDemo = true),
             ShoppingItem("demo-shop-2", "Tomates", "1 kg", aisle = "Fruta y verdura", isDemo = true),
         )
         fun <T> add(mine: List<T>, extra: List<T>, id: (T) -> String): List<T> = mine + extra.filter { e -> mine.none { id(it) == id(e) } }

@@ -86,6 +86,7 @@ import com.allthis.ios.data.deleteSplitGroup
 import com.allthis.ios.data.importCsv
 import com.allthis.ios.data.movementFor
 import com.allthis.ios.data.recToFinance
+import com.allthis.ios.data.orderToFinance
 import com.allthis.ios.data.registerSubCharge
 import com.allthis.ios.data.removeRecEntry
 import com.allthis.ios.data.saveSplitGroup
@@ -472,7 +473,7 @@ fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
         "inbox" -> if (r.id.isNotBlank() && store.data.value.records.any { it.id == r.id }) InboxConvertCard(r, store)
         "debt" -> DebtExtras(r, store)
         "loan" -> LoanExtras(r, store)
-        "order" -> ToFinanceExtras(r, store)
+        "order" -> { OrderExtras(r, store); if (r.status != com.allthis.ios.data.Orders.CANCELLED) ToFinanceExtras(r, store) }
         "inventory" -> { InventoryMaintCard(r, store); ToFinanceExtras(r, store) }
         "trip" -> TripExtras(r, store)
         "pet" -> PetExtras(r, store)
@@ -652,8 +653,12 @@ private fun ToFinanceExtras(r: Rec, store: Store) {
         else if ((r.amountCents ?: 0) <= 0) Text("Pon el precio para poder pasarlo a Finanzas.", color = AllThisColors.InkSoft)
         else {
             ChoiceChips(Categories.expense, category, { it }, { category = it })
-            PrimaryButton("Pasar ${Format.money(r.amountCents!!)} a Finanzas", { store.recToFinance(r.id, category) }, Modifier.fillMaxWidth().testTag("a-finanzas"))
+            // Pedidos: si el gasto ya estaba (extracto del banco…), se enlaza sin duplicarlo, como en Android.
+            PrimaryButton("Pasar ${Format.money(r.amountCents!!)} a Finanzas", { if (r.kind == "order") store.orderToFinance(r.id, category) else store.recToFinance(r.id, category) },
+                Modifier.fillMaxWidth().testTag("a-finanzas"))
+            if (r.kind == "order") Text("Si ya estaba en Finanzas (por ejemplo, del extracto del banco), se enlaza sin duplicarlo.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
         }
-        if (linked != null) SubtleButton("Actualizar con el precio actual", { store.recToFinance(r.id, linked.category) })
+        // Un movimiento que ya estaba (del banco) no se cambia desde aquí.
+        if (linked != null && (linked.source.isBlank() || linked.source == "rec:${r.id}")) SubtleButton("Actualizar con el precio actual", { store.recToFinance(r.id, linked.category) })
     }
 }

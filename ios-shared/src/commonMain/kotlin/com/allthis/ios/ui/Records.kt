@@ -175,7 +175,8 @@ fun RecordEditScreen(
             id = "", kind = spec.kind,
             title = spec.fields.firstOrNull { it.field == Field.TITLE && it.options.isNotEmpty() }?.options?.first().orEmpty(),
             status = spec.fields.firstOrNull { it.field == Field.STATUS }?.options?.first().orEmpty(),
-            date = if (spec.fields.any { it.field == Field.DATE } && spec.action == null) (initialDate ?: Format.today().toString()) else null,
+            date = if (spec.fields.any { it.field == Field.DATE } && spec.action == null && (spec.dateStartsToday || initialDate != null)) (initialDate ?: Format.today().toString()) else null,
+            extra = spec.newExtra(Format.today()),
         ))
     }
     val current = androidx.compose.runtime.rememberUpdatedState(existing)

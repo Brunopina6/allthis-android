@@ -53,6 +53,11 @@ import com.allthis.ios.data.setCycleReminder
 import com.allthis.ios.data.setShopAisle
 import com.allthis.ios.data.toggleShop
 import com.allthis.ios.data.toggleShopFav
+import com.allthis.ios.data.BackupFiles
+import com.allthis.ios.data.ShopShare
+import com.allthis.ios.data.ShopText
+import com.allthis.ios.data.addShopText
+import com.allthis.ios.data.setShopQuantity
 
 /** Lista de la compra por pasillos, con cantidades, favoritos y sugerencias del historial. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -65,17 +70,34 @@ fun ShoppingListScreen(data: AppData, store: Store, onBack: () -> Unit, onDelete
     var confirmClear by remember { mutableStateOf(false) }
     val pending = data.shopping.filter { !it.done }
     val bought = data.shopping.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
-    val guess = Shop.aisle(title, data.shopHistory)
+    var message by remember { mutableStateOf<String?>(null) }
+    val parsed = ShopText.parseMany(title)
+    val guess = Shop.aisle(parsed.singleOrNull()?.name ?: title, data.shopHistory)
     val suggestions = Shop.suggest(title, data)
-    fun add(t: String) { if (t.isNotBlank()) { store.addShop(t, quantity, aisle ?: Shop.aisle(t, data.shopHistory)); title = ""; quantity = ""; aisle = null } }
+    // Como en Android: varios separados por comas o «y», la cantidad dentro del texto y sin duplicar lo que ya está pendiente.
+    fun add(t: String) {
+        if (t.isBlank()) return
+        val before = data.shopping.count { !it.done }
+        val n = store.addShopText(t, quantity, aisle)
+        val many = ShopText.parseMany(t).size
+        message = if (n == 0 && before > 0) "Ya estaba en la lista" + (if (quantity.isNotBlank() || ShopText.parseMany(t).any { it.quantity.isNotBlank() }) ": cantidad actualizada." else ".")
+            else if (many > 1) "Añadidos $n de $many (los que ya estaban no se repiten)." else null
+        title = ""; quantity = ""; aisle = null
+    }
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar("Lista de la compra", onBack, icon = AllThisIcons.Cart)
+        ScreenTopBar("Lista de la compra", onBack, icon = AllThisIcons.Cart) {
+            // Compartir la lista (Mensajes, WhatsApp, Notas…) con la hoja de iOS: solo lo pendiente, por pasillos.
+            if (pending.isNotEmpty()) IconButton({ BackupFiles.shareText(ShopShare.text(data)) }, Modifier.testTag("compra-compartir")) {
+                Icon(AllThisIcons.Share, "Compartir la lista", tint = AllThisColors.SageDark)
+            }
+        }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
-                    AllThisTextField(title, { title = it }, "Producto", Modifier.fillMaxWidth().testTag("compra-producto"))
+                    AllThisTextField(title, { title = it }, "Producto", Modifier.fillMaxWidth().testTag("compra-producto"),
+                        supporting = "Varios a la vez: «leche x2, pan y 2 kg de tomates». Lo que ya está pendiente no se repite.")
                     AllThisTextField(quantity, { quantity = it }, "Cantidad (opcional)", Modifier.fillMaxWidth().testTag("compra-cantidad"))
-                    if (title.isNotBlank()) {
+                    if (parsed.size == 1) {
                         Text("Pasillo", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                         ChoiceChips(Shop.aisles, aisle ?: guess, { it }, { aisle = it })
                     }
@@ -85,13 +107,16 @@ fun ShoppingListScreen(data: AppData, store: Store, onBack: () -> Unit, onDelete
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { suggestions.forEach { s -> SubtleButton("+ $s", { add(s) }) } }
                     }
                     Text("Pendientes: ${pending.size} · Comprados: ${bought.size}", color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+                    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("compra-mensaje")) }
                 }
             }
-            if (data.shopping.isEmpty()) item { EmptyState(AllThisIcons.Cart, "La lista está vacía", "Escribe arriba o toca una sugerencia.") }
+            item(key = "estimacion") { ShopEstimateCard(data) }
+            item(key = "quiza") { ShopSuggestCard(data, store) }
+            if (data.shopping.isEmpty()) item { EmptyState(AllThisIcons.Cart, "La lista está vacía", "Escribe arriba o toca una sugerencia. Al salir de casa puedo recordártela (en Lugares).") }
             Shop.aisles.forEach { a ->
-                val inAisle = pending.filter { (it.aisle.ifBlank { Shop.aisle(it.title, data.shopHistory) }) == a }
+                val inAisle = pending.filter { Shop.aisleOf(it, data.shopHistory) == a }
                 if (inAisle.isNotEmpty()) {
-                    item(key = "pasillo-$a") { Text(a, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }
+                    item(key = "pasillo-$a") { Text("$a · ${inAisle.size}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }
                     items(inAisle, key = { it.id }) { item -> ShopRow(item, data, store, moving == item.id, { moving = if (moving == item.id) null else item.id }, onDelete) }
                 }
             }
@@ -104,6 +129,7 @@ fun ShoppingListScreen(data: AppData, store: Store, onBack: () -> Unit, onDelete
                 }
                 items(bought, key = { it.id }) { item -> ShopRow(item, data, store, false, {}, onDelete) }
             }
+            if (pending.isNotEmpty()) item(key = "desde-tique") { ShopReceiptButton(data, store) { message = it } }
         }
     }
     if (confirmClear) androidx.compose.material3.AlertDialog(
@@ -123,7 +149,8 @@ private fun ShopRow(item: ShoppingItem, data: AppData, store: Store, moving: Boo
             RoundCheck(item.done, item.title) { store.toggleShop(item.id) }
             Column(Modifier.weight(1f)) {
                 Text(item.title, color = if (item.done) AllThisColors.InkMuted else AllThisColors.Ink, textDecoration = if (item.done) TextDecoration.LineThrough else null)
-                if (item.quantity.isNotBlank()) Text(item.quantity, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                val sub = listOf(item.quantity, item.note, if (item.isDemo) "Ejemplo" else "").filter { it.isNotBlank() }.joinToString(" · ")
+                if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
             IconButton({ store.toggleShopFav(item.title) }) {
                 Icon(if (fav) AllThisIcons.StarFilled else AllThisIcons.Star, if (fav) "Quitar de favoritos: ${item.title}" else "Favorito: ${item.title}",
@@ -131,7 +158,15 @@ private fun ShopRow(item: ShoppingItem, data: AppData, store: Store, moving: Boo
             }
             IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar ${item.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
         }
-        if (moving) ChoiceChips(Shop.aisles, item.aisle.ifBlank { Shop.aisle(item.title, data.shopHistory) }, { it }, { store.setShopAisle(item.id, it); onMove() })
+        if (moving) {
+            // Tocar el producto: cambiar la cantidad o el pasillo.
+            var qty by remember(item.id) { mutableStateOf(item.quantity) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                AllThisTextField(qty, { qty = it }, "Cantidad", Modifier.weight(1f).testTag("compra-editar-cantidad"))
+                SubtleButton("Guardar", { store.setShopQuantity(item.id, qty); onMove() }, Modifier.testTag("compra-guardar-cantidad"))
+            }
+            ChoiceChips(Shop.aisles, Shop.aisleOf(item, data.shopHistory), { it }, { store.setShopAisle(item.id, it); onMove() })
+        }
     }
     if (confirm) ConfirmDelete("¿Borrar «${item.title}» de la lista?", { onDelete(item.id); confirm = false }, { confirm = false })
 }
@@ -145,6 +180,7 @@ fun RecHeader(kind: String, data: AppData, store: Store) {
         "supply" -> SupplyCard(data)
         "parking" -> ParkingPanel(data, store)
         "period" -> CycleReminderCard(data, store)
+        "order" -> OrdersHeader(data)
         else -> {}
     }
 }
