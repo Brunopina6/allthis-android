@@ -1,5 +1,13 @@
 # Changelog
 
+## Sin publicar (rama ios) – Resumen diario y botones en los avisos (iPhone)
+- **Resumen de la mañana y de la noche**, cada uno a la hora que elijas:
+  - Apartados que se activan y desactivan: tareas de hoy, próximos acontecimientos, rutinas, gestiones, «ya toca», compra, documentos que caducan, hecho hoy, gastos de hoy y mañana.
+  - Vista previa con tus datos. El aviso lleva el texto corto y solo llega los días en que hay algo.
+  - Nunca incluye datos de salud (medicación, citas médicas, ciclo ni la ficha de emergencia).
+- **Documentos que caducan** en 30 días o menos, o ya caducados, en el resumen del día.
+- **Botones en el aviso de una tarea**: «Posponer 10 min», «Posponer 1 h» y «Hecho», sin abrir la app.
+
 ## Sin publicar (rama ios) – App de iPhone 0.7
 - **Agenda completa**:
   - Tareas con hora, prioridad, notas, repetición e insistencia.

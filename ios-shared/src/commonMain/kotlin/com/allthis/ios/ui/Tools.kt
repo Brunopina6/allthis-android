@@ -46,7 +46,6 @@ import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Calc
 import com.allthis.ios.data.ClockEntry
 import com.allthis.ios.data.ClockMath
-import com.allthis.ios.data.Daily
 import com.allthis.ios.data.EcbRates
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Money
@@ -443,44 +442,3 @@ private fun Currency() {
     }
 }
 
-// ───────────────────────────── Resumen diario ─────────────────────────────
-
-@Composable
-fun DailyScreen(data: AppData, store: Store, onBack: () -> Unit) {
-    var warn by remember { mutableStateOf<String?>(null) }
-    val today = Format.today()
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar("Resumen diario", onBack, icon = nodeStyle("agenda.daily").icon)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            listOf("Hoy" to today, "Mañana" to today.plus(1, DateTimeUnit.DAY)).forEach { (name, day) ->
-                item {
-                    AllThisCard(Modifier.fillMaxWidth().testTag("resumen-$name")) {
-                        Title("$name · ${Format.longDate(day)}")
-                        Spacer(Modifier.height(6.dp))
-                        val lines = Daily.lines(data, day)
-                        if (lines.isEmpty()) Soft("Nada pendiente.") else lines.forEach { Text("• $it", color = AllThisColors.Ink) }
-                    }
-                }
-            }
-            item {
-                AllThisCard(Modifier.fillMaxWidth()) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text("Recibir el resumen cada mañana", color = AllThisColors.Ink)
-                            Soft("Un aviso con las tareas, eventos y lo que toca del día. Solo si hay algo.")
-                        }
-                        Switch(data.dailyOn, { on ->
-                            if (!on) store.setDaily(false)
-                            else Notifier.requestPermission { ok -> if (ok) { store.setDaily(true); warn = null } else warn = "El iPhone no deja avisar. Actívalo en Ajustes › Notificaciones." }
-                        }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent), modifier = Modifier.testTag("resumen-diario"))
-                    }
-                    if (data.dailyOn) {
-                        Spacer(Modifier.height(8.dp))
-                        ChoiceChips(listOf(6, 7, 8, 9, 10), data.dailyHour, { "$it:00" }, store::setDailyHour)
-                    }
-                    warn?.let { Text(it, color = AllThisColors.Danger) }
-                }
-            }
-        }
-    }
-}

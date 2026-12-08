@@ -214,7 +214,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
     LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
-        data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen) {
+        data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen,
+        data.dailyMinute, data.eveningOn, data.eveningHour, data.eveningMinute, data.summaryOff, data.movements) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).

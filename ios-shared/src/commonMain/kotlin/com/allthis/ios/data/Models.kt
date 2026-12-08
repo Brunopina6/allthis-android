@@ -155,6 +155,15 @@ data class AppData(
     val appleCalendarOn: Boolean = false,
     /** Citas de AllThis añadidas al Calendario de Apple: id de la cita → identificador del evento en el iPhone. */
     val appleLinks: Map<String, String> = emptyMap(),
+    // ── Resumen de la mañana y de la noche (el de la mañana usa [dailyOn] y [dailyHour]) ──
+    /** Minuto del resumen de la mañana (0–59), junto con [dailyHour]. */
+    val dailyMinute: Int = 0,
+    /** Resumen de la noche: apagado hasta que la persona lo activa. */
+    val eveningOn: Boolean = false,
+    val eveningHour: Int = 21,
+    val eveningMinute: Int = 0,
+    /** Apartados del resumen apagados (nombres de [SummarySection]). */
+    val summaryOff: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

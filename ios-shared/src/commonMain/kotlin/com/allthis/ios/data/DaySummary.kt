@@ -39,10 +39,10 @@ data class DaySummary(
             val month = today.toString().take(7)
             val inMonth = d.movements.filter { it.date.startsWith(month) && it.date <= today.toString() }
             val tomorrow = today.plus(1, DateTimeUnit.DAY)
-            // Mañana: sin lo atrasado ni la lista de la compra (ya salen hoy).
+            // Mañana: sin lo atrasado, la lista de la compra ni los documentos que caducan (ya salen hoy).
             val todaySet = Daily.lines(d, today).toSet()
             val tomorrowLines = Daily.lines(d.copy(tasks = d.tasks.filter { it.due == tomorrow.toString() }), tomorrow)
-                .filterNot { it.startsWith("Lista de la compra") || it.startsWith("Versiones nuevas") || (it in todaySet && !it.startsWith("Cita:")) }
+                .filterNot { it.startsWith("Lista de la compra") || it.startsWith("Versiones nuevas") || it.startsWith("Documento") || (it in todaySet && !it.startsWith("Cita:")) }
                 .map { if (it.startsWith("Hoy: ")) "Cuenta atrás: " + it.removePrefix("Hoy: ") else it }
             return DaySummary(
                 today,

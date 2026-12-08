@@ -3,7 +3,6 @@ package com.allthis.ios
 import androidx.compose.runtime.remember
 import androidx.compose.ui.uikit.OnFocusBehavior
 import androidx.compose.ui.window.ComposeUIViewController
-import com.allthis.ios.data.Store
 import platform.UIKit.UIViewController
 
 /** Punto de entrada que usa la app de iPhone (iosApp/AllThis/AllThisApp.swift). */
@@ -16,4 +15,4 @@ fun MainViewController(): UIViewController = ComposeUIViewController(
         // Gesto de iOS de deslizar desde el borde para volver.
         enableBackGesture = true
     },
-) { AllThisIosApp(remember { Store() }) }
+) { AllThisIosApp(remember { com.allthis.ios.data.AppStore.shared }) }

@@ -18,9 +18,9 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 |---|---|---|---|---|
 | agenda.calendar | Mes, semana, día y agenda; importar y exportar ICS; calendarios del sistema | Hecho, salvo la sincronización | `ui/Calendar.kt`, `data/Ics.kt`, `data/AppleCalendar.kt` (EventKit: leer y añadir, con permiso); `AgendaTest`, `AgendaFlowTest`, `CapturaTest`, `CapturaFlowTest` | Probar el permiso de calendario dentro de LiveContainer. Las reglas ICS con días concretos o excepciones se simplifican |
 | agenda.countdown | Cápsulas, varios avisos, recurrencia y ciclos | Hecho | `ui/Countdowns.kt`, `data/Agenda.kt`; 29-feb, día 31, cambio de hora | — |
-| agenda.reminders | Tareas, posponer, insistir, horas de descanso | Hecho. Los avisos son notificaciones normales, no alarmas | `ui/Tasks.kt`, `ReminderPlan` | Botones de posponer en la propia notificación |
+| agenda.reminders | Tareas, posponer, insistir, horas de descanso | Hecho. Los avisos son notificaciones normales, no alarmas | `ui/Tasks.kt`, `ReminderPlan`; botones «Posponer 10 min», «Posponer 1 h» y «Hecho» en el aviso (`NotificationActions`, categoría en `NotifierIos.kt`); `ResumenAvisosTest` | Probar los botones del aviso en el iPhone real, también con la app cerrada |
 | agenda.routines, errands, lasttime, goals | Pasos, estados, plazos, rachas, «última vez» con aviso | Hecho, con registros | `RecordSpecs`; `RecordsTest` | — |
-| agenda.daily | Resumen de mañana y noche, apartados | Parcial: aviso cada mañana y «Mi día» en el Asistente | `Daily`, `DaySummary` | Resumen de noche y apartados configurables |
+| agenda.daily | Resumen de mañana y noche, apartados | Hecho: resumen de la mañana y de la noche a la hora elegida, apartados que se activan y desactivan (también documentos que caducan) y «Mi día» en el Asistente. Nunca incluye datos de salud | `data/Summary.kt` (`DailySummary`, `DocExpiry`), `ui/Summary.kt`, `Daily`, `DaySummary`; `ResumenAvisosTest` | Probar en el iPhone real que llegan los dos avisos |
 
 ## Mi mente
 

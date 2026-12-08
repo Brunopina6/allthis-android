@@ -293,6 +293,12 @@ class Store(private val fileName: String = FILE) {
     // Resumen diario
     fun setDaily(on: Boolean) = update { it.copy(dailyOn = on) }
     fun setDailyHour(h: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23)) }
+    fun setMorningTime(h: Int, m: Int) = update { it.copy(dailyHour = h.coerceIn(0, 23), dailyMinute = m.coerceIn(0, 59)) }
+    fun setEvening(on: Boolean) = update { it.copy(eveningOn = on) }
+    fun setEveningTime(h: Int, m: Int) = update { it.copy(eveningHour = h.coerceIn(0, 23), eveningMinute = m.coerceIn(0, 59)) }
+    fun setSummarySection(name: String, on: Boolean) = update { d ->
+        d.copy(summaryOff = if (on) d.summaryOff - name else (d.summaryOff + name).distinct())
+    }
 
     fun setTheme(key: String) = update { it.copy(themeKey = key) }
     fun setReminders(on: Boolean) = update { it.copy(remindersOn = on) }

@@ -254,6 +254,8 @@ object Daily {
         }
         val shopping = d.shopping.count { !it.done }
         if (shopping > 0) out += "Lista de la compra: $shopping producto${if (shopping == 1) "" else "s"}"
+        // Documentos que caducan en 30 días o menos, o que ya caducaron.
+        out += DocExpiry.lines(d, day)
         FinderUpdates.dailyLine(d)?.let { out += it }
         return out
     }

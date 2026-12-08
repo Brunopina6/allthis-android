@@ -7,8 +7,8 @@ import kotlinx.datetime.LocalTime
 import kotlinx.datetime.minus
 import kotlinx.datetime.plus
 
-/** Un aviso programado en el iPhone. */
-data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime, val place: PlaceTrigger? = null)
+/** Un aviso programado en el iPhone. [category]: botones del aviso ([NotificationActions.taskCategory] en las tareas). */
+data class PlannedReminder(val id: String, val title: String, val body: String, val at: LocalDateTime, val place: PlaceTrigger? = null, val category: String? = null)
 
 /** Aviso por ubicación: iOS lo lanza al entrar o salir del círculo. */
 data class PlaceTrigger(val lat: Double, val lon: Double, val radius: Int, val onEntry: Boolean)
@@ -47,12 +47,20 @@ object ReminderPlan {
             val all = (out + shifted).distinctBy { it.id }.filter { it.at > now }.sortedBy { it.at }
             return places + all.take(MAX - places.size)
         }
-        if (d.dailyOn) {
-            val dt = LocalTime(d.dailyHour.coerceIn(0, 23), 0)
+        // Resumen de la mañana y de la noche: el texto corto de sus apartados, solo los días en que hay algo.
+        if (d.dailyOn || d.eveningOn) {
             for (i in 0..6) {
                 val day = now.date.plus(i, DateTimeUnit.DAY)
-                val lines = Daily.lines(d, day)
-                if (lines.isNotEmpty()) timed += "daily.$day" to PlannedReminder("${PREFIX}daily.$day", "Tu día", lines.joinToString("\n"), LocalDateTime(day, dt))
+                if (d.dailyOn) {
+                    val blocks = DailySummary.build(d, SummaryKind.MORNING, day)
+                    val at = LocalDateTime(day, LocalTime(d.dailyHour.coerceIn(0, 23), d.dailyMinute.coerceIn(0, 59)))
+                    if (blocks.isNotEmpty()) timed += "daily.$day" to PlannedReminder("${PREFIX}daily.$day", SummaryKind.MORNING.label, DailySummary.short(blocks), at)
+                }
+                if (d.eveningOn) {
+                    val blocks = DailySummary.build(d, SummaryKind.EVENING, day)
+                    val at = LocalDateTime(day, LocalTime(d.eveningHour.coerceIn(0, 23), d.eveningMinute.coerceIn(0, 59)))
+                    if (blocks.isNotEmpty()) timed += "daily.pm.$day" to PlannedReminder("${PREFIX}daily.pm.$day", SummaryKind.EVENING.label, DailySummary.short(blocks), at)
+                }
             }
         }
         if (!d.remindersOn) return done()
@@ -66,11 +74,12 @@ object ReminderPlan {
                 t.time != null -> "Tarea a las ${t.time}"
                 else -> "Tarea para hoy"
             }
-            timed += group to PlannedReminder("$PREFIX$group", title, t.title, at)
+            val cat = NotificationActions.taskCategory
+            timed += group to PlannedReminder("$PREFIX$group", title, t.title, at, category = cat)
             // Insistir hasta completarla, con límite (iOS no deja repetir sin fin y se pierde el resto de avisos).
             val every = t.nagMinutes?.takeIf { it > 0 } ?: return@forEach
             for (k in 1..t.nagMax.coerceIn(1, NAG_LIMIT)) {
-                timed += group to PlannedReminder("$PREFIX$group.n$k", "Sigue pendiente", t.title, HourMin.plusMinutes(at, every * k))
+                timed += group to PlannedReminder("$PREFIX$group.n$k", "Sigue pendiente", t.title, HourMin.plusMinutes(at, every * k), category = cat)
             }
         }
         // Cuentas atrás y citas: sus avisos para las próximas ocurrencias (3 si se repiten).

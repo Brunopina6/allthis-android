@@ -42,7 +42,7 @@ actual object Notifier {
     }
 
     actual fun schedule(list: List<PlannedReminder>) {
-        if (center.delegate == null) center.delegate = foreground
+        installNotificationActions()
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->
             val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(ReminderPlan.PREFIX) }
             if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
@@ -51,6 +51,7 @@ actual object Notifier {
                     setTitle(r.title)
                     setBody(r.body)
                     setSound(UNNotificationSound.defaultSound())
+                    r.category?.let { setCategoryIdentifier(it) }
                 }
                 val place = r.place
                 val trigger = if (place != null) {
@@ -171,9 +172,38 @@ internal fun netProbe(url: String, onResult: (Int?, String?) -> Unit) {
 // La delegada es débil en iOS: se guarda aquí para que no se libere. Una clase (no un object) porque Kotlin/Native no admite objects que heredan de NSObject.
 private val foreground = Foreground()
 
+private var actionsInstalled = false
+
+/**
+ * Pone el delegado de avisos y registra los botones de las tareas («Posponer 10 min», «Posponer 1 h», «Hecho»).
+ * Swift lo llama al arrancar (`AllThisApp.init`): iOS pide el delegado antes de terminar de abrir la app para entregar
+ * el botón pulsado aunque la app estuviera cerrada. También se llama al programar avisos (no hace nada la segunda vez).
+ */
+@Suppress("unused")
+fun installNotificationActions() {
+    val center = UNUserNotificationCenter.currentNotificationCenter()
+    if (center.delegate == null) center.delegate = foreground
+    if (actionsInstalled) return
+    actionsInstalled = true
+    // Sin la opción «foreground»: posponer o marcar hecho no abre la app.
+    val actions = NotificationActions.taskButtons.map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
+    val task = platform.UserNotifications.UNNotificationCategory.categoryWithIdentifier(NotificationActions.taskCategory, actions, emptyList<String>(), 0uL)
+    center.setNotificationCategories(setOf(task))
+}
+
 private class Foreground : NSObject(), platform.UserNotifications.UNUserNotificationCenterDelegateProtocol {
     override fun userNotificationCenter(center: UNUserNotificationCenter, willPresentNotification: platform.UserNotifications.UNNotification, withCompletionHandler: (platform.UserNotifications.UNNotificationPresentationOptions) -> Unit) {
         withCompletionHandler(platform.UserNotifications.UNNotificationPresentationOptionBanner or platform.UserNotifications.UNNotificationPresentationOptionSound or platform.UserNotifications.UNNotificationPresentationOptionList)
+    }
+
+    /** Botón pulsado en un aviso: se aplica en el hilo principal sobre los datos compartidos con la pantalla. */
+    override fun userNotificationCenter(center: UNUserNotificationCenter, didReceiveNotificationResponse: platform.UserNotifications.UNNotificationResponse, withCompletionHandler: () -> Unit) {
+        val action = didReceiveNotificationResponse.actionIdentifier
+        val id = didReceiveNotificationResponse.notification.request.identifier
+        dispatch_async(dispatch_get_main_queue()) {
+            runCatching { NotificationActions.handle(AppStore.shared, id, action) }
+            withCompletionHandler()
+        }
     }
 }
 
