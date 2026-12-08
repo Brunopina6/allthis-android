@@ -187,7 +187,8 @@ class Store(private val fileName: String = FILE) {
     fun setReminderHour(hour: Int) = update { it.copy(reminderHour = hour.coerceIn(0, 23)) }
 
     // Copia de seguridad
-    fun exportJson(): String = json.encodeToString(AppData.serializer(), _data.value)
+    /** Copia general (también la de Google Drive): la bóveda no va aquí; tiene su propia copia con contraseña ([Vault.exportBytes]). */
+    fun exportJson(): String = json.encodeToString(AppData.serializer(), _data.value.copy(vault = emptyList(), vaultCheck = ""))
 
     /**
      * Importa una copia sin borrar nada: añade solo lo que aún no está (por identificador).
@@ -196,7 +197,8 @@ class Store(private val fileName: String = FILE) {
     fun importJson(text: String): String {
         val other = try { json.decodeFromString(AppData.serializer(), text) } catch (e: Exception) { return "Ese archivo no es una copia de AllThis para iPhone. No se ha cambiado nada." }
         // La copia JSON del iPhone no lleva los archivos (se comparten uno a uno): solo se añaden los datos.
-        val added = mergeIn(other.copy(files = emptyList()))
+        // Los documentos solo se añaden si su archivo sigue en este iPhone.
+        val added = mergeIn(other.copy(files = emptyList(), docs = other.docs.filter { runCatching { FileIo.exists(it.path) }.getOrDefault(false) }))
         return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."
     }
 
@@ -237,6 +239,7 @@ class Store(private val fileName: String = FILE) {
                 places = merge(d.places, other.places) { it.id },
                 timers = merge(d.timers, other.timers) { it.id },
                 files = merge(d.files, other.files) { it.id },
+                docs = merge(d.docs, other.docs.filter { o -> d.docs.none { it.sha256.isNotEmpty() && it.sha256 == o.sha256 } }) { it.id },
                 finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
             )
         }

@@ -78,6 +78,30 @@ fun TranslateScreen(onBack: () -> Unit) {
                 AllThisTextField(text, { text = it; result = null; msg = null }, "Texto", Modifier.fillMaxWidth().testTag("texto-traducir"), singleLine = false, minLines = 4)
             }
             item {
+                // Texto de una foto: OCR en el propio iPhone (Vision) y después se traduce como cualquier texto.
+                fun read(path: String) {
+                    busy = true; msg = "Leyendo el texto…"; result = null
+                    com.allthis.ios.data.Ocr.recognize(path, com.allthis.ios.data.Docs.ocrLanguagesFor(from)) { t, err ->
+                        busy = false
+                        runCatching { com.allthis.ios.data.Device.delete(path) }
+                        val clean = t?.let(com.allthis.ios.data.Docs::cleanOcr).orEmpty()
+                        if (clean.isBlank()) msg = err ?: "No se ha encontrado texto en la imagen."
+                        else { text = clean; msg = "Texto leído de la imagen. Revísalo y pulsa «Traducir»." }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SubtleButton("Texto de una foto", {
+                        if (!busy) com.allthis.ios.data.Device.photoWithoutLocation { p, e -> if (p != null) read(p) else if (e != null) msg = e }
+                    }, Modifier.testTag("traducir-foto"), icon = AllThisIcons.Photo)
+                    SubtleButton("Con la cámara", {
+                        if (!busy) {
+                            val tmp = "tmp/traducir-${com.allthis.ios.data.Store.now()}.pdf"
+                            com.allthis.ios.data.Device.scanDocument(tmp) { pages, e -> if (pages != null) read(tmp) else if (e != null) msg = e }
+                        }
+                    }, Modifier.testTag("traducir-camara"), icon = AllThisIcons.Scan)
+                }
+            }
+            item {
                 PrimaryButton(if (busy) "Traduciendo…" else "Traducir", {
                     if (busy || text.isBlank()) return@PrimaryButton
                     if ((from ?: detected) == to) { msg = "El texto ya está en ${Languages.name(to)}."; return@PrimaryButton }

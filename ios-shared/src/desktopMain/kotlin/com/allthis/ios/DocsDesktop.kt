@@ -1,0 +1,42 @@
+package com.allthis.ios.data
+
+import java.io.File
+
+/** En el ordenador (pruebas): archivos elegidos y vistas previas simuladas; lee de verdad las rutas absolutas. */
+actual object FileIo {
+    /** Rutas absolutas que «elige» la persona. */
+    var picked: List<String> = emptyList()
+    /** Bytes fijados para una ruta (p. ej. el PDF que «crea» el escáner simulado). */
+    val fake = mutableMapOf<String, ByteArray>()
+    var previewed: String? = null
+    var previewedBytes: Pair<String, ByteArray>? = null
+    var sharedBytes: Pair<String, ByteArray>? = null
+
+    actual fun pickAny(onPicked: (List<String>) -> Unit) = onPicked(picked)
+    actual fun readBytes(path: String): ByteArray? =
+        fake[path] ?: Device.written[path] ?: File(path).takeIf { it.isAbsolute && it.isFile }?.readBytes()
+    actual fun exists(path: String): Boolean = readBytes(path) != null
+    actual fun preview(path: String) { previewed = path }
+    actual fun previewBytes(bytes: ByteArray, fileName: String) { previewedBytes = fileName to bytes }
+    actual fun shareBytes(bytes: ByteArray, fileName: String) { sharedBytes = fileName to bytes }
+}
+
+/** En el ordenador no hay Vision: el texto que «lee» se fija en las pruebas. */
+actual object Ocr {
+    var answer: ((String) -> String?)? = null
+    var error = "No se pudo leer el texto."
+    val calls = mutableListOf<String>()
+    actual fun recognize(path: String, languages: List<String>, onResult: (String?, String?) -> Unit) {
+        calls += path
+        val r = answer?.invoke(path)
+        onResult(r, if (r == null) error else null)
+    }
+}
+
+/** Llavero simulado en memoria (se puede «perder» poniendo [key] a null). */
+actual object VaultKeys {
+    var key: ByteArray? = null
+    var refuse = false
+    actual fun load(): ByteArray? = key?.copyOf()
+    actual fun save(key: ByteArray): Boolean { if (refuse || this.key != null) return false; this.key = key.copyOf(); return true }
+}

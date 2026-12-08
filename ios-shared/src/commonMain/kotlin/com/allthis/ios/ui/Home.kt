@@ -75,7 +75,7 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
     ) {
         item(key = "header") {
             Box(Modifier.themeDecor(theme.layout, AllThisColors.Sage, AllThisColors.AccentTop, 18.dp)) {
-                Header(onAdd = { go(Screen.NoteEdit(null)) }, onSettings = { go(Screen.Settings) })
+                Header(onAdd = { go(Screen.NoteEdit(null)) }, onSettings = { go(Screen.Settings) }, onSearch = { SearchMemory.clear(); go(Screen.Search) })
             }
         }
         item(key = "greeting") { Greeting() }
@@ -146,7 +146,7 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
 }
 
 @Composable
-private fun Header(onAdd: () -> Unit, onSettings: () -> Unit) {
+private fun Header(onAdd: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ThemeState.current.layout == HomeLayout.SAGE || ThemeState.current.layout == HomeLayout.CLASSIC) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -159,6 +159,8 @@ private fun Header(onAdd: () -> Unit, onSettings: () -> Unit) {
         } else {
             AllThisBrand(AllThisColors.Sage, AllThisColors.AccentTop.copy(alpha = 0.75f), AllThisColors.Heading, Modifier.weight(1f))
         }
+        RoundButton(AllThisIcons.Search, "Buscar en todo", filled = false, onClick = onSearch)
+        Spacer(Modifier.width(8.dp))
         RoundButton(AllThisIcons.Add, "Nueva nota", filled = true, onClick = onAdd)
         Spacer(Modifier.width(8.dp))
         RoundButton(AllThisIcons.Settings, "Ajustes", filled = false, onClick = onSettings)

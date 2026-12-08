@@ -52,9 +52,15 @@ object ReminderPlan {
             out += PlannedReminder("${PREFIX}event.${e.id}.1", e.title, "Es mañana", LocalDateTime(day.minus(1, DateTimeUnit.DAY), time))
             out += PlannedReminder("${PREFIX}event.${e.id}.0", e.title, "Es hoy", LocalDateTime(day, time))
         }
+        // Documentos que caducan: aviso para renovarlos (la bóveda nunca avisa).
+        d.docs.forEach { doc ->
+            val day = Docs.renewDay(doc)?.let(::parse) ?: return@forEach
+            out += PlannedReminder("${PREFIX}doc.${doc.id}", "Renovar documento", "«${doc.title}» caduca el ${Format.date(doc.expires!!)}", LocalDateTime(day, time))
+        }
+        val linked = d.docs.mapNotNull { it.recId }.toSet()
         d.records.forEach { r ->
             val (dayIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r) ?: return@forEach
-            if (r.done) return@forEach
+            if (r.done || r.id in linked) return@forEach
             val day = parse(dayIso) ?: return@forEach
             out += PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", text, LocalDateTime(day, time))
         }
