@@ -123,11 +123,13 @@ object ReminderPlan {
         }
         val linked = d.docs.mapNotNull { it.recId }.toSet()
         d.records.forEach { r ->
-            val (dayIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r) ?: return@forEach
+            val (dayIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r, now.date) ?: return@forEach
             if (r.done || r.id in linked) return@forEach
             val day = parse(dayIso) ?: return@forEach
             timed += "rec.${r.id}" to PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", body(NodeLock.nodeOfKind(r.kind), text), LocalDateTime(day, time))
         }
+        // Tomas de medicación, rutinas a su hora, gestiones sin respuesta y ciclo (si se activa).
+        timed += RecordReminders.plan(d, now) { node, text -> body(node, text) }
         MoreReminders.plan(d, now).forEach { r ->
             val key = r.id.removePrefix(PREFIX)
             val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; else -> null }

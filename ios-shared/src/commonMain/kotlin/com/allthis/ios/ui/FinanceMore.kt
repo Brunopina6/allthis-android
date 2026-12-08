@@ -442,6 +442,22 @@ fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
         "debt" -> DebtExtras(r, store)
         "loan" -> LoanExtras(r, store)
         "order", "inventory" -> ToFinanceExtras(r, store)
+        // Ficha de emergencia y contactos: llamar al teléfono guardado (como el «Llamar» de Android).
+        "emergency", "contact" -> com.allthis.ios.data.Phone.dialable(r.place)?.let { tel ->
+            SubtleButton("Llamar al $tel", { com.allthis.ios.data.Links.open("tel:$tel") }, Modifier.testTag("llamar"))
+        }
+        "med" -> {
+            val times = com.allthis.ios.data.Doses.times(r)
+            if (times.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("tomas")) {
+                SectionTitle("Tomas")
+                val now = Format.nowLocal()
+                val next = com.allthis.ios.data.Doses.next(r, now)
+                Text("Cada día: ${com.allthis.ios.data.Doses.format(times)}", color = AllThisColors.Ink)
+                Text(next?.let { "Próxima toma: " + (if (it.date == now.date) "hoy" else Format.date(it.date.toString())) + " a las ${com.allthis.ios.data.HourMin.text(it.time)}" }
+                    ?: "No quedan tomas en los próximos días (revisa «Desde» y «Hasta»).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                if (!com.allthis.ios.data.Doses.notify(r)) Text("Avisos de cada toma apagados.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            }
+        }
         "refuel", "vehicle" -> AllThisCard(Modifier.fillMaxWidth()) {
             Text("En Garaje tienes la ficha completa, el consumo entre llenos y los costes.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             SubtleButton("Abrir Garaje ›", { go(com.allthis.ios.Screen.Garage) })

@@ -45,6 +45,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Badge
+import com.allthis.ios.data.ExtraType
 import com.allthis.ios.data.Field
 import com.allthis.ios.data.FieldSpec
 import com.allthis.ios.data.Format
@@ -185,7 +186,7 @@ fun RecordEditScreen(
             val live = current.value
             onSave(r.copy(title = r.title.trim(), person = r.person.trim(), place = r.place.trim(),
                 done = live?.done ?: r.done, doneAt = live?.doneAt ?: r.doneAt, history = live?.history ?: r.history,
-                entries = live?.entries ?: r.entries, extra = live?.extra ?: r.extra))
+                entries = live?.entries ?: r.entries, extra = mergeExtra(spec, live?.extra ?: r.extra, r.extra)))
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -229,6 +230,21 @@ fun RecordEditScreen(
                     Field.PLACE -> AllThisTextField(r.place, { r = r.copy(place = it) }, fs.label, tag, singleLine = !fs.multiline, minLines = if (fs.multiline) 4 else 1)
                     Field.NOTE -> AllThisTextField(r.note, { r = r.copy(note = it) }, fs.label, tag, singleLine = !fs.multiline, minLines = if (fs.multiline) 4 else 1)
                     Field.UNIT -> AllThisTextField(r.unit, { r = r.copy(unit = it) }, fs.label, tag)
+                    Field.EXTRA -> {
+                        val v = r.extra[fs.key].orEmpty()
+                        fun set(nv: String?) { r = r.copy(extra = if (nv.isNullOrBlank()) r.extra - fs.key else r.extra + (fs.key to nv)) }
+                        val etag = Modifier.fillMaxWidth().testTag("campo-extra-${fs.key}")
+                        when (fs.extraType) {
+                            ExtraType.DATE -> DateField(fs.label, v.ifBlank { null }, { set(it) }, allowClear = true)
+                            ExtraType.CHOICE -> {
+                                Text(fs.label, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                                ChoiceChips(fs.options, v.ifBlank { fs.options.first() }, { it }, { set(it) })
+                            }
+                            ExtraType.NUMBER -> AllThisTextField(v, { set(it.filter { c -> c.isDigit() }) }, fs.label, etag, number = true)
+                            ExtraType.TEXT -> AllThisTextField(v, { set(it) }, fs.label, etag)
+                        }
+                        fs.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+                    }
                 }
             }
             if (existing != null) extra(existing)
@@ -262,13 +278,28 @@ internal fun adoptUntouched(old: Rec, edited: Rec, saved: Rec): Rec {
         amountCents = pick(old.amountCents, edited.amountCents, saved.amountCents), date = pick(old.date, edited.date, saved.date),
         endDate = pick(old.endDate, edited.endDate, saved.endDate), everyDays = pick(old.everyDays, edited.everyDays, saved.everyDays),
         number = pick(old.number, edited.number, saved.number), target = pick(old.target, edited.target, saved.target), unit = pick(old.unit, edited.unit, saved.unit),
-        done = saved.done, doneAt = saved.doneAt, history = saved.history, entries = saved.entries, extra = saved.extra,
+        done = saved.done, doneAt = saved.doneAt, history = saved.history, entries = saved.entries,
+        // Lo extra que se ha cambiado en pantalla se conserva; el resto, como quedó guardado.
+        extra = (old.extra.keys + edited.extra.keys).fold(saved.extra) { acc, k ->
+            if (edited.extra[k] == old.extra[k]) acc else edited.extra[k]?.let { acc + (k to it) } ?: (acc - k)
+        },
     )
 }
+
+/**
+ * Lo extra al guardar: lo guardado ([live]: pagos, documento enlazado…) y, encima, los campos extra del formulario de
+ * [spec] tal y como están en pantalla ([edited]); un campo vaciado se quita.
+ */
+internal fun mergeExtra(spec: KindSpec, live: Map<String, String>, edited: Map<String, String>): Map<String, String> =
+    spec.fields.filter { it.field == Field.EXTRA }.fold(live) { acc, fs ->
+        val v = edited[fs.key]?.trim()
+        if (v.isNullOrEmpty()) acc - fs.key else acc + (fs.key to v)
+    }
 
 private fun fieldText(r: Rec, f: Field): String = when (f) {
     Field.TITLE -> r.title; Field.PERSON -> r.person; Field.PLACE -> r.place; Field.STATUS -> r.status; Field.NOTE -> r.note
     Field.TAGS -> r.tags.joinToString(); Field.AMOUNT -> r.amountCents?.toString().orEmpty(); Field.DATE -> r.date.orEmpty()
     Field.END_DATE -> r.endDate.orEmpty(); Field.EVERY_DAYS -> r.everyDays?.toString().orEmpty(); Field.NUMBER -> r.number?.toString().orEmpty()
     Field.TARGET -> r.target?.toString().orEmpty(); Field.UNIT -> r.unit
+    Field.EXTRA -> ""
 }

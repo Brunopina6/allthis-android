@@ -248,8 +248,9 @@ object Daily {
         // Las cuentas atrás que se repiten cuentan el día de cada ocurrencia.
         d.events.filter { Countdowns.next(it, LocalDateTime(day, kotlinx.datetime.LocalTime(0, 0))) == day }.forEach { out += "Hoy: ${it.title}" }
         AgendaCalendar.items(d.copy(tasks = emptyList(), events = emptyList(), records = emptyList()), day, day).forEach { out += "Cita: ${it.title}" + (it.time?.let { t -> " a las $t" } ?: "") }
-        d.records.filter { !it.done }.forEach { r ->
-            val (rIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r) ?: return@forEach
+        // Sin datos de salud (medicación, citas, ciclo ni ficha): este resumen se comparte o se puede enviar al servidor propio.
+        d.records.filter { !it.done && it.kind !in DailySummary.sensitive }.forEach { r ->
+            val (rIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r, day) ?: return@forEach
             if (rIso <= iso && (Days.until(rIso, day) ?: -99) >= -7) out += text
         }
         val shopping = d.shopping.count { !it.done }

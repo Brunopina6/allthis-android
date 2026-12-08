@@ -45,7 +45,10 @@ data class Rec(
 data class RecEntry(val date: String, val cents: Long? = null, val number: Double? = null, val note: String = "")
 
 /** Campos que puede tener un registro. */
-enum class Field { TITLE, PERSON, PLACE, STATUS, NOTE, TAGS, AMOUNT, DATE, END_DATE, EVERY_DAYS, NUMBER, TARGET, UNIT }
+enum class Field { TITLE, PERSON, PLACE, STATUS, NOTE, TAGS, AMOUNT, DATE, END_DATE, EVERY_DAYS, NUMBER, TARGET, UNIT, EXTRA }
+
+/** Cómo se escribe un campo [Field.EXTRA] (se guarda como texto en [Rec.extra] con la clave [FieldSpec.key]). */
+enum class ExtraType { TEXT, DATE, NUMBER, CHOICE }
 
 data class FieldSpec(
     val field: Field,
@@ -53,7 +56,15 @@ data class FieldSpec(
     val options: List<String> = emptyList(),
     val multiline: Boolean = false,
     val required: Boolean = false,
+    /** Solo en [Field.EXTRA]: clave en [Rec.extra]. */
+    val key: String = "",
+    val extraType: ExtraType = ExtraType.TEXT,
+    /** Texto de ayuda bajo el campo. */
+    val hint: String? = null,
 )
+
+/** Valor de un campo extra ("" si no lo tiene). */
+fun Rec.x(key: String): String = extra[key].orEmpty()
 
 enum class Tone { GOOD, WARN, BAD, INFO }
 
@@ -76,8 +87,8 @@ data class KindSpec(
     val sortKey: (Rec, LocalDate) -> String = { r, _ -> r.title.lowercase() },
     /** Resumen arriba de la lista (null = no hay). */
     val summary: (List<Rec>, LocalDate) -> String? = { _, _ -> null },
-    /** Aviso: (día, texto) o null. */
-    val reminder: (Rec) -> Pair<String, String>? = { null },
+    /** Aviso: (día, texto) o null. Recibe hoy para recolocar en hoy lo atrasado (riego, «ya toca»…). */
+    val reminder: (Rec, LocalDate) -> Pair<String, String>? = { _, _ -> null },
 )
 
 data class NodeSpec(val nodeId: String, val title: String, val kinds: List<KindSpec>, val intro: String)

@@ -51,15 +51,17 @@ object DailySummary {
                 SummarySection.EVENTS -> AgendaCalendar.items(d.copy(tasks = emptyList(), records = emptyList()), today, today.plus(7, DateTimeUnit.DAY))
                     .filter { it.kind == CalKind.EVENT || it.kind == CalKind.ENTRY }.distinctBy { it.kind to it.refId }
                     .map { i -> dayWord(today, i.date) + (i.time?.let { " a las $it" } ?: "") + ": «${i.title}»" }.take(6)
-                SummarySection.ROUTINES -> records.filter { it.kind == "routine" && !it.done }.map { r ->
+                SummarySection.ROUTINES -> records.filter { it.kind == "routine" && !it.done && RoutineDays.isDue(it, today) }.map { r ->
                     if (kind == SummaryKind.MORNING) r.title + r.note.lines().count { it.isNotBlank() }.let { n -> if (n > 0) " ($n paso${if (n == 1) "" else "s"})" else "" }
                     else (if (iso in r.history) "✓ " else "Sin completar: ") + r.title
                 }.take(8)
-                SummarySection.ERRANDS -> records.filter { it.kind == "errand" && !it.done }.mapNotNull { r ->
-                    val n = Days.until(r.date, today) ?: return@mapNotNull null
+                SummarySection.ERRANDS -> records.filter { it.kind == "errand" && !ErrandCalc.closed(it) }.sortedBy { ErrandCalc.rank(it) }.mapNotNull { r ->
+                    val n = Days.until(r.date, today)
+                    val nr = ErrandCalc.noResponseDay(r)
                     when {
-                        n < 0 -> "Plazo vencido: ${r.title}"
-                        n <= 7 -> "Plazo ${Days.inDays(n)}: ${r.title}"
+                        n != null && n < 0 -> "Plazo vencido: ${r.title}"
+                        n != null && n <= 7 -> "Plazo ${Days.inDays(n)}: ${r.title}"
+                        nr != null && nr <= iso -> "Sin respuesta: ${r.title}"
                         else -> null
                     }
                 }.take(6)

@@ -64,7 +64,8 @@ class RecordsTest {
 
     @Test fun cicloCalculaLaProxima() {
         val l = listOf("2026-09-01", "2026-09-29", "2026-10-27", "2026-11-24").map { Rec(it, "cycle", "", date = it) }
-        assertEquals("Ciclo medio: 28 días · Próxima regla: ${Format.date("2026-12-22")} (en 15 días)", Cycle.summary(l, today))
+        // Primera línea como antes; debajo van el día del ciclo, los días fértiles estimados y el aviso de que es una estimación.
+        assertEquals("Ciclo medio: 28 días · Próxima regla: ${Format.date("2026-12-22")} (en 15 días)", Cycle.summary(l, today)!!.lines().first())
     }
 
     @Test fun despensaAvisaDeCaducidad() {

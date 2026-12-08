@@ -100,8 +100,14 @@ object DataSearch {
 
     object Target { const val NOTE = "nota"; const val TASK = "tarea"; const val EVENT = "evento"; const val MOVEMENT = "movimiento"; const val REC = "registro"; const val SHOP = "compra"; const val QR = "qr"; const val FILE = "archivo"; const val DOC = "documento" }
 
+    /**
+     * Registros que nunca salen en el buscador ni en las respuestas del Asistente: datos de salud, ciclo y ficha de
+     * emergencia ([DailySummary.sensitive]), y aparcamiento y trayectos (dónde está la persona), como `notIndexed` en Android.
+     */
+    internal val notSearchable: Set<String> = DailySummary.sensitive + setOf("parking", "drive")
+
     /** Filtros del buscador. */
-    val groups = listOf("Notas", "Tareas", "Eventos", "Finanzas", "Registros", "Compra", "QR", "Archivos", "Documentos")
+    val groups =listOf("Notas", "Tareas", "Eventos", "Finanzas", "Registros", "Compra", "QR", "Archivos", "Documentos")
 
     private val stop = setOf("el", "la", "los", "las", "de", "del", "que", "cuando", "donde", "como", "mi", "mis", "un", "una", "y", "a", "en", "por", "para", "es", "fue", "hay", "tengo", "cual", "cuanto", "cuantos", "lo", "se", "me", "al", "con", "su")
     val months = mapOf("enero" to 1, "febrero" to 2, "marzo" to 3, "abril" to 4, "mayo" to 5, "junio" to 6, "julio" to 7, "agosto" to 8,
@@ -187,7 +193,8 @@ object DataSearch {
         d.shopping.forEach { out += Item(Hit("Compra", it.title, listOfNotNull(it.quantity.ifBlank { null }, if (it.done) "comprado" else "pendiente").joinToString(" · "), Target.SHOP, it.id), it.title + " " + it.quantity, emptyList(), "") }
         d.movements.forEach { out += Item(Hit("Finanzas", it.note.ifBlank { it.category }, "${if (it.income) "+" else "−"}${Format.money(it.cents)} · ${it.category} · ${Format.date(it.date)}", Target.MOVEMENT, it.id), it.category + " " + it.note + " " + (if (it.income) "ingreso" else "gasto"), listOf(it.date), it.date) }
         val kindTitle = RecordSpecs.allKinds.associate { it.kind to it.tab }
-        d.records.forEach { r ->
+        // Fuera del buscador (y de lo que el Asistente lee): salud, ciclo y ficha de emergencia, y dónde aparcas o por dónde vas (como en Android).
+        d.records.filterNot { it.kind in notSearchable }.forEach { r ->
             out += Item(Hit(kindTitle[r.kind] ?: "Registros", r.title, listOfNotNull(r.date?.let(Format::date), r.place.ifBlank { null }, r.person.ifBlank { null }, r.amountCents?.let(Format::money)).joinToString(" · "), Target.REC, r.id, group = "Registros", recKind = r.kind),
                 listOf(r.title, r.person, r.place, r.status, r.note, r.tags.joinToString(" "), kindTitle[r.kind].orEmpty()).joinToString(" "), listOfNotNull(r.date, r.endDate, day(r.createdAt)) + r.history, r.date ?: day(r.createdAt).orEmpty())
         }

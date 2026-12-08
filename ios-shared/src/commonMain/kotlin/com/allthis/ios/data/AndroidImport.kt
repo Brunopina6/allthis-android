@@ -249,7 +249,7 @@ object AndroidImport {
                     "WISH" -> rec("life_records", r.id, "wish", r.s("title"), { copy(place = r.s("note"), amountCents = amount, target = r.l("target")?.let { it / 100.0 }, done = r.b("done")) }, c)
                     "EMERGENCY" -> rec("life_records", r.id, "emergency", r.s("title"), {
                         copy(status = mapOf("BLOOD" to "Grupo sanguíneo", "ALLERGY" to "Alergia", "CONDITION" to "Enfermedad", "MEDICATION" to "Medicación",
-                            "CONTACT" to "Contacto de emergencia", "DOCTOR" to "Médico")[r.s("status")] ?: "Seguro médico",
+                            "CONTACT" to "Contacto de emergencia", "DOCTOR" to "Médico", "OTHER" to "Otros datos")[r.s("status")] ?: "Seguro médico",
                             place = r.s("place"), person = r.s("person"), note = r.s("note"))
                     }, c)
                     "RECIPE" -> rec("life_records", r.id, "recipe", r.s("title"), { copy(number = r.l("progress")?.toDouble(), target = r.l("target")?.toDouble(), place = r.s("place"), note = r.s("note"), tags = tags(r.s("tags"))) }, c)
@@ -301,7 +301,12 @@ object AndroidImport {
             val er = rows("errands").map { r ->
                 val st = r.s("status")
                 rec("errands", r.id, "errand", r.s("title"), {
-                    copy(status = mapOf("PENDING" to "Pendiente", "PREPARING" to "Pendiente", "SUBMITTED" to "En trámite", "IN_PROGRESS" to "En trámite", "WAITING" to "Esperando respuesta", "RESOLVED" to "Resuelta", "CANCELLED" to "Resuelta")[st] ?: "Pendiente",
+                    copy(status = mapOf("PENDING" to "Pendiente", "PREPARING" to "Pendiente", "SUBMITTED" to "Presentada", "IN_PROGRESS" to "En trámite", "WAITING" to "Esperando respuesta", "RESOLVED" to "Resuelta", "CANCELLED" to "Cancelada")[st] ?: "Pendiente",
+                        extra = listOfNotNull(
+                            mapOf("HIGH" to "Alta", "LOW" to "Baja")[r.s("priority")]?.let { ErrandCalc.PRIORITY to it },
+                            r.so("waitingSince")?.let { ErrandCalc.SENT to it },
+                            r.l("responseDays")?.takeIf { it > 0 }?.let { ErrandCalc.RESPONSE_DAYS to it.toString() },
+                        ).toMap(),
                         date = r.so("deadline") ?: r.so("nextActionDate"), person = r.s("contact"), place = listOf(r.s("organism"), r.s("fileNumber")).filter { it.isNotBlank() }.joinToString(" · "),
                         note = lines(listOf(r.s("nextAction"), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"), erLogs[r.id].orEmpty().sortedBy { it.l("at") }.map { "${day(it.l("at") ?: 0).let(Format::date)}: ${it.s("text")}" }),
                         done = st == "RESOLVED" || st == "CANCELLED")
@@ -313,6 +318,11 @@ object AndroidImport {
                 rec("routines", r.id, "routine", r.s("name"), {
                     copy(status = mapOf("MORNING" to "Mañana", "NIGHT" to "Noche", "WORK" to "Trabajo", "CLEANING" to "Limpieza", "STUDY" to "Estudio", "SPORT" to "Deporte")[r.s("kind")] ?: "Otra",
                         note = steps[r.id].orEmpty().sortedBy { it.l("sortOrder") }.joinToString("\n") { it.s("title") },
+                        // Días (máscara L..D) y hora del aviso; los días que no tienen opción en el iPhone quedan en «Todos los días».
+                        extra = listOfNotNull(
+                            mapOf(0b0011111L to "De lunes a viernes", 0b1100000L to "Fines de semana", 0b0010101L to "Lunes, miércoles y viernes", 0b0001010L to "Martes y jueves")[r.l("days")]?.let { RoutineDays.DAYS to it },
+                            r.l("minute")?.takeIf { r.b("notify") || !r.has("notify") }?.let { RoutineDays.TIME to HourMin.ofMinutes(it.toInt()) },
+                        ).toMap(),
                         history = runs[r.id].orEmpty().filter { it.l("completedAt") != null }.map { it.s("date") }.distinct().sorted())
                 }, r.l("createdAt") ?: 0)
             }
@@ -494,7 +504,9 @@ object AndroidImport {
             val meds = rows("health_meds").map { r ->
                 rec("health_meds", r.id, "med", r.s("name"), {
                     copy(place = listOf(r.s("dose"), r.s("times").replace(",", ", ")).filter { it.isNotBlank() }.joinToString(" · "), date = r.so("startDate"), endDate = r.so("endDate"),
-                        note = listOf(r.s("instructions"), r.so("prescribedBy")?.let { "Recetado por $it" }.orEmpty(), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"))
+                        note = listOf(r.s("instructions"), r.so("prescribedBy")?.let { "Recetado por $it" }.orEmpty(), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"),
+                        extra = listOfNotNull(r.s("times").takeIf { it.isNotBlank() }?.let { Doses.TIMES to it.replace(",", ", ") },
+                            if (r.has("notify") && !r.b("notify")) Doses.NOTIFY to "No" else null).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             val apps = rows("health_appointments").map { r ->

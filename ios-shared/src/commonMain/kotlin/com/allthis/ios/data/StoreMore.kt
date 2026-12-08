@@ -83,6 +83,9 @@ fun Store.registerSubCharge(id: String, day: String) {
     }
 }
 
+/** Aviso del próximo periodo y si dice de qué es. */
+fun Store.setCycleReminder(on: Boolean, say: Boolean) = update { it.copy(cycleReminder = on, cycleReminderSay = on && say) }
+
 // Préstamos y deudas
 fun Store.addRecEntry(id: String, e: RecEntry) = update { d -> d.copy(records = d.records.map { if (it.id == id) it.copy(entries = it.entries + e) else it }) }
 fun Store.removeRecEntry(id: String, e: RecEntry) = update { d -> d.copy(records = d.records.map { if (it.id == id) it.copy(entries = it.entries - e) else it }) }

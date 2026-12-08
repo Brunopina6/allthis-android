@@ -1,5 +1,23 @@
 # Changelog
 
+## Sin publicar (rama ios) – Revisión de las secciones de registros frente a Android
+Revisión campo a campo y acción a acción de agenda, hogar, familia, salud y viajes (tabla completa en docs/IOS_RECORDS_REVIEW.md).
+- **Medicación:** «Horas de las tomas» («8, 14:30 y 22h») y «Avisarme de cada toma». Aviso en cada toma de los próximos 2 días (como mucho 8 por medicamento, por el límite de iOS), solo entre «Desde» y «Hasta»; insignia con la próxima toma, «Empieza…» y «Terminado»; tarjeta «Tomas» en la ficha. Con Salud protegida el aviso no dice el medicamento.
+- **Rutinas:** «Qué días» (todos, L-V, fines de semana, L-X-V, M-J) y hora del aviso; «Hoy no toca»; racha de los días que tocaban; el resumen solo cuenta las de hoy.
+- **Gestiones:** prioridad, estados «Presentada» y «Cancelada», plazo «pronto» a 7 días y «sin respuesta» (desde cuándo y cuántos días de margen) con insignia, aviso y línea en el resumen.
+- **Última vez:** «Hace 3 semanas», «Hace 1 año y 2 meses», estados de Android (Nunca, Al día, Toca pronto, Ya toca) y media entre veces.
+- **Hábitos y objetivos:** mejor racha y días de la última semana; progreso acotado a 100 % y «Pasó la fecha».
+- **Avisos que se perdían:** el de cumpleaños y aniversarios iba a la fecha de nacimiento (en el pasado) y nunca llegaba; ahora va a la próxima vez, con «(cumple N)» y el 29-feb el 28 en años no bisiestos. Riego, mantenimiento y «última vez» atrasados, y productos que caducan hoy, avisan hoy.
+- **Despensa:** «caduca pronto» a 3 días, como Android. **Prestados:** «hace N días».
+- **Ficha de emergencia:** orden de Android, apartado «Otros datos» y «Llamar al …» (también en Contactos).
+- **Ciclo:** previsión como Android (28 días hasta tener 2 ciclos completos, media de los 6 últimos, retraso, día del ciclo, duración media, días fértiles estimados y aviso de que es una estimación). Aviso opcional el día antes, apagado por defecto y discreto («Recordatorio de AllThis») salvo que se pida decir de qué es.
+- **Privacidad:** la ficha de emergencia, el ciclo, la medicación y las citas ya no salen en el buscador ni en lo que lee el Asistente (antes salían); tampoco el aparcamiento ni los trayectos (como en Android). «Mi día» del Asistente, que se puede compartir o enviar al servidor propio, ya no incluye «Mañana: cita de …».
+- **Traer de Android:** horas de las tomas y avisos de la medicación, días y hora de las rutinas, prioridad, «presentada», «cancelada» y «sin respuesta» de las gestiones, y «Otros datos» de la ficha.
+- Formularios: campos extra (`Field.EXTRA`, guardados en `Rec.extra`); editar uno no borra el resto de datos extra. `KindSpec.reminder` recibe el día de hoy.
+- Campos nuevos en `AppData` (con valor por defecto): `cycleReminder`, `cycleReminderSay`. Los registros existentes se leen igual.
+- 386 pruebas en Windows pasan (17 nuevas en `RegistrosRevisionTest`; en `RecordsTest.cicloCalculaLaProxima` se compara ahora la primera línea del resumen, que sigue igual) y compila para iPhone.
+- **Sin probar en el iPhone real:** que lleguen los avisos de tomas, rutinas, «sin respuesta» y ciclo, y el botón «Llamar» (`tel:`) dentro de LiveContainer.
+
 ## App de iPhone 0.8 (sin publicar, rama ios)
 Agrupa las secciones de debajo hasta la 0.7: IA local con MLX (Qwen3 0,6B en el propio iPhone), filtros y favoritos de la recarga, reglas de repetición completas en el calendario, mapa propio con MapKit (gasolineras, recarga, aparcamiento y lugares, con elegir un punto), capturas inteligentes, bloqueo por sección, resumen de trayectos con gráficas, `allthis://aparcar` y sacar de la bóveda. La app pide ahora iOS 17 o posterior y se compila en macOS 26 (Xcode 26).
 

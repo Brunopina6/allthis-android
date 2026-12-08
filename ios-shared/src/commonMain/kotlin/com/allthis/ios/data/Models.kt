@@ -175,6 +175,11 @@ data class AppData(
     val chargerFilter: ChargerFilter = ChargerFilter(),
     /** Puntos de recarga y gasolineras favoritos ([MobilityFavs]); quitar filtros no los toca. */
     val mobilityFavs: List<MobilityFav> = emptyList(),
+    // ── Salud: ciclo ──
+    /** Aviso el día antes de la próxima regla estimada (apagado por defecto, como en Android). */
+    val cycleReminder: Boolean = false,
+    /** El aviso del ciclo dice de qué es; si no, solo «Recordatorio de AllThis». */
+    val cycleReminderSay: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable

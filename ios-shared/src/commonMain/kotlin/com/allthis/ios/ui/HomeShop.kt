@@ -49,6 +49,7 @@ import com.allthis.ios.data.Supplies
 import com.allthis.ios.data.addShop
 import com.allthis.ios.data.addShopMany
 import com.allthis.ios.data.clearBought
+import com.allthis.ios.data.setCycleReminder
 import com.allthis.ios.data.setShopAisle
 import com.allthis.ios.data.toggleShop
 import com.allthis.ios.data.toggleShopFav
@@ -143,7 +144,27 @@ fun RecHeader(kind: String, data: AppData, store: Store) {
         "meal" -> MenuCard(data, store)
         "supply" -> SupplyCard(data)
         "parking" -> ParkingMap(data)
+        "period" -> CycleReminderCard(data, store)
         else -> {}
+    }
+}
+
+/** Aviso del próximo periodo (apagado por defecto). Si no se pide, el aviso no dice de qué es. */
+@Composable
+private fun CycleReminderCard(data: AppData, store: Store) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("ciclo-aviso")) {
+        Text("Aviso", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Avisarme el día antes de la próxima regla estimada", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(data.cycleReminder, { store.setCycleReminder(it, data.cycleReminderSay) }, modifier = Modifier.testTag("ciclo-aviso-on"))
+        }
+        if (data.cycleReminder) Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Decir de qué es el aviso", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(data.cycleReminderSay, { store.setCycleReminder(true, it) }, modifier = Modifier.testTag("ciclo-aviso-decir"))
+        }
+        Text(if (data.cycleReminder && data.cycleReminderSay) "El aviso dirá «Tu periodo podría empezar mañana»." else "El aviso solo dirá «Recordatorio de AllThis».",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        if (data.cycleReminder && !data.remindersOn) Text("Activa los avisos en Ajustes para recibirlo.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
     }
 }
 
