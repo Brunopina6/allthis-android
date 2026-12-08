@@ -18,6 +18,12 @@ sealed interface Incoming {
      * llegó (distingue dos enlaces iguales; lo pone [IncomingLinks.handle]).
      */
     data class Park(val note: String = "", val receivedAt: Long = 0) : Incoming
+    /**
+     * Abrir una sección, como los accesos directos del icono de Android («Añadir», «Buscar», «Leer QR», «Traducir»):
+     * `allthis://buscar`, `allthis://qr`, `allthis://traducir`, `allthis://nuevo` o `allthis://abrir?seccion=garage.fuel`.
+     * [target] es el id de un nodo o «search»; no se guarda nada y las secciones protegidas siguen pidiendo Face ID.
+     */
+    data class Open(val target: String) : Incoming
     /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
     data class Invalid(val reason: String) : Incoming
 }
@@ -36,6 +42,10 @@ object IncomingLinks {
     internal const val MAX_PARK_NOTE = 120
     /** Importe más alto que se acepta por un enlace (100.000 €). */
     internal const val MAX_CENTS = 10_000_000L
+    /** Destino de [Incoming.Open] para el buscador. */
+    const val OPEN_SEARCH = "search"
+    /** Ids de nodo que se aceptan en `allthis://abrir` («garage.fuel», «tools.qr»…). */
+    private val openTarget = Regex("^[a-z]{2,12}(\\.[a-z]{2,20})?$")
 
     private val _pending = MutableStateFlow<Incoming?>(null)
     val pending: StateFlow<Incoming?> = _pending
@@ -56,7 +66,8 @@ object IncomingLinks {
         if (url.length > MAX_URL) return Incoming.Invalid("El enlace es demasiado largo; no se ha guardado nada.")
         var rest = url.substring(colon + 1).removePrefix("//")
         rest = rest.substringBefore('#')
-        val host = rest.substringBefore('?').trim('/').lowercase()
+        // «allthis://abrir/garage.fuel»: el nombre es lo de antes de la primera barra.
+        val host = rest.substringBefore('?').trim('/').substringBefore('/').lowercase()
         val query = params(rest.substringAfter('?', ""))
         fun get(vararg names: String): String? = names.firstNotNullOfOrNull { n -> query[n]?.takeIf { it.isNotBlank() } }
         return when (host) {
@@ -74,7 +85,18 @@ object IncomingLinks {
             }
             "aparcar", "aparcamiento", "parking", "park" ->
                 Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto o allthis://aparcar.")
+            // Accesos rápidos (los del icono en Android y en el iPhone, o un atajo de la pantalla de inicio).
+            "buscar", "search" -> Incoming.Open(OPEN_SEARCH)
+            "qr", "leerqr", "leer-qr" -> Incoming.Open("tools.qr")
+            "traducir", "translate" -> Incoming.Open("tools.translate")
+            "nuevo", "anadir", "añadir", "add" -> Incoming.Open("mind.inbox")
+            "abrir", "open", "ir" -> {
+                val target = (get("seccion", "sección", "section", "nodo") ?: rest.substringBefore('?').trim('/').substringAfter('/', "")).trim().lowercase()
+                if (target.isEmpty()) Incoming.Invalid("Falta la sección. Ejemplo: allthis://abrir?seccion=garage.fuel")
+                else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
+                else Incoming.Open(target)
+            }
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
         }
     }
 

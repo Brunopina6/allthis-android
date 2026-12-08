@@ -4,6 +4,8 @@ import AllThisShared
 /// App de iPhone: toda la interfaz es la de Compose (ios-shared); aquí solo se abre su ventana.
 @main
 struct AllThisApp: App {
+    // Accesos rápidos del icono (Añadir, Buscar, Leer QR, Traducir), como en Android: ver QuickActions.swift.
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     init() {
         // La traducción de Apple solo existe en Swift: se le pasa a la parte Kotlin al arrancar.
         TranslatorBridge.shared.impl = AppleTranslator()

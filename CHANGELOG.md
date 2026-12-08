@@ -1,5 +1,13 @@
 # Changelog
 
+## Sin publicar (rama ios) – Accesos rápidos como en Android
+
+- Icono de AllThis (mantener pulsado): «Añadir», «Buscar», «Leer QR» y «Traducir», los mismos que en Android (`QuickActions.swift`, con la app cerrada o abierta). Solo se aceptan esos cuatro.
+- Enlaces nuevos para Atajos: `allthis://nuevo` (Vaciar mi mente), `allthis://buscar`, `allthis://qr`, `allthis://traducir` y `allthis://abrir?seccion=<id>` (o `allthis://abrir/<id>`). No guardan nada y las secciones protegidas siguen pidiendo Face ID. Si la sección no existe o es imposible en iOS, se explica por qué.
+- Atajos › nueva tarjeta «Accesos rápidos en la pantalla de inicio», para usarlos dentro de LiveContainer, donde el icono es el de LiveContainer.
+- El widget de Android no se porta: necesita una extensión WidgetKit, y LiveContainer no la ejecuta.
+- Pruebas: 5 nuevas en `AccesosRapidosTest`.
+
 ## Sin publicar (rama ios) – Garaje: trayectos detectados con Movimiento
 
 - En Android los trayectos empiezan y acaban solos con el Bluetooth del coche; iOS no deja hacerlo ni en segundo plano. Alternativa del iPhone: «Detectar trayectos con Movimiento» en «Resumen de trayectos» (apagado por defecto; al activarlo pide el permiso de Movimiento y forma física). Al abrir la pantalla se miran los últimos 7 días que guarda iOS (`CMMotionActivityManager`, también con la app cerrada) y la tarjeta «Trayectos detectados» enseña cada tramo en coche con día, salida, llegada y duración.

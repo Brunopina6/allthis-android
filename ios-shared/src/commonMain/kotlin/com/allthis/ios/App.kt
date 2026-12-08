@@ -193,6 +193,17 @@ object IosAvailability {
         // El diario abre su línea temporal («un día como hoy»); Documentos tiene archivo, OCR y bóveda.
         mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents(), "work.main" to Screen.Work, "garage.vehicles" to Screen.Garage)
 
+    /**
+     * Pantalla para un enlace `allthis://`: los accesos rápidos ([com.allthis.ios.data.Incoming.Open]) van directos a su sección
+     * (si está protegida, la pide Face ID al dibujarse); el resto, a su vista previa.
+     */
+    fun screenFor(item: com.allthis.ios.data.Incoming): Screen {
+        if (item !is com.allthis.ios.data.Incoming.Open) return Screen.Incoming(item)
+        if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_SEARCH) return Screen.Search
+        return ready[item.target] ?: Screen.Incoming(com.allthis.ios.data.Incoming.Invalid(
+            impossible[item.target] ?: "Esa sección no existe o todavía no está en el iPhone. Los accesos rápidos están en Bandeja › Desde Atajos."))
+    }
+
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
 
     val impossible: Map<String, String> = mapOf(
@@ -254,7 +265,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     LaunchedEffect(Unit) { runCatching { com.allthis.ios.data.FinderUpdates.check(store) } }
     // Enlaces allthis:// (Atajos, otras apps): se abre la vista previa; nada se guarda sin confirmar.
     val incoming by com.allthis.ios.data.IncomingLinks.pending.collectAsState()
-    LaunchedEffect(incoming) { incoming?.let { go(Screen.Incoming(it)); com.allthis.ios.data.IncomingLinks.consume() } }
+    LaunchedEffect(incoming) { incoming?.let { go(IosAvailability.screenFor(it)); com.allthis.ios.data.IncomingLinks.consume() } }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1, onBack = gestureBack)
 

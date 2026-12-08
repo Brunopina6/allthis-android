@@ -32,6 +32,7 @@ import com.allthis.core.designsystem.component.ScreenTopBar
 import com.allthis.core.designsystem.component.SubtleButton
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.IosAvailability
 import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.CaptureType
@@ -142,6 +143,8 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
         is Incoming.Capture -> IncomingCapture(item, store, onBack)
         is Incoming.Expense -> QuickExpenseScreen(item, data, store, onBack)
         is Incoming.Park -> IncomingPark(item, store, go, onBack)
+        // Los accesos rápidos no tienen vista previa: App.kt los manda a su sección. Por si acaso, se abre desde aquí.
+        is Incoming.Open -> LaunchedEffect(item) { onBack(); go(IosAvailability.screenFor(item)) }
         is Incoming.Invalid -> Column(Modifier.fillMaxSize()) {
             ScreenTopBar("Enlace de AllThis", onBack)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -328,6 +331,15 @@ fun ShortcutsScreen(onBack: () -> Unit) {
                 ))
                 Hint("La primera vez iOS pedirá permiso de ubicación. Puedes añadir una nota: allthis://aparcar?nota=Planta%20-2. El aparcamiento anterior pasa a «Recogido» (no se borra).")
                 Example(park) { Clipboard.copy(it); copied = "Copiado: $it" }
+            }
+            AllThisCard(Modifier.fillMaxWidth().testTag("atajo-accesos")) {
+                Text("Accesos rápidos en la pantalla de inicio", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                Hint("Los mismos que en el icono de Android. Si AllThis está instalada como app, mantén pulsado su icono. Si no (por ejemplo, en LiveContainer), crea un atajo con «Abrir URLs» y uno de estos enlaces, y añádelo a la pantalla de inicio desde «Compartir» › «Añadir a la pantalla de inicio».")
+                listOf("allthis://nuevo" to "Añadir (Vaciar mi mente)", "allthis://buscar" to "Buscar en AllThis", "allthis://qr" to "Leer un código QR",
+                    "allthis://traducir" to "Traductor", "allthis://abrir?seccion=garage.fuel" to "Cualquier sección por su id (aquí, Gasolineras)").forEach { (url, what) ->
+                    Text(what, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Example(url) { Clipboard.copy(it); copied = "Copiado: $it" }
+                }
             }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-livecontainer")) {
                 Text("Si AllThis está dentro de LiveContainer", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)

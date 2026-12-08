@@ -1,0 +1,51 @@
+import SwiftUI
+import UIKit
+import AllThisShared
+
+/// Accesos rápidos del icono (mantener pulsado), los mismos que en Android: Añadir, Buscar, Leer QR y Traducir.
+/// Cada uno lleva su enlace allthis:// en `type` y se entrega a la parte Kotlin (IncomingLinks) igual que un enlace de Atajos:
+/// nada se guarda, solo se abre la sección. Dentro de LiveContainer el icono es el de LiveContainer y no salen.
+enum QuickActions {
+    static let items: [UIApplicationShortcutItem] = [
+        UIApplicationShortcutItem(type: "allthis://nuevo", localizedTitle: "Añadir", localizedSubtitle: "Añadir algo nuevo",
+                                  icon: UIApplicationShortcutIcon(systemImageName: "plus.circle"), userInfo: nil),
+        UIApplicationShortcutItem(type: "allthis://buscar", localizedTitle: "Buscar", localizedSubtitle: "Buscar en AllThis",
+                                  icon: UIApplicationShortcutIcon(systemImageName: "magnifyingglass"), userInfo: nil),
+        UIApplicationShortcutItem(type: "allthis://qr", localizedTitle: "Leer QR", localizedSubtitle: "Leer un código QR",
+                                  icon: UIApplicationShortcutIcon(systemImageName: "qrcode.viewfinder"), userInfo: nil),
+        UIApplicationShortcutItem(type: "allthis://traducir", localizedTitle: "Traducir", localizedSubtitle: "Abrir el traductor",
+                                  icon: UIApplicationShortcutIcon(systemImageName: "character.bubble"), userInfo: nil),
+    ]
+
+    /// Entrega el acceso pulsado. Solo acepta los enlaces de la lista (no cualquier `type`).
+    @discardableResult
+    static func handle(_ item: UIApplicationShortcutItem) -> Bool {
+        guard items.contains(where: { $0.type == item.type }) else { return false }
+        return IncomingLinks.shared.handle(url: item.type)
+    }
+}
+
+/// Delegado de la app: registra los accesos y pone el delegado de escena que los recibe.
+final class AppDelegate: NSObject, UIApplicationDelegate {
+    func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
+        application.shortcutItems = QuickActions.items
+        return true
+    }
+
+    func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
+                     options: UIScene.ConnectionOptions) -> UISceneConfiguration {
+        // Con la app cerrada, el acceso pulsado llega aquí al abrirla.
+        if let item = options.shortcutItem { QuickActions.handle(item) }
+        let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
+        config.delegateClass = QuickActionSceneDelegate.self
+        return config
+    }
+}
+
+/// Con la app ya abierta (o en segundo plano), iOS entrega el acceso a la escena.
+final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
+    func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
+                     completionHandler: @escaping (Bool) -> Void) {
+        completionHandler(QuickActions.handle(shortcutItem))
+    }
+}
