@@ -12,6 +12,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import com.allthis.ios.data.AppData
@@ -154,6 +157,77 @@ class AgendaFlowTest {
         rule.onNodeWithText("Cena con Marta").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("cita-titulo").assertExists()
+    }
+
+    @Test fun citaConDiasDeLaSemanaYFinTrasNVeces() {
+        val store = Store()
+        abrir(store, Screen.EntryEdit(null, "2026-12-14")) // lunes, 2.º lunes de diciembre
+        rule.onNodeWithTag("cita-titulo").performTextInput("Inglés")
+        rule.onNodeWithText("Semanal").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNode(hasText("Mié") and hasAnyAncestor(hasTestTag("dias-semana"))).performScrollTo().performClick()
+        rule.onNodeWithText("Tras N veces").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("veces").performScrollTo().performTextReplacement("4")
+        rule.waitForIdle()
+        rule.onNodeWithTag("resumen-repeticion").assertTextEquals("Cada semana: lunes y miércoles · 4 veces")
+        rule.onNodeWithTag("guardar-cita").performScrollTo().performClick()
+        rule.waitForIdle()
+        val c = store.data.value.calendar.single()
+        assertEquals("FREQ=WEEKLY;COUNT=4;BYDAY=MO,WE", c.rule)
+        assertEquals(Repeat.WEEKLY, c.repeat)
+        assertEquals("2026-12-23", c.until)
+    }
+
+    @Test fun citaGuardadaSeVeIgualYPasaAlSegundoLunes() {
+        val store = Store()
+        val id = store.saveEntry(com.allthis.ios.data.CalendarEntry("", "", "Inglés", "2026-12-14", repeat = Repeat.WEEKLY, rule = "FREQ=WEEKLY;COUNT=4;BYDAY=MO,WE", until = "2026-12-23"))
+        abrir(store, Screen.EntryEdit(id, null))
+        rule.onNodeWithTag("resumen-repeticion").assertTextEquals("Cada semana: lunes y miércoles · 4 veces")
+        rule.onNodeWithText("Mensual").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("El 2.º lunes").performScrollTo().performClick()
+        rule.onNodeWithText("Nunca").performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("resumen-repeticion").assertTextEquals("Cada mes, el 2.º lunes")
+        rule.onNodeWithTag("guardar-cita").performScrollTo().performClick()
+        rule.waitForIdle()
+        val m = store.data.value.calendar.single()
+        assertEquals("FREQ=MONTHLY;BYDAY=2MO", m.rule)
+        assertEquals(null, m.until)
+    }
+
+    @Test fun borrarSoloUnaOcurrenciaOTodaLaSerie() {
+        val store = Store()
+        val day = Format.today()
+        store.saveEntry(com.allthis.ios.data.CalendarEntry("", "", "Paseo", day.toString(), repeat = Repeat.DAILY))
+        abrir(store, Screen.Calendar)
+        // Desde el día de hoy del calendario: borrar solo hoy.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Paseo"))
+        rule.onNodeWithText("Paseo").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Borrar cita").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("borrar-ocurrencia").performClick()
+        rule.waitForIdle()
+        val c = store.data.value.calendar.single()
+        assertEquals(listOf(day.toString()), c.exdates)
+        rule.onNodeWithText("Paseo").assertDoesNotExist() // hoy ya no está
+        assertTrue(com.allthis.ios.data.AgendaCalendar.items(store.data.value, day, day).isEmpty())
+        // Mañana sigue; desde ahí, borrar toda la serie.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Día"))
+        rule.onNodeWithText("Día").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Siguiente").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Paseo"))
+        rule.onNodeWithText("Paseo").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Borrar cita").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("borrar-serie").performClick()
+        rule.waitForIdle()
+        assertTrue(store.data.value.calendar.isEmpty())
     }
 
     @Test fun diarioRecuerdaHaceUnAno() {

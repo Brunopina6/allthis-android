@@ -382,7 +382,8 @@ class DeviceToolsTest {
         val ocupado = runCatching { textOf("devtools-ocupado") }.getOrDefault("?")
         val edt = java.util.concurrent.CountDownLatch(1).also { l -> javax.swing.SwingUtilities.invokeLater { l.countDown() } }.await(2, java.util.concurrent.TimeUnit.SECONDS)
         val hilos = Thread.getAllStackTraces().entries.filter { it.key.name.startsWith("AWT-EventQueue") }.joinToString(" / ") { it.key.name + ": " + it.value.take(6).joinToString(" < ") }
-        throw AssertionError("Sigue ocupado en «$ocupado» (hilo de Swing libre: $edt; $hilos); órdenes: ${server?.commands?.size}, respuestas completas: ${server?.served?.get()}, últimas: ${server?.commands?.takeLast(4)}", e)
+        val vm = com.allthis.ios.adb.DeviceToolsController.lastCreated
+        throw AssertionError("Sigue ocupado en «$ocupado» [estado del controlador: busy=${vm?.state?.value?.busy}, trabajo activo=${vm?.job?.isActive}, enlace=${vm?.state?.value?.link}] (hilo de Swing libre: $edt; $hilos); órdenes: ${server?.commands?.size}, respuestas completas: ${server?.served?.get()}, últimas: ${server?.commands?.takeLast(4)}", e)
     }
 
     @Test fun flujoDePantalla() {

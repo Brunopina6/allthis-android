@@ -103,7 +103,19 @@ object ReminderPlan {
             }
         }
         d.events.forEach { e -> Countdowns.series(e)?.let { series("event", e.id, if ("agenda.countdown" in hidden) "Cuenta atrás" else e.title, it, e.alerts ?: Alerts.legacy) } }
-        d.calendar.forEach { c -> AgendaCalendar.entrySeries(c)?.let { series("cal", c.id, if ("agenda.calendar" in hidden) "Cita" else c.title, it, c.alerts) } }
+        // Citas: con su regla completa, fechas sueltas y sin las ocurrencias borradas.
+        d.calendar.forEach { c ->
+            if (c.alerts.isEmpty()) return@forEach
+            val repeating = AgendaCalendar.repeats(c)
+            val time = HourMin.parse(c.time)
+            val title = if ("agenda.calendar" in hidden) "Cita" else c.title
+            AgendaCalendar.upcoming(c, now, if (repeating) 3 else 1).forEach { day ->
+                c.alerts.distinct().forEach { code ->
+                    val at = Alerts.at(day, time, code, d.reminderHour) ?: return@forEach
+                    timed += "cal.${c.id}" to PlannedReminder("${PREFIX}cal.${c.id}.$code" + if (repeating) ".$day" else "", title, Alerts.body(code, time), at)
+                }
+            }
+        }
         // Documentos que caducan: aviso para renovarlos (la bóveda nunca avisa).
         d.docs.forEach { doc ->
             val day = Docs.renewDay(doc)?.let(::parse) ?: return@forEach

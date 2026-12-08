@@ -91,10 +91,11 @@ internal class DeviceToolsController(
     private val scope: CoroutineScope,
     private val clock: () -> Long = { Store.now() },
 ) {
+    init { lastCreated = this }
     private val _state = MutableStateFlow(DevState())
     val state: StateFlow<DevState> = _state.asStateFlow()
     private var client: AdbClient? = null
-    private var job: Job? = null
+    internal var job: Job? = null
     private val ops = SupervisorJob()
     private var stopBrowse: (() -> Unit)? = null
     private val catalog: DebloatCatalog = DebloatCatalog.builtIn
@@ -418,6 +419,8 @@ internal class DeviceToolsController(
     }
 
     companion object {
+        /** Solo para diagnosticar las pruebas: el último controlador creado (no guarda datos del usuario). */
+        internal var lastCreated: DeviceToolsController? = null
         const val maxTransfer = 300 * 1024 * 1024
     }
 }

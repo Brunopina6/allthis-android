@@ -229,6 +229,16 @@ data class CalendarEntry(
     val place: String = "",
     val alerts: List<String> = emptyList(),
     val createdAt: Long = 0,
+    /**
+     * Regla de repetición completa (RRULE de RFC 5545, con UNTIL como fecha local AAAAMMDD) cuando no basta con
+     * [repeat]/[every]/[until]: días de la semana, «el 2.º lunes», COUNT, BYSETPOS… Vacía = repetición sencilla.
+     * [repeat], [every] y [until] se siguen rellenando para que se lea igual en versiones anteriores.
+     */
+    val rule: String = "",
+    /** Ocurrencias borradas de la serie (EXDATE), AAAA-MM-DD. */
+    val exdates: List<String> = emptyList(),
+    /** Fechas sueltas añadidas a la serie (RDATE), AAAA-MM-DD. */
+    val rdates: List<String> = emptyList(),
 )
 @Serializable
 data class ShoppingItem(
