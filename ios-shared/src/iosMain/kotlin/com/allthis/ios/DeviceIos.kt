@@ -345,6 +345,46 @@ actual object Device {
         }
     }
 
+    private var photosDelegate: PhotosDelegate? = null
+
+    actual fun photosWithoutLocation(max: Int, onResult: (List<String>, String?) -> Unit) {
+        val config = PHPickerConfiguration().apply { filter = PHPickerFilter.imagesFilter; selectionLimit = max.coerceIn(1, 50).toLong() }
+        val picker = PHPickerViewController(configuration = config)
+        val d = PhotosDelegate { l, e -> photosDelegate = null; onResult(l, e) }
+        photosDelegate = d
+        picker.delegate = d
+        BackupFiles.top()?.presentViewController(picker, animated = true, completion = null)
+    }
+
+    /** Varias fotos: cada una se vuelve a codificar (sin EXIF ni GPS) en su archivo temporal; se entregan todas juntas en el hilo principal. */
+    private class PhotosDelegate(val done: (List<String>, String?) -> Unit) : NSObject(), PHPickerViewControllerDelegateProtocol {
+        override fun picker(picker: PHPickerViewController, didFinishPicking: List<*>) {
+            picker.dismissViewControllerAnimated(true, completion = null)
+            val results = didFinishPicking.mapNotNull { it as? PHPickerResult }
+            if (results.isEmpty()) return done(emptyList(), null)
+            val paths = arrayOfNulls<String>(results.size)
+            var pending = results.size
+            val stamp = com.allthis.ios.data.Store.now()
+            results.forEachIndexed { i, r ->
+                r.itemProvider.loadDataRepresentationForTypeIdentifier("public.image") { data: NSData?, _: NSError? ->
+                    val img = data?.let { UIImage(data = it) }
+                    val jpg = img?.let { UIImageJPEGRepresentation(it, 0.92) }
+                    val path = NSTemporaryDirectory() + "captura-$stamp-$i.jpg"
+                    val ok = jpg?.writeToURL(NSURL.fileURLWithPath(path), atomically = true) == true
+                    // El recuento se lleva solo en el hilo principal.
+                    dispatch_async(dispatch_get_main_queue()) {
+                        if (ok) paths[i] = path
+                        pending--
+                        if (pending == 0) {
+                            val list = paths.filterNotNull()
+                            done(list, if (list.size < results.size) "No se pudieron preparar ${results.size - list.size} de las fotos." else null)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ── Archivos ──
     actual fun fileSize(path: String): Long? = (fm.attributesOfItemAtPath(abs(path), error = null)?.get(NSFileSize) as? NSNumber)?.longLongValue
 

@@ -97,6 +97,9 @@ actual object Device {
         created += outPath; signed = signed + (outPath to placed); return null
     }
     actual fun photoWithoutLocation(onResult: (String?, String?) -> Unit) = onResult(photo, if (photo == null) null else null)
+    /** Capturas que «elige» la persona en las pruebas. */
+    var photos: List<String> = emptyList()
+    actual fun photosWithoutLocation(max: Int, onResult: (List<String>, String?) -> Unit) = onResult(photos.take(max), null)
     actual fun fileSize(path: String): Long? = 2048
     actual fun share(path: String) { shared = path }
     actual fun delete(path: String) { deleted += path }

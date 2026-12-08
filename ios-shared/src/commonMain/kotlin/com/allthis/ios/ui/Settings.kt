@@ -98,6 +98,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            item { NodeLockSettings(data, store) }
             item { Section("Copia de seguridad") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {

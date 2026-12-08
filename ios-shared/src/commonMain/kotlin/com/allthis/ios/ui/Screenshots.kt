@@ -1,0 +1,211 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Categories
+import com.allthis.ios.data.Device
+import com.allthis.ios.data.DocSource
+import com.allthis.ios.data.Docs
+import com.allthis.ios.data.FileIo
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.Ocr
+import com.allthis.ios.data.OcrState
+import com.allthis.ios.data.Screenshots
+import com.allthis.ios.data.ShotDraft
+import com.allthis.ios.data.ShotTarget
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.saveShot
+import com.allthis.ios.data.setDocOcr
+import com.allthis.ios.data.shotProblem
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal enum class ShotState { READING, READY, SAVING, SAVED }
+
+/** Una captura elegida: su archivo temporal (sin ubicación), el texto leído y la propuesta. */
+internal data class ShotItem(val key: String, val path: String, val state: ShotState, val draft: ShotDraft? = null, val message: String? = null)
+
+/**
+ * Organizar capturas de pantalla (mind.screenshots): se eligen en Fotos, se leen con Vision en el iPhone y se propone qué hacer con
+ * cada una. Solo se guarda al pulsar «Guardar»; la imagen va a Documentos si la persona lo elige. Los archivos temporales se borran
+ * al guardar o descartar (la captura original sigue en Fotos).
+ */
+@Composable
+fun ScreenshotsScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    // Las capturas viven en un flujo: el OCR y el guardado pueden terminar en otro hilo y la pantalla lo recoge en el suyo.
+    val items = remember { MutableStateFlow<List<ShotItem>>(emptyList()) }
+    val list by items.collectAsState()
+    var msg by remember { mutableStateOf<String?>(null) }
+    val reading = remember { booleanArrayOf(false) }
+
+    fun change(key: String, f: (ShotItem) -> ShotItem) = items.update { l -> l.map { if (it.key == key) f(it) else it } }
+
+    // Se leen de una en una (Vision gasta memoria): al acabar una, la siguiente.
+    fun readNext() {
+        val next = items.value.firstOrNull { it.state == ShotState.READING }
+        if (next == null) { reading[0] = false; return }
+        reading[0] = true
+        Ocr.recognize(next.path, Docs.ocrLanguages) { text, err ->
+            val draft = Screenshots.propose(text.orEmpty(), Format.nowLocal(), store.data.value.merchantRules)
+            change(next.key) { it.copy(state = ShotState.READY, draft = draft, message = err?.takeIf { text.isNullOrBlank() }?.let { e -> "No se ha podido leer el texto ($e)." }) }
+            readNext()
+        }
+    }
+
+    fun pick() {
+        msg = null
+        val free = Screenshots.MAX - items.value.count { it.state != ShotState.SAVED }
+        if (free <= 0) { msg = "Termina antes con las capturas de la lista (como mucho ${Screenshots.MAX} a la vez)."; return }
+        Device.photosWithoutLocation(free) { paths, err ->
+            if (paths.isEmpty()) { if (err != null) msg = err; return@photosWithoutLocation }
+            if (err != null) msg = err
+            val stamp = Store.now()
+            items.update { l -> l + paths.mapIndexed { i, p -> ShotItem("$stamp-$i", p, ShotState.READING) } }
+            if (!reading[0]) readNext()
+        }
+    }
+
+    fun discard(item: ShotItem) {
+        runCatching { Device.delete(item.path) }
+        items.update { l -> l.filterNot { it.key == item.key } }
+    }
+
+    fun save(item: ShotItem, draft: ShotDraft, keepImage: Boolean) {
+        val withImage = keepImage || draft.target == ShotTarget.DOCUMENT
+        shotProblem(draft, withImage)?.let { p -> change(item.key) { it.copy(message = p) }; return }
+        change(item.key) { it.copy(state = ShotState.SAVING, message = null) }
+        scope.launch {
+            var docId: String? = null
+            if (withImage) {
+                val bytes = withContext(Dispatchers.Default) { FileIo.readBytes(item.path) }
+                when (val r = Docs.import(store, bytes, "Captura ${Format.today()}.jpg", DocSource.PHOTO)) {
+                    is Docs.Imported.Added -> { docId = r.doc.id; store.setDocOcr(r.doc.id, draft.text, if (draft.text.isBlank()) OcrState.EMPTY else OcrState.DONE) }
+                    is Docs.Imported.Duplicate -> docId = r.existing.id
+                    is Docs.Imported.Failed -> { change(item.key) { it.copy(state = ShotState.READY, message = r.reason) }; return@launch }
+                }
+            }
+            val text = runCatching { store.saveShot(draft, docId) }.getOrElse { e -> change(item.key) { it.copy(state = ShotState.READY, message = e.message) }; return@launch }
+            runCatching { Device.delete(item.path) }
+            change(item.key) { it.copy(state = ShotState.SAVED, draft = draft, message = text + if (docId != null && draft.target != ShotTarget.DOCUMENT) " La imagen está en Documentos." else "") }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Capturas inteligentes", onBack, icon = AllThisIcons.Image)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Ordena tus capturas de pantalla", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    Hint("Elige una o varias capturas de Fotos (hasta ${Screenshots.MAX}). Se leen en el propio iPhone (Vision) y AllThis propone qué hacer con cada una: " +
+                        "tarea, nota, enlace, gasto o documento. Nada se guarda hasta que pulsas «Guardar», y puedes cambiar la propuesta.")
+                    Hint("iOS no deja a las apps vigilar el carrete en segundo plano: AllThis no puede detectar capturas nuevas por su cuenta. Entra aquí y elígelas cuando quieras ordenarlas.",
+                        Modifier.padding(top = 6.dp).testTag("capturas-aviso-ios"))
+                    PrimaryButton(if (list.isEmpty()) "Elegir capturas" else "Elegir más capturas", ::pick, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("capturas-elegir"), icon = AllThisIcons.Photo)
+                    Hint("Las fotos se copian sin ubicación ni datos de la cámara; la captura original sigue en Fotos.", Modifier.padding(top = 6.dp))
+                }
+            }
+            msg?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("capturas-mensaje")) { Text(m, color = AllThisColors.Ink) } } }
+            itemsIndexed(list, key = { _, it -> it.key }) { i, item ->
+                when (item.state) {
+                    ShotState.READING -> AllThisCard(Modifier.fillMaxWidth().testTag("captura-leyendo-$i")) { Text("Leyendo la captura ${i + 1}…", color = AllThisColors.InkSoft) }
+                    ShotState.SAVED -> AllThisCard(Modifier.fillMaxWidth().testTag("captura-hecha-$i")) {
+                        Text(item.draft?.title.orEmpty().ifBlank { "Captura ${i + 1}" }, fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(item.message.orEmpty(), color = AllThisColors.InkSoft)
+                    }
+                    else -> ShotCard(i, item, onSave = { d, keep -> save(item, d, keep) }, onDiscard = { discard(item) })
+                }
+            }
+        }
+    }
+}
+
+/** Propuesta editable de una captura. */
+@Composable
+private fun ShotCard(i: Int, item: ShotItem, onSave: (ShotDraft, Boolean) -> Unit, onDiscard: () -> Unit) {
+    val d = item.draft ?: return
+    var target by remember(item.key) { mutableStateOf(d.target) }
+    var title by remember(item.key) { mutableStateOf(d.title) }
+    var date by remember(item.key) { mutableStateOf(d.date) }
+    var time by remember(item.key) { mutableStateOf(d.time) }
+    var amount by remember(item.key) { mutableStateOf(d.cents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()) }
+    var merchant by remember(item.key) { mutableStateOf(d.merchant) }
+    var category by remember(item.key) { mutableStateOf(d.category) }
+    var docCategory by remember(item.key) { mutableStateOf(d.docCategory) }
+    var url by remember(item.key) { mutableStateOf(d.url.orEmpty()) }
+    var keepImage by remember(item.key) { mutableStateOf(false) }
+    val saving = item.state == ShotState.SAVING
+    val draft = d.copy(
+        target = target, title = title, url = url.trim().ifBlank { null }, merchant = merchant, category = category, docCategory = docCategory,
+        date = if (target == ShotTarget.EXPENSE) date ?: Format.today().toString() else date, time = time, cents = Format.parseMoney(amount),
+    )
+    AllThisCard(Modifier.fillMaxWidth().testTag("captura-$i")) {
+        Text("Captura ${i + 1}", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+        if (d.reason.isNotBlank()) Hint("Propuesta: ${d.target.label.lowercase()}. ${d.reason}", Modifier.testTag("captura-motivo-$i"))
+        Text(d.text.ifBlank { "Sin texto." }.take(300) + if (d.text.length > 300) "…" else "", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted,
+            maxLines = 6, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(vertical = 6.dp))
+        ChoiceChips(ShotTarget.entries, target, { it.label }, { target = it }, Modifier.testTag("captura-tipo-$i"))
+        Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            AllThisTextField(title, { title = it.take(120) }, if (target == ShotTarget.EXPENSE) "Concepto" else "Título", Modifier.fillMaxWidth().testTag("captura-titulo-$i"))
+            when (target) {
+                ShotTarget.TASK -> {
+                    DateField("Fecha (opcional)", date, { date = it }, allowClear = true)
+                    TimeField("Hora (opcional)", time, { time = it })
+                }
+                ShotTarget.EXPENSE -> {
+                    val cents = Format.parseMoney(amount)
+                    AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth().testTag("captura-importe-$i"), number = true,
+                        isError = amount.isNotBlank() && cents == null, supporting = if (d.cents == null) "No se ha leído el importe: escríbelo." else null)
+                    AllThisTextField(merchant, { merchant = it.take(80) }, "Comercio", Modifier.fillMaxWidth())
+                    DateField("Fecha", date ?: Format.today().toString(), { if (it != null) date = it })
+                    ChoiceChips(Categories.expense, category, { it }, { category = it })
+                }
+                ShotTarget.LINK -> AllThisTextField(url, { url = it.trim() }, "Dirección web", Modifier.fillMaxWidth().testTag("captura-url-$i"))
+                ShotTarget.DOCUMENT -> ChoiceChips(Docs.categories, docCategory, { it }, { docCategory = it })
+                ShotTarget.NOTE -> Hint("Se guarda una nota con todo el texto leído.")
+            }
+            SwitchRow("Guardar también la imagen en Documentos", keepImage || target == ShotTarget.DOCUMENT, { keepImage = it },
+                Modifier.testTag("captura-imagen-$i"), enabled = target != ShotTarget.DOCUMENT,
+                subtitle = if (target == ShotTarget.DOCUMENT) "Un documento siempre guarda la imagen (con su texto para buscarla)." else "Con su texto, para encontrarla en el buscador.")
+        }
+        item.message?.let { Text(it, color = AllThisColors.Danger, modifier = Modifier.padding(top = 4.dp).testTag("captura-problema-$i")) }
+        Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(if (saving) "Guardando…" else "Guardar", { if (!saving) onSave(draft, keepImage) }, Modifier.weight(1f).testTag("captura-guardar-$i"), enabled = !saving)
+            SubtleButton("Descartar", { if (!saving) onDiscard() }, Modifier.testTag("captura-descartar-$i"))
+        }
+    }
+}

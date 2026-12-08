@@ -167,6 +167,9 @@ data class AppData(
     // ── Garaje: trayectos ──
     /** Precio por km de los trayectos, en milésimas de euro (260 = 0,26 €/km); null = no calcular costes. */
     val drivePriceMilli: Long? = null,
+    // ── Seguridad: bloqueo por nodo ──
+    /** Nodos protegidos con Face ID o el código ([NodeLock]): piden autenticación al abrirlos y no se ven en el buscador ni en el resumen. */
+    val lockedNodes: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

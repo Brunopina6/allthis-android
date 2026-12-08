@@ -1,5 +1,21 @@
 # Changelog
 
+## Sin publicar (rama ios) – Capturas inteligentes y bloqueo por sección (iPhone)
+- **Capturas inteligentes** (Mente › Capturas inteligentes):
+  - Elige una o varias capturas de Fotos (hasta 10). Se copian sin ubicación ni datos de la cámara y se leen en el propio iPhone con Vision.
+  - AllThis propone con reglas locales qué hacer con cada una: tarea (si hay fecha o algo que hacer), nota, enlace, gasto (importe en euros y palabras de pago) o documento (DNI, póliza, factura…). La hora de la barra de estado no cuenta como fecha.
+  - Puedes cambiar el tipo, el título, la fecha, el importe o la categoría. Nada se guarda hasta pulsar «Guardar»; «Descartar» no guarda nada.
+  - La imagen se puede guardar en Documentos con su texto, para encontrarla en el buscador. Si la conviertes en documento, se guarda siempre.
+  - iOS no deja a las apps vigilar el carrete en segundo plano: las capturas se eligen a mano y la pantalla lo explica.
+- **Proteger secciones** (Ajustes › Seguridad), como «Proteger módulos con huella» en Android:
+  - Elige qué secciones piden Face ID o el código al abrirlas (notas, tareas, finanzas, documentos, salud…), aunque AllThis esté desbloqueada.
+  - Hasta que las desbloqueas, su contenido no sale en el buscador, el Inicio, el asistente ni la vista previa del resumen.
+  - Sus avisos siguen llegando, pero sin enseñar el contenido en la pantalla bloqueada. El resumen de la mañana y de la noche no las incluye.
+  - Se vuelven a bloquear al pasar AllThis a segundo plano. Proteger no pide nada; quitar la protección pide Face ID.
+  - Sin código en el iPhone no se bloquea nada: nunca te quedas sin tus datos.
+- Campo nuevo en los datos: `lockedNodes` (con valor por defecto).
+- 313 pruebas en Windows (13 nuevas en `CapturasBloqueoTest`): pasan; compila para iPhone.
+
 ## Sin publicar (rama ios) – Resumen diario y botones en los avisos (iPhone)
 - **Resumen de la mañana y de la noche**, cada uno a la hora que elijas:
   - Apartados que se activan y desactivan: tareas de hoy, próximos acontecimientos, rutinas, gestiones, «ya toca», compra, documentos que caducan, hecho hoy, gastos de hoy y mañana.

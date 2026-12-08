@@ -46,6 +46,8 @@ expect object Device {
     fun signPdf(absPath: String, pageIndex: Int, strokes: List<Stroke>, strokeWidth: Double, spot: SignSpot, size: SignSize, text: String?, outPath: String): String?
     /** Elige una foto y la guarda sin ubicación ni datos de la cámara; devuelve la ruta absoluta del archivo limpio. */
     fun photoWithoutLocation(onResult: (String?, String?) -> Unit)
+    /** Elige hasta [max] fotos (capturas) y las guarda sin ubicación ni datos de la cámara en archivos temporales; lista vacía si se cancela. */
+    fun photosWithoutLocation(max: Int, onResult: (List<String>, String?) -> Unit)
 
     fun fileSize(path: String): Long?
     /** Compartir (ruta relativa a documentos o absoluta). */
