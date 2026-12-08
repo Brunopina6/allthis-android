@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
@@ -42,7 +45,9 @@ import com.allthis.ios.data.LatLon
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.Location
 import com.allthis.ios.data.Notifier
+import com.allthis.ios.data.MapPins
 import com.allthis.ios.data.Place
+import com.allthis.ios.data.Places
 import com.allthis.ios.data.Store
 
 @Composable
@@ -71,11 +76,12 @@ fun PlacesScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         editing = Place("", if (data.places.isEmpty()) "Casa" else "", p.lat, p.lon, shopping = data.places.isEmpty())
                     }
                 }, Modifier.fillMaxWidth().testTag("anadir-lugar"))
+                SubtleButton("Elegir el sitio en el mapa", { msg = null; editing = Places.blank(data.places) }, Modifier.fillMaxWidth().testTag("anadir-en-mapa"))
                 Text("iOS vigila los lugares aunque la app esté cerrada y avisa al llegar o al salir. AllThis no guarda tu recorrido.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
             msg?.let { item { Text(it, color = AllThisColors.InkSoft, modifier = Modifier.testTag("mensaje-lugares")) } }
-            if (data.places.isNotEmpty()) item(key = "mapa-lugares") { PlacesMap(data.places) }
+            if (data.places.isNotEmpty()) item(key = "mapa-lugares") { PlacesMap(data.places) { p -> msg = null; editing = Places.newAt(p, data.places) } }
             if (data.places.isEmpty()) item { EmptyState(AllThisIcons.Search, "Sin lugares", "Por ejemplo: «Casa» con aviso al salir si queda algo en la lista de la compra.") }
             items(data.places, key = { it.id }) { p ->
                 AllThisCard(Modifier.fillMaxWidth().testTag("lugar"), onClick = { editing = p }) {
@@ -99,11 +105,27 @@ fun PlacesScreen(data: AppData, store: Store, onBack: () -> Unit) {
 @Composable
 private fun PlaceEdit(start: Place, onSave: (Place) -> Unit, onBack: () -> Unit) {
     var p by remember { mutableStateOf(start) }
+    var locMsg by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (start.id.isBlank()) "Nuevo lugar" else "Editar lugar", onBack)
         Column(Modifier.fillMaxWidth().then(Modifier), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { AllThisTextField(p.name, { p = p.copy(name = it) }, "Nombre (Casa, Trabajo, Gimnasio…)", Modifier.fillMaxWidth().testTag("nombre-lugar")) }
+                item(key = "mapa-lugar") {
+                    val pos = LatLon(p.lat, p.lon)
+                    val pins = listOfNotNull(MapPins.draft(p))
+                    val frame = remember(pins) { MapPins.frame(pins) ?: MapPins.spain }
+                    AllThisMap(pins, frame, null, {}, Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(22.dp)).testTag("mapa-lugar"),
+                        onPick = { pick -> p = Places.moveTo(p, pick); locMsg = null })
+                    Text(if (pos.valid) "Posición: ${Places.coords(pos)}. Mantén pulsado el mapa para mover el lugar; el círculo es la zona en la que avisa."
+                        else "Aún no tiene posición: mantén pulsado el mapa donde está el lugar.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp).testTag("posicion-lugar"))
+                    SubtleButton("Usar mi ubicación actual", {
+                        locMsg = "Buscando dónde estás…"
+                        Location.current { here, err -> if (here != null) { p = Places.moveTo(p, here); locMsg = null } else locMsg = err }
+                    }, Modifier.testTag("usar-mi-ubicacion"))
+                    locMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                }
                 item { Text("Radio", color = AllThisColors.InkSoft); ChoiceChips(listOf(100, 150, 300, 500), p.radius, { "$it m" }, { p = p.copy(radius = it) }) }
                 item { SwitchLine("Avisar al llegar", p.onArrive, "al-llegar") { p = p.copy(onArrive = it) } }
                 item { SwitchLine("Avisar al salir", p.onLeave, "al-salir") { p = p.copy(onLeave = it) } }
@@ -113,7 +135,7 @@ private fun PlaceEdit(start: Place, onSave: (Place) -> Unit, onBack: () -> Unit)
                 item {
                     Spacer(Modifier.height(6.dp))
                     PrimaryButton("Guardar", { onSave(p.copy(name = p.name.trim())) }, Modifier.fillMaxWidth().testTag("guardar-lugar"),
-                        enabled = p.name.isNotBlank() && (p.onArrive || p.onLeave))
+                        enabled = Places.canSave(p))
                     if (p.onLeave && !p.shopping && p.note.isBlank()) Text("Al salir solo avisa si hay recordatorio o compra pendiente.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }

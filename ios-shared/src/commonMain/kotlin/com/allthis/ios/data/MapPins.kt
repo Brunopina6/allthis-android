@@ -6,7 +6,7 @@ import kotlin.math.max
 import kotlin.math.min
 
 /** Qué representa un pin; de ello sale su color en el mapa (ver `pinColor` en la interfaz). */
-enum class PinTone { CHEAP, MID, EXPENSIVE, PARKING, PLACE, ME }
+enum class PinTone { CHEAP, MID, EXPENSIVE, PARKING, PLACE, ME, CHARGER, FAST_CHARGER, PICK }
 
 /**
  * Un punto del mapa propio de AllThis.
@@ -31,6 +31,15 @@ object MapPins {
     /** Lo mínimo que se enseña alrededor de un pin suelto: unos 600 m. */
     internal const val MIN_SPAN = 0.0055
 
+    /** Encuadre de España peninsular para cuando aún no hay nada que enseñar (para elegir un punto). */
+    val spain = MapFrame(LatLon(40.2, -3.7), 9.5, 12.0)
+
+    /** Id del pin del punto elegido en el mapa (no abre tarjeta). */
+    const val originId = "origen"
+
+    /** Desde 50 kW se considera carga rápida (igual que el filtro de la lista). */
+    const val fastKw = 50.0
+
     fun tone(level: Int): PinTone = when (level) { 0 -> PinTone.CHEAP; 1 -> PinTone.MID; else -> PinTone.EXPENSIVE }
 
     /** Gasolineras de la búsqueda: el precio junto al pin y el color por tercios, igual que la lista. */
@@ -48,6 +57,43 @@ object MapPins {
                 tone = tone(Fuel.level(prices, r.price)),
             )
         }
+    }
+
+    /**
+     * Puntos de recarga: la potencia máxima junto al pin y, en la tarjeta, operador, conectores, precio y distancia a [from].
+     * Morado si es rápido (50 kW o más), turquesa si no.
+     */
+    fun chargers(list: List<Charger>, from: LatLon? = null): List<MapPin> = list.mapNotNull { c ->
+        if (!c.position.valid) return@mapNotNull null
+        val kw = c.maxKw
+        MapPin(
+            id = c.id, position = c.position, title = c.title,
+            label = kw?.let { "${Calc.show(it, 0)} kW" }.orEmpty(),
+            subtitle = listOfNotNull(
+                c.operator.takeIf { it.isNotBlank() && it != c.title },
+                c.connectors.joinToString(", ") { (n, k) -> n + (k?.let { " ${Calc.show(it, 1)} kW" } ?: "") }.ifBlank { null },
+                c.priceText.ifBlank { null } ?: when (c.fee) { false -> "Gratis"; true -> "De pago"; null -> null },
+                if (c.isPrivate) "Acceso restringido" else null,
+                from?.let { Geo.distanceText(Geo.distanceMeters(it, c.position)) },
+            ).joinToString(" · "),
+            tone = if ((kw ?: 0.0) >= fastKw) PinTone.FAST_CHARGER else PinTone.CHARGER,
+        )
+    }
+
+    /** El punto elegido en el mapa, con el círculo del radio de búsqueda. */
+    fun origin(p: LatLon, radiusKm: Int?): MapPin =
+        MapPin(originId, p, "Punto elegido", subtitle = radiusKm?.let { "Buscando a $it km" }.orEmpty(), tone = PinTone.PICK,
+            radiusMeters = radiusKm?.let { it * 1000 })
+
+    /** Pines de una búsqueda más, si se buscó desde un punto elegido en el mapa, ese punto con el círculo del radio. */
+    fun withOrigin(pins: List<MapPin>, picked: LatLon?, radiusKm: Int?): List<MapPin> =
+        if (picked == null || !picked.valid) pins else pins + origin(picked, radiusKm)
+
+    /** El lugar que se está creando o moviendo, con su radio; null si aún no tiene posición. */
+    fun draft(p: Place): MapPin? {
+        val pos = LatLon(p.lat, p.lon).takeIf { it.valid } ?: return null
+        return MapPin(p.id.ifBlank { "nuevo" }, pos, p.name.ifBlank { "Nuevo lugar" }, subtitle = "radio ${p.radius} m",
+            tone = PinTone.PLACE, radiusMeters = p.radius.takeIf { it > 0 })
     }
 
     /** Aparcamientos sin recoger que tienen posición. */

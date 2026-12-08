@@ -1,5 +1,19 @@
 # Changelog
 
+## Sin publicar (rama ios) – Mapa en la recarga y elegir un punto en el mapa (iPhone)
+- **Recarga eléctrica con mapa**: «Lista / Mapa» como en gasolineras.
+  - Pines con la potencia máxima: morado si es rápido (50 kW o más), turquesa si no.
+  - La tarjeta del pin enseña el operador, los conectores, el precio (o «Gratis» / «De pago») y la distancia. «Cómo llegar» abre Mapas de Apple.
+- **Elegir un punto manteniendo pulsado el mapa**, como en Android:
+  - En gasolineras y recarga, busca alrededor de ese punto en vez de «cerca de mí». El punto sale en naranja con el círculo del radio de búsqueda. «Cerca de mí» vuelve a usar tu ubicación.
+  - En Lugares, mantener pulsado el mapa de la lista crea un lugar ahí. También está el botón «Elegir el sitio en el mapa».
+  - El editor del lugar tiene su mapa con el círculo del radio. Mantenerlo pulsado mueve el lugar sin tocar el nombre, los avisos ni la nota. «Usar mi ubicación actual» también lo coloca.
+  - Un lugar sin posición no se puede guardar.
+- La lógica está en `MapPins` (`chargers`, `origin`, `withOrigin`, `draft`), `Chargers.visible` y `Places` (`newAt`, `blank`, `moveTo`, `canSave`, `coords`).
+- En el iPhone, el mapa usa `UILongPressGestureRecognizer` y `convertPoint(_:toCoordinateFromView:)`. En el ordenador, el doble del mapa tiene un botón `mapa-elegir` (`MapDesktop.pickPoint`) para probar el flujo.
+- Sin campos nuevos en los datos.
+- 315 pruebas en Windows pasan (8 nuevas en `MapaElegirTest`) y compila para iPhone. **Sin probar en el iPhone real**: falta comprobar la pulsación larga, el mapa dentro de listas desplazables y los colores de los círculos.
+
 ## Sin publicar (rama ios) – Mapa propio con MapKit (iPhone)
 - **Mapa dentro de AllThis** con MapKit (gratis en el propio iPhone, sin claves ni servicios de pago), como el mapa de Android:
   - **Gasolineras**: «Lista / Mapa». Pines con el precio y color por tercios como la lista (verde barata, amarillo media, rojo cara) y tu posición.

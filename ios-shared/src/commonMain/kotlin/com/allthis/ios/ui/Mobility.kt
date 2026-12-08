@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -67,6 +68,9 @@ fun FuelScreen(onBack: () -> Unit) {
     var sort by remember { mutableStateOf(Fuel.Sort.PRICE) }
     var locMsg by remember { mutableStateOf<String?>(null) }
     var showMap by remember { mutableStateOf(false) }
+    /** Si la búsqueda es alrededor de un punto elegido en el mapa (y no de dónde estás). */
+    var picked by remember { mutableStateOf(false) }
+    fun pickAt(p: LatLon) = Snapshot.withMutableSnapshot { center = p; picked = true; text = ""; locMsg = null }
     fun download() {
         status = "Descargando precios oficiales del Ministerio…"
         Net.get(Fuel.URL) { t1 ->
@@ -86,16 +90,24 @@ fun FuelScreen(onBack: () -> Unit) {
             item { ChoiceChips(FuelProduct.entries.toList(), product, { it.label }, { product = it }) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PrimaryButton(if (center == null) "Cerca de mí" else "Actualizar ubicación", {
+                    PrimaryButton(if (center == null || picked) "Cerca de mí" else "Actualizar ubicación", {
                         locMsg = "Buscando dónde estás…"
-                        Location.current { p, err -> if (p != null) { center = p; MobilityCache.here = p; locMsg = null; text = "" } else locMsg = err }
+                        Location.current { p, err -> Snapshot.withMutableSnapshot { if (p != null) { center = p; picked = false; MobilityCache.here = p; locMsg = null; text = "" } else locMsg = err } }
                     }, Modifier.weight(1f).testTag("cerca"), icon = AllThisIcons.Refresh)
                 }
             }
-            locMsg?.let { item { Text(it, color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall) } }
+            // Fila fija: lo que cambia al pulsar se recompone dentro, sin rehacer la lista.
+            item(key = "estado-origen") {
+                Column {
+                    locMsg?.let { Text(it, color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall) }
+                    val c = center
+                    if (picked && text.isBlank() && c != null) OriginText(c)
+                }
+            }
             item { AllThisTextField(text, { text = it }, "O busca municipio, código postal o marca", Modifier.fillMaxWidth().testTag("buscar-gasolinera"), leading = AllThisIcons.Search) }
             if (center != null && text.isBlank()) item { ChoiceChips(listOf(5, 10, 25, 50), radius, { "$it km" }, { radius = it }) }
             item { ChoiceChips(Fuel.Sort.entries.toList(), sort, { it.label }, { sort = it }) }
+            if (snap != null) item { ChoiceChips(listOf(false, true), showMap, { if (it) "Mapa" else "Lista" }, { showMap = it }, Modifier.testTag("lista-o-mapa")) }
             val s = snap
             if (s == null) {
                 item {
@@ -108,19 +120,22 @@ fun FuelScreen(onBack: () -> Unit) {
                 val results = if (center == null && text.isBlank()) emptyList()
                     else Fuel.search(s.stations, product, center, radius.toDouble(), text, sort, Format.nowLocal())
                 item { Text("Precios del ${s.date.ifBlank { "Ministerio" }} · ${s.stations.size} gasolineras en España", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
-                if (center == null && text.isBlank()) item { EmptyState(AllThisIcons.Car, "¿Dónde buscamos?", "Pulsa «Cerca de mí» o escribe un municipio o código postal.") }
-                else if (results.isEmpty()) item { EmptyState(AllThisIcons.Car, "Sin resultados", "Prueba con otro producto, más radio u otra búsqueda.") }
-                else {
+                val searching = center != null || text.isNotBlank()
+                if (showMap) item(key = "mapa-gasolineras") {
+                    val origin = if (picked && text.isBlank()) center else null
+                    MapPanel(MapPins.withOrigin(MapPins.fuel(results), origin, radius), { p -> Geo.mapsUrl(p.position, p.title) }, Modifier.fillMaxWidth(),
+                        me = if (origin == null) center else null, onPick = ::pickAt, fallback = MapPins.spain,
+                        hint = if (results.isEmpty()) "Mantén pulsado el mapa para buscar gasolineras alrededor de ese punto."
+                            else "Verde: las más baratas · amarillo: precio medio · rojo: las más caras. Toca un pin para ver la gasolinera o mantén pulsado el mapa para buscar en otro punto.")
+                }
+                if (!searching && !showMap) item { EmptyState(AllThisIcons.Car, "¿Dónde buscamos?", "Pulsa «Cerca de mí», escribe un municipio o código postal, o elige un punto en el mapa.") }
+                else if (searching && results.isEmpty()) item { EmptyState(AllThisIcons.Car, "Sin resultados", "Prueba con otro producto, más radio u otra búsqueda.") }
+                else if (searching) {
                     val prices = results.map { it.price }
                     item {
                         AllThisCard(Modifier.fillMaxWidth().testTag("resumen-precios")) {
                             Text("Más barata ${Fuel.price(prices.min())} · media ${Fuel.price(prices.average().toLong())} · más cara ${Fuel.price(prices.max())}", color = AllThisColors.Ink)
                         }
-                    }
-                    item { ChoiceChips(listOf(false, true), showMap, { if (it) "Mapa" else "Lista" }, { showMap = it }, Modifier.testTag("lista-o-mapa")) }
-                    if (showMap) item {
-                        MapPanel(MapPins.fuel(results), { p -> Geo.mapsUrl(p.position, p.title) }, Modifier.fillMaxWidth(), me = center,
-                            hint = "Verde: las más baratas · amarillo: precio medio · rojo: las más caras. Toca un pin para ver la gasolinera.")
                     }
                     if (!showMap) items(results, key = { it.station.id }) { r ->
                         val lvl = Fuel.level(prices, r.price)
@@ -143,6 +158,12 @@ fun FuelScreen(onBack: () -> Unit) {
     }
 }
 
+/** Aviso de que la búsqueda es alrededor del punto elegido en el mapa. */
+@Composable
+private fun OriginText(c: LatLon) =
+    Text("Buscando alrededor del punto elegido en el mapa (${com.allthis.ios.data.Places.coords(c)}).", color = AllThisColors.InkSoft,
+        style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("origen-mapa"))
+
 @Composable
 fun ChargersScreen(onBack: () -> Unit) {
     var center by remember { mutableStateOf(MobilityCache.here) }
@@ -150,6 +171,9 @@ fun ChargersScreen(onBack: () -> Unit) {
     var list by remember { mutableStateOf<List<Charger>?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var fastOnly by remember { mutableStateOf(false) }
+    var showMap by remember { mutableStateOf(false) }
+    /** Si la búsqueda es alrededor de un punto elegido en el mapa (y no de dónde estás). */
+    var picked by remember { mutableStateOf(false) }
     LaunchedEffect(center, radius) {
         val c = center ?: return@LaunchedEffect
         status = "Buscando puntos de recarga en OpenStreetMap…"
@@ -160,20 +184,31 @@ fun ChargersScreen(onBack: () -> Unit) {
         ScreenTopBar("Recarga eléctrica", onBack, icon = nodeStyle("garage.charge").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
-                PrimaryButton(if (center == null) "Buscar cerca de mí" else "Actualizar ubicación", {
+                PrimaryButton(if (center == null || picked) "Buscar cerca de mí" else "Actualizar ubicación", {
                     status = "Buscando dónde estás…"
-                    Location.current { p, err -> if (p != null) { center = p; MobilityCache.here = p } else status = err }
+                    Location.current { p, err ->
+                        Snapshot.withMutableSnapshot { if (p != null) { if (p == center) status = null; center = p; picked = false; MobilityCache.here = p } else status = err }
+                    }
                 }, Modifier.fillMaxWidth().testTag("cerca"), icon = AllThisIcons.Refresh)
             }
+            item(key = "estado-origen") { val c = center; if (picked && c != null) OriginText(c) }
             item { ChoiceChips(listOf(2, 5, 10, 25), radius, { "$it km" }, { radius = it }) }
             item { ChoiceChips(listOf(false, true), fastOnly, { if (it) "Solo rápidos (50 kW o más)" else "Todos" }, { fastOnly = it }) }
+            item { ChoiceChips(listOf(false, true), showMap, { if (it) "Mapa" else "Lista" }, { showMap = it }, Modifier.testTag("lista-o-mapa")) }
             status?.let { item { AllThisCard(Modifier.fillMaxWidth().testTag("estado-recarga")) { Text(it, color = AllThisColors.Ink) } } }
             val c = center
-            val shown = list.orEmpty().filter { !fastOnly || (it.maxKw ?: 0.0) >= 50 }
-                .sortedBy { if (c != null) Geo.distanceMeters(c, it.position) else 0.0 }
-            if (c == null && status == null) item { EmptyState(AllThisIcons.Car, "Puntos de recarga", "Datos abiertos de OpenStreetMap: potencia, conectores y precio cuando se conocen.") }
+            val shown = Chargers.visible(list.orEmpty(), fastOnly, c)
+            if (showMap) item(key = "mapa-recarga") {
+                val origin = if (picked) c else null
+                MapPanel(MapPins.withOrigin(MapPins.chargers(shown, c), origin, radius), { p -> Geo.mapsUrl(p.position, p.title) },
+                    Modifier.fillMaxWidth().testTag("mapa-recarga"), me = if (origin == null) c else null,
+                    onPick = { p -> Snapshot.withMutableSnapshot { center = p; picked = true } }, fallback = MapPins.spain,
+                    hint = if (shown.isEmpty()) "Mantén pulsado el mapa para buscar puntos de recarga alrededor de ese punto."
+                        else "Morado: rápidos (50 kW o más) · turquesa: el resto. Toca un pin para ver el punto o mantén pulsado el mapa para buscar en otro sitio.")
+            }
+            if (c == null && status == null && !showMap) item { EmptyState(AllThisIcons.Car, "Puntos de recarga", "Datos abiertos de OpenStreetMap: potencia, conectores y precio cuando se conocen. Busca cerca de ti o elige un punto en el mapa.") }
             if (list != null && shown.isEmpty() && status == null) item { EmptyState(AllThisIcons.Car, "No hay puntos", "Amplía el radio o quita el filtro de rápidos.") }
-            items(shown, key = { it.id }) { p ->
+            if (!showMap) items(shown, key = { it.id }) { p ->
                 AllThisCard(Modifier.fillMaxWidth().testTag("punto-recarga"), onClick = { Links.open(Geo.mapsUrl(p.position, p.title)) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {

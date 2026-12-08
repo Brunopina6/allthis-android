@@ -18,16 +18,23 @@ import com.allthis.ios.data.MapPin
 internal object MapDesktop {
     /** Último encuadre pedido, para comprobarlo en las pruebas. */
     var lastFrame: MapFrame? = null
+    /** Últimos pines dibujados (con sus círculos), para comprobarlos en las pruebas. */
+    var lastPins: List<MapPin> = emptyList()
+    /** Punto que «elige» el botón `mapa-elegir` (simula mantener pulsado el mapa). */
+    var pickPoint: LatLon = LatLon(42.8467, -2.6716)
 }
 
 @Composable
-actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, onPinTap: (String) -> Unit, modifier: Modifier, me: LatLon?) {
+actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, onPinTap: (String) -> Unit, modifier: Modifier, me: LatLon?, onPick: ((LatLon) -> Unit)?) {
     MapDesktop.lastFrame = frame
+    MapDesktop.lastPins = pins
     Column(Modifier.testTag("mapa")) {
         Text("Mapa (${pins.size} puntos)", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
         pins.forEach { p ->
             val text = listOf(p.title, p.label).filter { it.isNotBlank() }.joinToString(" · ") + if (p.id == selected) " (elegido)" else ""
             Text(text, color = AllThisColors.Ink, modifier = Modifier.testTag("pin-${p.id}").clickable { onPinTap(p.id) }.padding(vertical = 4.dp))
         }
+        if (onPick != null) Text("Elegir punto en el mapa", color = AllThisColors.Ink,
+            modifier = Modifier.testTag("mapa-elegir").clickable { onPick(MapDesktop.pickPoint) }.padding(vertical = 4.dp))
     }
 }
