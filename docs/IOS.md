@@ -71,7 +71,23 @@ Secciones de Registros:
 - Se guardan en un JSON dentro de la carpeta de la app, con escritura atómica y protección `NSFileProtectionComplete`: iOS cifra el archivo mientras el iPhone está bloqueado.
 - Las notas de voz, los escaneos y los PDF van en la carpeta `Documentos/` de la app. La copia de seguridad JSON no los incluye; se comparten uno a uno.
 - Si el archivo no se puede leer, la app guarda una copia `allthis.json.ilegible-…` y avisa, y no escribe nada encima. No se borra nada.
-- La ubicación solo se pide al pulsar «Cerca de mí», «Aparcar aquí» o «Añadir el sitio donde estoy». No se guarda ningún recorrido.
+- La ubicación solo se pide al pulsar «Cerca de mí», «Aparcar aquí» o «Añadir el sitio donde estoy», o al abrir el enlace `allthis://aparcar` (atajo «al desconectar el coche»). No se guarda ningún recorrido.
+
+## Atajo: guardar dónde aparcas al bajar del coche
+
+iOS no deja a ninguna app detectar en segundo plano que se desconecta el Bluetooth del coche (Android sí). Lo hace la app **Atajos** con una automatización que abre el enlace `allthis://aparcar`:
+
+1. Atajos › pestaña **Automatización** › **+** › **CarPlay** › **Se desconecta**. Si el coche no tiene CarPlay: **Bluetooth**, elige el del coche y **Se desconecta**.
+2. Marca **Ejecutar inmediatamente** (si no, iOS pregunta cada vez).
+3. Añade la acción **Abrir URLs** con `allthis://aparcar`. Opcional: una nota, `allthis://aparcar?nota=Planta%20-2`.
+
+Qué hace AllThis al recibirlo (`IncomingLinks` → `Incoming.Park`, pantalla en `ui/Inbox.kt`):
+- Pide la ubicación una vez (la primera vez iOS pide permiso).
+- **Si hay ubicación**, guarda el aparcamiento y lo enseña: «Aparcamiento guardado», con la hora y las coordenadas, «Ver aparcamiento» y **«Deshacer»**. El aparcamiento anterior sin recoger pasa a «Recogido»; no se borra.
+- **Si no hay ubicación** (sin permiso, sin señal…), **no guarda nada** y lo dice con el motivo y «Reintentar».
+- Volver a esa pantalla no lo guarda otra vez.
+
+Dentro de LiveContainer, `allthis://` no llega a la app: usa `livecontainer://open-url?url=` con el enlace en Base64, como se explica en *Atajos de Apple* dentro de la app, y ten AllThis abierta en LiveContainer.
 
 ## Instalarla en el iPhone desde Windows
 

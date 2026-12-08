@@ -36,7 +36,7 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
-| files.documents | Importar, categorías, caducidades, OCR, bóveda cifrada | Hecho | `ui/Documents.kt`, `data/Vault.kt` (AES-256-GCM, clave en el Llavero); `DocsVaultTest` | Probar el Llavero dentro de LiveContainer. Sacar archivos de la bóveda |
+| files.documents | Importar, categorías, caducidades, OCR, bóveda cifrada | Hecho | `ui/Documents.kt`, `data/Vault.kt` (AES-256-GCM, clave en el Llavero); `DocsVaultTest`, `GarajeViajesTest` (sacar de la bóveda a Documentos, con confirmación y comprobando la huella antes de borrar) | Probar el Llavero dentro de LiveContainer |
 | files.scanner | Escáner de documentos | Hecho con VisionKit | `MediaTest` | — |
 | Búsqueda universal | Sin tildes, meses, fechas, aproximada, OCR | Hecho, excluye la bóveda | `ui/Search.kt`; `DocsVaultTest` | — |
 
@@ -54,10 +54,10 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
-| garage.vehicles | Ficha, ITV, seguro, avisos por etapas, mantenimiento, consumo | Hecho | `data/Garage.kt`, `ui/Garage.kt` | Gráficos de consumo |
+| garage.vehicles | Ficha, ITV, seguro, avisos por etapas, mantenimiento, consumo | Hecho | `data/Garage.kt`, `ui/Garage.kt`, `ui/GarageCharts.kt` (gráficas de L/100 km y gasto mensual con Canvas); `GarajeViajesTest` | — |
 | garage.fuel, garage.charge, garage.calculator | Precios oficiales, OSM, trayecto | Hecho (0.5) | `MobilityTest` | Mapa propio con MapKit (hoy se abre Mapas) |
-| garage.parking | Guardar al desconectar el Bluetooth del coche | **Límite iOS**: ninguna app puede detectar en segundo plano que se desconecta el Bluetooth del coche | «Aparcar aquí» y «Cómo volver» (hecho) | Automatización de Atajos «al desconectar CarPlay o Bluetooth» → enlace `allthis://aparcar` |
-| garage.trips | Inicio y fin por Bluetooth, trayectos a mano, resumen, CSV | Parcial: trayectos a mano con registros | `RecordSpecs` | Resumen por mes y CSV como en Android |
+| garage.parking | Guardar al desconectar el Bluetooth del coche | **Límite iOS**: ninguna app puede detectar en segundo plano que se desconecta el Bluetooth del coche | «Aparcar aquí» y «Cómo volver» (hecho). Hecho: enlace `allthis://aparcar` para la automatización de Atajos «al desconectar CarPlay o Bluetooth» (guarda solo si hay ubicación, enseña la confirmación con «Deshacer»); `GarajeViajesTest` | Probar la automatización en el iPhone real (y dentro de LiveContainer) |
+| garage.trips | Inicio y fin por Bluetooth, trayectos a mano, resumen, CSV | Parcial: trayectos a mano; resumen del mes (laborales y personales, coste por km, por vehículo) y CSV hechos | `data/Trips.kt`, `ui/GarageCharts.kt`; `GarajeViajesTest` | **Límite iOS**: inicio y fin automáticos por Bluetooth |
 
 ## Hogar, compras, familia, salud y viajes
 

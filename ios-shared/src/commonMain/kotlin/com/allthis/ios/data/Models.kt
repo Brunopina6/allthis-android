@@ -155,6 +155,9 @@ data class AppData(
     val appleCalendarOn: Boolean = false,
     /** Citas de AllThis añadidas al Calendario de Apple: id de la cita → identificador del evento en el iPhone. */
     val appleLinks: Map<String, String> = emptyMap(),
+    // ── Garaje: trayectos ──
+    /** Precio por km de los trayectos, en milésimas de euro (260 = 0,26 €/km); null = no calcular costes. */
+    val drivePriceMilli: Long? = null,
 )
 
 @kotlinx.serialization.Serializable

@@ -104,6 +104,7 @@ fun GarageScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     SubtleButton("Aparcamiento ›", { go(Screen.Records("garage.parking")) })
                     SubtleButton("Trayectos ›", { go(Screen.Records("garage.trips")) })
+                    SubtleButton("Resumen de trayectos ›", { go(Screen.GarageTrips) }, Modifier.testTag("resumen-trayectos-ir"))
                     SubtleButton("Gasolineras ›", { go(Screen.Fuel) })
                 }
             }
@@ -264,6 +265,7 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
             Text("Total: ${Format.money(stats.totalCents)} en ${numText(kotlin.math.round(stats.totalLitres * 10) / 10)} L", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             stats.spans.takeLast(3).reversed().forEach { s -> Text("${GarageCalc.fmtKm(s.km)} km · ${x10(s.per100x10)} L/100 km", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
         }
+        FuelCharts(v, data)
         AllThisCard(Modifier.fillMaxWidth()) {
             Text(if (editing != null) "Editar repostaje" else "Añadir repostaje", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
             DateField("Día", day, { day = it })

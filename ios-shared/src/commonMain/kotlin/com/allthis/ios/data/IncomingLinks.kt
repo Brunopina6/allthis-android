@@ -3,12 +3,21 @@ package com.allthis.ios.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
-/** Lo que llega desde fuera por un enlace `allthis://` (Atajos de Apple, otra app, Safari…). Nada se guarda sin que la persona lo confirme. */
+/**
+ * Lo que llega desde fuera por un enlace `allthis://` (Atajos de Apple, otra app, Safari…). Nada se guarda sin que la persona lo
+ * confirme, salvo el aparcamiento ([Park]), pensado para una automatización: se guarda solo si hay ubicación y siempre se enseña, con «Deshacer».
+ */
 sealed interface Incoming {
     /** `allthis://capturar?texto=…` → a la bandeja «Vaciar mi mente» (o a tarea, nota, cita o enlace). */
     data class Capture(val text: String) : Incoming
     /** `allthis://gasto?importe=12,50&comercio=…` → gasto rápido. [cents] es null si el importe no se entiende (se escribe a mano). */
     data class Expense(val cents: Long?, val merchant: String, val note: String = "", val date: String? = null, val rawAmount: String = "") : Incoming
+    /**
+     * `allthis://aparcar[?nota=…]` → guardar dónde está aparcado el coche (p. ej. desde una automatización de Atajos al desconectar
+     * CarPlay o el Bluetooth del coche). Se guarda solo si hay ubicación y se enseña siempre lo que ha pasado. [receivedAt]: cuándo
+     * llegó (distingue dos enlaces iguales; lo pone [IncomingLinks.handle]).
+     */
+    data class Park(val note: String = "", val receivedAt: Long = 0) : Incoming
     /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
     data class Invalid(val reason: String) : Incoming
 }
@@ -24,6 +33,7 @@ object IncomingLinks {
     internal const val MAX_TEXT = 4_000
     internal const val MAX_MERCHANT = 80
     internal const val MAX_NOTE = 500
+    internal const val MAX_PARK_NOTE = 120
     /** Importe más alto que se acepta por un enlace (100.000 €). */
     internal const val MAX_CENTS = 10_000_000L
 
@@ -33,7 +43,7 @@ object IncomingLinks {
     /** Lo llama Swift con la URL recibida. Devuelve false si no es un enlace de AllThis (se ignora). */
     fun handle(url: String): Boolean {
         val r = parse(url) ?: return false
-        _pending.value = r
+        _pending.value = if (r is Incoming.Park) r.copy(receivedAt = Store.now()) else r
         return true
     }
 
@@ -62,7 +72,9 @@ object IncomingLinks {
                 val date = get("fecha", "date")?.let { BankCsv.date(it.take(30)) }
                 Incoming.Expense(amount(raw), merchant, note, date, clean(raw, 40, multiline = false))
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar o allthis://gasto.")
+            "aparcar", "aparcamiento", "parking", "park" ->
+                Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto o allthis://aparcar.")
         }
     }
 

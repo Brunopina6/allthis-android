@@ -1,5 +1,13 @@
 # Changelog
 
+## Sin publicar (rama ios) – App de iPhone, después de la 0.7
+- **Garaje — trayectos**: resumen del mes (km laborales y personales, coste con el precio por km que elijas, por vehículo con el combustible aproximado según su consumo) y CSV del mes para compartir (sin fórmulas ni separadores colados).
+- **Garaje — gráficas** en Repostajes: consumo (L/100 km) por tramo entre llenos y gasto en combustible de los últimos 12 meses, dibujadas con Canvas.
+- **`allthis://aparcar`** para la automatización de Atajos «al desconectar CarPlay o Bluetooth»: guarda el aparcamiento solo si hay ubicación, enseña siempre lo que ha hecho (con «Deshacer») y el anterior pasa a «Recogido». Pasos en docs/IOS.md y en la pantalla de Atajos.
+- **Bóveda → Documentos**: sacar un archivo o una nota (como .txt) descifrado, con confirmación. Solo se borra de la bóveda después de escribirlo en Documentos y comprobar su huella SHA-256.
+- Campo nuevo en los datos: `drivePriceMilli` (con valor por defecto).
+- 289 pruebas en Windows (15 nuevas en `GarajeViajesTest`). `MobilityTest` busca los radios antes de pulsarlos (fallaba a veces con la suite completa); `DeviceToolsTest.flujoDePantalla` sigue fallando alguna vez por tiempo.
+
 ## Sin publicar (rama ios) – App de iPhone 0.7
 - **Agenda completa**:
   - Tareas con hora, prioridad, notas, repetición e insistencia.

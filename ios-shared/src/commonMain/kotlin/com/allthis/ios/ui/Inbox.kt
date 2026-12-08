@@ -13,6 +13,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,7 +49,11 @@ import com.allthis.ios.data.Rec
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.StoredFile
 import com.allthis.ios.data.Time
+import com.allthis.ios.data.Location
 import com.allthis.ios.data.addQuickExpense
+import com.allthis.ios.data.parkAt
+import com.allthis.ios.data.undoPark
+import kotlinx.coroutines.flow.MutableStateFlow
 import com.allthis.ios.data.captureInbox
 import com.allthis.ios.data.inboxSuggestion
 import com.allthis.ios.data.inboxTo
@@ -135,11 +141,86 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
     when (item) {
         is Incoming.Capture -> IncomingCapture(item, store, onBack)
         is Incoming.Expense -> QuickExpenseScreen(item, data, store, onBack)
+        is Incoming.Park -> IncomingPark(item, store, go, onBack)
         is Incoming.Invalid -> Column(Modifier.fillMaxSize()) {
             ScreenTopBar("Enlace de AllThis", onBack)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AllThisCard(Modifier.fillMaxWidth().testTag("enlace-no-valido")) { Text(item.reason, color = AllThisColors.Ink) }
                 SubtleButton("Cómo crear el atajo ›", { go(Screen.Shortcuts) })
+            }
+        }
+    }
+}
+
+/** Lo que ya se hizo con cada enlace `allthis://aparcar` (por si se vuelve a esta pantalla: no se guarda dos veces). */
+internal object ParkLinks {
+    sealed interface State {
+        data object Locating : State
+        data class Saved(val id: String, val previous: List<String>, val title: String, val lat: Double, val lon: Double) : State
+        data class NoLocation(val reason: String) : State
+        data object Undone : State
+    }
+    /** Estado de cada enlace recibido (se lee con collectAsState; la ubicación llega en el hilo principal). */
+    val states = MutableStateFlow<Map<Incoming.Park, State>>(emptyMap())
+    private fun put(item: Incoming.Park, s: State) { states.value = (if (states.value.size > 20) emptyMap() else states.value) + (item to s) }
+
+    /** Pide la ubicación (una sola vez a la vez por enlace) y guarda el aparcamiento solo si la hay. */
+    fun locate(item: Incoming.Park, store: Store) {
+        if (states.value[item] == State.Locating) return
+        put(item, State.Locating)
+        Location.current { p, err ->
+            put(item, if (p == null) State.NoLocation(err ?: "No se pudo leer la ubicación.") else {
+                val (id, previous) = store.parkAt(p.lat, p.lon, item.note, source = "atajo")
+                State.Saved(id, previous, store.data.value.records.firstOrNull { it.id == id }?.title ?: "Aparcado", p.lat, p.lon)
+            })
+        }
+    }
+
+    fun undo(item: Incoming.Park, store: Store) {
+        val s = states.value[item] as? State.Saved ?: return
+        store.undoPark(s.id, s.previous)
+        put(item, State.Undone)
+    }
+
+    fun clear() { states.value = emptyMap() }
+}
+
+/**
+ * `allthis://aparcar`: pide la ubicación y, solo si la hay, guarda el aparcamiento. Siempre enseña lo que ha pasado: guardado (con
+ * «Deshacer») o «no se ha guardado nada» con el motivo y «Reintentar». Volver a esta pantalla no lo guarda otra vez.
+ */
+@Composable
+private fun IncomingPark(item: Incoming.Park, store: Store, go: (Screen) -> Unit, onBack: () -> Unit) {
+    val all by ParkLinks.states.collectAsState()
+    val state = all[item] ?: ParkLinks.State.Locating
+    LaunchedEffect(item) { if (ParkLinks.states.value[item] == null) ParkLinks.locate(item, store) }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Aparcar", onBack, icon = AllThisIcons.Car)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            when (val s = state) {
+                ParkLinks.State.Locating -> AllThisCard(Modifier.fillMaxWidth().testTag("aparcar-buscando")) { Text("Buscando dónde estás…", color = AllThisColors.Ink) }
+                is ParkLinks.State.Saved -> {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("aparcar-guardado")) {
+                        Text("Aparcamiento guardado", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                        Text("${s.title} · ${s.lat.toString().take(9)}, ${s.lon.toString().take(9)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        if (item.note.isNotBlank()) Text(item.note, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        if (s.previous.isNotEmpty()) Hint("El aparcamiento anterior ha pasado a «Recogido» (no se ha borrado).")
+                    }
+                    PrimaryButton("Ver aparcamiento", { go(Screen.Records("garage.parking")) }, Modifier.fillMaxWidth().testTag("aparcar-ver"))
+                    SubtleButton("Deshacer", { ParkLinks.undo(item, store) }, Modifier.testTag("aparcar-deshacer"))
+                }
+                is ParkLinks.State.NoLocation -> {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("aparcar-sin-ubicacion")) {
+                        Text("No se ha guardado nada", fontWeight = FontWeight.SemiBold, color = AllThisColors.Danger)
+                        Text(s.reason, color = AllThisColors.Ink)
+                    }
+                    PrimaryButton("Reintentar", { ParkLinks.locate(item, store) }, Modifier.fillMaxWidth().testTag("aparcar-reintentar"))
+                    SubtleButton("Volver", onBack)
+                }
+                ParkLinks.State.Undone -> {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("aparcar-deshecho")) { Text("Deshecho: no se ha guardado este aparcamiento.", color = AllThisColors.Ink) }
+                    SubtleButton("Volver", onBack)
+                }
             }
         }
     }
@@ -211,6 +292,7 @@ fun ShortcutsScreen(onBack: () -> Unit) {
     var copied by remember { mutableStateOf<String?>(null) }
     val capture = "allthis://capturar?texto=Llamar%20al%20dentista"
     val expense = "allthis://gasto?importe=12,50&comercio=Panader%C3%ADa"
+    val park = "allthis://aparcar"
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Atajos de Apple", onBack, icon = AllThisIcons.Link)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -235,6 +317,17 @@ fun ShortcutsScreen(onBack: () -> Unit) {
                 ))
                 Hint("Ojo: solo funciona con los pagos con Apple Pay de las tarjetas que elijas. No detecta los pagos con la tarjeta física, las domiciliaciones ni las transferencias.")
                 Example(expense) { Clipboard.copy(it); copied = "Copiado: $it" }
+            }
+            AllThisCard(Modifier.fillMaxWidth().testTag("atajo-aparcar")) {
+                Text("Guardar dónde aparcas al bajar del coche", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                Steps(listOf(
+                    "En Atajos, pestaña «Automatización» › «+» › «CarPlay» y elige «Se desconecta». Si tu coche no tiene CarPlay, elige «Bluetooth», escoge el del coche y «Se desconecta».",
+                    "Marca «Ejecutar inmediatamente» (si no, iOS pregunta cada vez).",
+                    "Añade la acción «Abrir URLs» con: allthis://aparcar",
+                    "Al desconectar el coche se abre AllThis, lee la ubicación y guarda el aparcamiento. Siempre enseña lo que ha hecho, con «Deshacer». Si no hay ubicación, no guarda nada y lo dice.",
+                ))
+                Hint("La primera vez iOS pedirá permiso de ubicación. Puedes añadir una nota: allthis://aparcar?nota=Planta%20-2. El aparcamiento anterior pasa a «Recogido» (no se borra).")
+                Example(park) { Clipboard.copy(it); copied = "Copiado: $it" }
             }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-livecontainer")) {
                 Text("Si AllThis está dentro de LiveContainer", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)

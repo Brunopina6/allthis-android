@@ -1,5 +1,7 @@
 package com.allthis.ios.data
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.Serializable
@@ -189,6 +191,44 @@ object Vault {
         store.data.value.vault.firstOrNull { it.id == id }?.let { rename(store, it, doc.title) }
         store.deleteDoc(doc.id)
         return null
+    }
+
+    /** Resultado de sacar un elemento a Documentos: [docId] del documento (null si no se pudo; entonces sigue en la bóveda). */
+    data class OutResult(val docId: String?, val message: String)
+
+    /**
+     * Saca un elemento de la bóveda a Documentos, descifrado (las notas, como archivo .txt). El contenido nunca se pierde: primero
+     * se escribe en Documentos, se vuelve a leer y se compara su huella SHA-256, y solo entonces se borra de la bóveda. Si algo
+     * falla, el elemento se queda en la bóveda tal cual. Si en Documentos ya había un archivo idéntico (misma huella), se usa ese.
+     */
+    suspend fun toDocuments(store: Store, itemId: String): OutResult {
+        if (key == null) return OutResult(null, "Abre primero la bóveda.")
+        val item = store.data.value.vault.firstOrNull { it.id == itemId } ?: return OutResult(null, "Ese elemento ya no está en la bóveda.")
+        val m = meta(item) ?: return OutResult(null, "Este elemento no se puede abrir con la clave actual. Sigue en la bóveda.")
+        val isNote = m.kind == VaultMeta.NOTE
+        val bytes = if (isNote) m.body.ifBlank { m.title }.encodeToByteArray()
+        else withContext(Dispatchers.Default) { fileBytes(item) } ?: return OutResult(null, "El archivo falta o se ha modificado: no se puede descifrar. Sigue en la bóveda.")
+        val name = if (isNote) m.title.ifBlank { "Nota" } + ".txt" else m.fileName.ifBlank { m.title }
+        val expected = withContext(Dispatchers.Default) { Docs.sha256(bytes) }
+        val (doc, added) = when (val r = Docs.import(store, bytes, name, DocSource.APP)) {
+            is Docs.Imported.Added -> r.doc to true
+            is Docs.Imported.Duplicate -> r.existing to false
+            is Docs.Imported.Failed -> return OutResult(null, r.reason + " Sigue en la bóveda.")
+        }
+        // Comprobar que lo que hay en Documentos se lee y es idéntico antes de quitarlo de la bóveda.
+        val written = withContext(Dispatchers.Default) { FileIo.readBytes(doc.path)?.let(Docs::sha256) }
+        if (written != expected) {
+            if (added) store.deleteDoc(doc.id)
+            return OutResult(null, "No se pudo comprobar la copia en Documentos. Sigue en la bóveda; no se ha borrado nada.")
+        }
+        if (added) {
+            store.saveDoc(doc.copy(title = m.title.ifBlank { doc.title }))
+            if (isNote) store.setDocOcr(doc.id, m.body, if (m.body.isBlank()) OcrState.EMPTY else OcrState.DONE)
+        }
+        delete(store, item.id)
+        return OutResult(doc.id,
+            if (added) "«${m.title}» está ahora en Documentos, sin cifrar. Se ha quitado de la bóveda."
+            else "Ya estaba en Documentos como «${doc.title}» (archivo idéntico). Se ha quitado de la bóveda.")
     }
 
     // ── Copia de la bóveda con contraseña ──

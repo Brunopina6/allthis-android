@@ -22,8 +22,8 @@ data class Maintenance(
     val history: List<RecEntry> = emptyList(),
 )
 
-/** Tramo entre dos llenados completos: consumo real. */
-data class FuelSpan(val fromKm: Double, val toKm: Double, val litres: Double, val cents: Long) {
+/** Tramo entre dos llenados completos: consumo real. [date]: día del lleno que cierra el tramo. */
+data class FuelSpan(val fromKm: Double, val toKm: Double, val litres: Double, val cents: Long, val date: String? = null) {
     val km: Double get() = toKm - fromKm
     /** Litros a los 100 km (×10, entero, para no arrastrar decimales binarios: 65 = 6,5). */
     val per100x10: Long get() = if (km > 0) kotlin.math.round(litres * 1000 / km).toLong() else 0
@@ -67,11 +67,23 @@ object GarageCalc {
             if (from == null) { if (full(r)) from = r; continue }
             litres += r.number!!; cents += r.amountCents ?: 0
             if (full(r)) {
-                if (r.target!! > from.target!!) spans += FuelSpan(from.target!!, r.target!!, litres, cents)
+                if (r.target!! > from.target!!) spans += FuelSpan(from.target!!, r.target!!, litres, cents, r.date)
                 from = r; litres = 0.0; cents = 0
             }
         }
         return FuelStats(spans, refuels.sumOf { it.amountCents ?: 0 }, refuels.sumOf { it.number ?: 0.0 })
+    }
+
+    /** Gráfica de consumo: un punto por tramo entre llenos (día del lleno final y L/100 km ×10). */
+    fun consumptionPoints(refuels: List<Rec>): List<Pair<String, Long>> = fuel(refuels).spans.map { (it.date ?: "") to it.per100x10 }
+
+    /** Gráfica de gasto: céntimos de combustible de cada uno de los [months] meses que acaban en el de [last] («AAAA-MM» → céntimos). */
+    fun monthlySpend(refuels: List<Rec>, last: LocalDate, months: Int = 12): List<Pair<String, Long>> {
+        val first = LocalDate(last.year, last.month, 1)
+        return (months - 1 downTo 0).map { back ->
+            val key = first.plus(-back, DateTimeUnit.MONTH).toString().take(7)
+            key to refuels.filter { it.date?.startsWith("$key-") == true }.sumOf { it.amountCents ?: 0 }
+        }
     }
 
     fun nextDate(m: Maintenance): String? = m.everyMonths?.let { n -> Days.parse(m.lastDate)?.plus(n, DateTimeUnit.MONTH)?.toString() }
