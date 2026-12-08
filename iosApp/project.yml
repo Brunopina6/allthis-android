@@ -26,6 +26,12 @@ targets:
         NSMicrophoneUsageDescription: "AllThis usa el micrófono solo mientras grabas una nota de voz."
         NSSpeechRecognitionUsageDescription: "AllThis transcribe tus notas de voz cuando tú lo pides; si el iPhone lo permite, sin enviar el audio a ningún sitio."
         NSPhotoLibraryUsageDescription: "AllThis abre la foto que eliges para leer un código QR o quitarle la ubicación."
+        NSCalendarsFullAccessUsageDescription: "AllThis lee los calendarios del iPhone solo si activas «Ver aquí los eventos del iPhone», para enseñarlos en su calendario, y añade una cita al Calendario de Apple cuando tú lo pides. No copia ni cambia tus eventos."
+        NSCalendarsWriteOnlyAccessUsageDescription: "AllThis añade al Calendario de Apple la cita que tú eliges."
+        NSCalendarsUsageDescription: "AllThis lee los calendarios del iPhone solo si activas «Ver aquí los eventos del iPhone» y añade una cita al Calendario de Apple cuando tú lo pides."
+        CFBundleURLTypes:
+          - CFBundleURLName: com.allthis.ios.enlaces
+            CFBundleURLSchemes: [allthis]
         NSFaceIDUsageDescription: "AllThis usa Face ID para bloquear tus datos si tú lo activas en Ajustes."
         NSLocalNetworkUsageDescription: "AllThis busca y comprueba equipos de tu red local (impresoras, altavoces, tu router o tu propio servidor) solo cuando tú lo pides en CyberLab o en el asistente."
         NSBonjourServices: ["_http._tcp", "_https._tcp", "_airplay._tcp", "_raop._tcp", "_googlecast._tcp", "_ipp._tcp", "_ipps._tcp", "_printer._tcp", "_pdl-datastream._tcp", "_scanner._tcp", "_smb._tcp", "_afpovertcp._tcp", "_ssh._tcp", "_sftp-ssh._tcp", "_rfb._tcp", "_hap._tcp", "_homekit._tcp", "_companion-link._tcp", "_spotify-connect._tcp", "_daap._tcp"]
@@ -41,7 +47,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../ios-shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
-        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared", "-framework", "AVFoundation", "-framework", "AVFAudio", "-framework", "CoreLocation", "-framework", "Speech", "-framework", "VisionKit", "-framework", "PDFKit", "-framework", "PhotosUI", "-framework", "CoreImage", "-framework", "UserNotifications", "-framework", "UniformTypeIdentifiers", "-framework", "LocalAuthentication", "-framework", "NaturalLanguage", "-framework", "Security", "-framework", "CFNetwork", "-framework", "Vision", "-weak_framework", "Translation"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared", "-framework", "AVFoundation", "-framework", "AVFAudio", "-framework", "CoreLocation", "-framework", "Speech", "-framework", "VisionKit", "-framework", "PDFKit", "-framework", "PhotosUI", "-framework", "CoreImage", "-framework", "UserNotifications", "-framework", "UniformTypeIdentifiers", "-framework", "LocalAuthentication", "-framework", "NaturalLanguage", "-framework", "Security", "-framework", "CFNetwork", "-framework", "Vision", "-framework", "EventKit", "-weak_framework", "Translation"]
     preBuildScripts:
       - name: Compilar la parte Kotlin
         basedOnDependencyAnalysis: false

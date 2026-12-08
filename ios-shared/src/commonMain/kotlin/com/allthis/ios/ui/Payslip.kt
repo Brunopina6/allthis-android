@@ -1,0 +1,139 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.ParsedPayslip
+import com.allthis.ios.data.PayslipDraft
+import com.allthis.ios.data.PayslipParser
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.savePayslip
+
+private fun moneyText(c: Long?) = c?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
+
+@Composable
+private fun MoneyField(label: String, v: String, tag: String, read: Boolean, set: (String) -> Unit) =
+    AllThisTextField(v, set, label, Modifier.fillMaxWidth().padding(top = 6.dp).testTag(tag), number = true,
+        isError = v.isNotBlank() && Format.parseMoney(v) == null, supporting = if (read && v.isBlank()) "No encontrado" else null)
+
+/** Nómina en PDF o foto → registro de nómina con el archivo enlazado. Lo que no se lee queda vacío (nunca se inventa). */
+@Composable
+fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    var review by remember { mutableStateOf(false) }
+    var docId by remember { mutableStateOf<String?>(null) }
+    var parsed by remember { mutableStateOf<ParsedPayslip?>(null) }
+    var title by remember { mutableStateOf("") }
+    var date by remember { mutableStateOf<String?>(null) }
+    var company by remember { mutableStateOf("") }
+    var nif by remember { mutableStateOf("") }
+    var gross by remember { mutableStateOf("") }
+    var net by remember { mutableStateOf("") }
+    var irpf by remember { mutableStateOf("") }
+    var ss by remember { mutableStateOf("") }
+    var deductions by remember { mutableStateOf("") }
+    var extraPay by remember { mutableStateOf(false) }
+
+    fun start(p: ParsedPayslip?, doc: String?) {
+        parsed = p; docId = doc
+        title = p?.let(PayslipParser::title).orEmpty()
+        date = if (p?.year != null && p.month != null) "${p.year}-${p.month.toString().padStart(2, '0')}-01" else null
+        company = p?.company.orEmpty(); nif = p?.companyNif.orEmpty()
+        gross = moneyText(p?.grossCents); net = moneyText(p?.netCents); irpf = moneyText(p?.irpfCents)
+        ss = moneyText(p?.socialSecurityCents); deductions = moneyText(p?.deductionsCents); extraPay = p?.isExtra == true
+        review = true
+    }
+
+    fun picked(path: String, name: String, source: String) {
+        busy = true; msg = null
+        importAndRead(store, scope, path, name, source) { id, text, problem ->
+            busy = false
+            val already = id?.let { d -> store.data.value.records.firstOrNull { it.kind == "payslip" && it.extra["doc"] == d } }
+            when {
+                id == null -> msg = problem ?: "No se pudo guardar el archivo."
+                already != null -> msg = "Esta nómina ya está guardada como «${already.title}»."
+                else -> {
+                    val p = PayslipParser.parse(text)
+                    start(p, id)
+                    msg = when {
+                        text.isBlank() -> "No se ha podido leer texto${problem?.let { " ($it)" }.orEmpty()}. El archivo está guardado: escribe los datos a mano."
+                        !p.foundAnything -> "No se reconoce la nómina: los campos están vacíos para que los escribas."
+                        else -> "Revisa los datos: los que no se encontraron están vacíos."
+                    }
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(if (review) "Revisar nómina" else "Leer nómina", { if (review) { review = false; msg = null } else onBack() }, icon = AllThisIcons.Payslip)
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (!review) {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Elige el PDF de la nómina o hazle una foto", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    Hint("Se lee en el propio iPhone: periodo, empresa, bruto, neto, IRPF y Seguridad Social. Lo que no aparezca se queda vacío. El archivo se guarda en Documentos (Trabajo) enlazado a la nómina.")
+                    CaptureButtons("nomina", busy, ::picked) { msg = it }
+                    SubtleButton("Escribirla a mano", { start(null, null); msg = null }, Modifier.testTag("nomina-mano"), icon = AllThisIcons.Edit)
+                    if (busy) Text("Leyendo la nómina…", color = AllThisColors.InkSoft)
+                }
+                msg?.let { AllThisCard(Modifier.fillMaxWidth().testTag("nomina-mensaje")) { Text(it, color = AllThisColors.Ink) } }
+                val n = data.records.count { it.kind == "payslip" }
+                if (n > 0) Hint("Tienes $n nómina${if (n == 1) "" else "s"} guardada${if (n == 1) "" else "s"} en Trabajo › Nóminas.")
+            } else {
+                msg?.let { AllThisCard(Modifier.fillMaxWidth().testTag("nomina-mensaje")) { Text(it, color = AllThisColors.Ink) } }
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    AllThisTextField(title, { title = it.take(80) }, "Mes (p. ej. «Julio 2027»)", Modifier.fillMaxWidth().testTag("nomina-titulo"),
+                        isError = title.isBlank(), supporting = if (parsed != null && parsed?.month == null) "No se encontró el periodo: escríbelo." else null)
+                    DateField("Mes de la nómina", date, { date = it }, Modifier.padding(top = 8.dp), allowClear = true)
+                    AllThisTextField(company, { company = it.take(80) }, "Empresa", Modifier.fillMaxWidth().padding(top = 8.dp).testTag("nomina-empresa"))
+                    if (nif.isNotBlank()) Hint("CIF de la empresa: $nif")
+                    SwitchRow("Paga extra", extraPay, { extraPay = it })
+                }
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Importes (€)", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    val read = parsed != null
+                    MoneyField("Bruto (total devengado)", gross, "nomina-bruto", read) { gross = it }
+                    MoneyField("Neto (líquido a percibir)", net, "nomina-neto", read) { net = it }
+                    MoneyField("Retención de IRPF", irpf, "nomina-irpf", read) { irpf = it }
+                    MoneyField("Seguridad Social", ss, "nomina-ss", read) { ss = it }
+                    MoneyField("Total deducciones", deductions, "nomina-deducciones", read) { deductions = it }
+                }
+                val bad = listOf(gross, net, irpf, ss, deductions).any { it.isNotBlank() && Format.parseMoney(it) == null }
+                PrimaryButton("Guardar nómina", {
+                    store.savePayslip(PayslipDraft(title, date, company, nif, Format.parseMoney(gross), Format.parseMoney(net), Format.parseMoney(irpf),
+                        Format.parseMoney(ss), Format.parseMoney(deductions), extraPay, docId))
+                    review = false
+                    msg = "Nómina «${title.trim()}» guardada" + if (docId != null) " con el archivo en Documentos." else "."
+                }, Modifier.fillMaxWidth().testTag("nomina-guardar"), enabled = title.isNotBlank() && !bad)
+            }
+        }
+    }
+}

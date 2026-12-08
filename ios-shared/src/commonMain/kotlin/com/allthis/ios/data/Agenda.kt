@@ -335,7 +335,7 @@ internal object Tasks {
     }
 }
 
-internal enum class CalKind(val label: String) { TASK("Tarea"), EVENT("Cuenta atrás"), ENTRY("Cita"), RECORD("Registro") }
+internal enum class CalKind(val label: String) { TASK("Tarea"), EVENT("Cuenta atrás"), ENTRY("Cita"), RECORD("Registro"), APPLE("Calendario de Apple") }
 
 /** Lo que se ve en el calendario. [kindKey]: tipo de registro (para abrirlo). */
 internal data class CalItem(
@@ -353,8 +353,14 @@ internal object AgendaCalendar {
     fun entrySeries(e: CalendarEntry): Series? = isoDate(e.date)?.let { Series(it, e.repeat, e.every, HourMin.parse(e.time), isoDate(e.until)) }
 
     /** Tareas, cuentas atrás (con sus repeticiones), citas y registros con fecha entre [from] y [to]. */
-    fun items(d: AppData, from: LocalDate, to: LocalDate): List<CalItem> {
+    // [apple]: eventos del Calendario de Apple (solo lectura y sin repetir lo que ya está en AllThis).
+    fun items(d: AppData, from: LocalDate, to: LocalDate, apple: List<AppleEvent> = emptyList()): List<CalItem> {
         val out = mutableListOf<CalItem>()
+        AppleMerge.visible(apple, d).forEach { e ->
+            val day = isoDate(e.date) ?: return@forEach
+            if (day in from..to) out += CalItem(day, if (e.allDay) null else e.time, e.title, CalKind.APPLE, e.id + "@" + e.date + "@" + e.time.orEmpty(),
+                detail = listOf(e.calendar, e.place, e.endTime?.takeIf { !e.allDay }?.let { "hasta las $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "))
+        }
         d.tasks.forEach { t ->
             val day = isoDate(t.due) ?: return@forEach
             if (day in from..to) out += CalItem(day, t.time, t.title, CalKind.TASK, t.id, t.done, if (t.done) "Hecha" else Tasks.priorities.first { it.first == t.priority.coerceIn(0, 2) }.second.takeIf { t.priority > 0 }.orEmpty())

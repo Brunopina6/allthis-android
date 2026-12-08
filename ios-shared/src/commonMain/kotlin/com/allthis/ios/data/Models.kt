@@ -142,6 +142,15 @@ data class AppData(
     val finderCheckedAt: Long = 0,
     /** Asistente: servidor propio compatible con OpenAI (apagado hasta que la persona lo configura). */
     val aiServer: AiServer = AiServer(),
+    // ── Captura y agenda del sistema (tiques, nóminas, suscripciones, Atajos y Calendario de Apple) ──
+    /** Precios por producto leídos de los tiques confirmados. */
+    val prices: List<PricePoint> = emptyList(),
+    /** Comercios que la persona descartó como suscripción (no se vuelven a proponer). */
+    val subsDismissed: List<String> = emptyList(),
+    /** Enseñar en el calendario los eventos del Calendario de Apple (solo lectura; apagado hasta que la persona lo activa). */
+    val appleCalendarOn: Boolean = false,
+    /** Citas de AllThis añadidas al Calendario de Apple: id de la cita → identificador del evento en el iPhone. */
+    val appleLinks: Map<String, String> = emptyMap(),
 )
 
 @kotlinx.serialization.Serializable

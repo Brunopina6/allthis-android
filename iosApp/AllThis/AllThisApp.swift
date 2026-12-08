@@ -12,6 +12,11 @@ struct AllThisApp: App {
     var body: some Scene {
         WindowGroup {
             ComposeView().ignoresSafeArea(.all)
+                // Enlaces allthis://capturar?texto=… y allthis://gasto?importe=… (Atajos de Apple, otras apps).
+                // Kotlin (IncomingLinks) los valida y la app enseña una vista previa: no se guarda nada sin confirmar.
+                .onOpenURL { url in
+                    _ = IncomingLinks.shared.handle(url: url.absoluteString)
+                }
         }
     }
 }
