@@ -176,6 +176,12 @@ data class AppData(
     val tvDevices: List<com.allthis.ios.adb.TvDevice> = emptyList(),
     /** Device Tools: historial de la optimización reversible de cada equipo (para poder restaurar). */
     val tvHistory: List<com.allthis.ios.adb.TvHistory> = emptyList(),
+    // ── Revisión de Herramientas (8-dic) ──
+    /** Monedas: últimos tipos del BCE descargados (XML tal cual) y cuándo, para usarlos sin conexión como Android. */
+    val ecbCache: String = "",
+    val ecbCacheAt: Long = 0,
+    /** CleanThis: historial de limpiezas (solo cifras, sin rutas), como el de Android. Como mucho 60. */
+    val cleanHistory: List<CleanRecord> = emptyList(),
     // ── Captura y agenda del sistema (tiques, nóminas, suscripciones, Atajos y Calendario de Apple) ──
     /** Precios por producto leídos de los tiques confirmados. */
     val prices: List<PricePoint> = emptyList(),

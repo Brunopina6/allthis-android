@@ -210,13 +210,22 @@ object AndroidImport {
 
             val qr = rows("qr_history").map { r ->
                 QrItem("a-qr_history-${r.id}", r.s("raw"), if (r.s("source") == "GENERATED" || r.s("source") == "CREATED") "creado" else "leído",
-                    r.l("createdAt") ?: 0, r.b("favorite"))
+                    r.l("createdAt") ?: 0, r.b("favorite"),
+                    // Revisión de Herramientas (8-dic): antes se perdían el nombre puesto y el formato (EAN-13…).
+                    label = r.s("label"), format = r.s("format").takeIf { it != "QR" }.orEmpty())
             }
             count("códigos QR", qr.size)
 
             val timers = rows("tool_timers").map { r ->
                 val secs = (r.l("durationSec") ?: 0).toInt().coerceAtLeast(1)
-                TimerItem("a-tool_timers-${r.id}", r.s("label").ifBlank { "Temporizador" }, secs)
+                // Revisión de Herramientas (8-dic): los pomodoros llegan con su plan (antes salían como temporizador
+                // de la duración simple). Todos llegan parados y al principio, como tras «Reiniciar».
+                val work = (r.l("workMin") ?: 25).toInt(); val brk = (r.l("breakMin") ?: 5).toInt()
+                val long = (r.l("longBreakMin") ?: 15).toInt(); val rounds = (r.l("rounds") ?: 4).toInt()
+                if (r.s("kind") == "POMODORO" && Pomodoro.valid(work, brk, long, rounds))
+                    TimerItem("a-tool_timers-${r.id}", r.s("label").ifBlank { "Pomodoro" }, work * 60, kind = "pomodoro",
+                        workMin = work, breakMin = brk, longBreakMin = long, rounds = rounds)
+                else TimerItem("a-tool_timers-${r.id}", r.s("label").ifBlank { "Temporizador" }, secs)
             }
             count("temporizadores", timers.size)
 

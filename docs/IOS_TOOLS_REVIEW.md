@@ -1,0 +1,260 @@
+# Revisión de Herramientas: Android → iPhone
+
+Hecha el 8-dic-2026 en la rama `ios`. Compara, función a función, las Herramientas de Android con el iPhone
+(`ios-shared/src/commonMain/kotlin/com/allthis/ios/`). Las herramientas revisadas son:
+
+- QR (leer y crear);
+- PDF;
+- traductor;
+- calculadoras;
+- temporizadores;
+- CyberLab;
+- IPTV;
+- File Finder;
+- CleanThis;
+- el Asistente (IA).
+
+Los módulos de Android que se han comparado son estos:
+
+| Módulo de Android | Archivos |
+|---|---|
+| `core-scan` | `QrPayload`, `QrParse` |
+| `core-organize` | `Calculators`, `Timers` |
+| `core-iptv` | `UrlSecrets`, `IptvNormalize`, `ChannelQuery`, `M3uParser`, `M3uWriter`, `UrlPolicy`, `StreamChecker` |
+| `core-finder` | `Versions`, `Follow`, `GitHub` |
+| `core-cyberlab` | `PortAdvice` |
+| `core-cleandroid` | `SizeFormat`, `History`, `Duplicates` |
+| `feature-ai` / `core-ai` | — |
+| `feature-tools` | — |
+
+Device Tools ya tenía una revisión completa. Aquí solo se anotan sus diferencias.
+
+**Dónde está el trabajo.**
+
+La lógica nueva está en:
+
+| Archivo | Contenido |
+|---|---|
+| `data/ToolsReview.kt` | IVA, reparto de la cuenta, pomodoro, tiempos y QR |
+| `data/IptvReview.kt` | Credenciales, normalización, `#EXTINF`, estados y orden de canales |
+| `data/FinderVersions.kt` | Versiones, arquitecturas y seguimiento |
+| `data/CleanReview.kt` | Tamaños, historial de limpiezas y duplicados |
+
+Se han cambiado estos archivos de datos: `data/Tools.kt` (calculadora, unidades y temporizadores), `data/Qr.kt`, `data/Finder.kt` (M3U, canal y lista), `data/FinderDownloads.kt`, `data/CyberNet.kt`, `data/CyberFiles.kt`, `data/Models.kt`, `data/Store.kt`, `data/Reminders.kt` y `data/AndroidImport.kt`.
+
+Las pantallas están en:
+
+| Archivo | Contenido |
+|---|---|
+| `ui/Qr.kt` | QR |
+| `ui/ToolsReview.kt` | Temporizadores y calculadoras |
+| `ui/IptvReview.kt` | Lista IPTV abierta |
+| `ui/Online.kt` | File Finder |
+| `ui/CleanThis.kt` | CleanThis |
+| `ui/Assistant.kt` | Asistente |
+
+Las pruebas están en `HerramientasRevisionTest.kt`. Usan los mismos casos que estas pruebas de Android, adaptados a los nombres del iPhone:
+
+- `CalculatorsTest`
+- `TimersTest`
+- `QrCodesTest` (sin la parte de ZXing, que ya cubre `QrTest`)
+- `ChannelQueryTest`
+- `M3uParserTest`
+- `SecretsAndOcrTest`
+- `VersionsTest`
+- `SizeReviewHistoryTest`
+
+Además, la prueba importa una copia de Android con `qr_history` y `tool_timers` y comprueba que los datos antiguos se siguen leyendo.
+
+**Leyenda:**
+
+- ✅ igual que Android
+- 🆕 añadido en esta revisión
+- 🟡 parcial (se dice qué falta)
+- ➖ no aplica o es un límite de iOS
+
+**Cómo se guardan los datos nuevos.** Solo hay campos nuevos con valor por defecto. No se ha borrado ni renombrado nada, y los datos antiguos se leen igual, como comprueba `datosAntiguosSeSiguenLeyendo`.
+
+| Dónde | Campos nuevos |
+|---|---|
+| `QrItem` | `label`, `format` |
+| `TimerItem` | `kind` («timer» o «pomodoro»), `workMin`, `breakMin`, `longBreakMin`, `rounds`, `phase`, `round` |
+| `Channel` | `tvgId`, `tvgName`, `altNames`, `altLogos`, `lastState`, `lastAt`, `latencyMs` |
+| `Playlist` | `localNetwork`, `checkedAt` |
+| `AppData` | `ecbCache`, `ecbCacheAt`, `cleanHistory` (lista de `CleanRecord`: solo cifras, sin rutas) |
+
+**Copia de Android.**
+
+La copia de Android (`BackupEngine`) lleva estas tablas de Herramientas: `qr_history` y `tool_timers`. Antes se perdían tres cosas:
+
+- el nombre puesto a cada código;
+- su formato (EAN-13…);
+- el plan de los pomodoros, que llegaban como temporizadores simples.
+
+Ahora se importan las tres, y las filas `isDemo` siguen sin importarse.
+
+Estos datos no van en la copia de Android, así que no hay nada que traer:
+
+- listas IPTV;
+- favoritos y descargas de File Finder;
+- historial de CleanThis;
+- ajustes de IA.
+
+## QR: leer y crear
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Leer con la cámara y desde una foto (QR y códigos de barras) | VisionKit y Vision | ✅ |
+| Ver el contenido antes de abrir nada; contraseña Wi-Fi oculta hasta «Mostrar» | Igual | ✅ |
+| Abrir solo enlaces http(s); avisar de http sin cifrar | `QrInfo.safeUrl`, `insecureHttp`. No hay un diálogo extra al abrir: la URL se enseña antes | ✅ |
+| Copiar y compartir (sin compartir los que llevan contraseña) | `compartir-qr` | 🆕 |
+| Guardar en la bandeja de entrada | `bandeja-qr` (`captureInbox`) | 🆕 |
+| Historial con filtros Todo, Favoritos, Leídos y Creados, y buscador | `QrHistory.filter`; el buscador aparece con más de 5 códigos | 🆕 |
+| Favoritos, renombrar y borrar con confirmación | Estrella, `nombre-qr`, `ConfirmDelete` | 🆕 |
+| Vaciar el historial conservando los favoritos | `Store.clearQrHistory`, `vaciar-qr` | 🆕 |
+| No guardar lo que se lee (ajuste) | Interruptor en la propia pantalla (`qrHistory`) | ✅ |
+| Crear texto, web, Wi-Fi, contacto, correo, teléfono, SMS y evento | Igual. Las cadenas son las de `QrPayload` de Android, con escapes Wi-Fi y vCard, `mailto` codificado y fechas de iCalendar | ✅ |
+| Wi-Fi: seguridad WPA, WEP o sin contraseña, y red oculta | Chips y conmutador | 🆕 |
+| Contacto con empresa; evento de día completo o con hora de inicio y de fin | Campos nuevos (`qr-inicio`, `qr-fin`, `qr-todo-el-dia`) | 🆕 |
+| Avisos de validación (correo no válido, fin antes del inicio, más de 1000 caracteres…) | `qr-aviso` | 🆕 |
+| Ver como QR y compartir la imagen | Igual | ✅ |
+| Formato leído (EAN-13…) guardado | `QrItem.format`; llega también de Android | 🆕 |
+
+## Calculadoras
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Calculadora básica y científica (sin, cos, tan, ln, log, √, π, e, ^, %) en grados o radianes | Mismo analizador (`Calc.eval`). Incluye multiplicación implícita y −2^2 = −4. Da error en √ de un negativo, tan(90), ln o log ≤ 0, dos puntos y funciones desconocidas | 🆕 |
+| Formato español sin ceros sobrantes, con notación «1,5×10^15» que se puede seguir usando | `Calc.format` | 🆕 |
+| Copiar el resultado | `copiar-resultado` | 🆕 |
+| Porcentajes: X % de Y, qué % es, descuento y subida o bajada | Se añade «Subida o bajada» (`Money.change`) | 🆕 |
+| IVA desde la base o desde el total, al céntimo (21, 10, 4 y 0 %) | `Vat` en céntimos, que cuadra exacto | 🆕 |
+| Repartir la cuenta con propina, al céntimo | `SplitBill`; los céntimos sobrantes se reparten de uno en uno | 🆕 |
+| Unidades: longitud, peso, volumen, superficie, velocidad, temperatura, datos, tiempo y consumo | Mismas unidades y factores que `MeasureUnit`: milla náutica, taza, cucharada, KB decimal, GiB y el grupo «Tiempo» | 🆕 |
+| Monedas con tipos del BCE | Igual, más una caché sin conexión con la fecha, el botón de intercambiar y todas las monedas | 🆕 |
+
+## Temporizadores
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Varios a la vez, con aviso aunque la app esté cerrada | Notificación local | ✅ |
+| Pausar, seguir, +1 min, reiniciar y «Otra vez» | Igual | ✅ |
+| Crear sin empezar y accesos de 1 a 60 min | `crear-temporizador`, chips | 🆕 |
+| Editar nombre y duración (h/m/s) | `TimerEditScreen` | 🆕 |
+| Pomodoro: concentración, descanso y descanso largo tras la última ronda, con un plan editable | `Pomodoro.next` y `Store.addPomodoro`/`nextPhase`/`resetPomodoro`; aviso «… terminado» | 🆕 |
+| Borrar con confirmación | «Quitar temporizador» | 🆕 |
+| Formato de tiempos (1:02:05, «1 h 30 min») | `TimerMath` | 🆕 |
+
+## PDF
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Unir varios PDF | `Device.mergePdfs`, en el orden en que se eligen. No se puede reordenar ni quitar uno de la lista antes de unir | 🟡 |
+| Sacar páginas por rangos («1-3, 5, 8-») | `PageRanges.parse` | ✅ |
+| Comprimir (Android: calidades de 150 y 100 ppp; no guarda si pesa más) | Una sola calidad | 🟡 |
+| Firma dibujada con página, posición, tamaño y fecha | `PdfSign`, `SignPdf.kt` (`PdfSignTest`) | ✅ |
+| Quitar la ubicación de fotos (Android: hasta 30 a la vez, guarda en la galería) | Una foto cada vez, y se comparte | 🟡 |
+| Guardar donde elija la persona | Va a los archivos de AllThis y se comparte desde ahí (lo normal en iOS) | ➖ |
+
+## Traductor
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Traducir sin conexión, detectar el idioma e intercambiar | Traducción de Apple (iOS 18 o posterior) | ✅ |
+| Texto de una foto (OCR) y copiar o compartir | Vision | ✅ |
+| Todos los idiomas de ML Kit, entre ellos catalán y gallego | 20 idiomas. Apple Translation no ofrece catalán ni gallego | ➖ |
+| Marca «Descargado», descargar «Con Wi-Fi» y borrar idiomas | iOS gestiona los modelos en su propia hoja y en Ajustes › Apps › Traducir. No hay API para listarlos ni borrarlos | ➖ |
+
+## CyberLab
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Puertos comunes de un equipo propio: lista corta, de 4 en 4 | 33 puertos, la misma tabla que `PortAdvice`. Faltaban 25, 110, 143, 2323, 3306, 5432, 6379, 7547, 8009, 8883, 9000 y 27017 | 🆕 |
+| Hash de archivo, tipo real (bytes mágicos), TLS, contraseñas, URL y QR | Ya estaban (`CyberLabTest`, `ToolsParityTest`). El tamaño de archivo usa ahora `SizeFormat` | ✅ |
+| Lista de puertos libre («22, 80, 8000-8100», hasta 1024) | No: solo la lista corta, por la norma de no hacer barridos | ➖ |
+| Diagnóstico de conexión (red → DNS → HTTPS) | Sin hacer | 🟡 |
+| Puertos cerrados o filtrados, aviso de fuera de la subred, lectura de banners | Sin hacer | 🟡 |
+| Certificado: firma débil, RSA corto, autofirmado | Sin hacer (falta leer los OID del X.509) | 🟡 |
+| SHA-1 y MD5; hash por bloques con progreso | Solo SHA-256 y SHA-512, cargando el archivo entero | 🟡 |
+| Informes: 200 guardados, Markdown y «Alcance» | 50, se pierden los más antiguos; el informe de URL no se guarda | 🟡 |
+| ARP, barrido de la red, SSID, RSSI, puerta de enlace, DNS, ping ICMP e inspección de apps o APK | iOS no da estas API a las apps (el SSID necesita un permiso especial) | ➖ |
+
+## IPTV
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Importar M3U pegado, de archivo, de URL o de una foto (OCR) | Ya estaba | ✅ |
+| Lector `#EXTINF` | Toma el título tras la primera coma fuera de comillas. Lee atributos con comillas dobles, simples o sin comillas, `tvg-id`, `tvg-name`, `#EXTGRP` y la guía `url-tvg` de la cabecera | 🆕 |
+| Nombres y categorías limpios y unificados («Deportes» = «DEPORTES ») | `IptvNorm` | 🆕 |
+| Duplicados por URL normalizada, sin perder nombres ni logotipos | `IptvNorm.dedupe` (`altNames`, `altLogos`) | 🆕 |
+| Buscador sin tildes que no busca en la URL | `IptvQuery.apply` | 🆕 |
+| Filtros por categoría (con número de canales), favoritos, estado y sin comprobar | Chips | 🆕 |
+| Orden por nombre, categoría, importación, estado y latencia | `IptvQuery.SORTS` | 🆕 |
+| Credenciales ocultas siempre (en pantalla, `toString` y registros) | `IptvSecrets`, la detección completa de `UrlSecrets`: usuario:clave@, Xtream, token, key, api_key… | 🆕 |
+| Exportar sin credenciales (también en el logotipo y la guía), con `#PLAYLIST`, `tvg-id` y `tvg-name` | `M3u.export`; se cambian las comillas que romperían la línea | 🆕 |
+| Exportar con credenciales solo si se pide, con aviso | `exportar-con-credenciales`, `confirmar-credenciales` | 🆕 |
+| Comprobar si responden, con latencia, de 4 en 4 y cancelable | Comprueba los 30 siguientes sin comprobar y guarda el estado y la latencia | 🆕 |
+| No conectar con la red local ni con el propio teléfono salvo «Es un equipo de mi red» | `IptvState.precheck`, `red-local` | 🆕 |
+| Historial de las 10 últimas comprobaciones por canal | Solo la última | 🟡 |
+| Corrección de enlaces del OCR («hxxp»…) | Sin portar | 🟡 |
+| Comprobar la IP real resuelta por DNS antes de conectar (SSRF) | Se decide por el nombre o la IP escrita. iOS no da la IP resuelta antes de abrir la conexión con URLSession | ➖ |
+| Abrir una lista desde otra app («Abrir con» o «Compartir») | Haría falta una extensión de compartir, y LiveContainer no ejecuta extensiones | ➖ |
+| Listas con http | Necesitan la excepción de ATS del contenedor. No se ha cambiado `project.yml` | ➖ |
+
+## File Finder
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Buscar repositorios, ver publicaciones y descargas, y descargar con verificación | Ya estaba | ✅ |
+| Pegar «usuario/repo» o un enlace de GitHub | `GitHub.repoFromLink` acepta ya «usuario/repo» tal cual y rechaza «..» | 🆕 |
+| Versiones: «v2.10» > «v2.9», prereleases (dev < alpha < beta < rc), fechas, compilación y confianza | `AppVersion`, `VersionDetector`, `Arch`, `VersionSort` (data/FinderVersions.kt) | 🆕 |
+| Última versión: la estable más reciente por fecha y, a igual fecha, por versión | `FinderFollow.newest` (antes: la primera que daba la API) | 🆕 |
+| Avisar una sola vez de cada versión | Ya estaba: `finderSeen` y `finderLatest` | ✅ |
+| Búsquedas recientes: hasta 50, sin repetir aunque cambien las mayúsculas, y borrar | `addFinderSearch`, `borrar-busquedas` | 🆕 |
+| Buscar archivos dentro de las publicaciones, modos de coincidencia, filtros, orden, páginas y búsquedas guardadas | El iPhone busca repositorios, no archivos | 🟡 |
+| Favoritos de archivos | Los favoritos son repositorios | 🟡 |
+| Enlaces directos («Abrir con» desde el navegador) | Haría falta una extensión de compartir | ➖ |
+| Comprobar en segundo plano cada X horas | Se comprueba al abrir la app, cada 6 h como mínimo. iOS no garantiza `BGAppRefreshTask` | ➖ |
+
+## CleanThis
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Ver y limpiar el almacenamiento de todo el teléfono | iOS solo deja ver los archivos de la propia app | ➖ |
+| Papelera antes de borrar, restaurar, y borrar definitivamente con confirmación | Ya estaba (papelera propia) | ✅ |
+| Tamaños «1,5 MB», sin «1024 KB», y espacio medido antes y después | `SizeFormat`. `MagicBytes.size` daba «1024,0 KB» con 1048575 B | 🆕 |
+| Historial de limpiezas (solo cifras, 60 como mucho) | `cleanHistory`: «Últimas limpiezas» y botón para borrar el historial | 🆕 |
+| Duplicados por tamaño y SHA-256 | Ya estaba | ✅ |
+| Lo que se libera con los duplicados y qué copia se conserva (la más antigua o la más reciente) | `CleanDupes` | 🆕 |
+| Duplicados con mínimo de 64 KB, máximo de archivos, contador de ilegibles y progreso cancelable | Sin hacer; en el iPhone son pocos archivos, los de AllThis | 🟡 |
+| Revisión uno a uno con deshacer | Sin hacer. Lo que se mueve se puede restaurar desde la papelera | 🟡 |
+
+## Asistente (IA)
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Organizar texto en tareas, notas y enlaces con reglas o con el modelo local | Ya estaba | ✅ |
+| Guardar la tarea con su hora | `Store.addTask(title, due, time)`; antes se perdía la hora | 🆕 |
+| Cambiar entre tarea y nota antes de guardar | Botón «A nota» o «A tarea» (`cambiar-tipo-N`) | 🆕 |
+| Preguntar a tus datos, «Mi día» y servidor propio (Ollama) | Ya estaba | ✅ |
+| Modelos descargables con SHA-256 fijado | Qwen3 0,6B, con MLX | ✅ |
+| Gemma 4 E2B | No cabe con holgura en un iPhone de 4 GB | ➖ |
+| Descargar solo con Wi-Fi | Sin hacer (sería `allowsCellularAccess = false`) | 🟡 |
+| Pruebas de Android: sin datos no se llama al modelo; módulos protegidos excluidos; palabras clave | Sin portar a una prueba propia | 🟡 |
+
+## Device Tools (solo diferencias)
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Pestaña «Monitor» (CPU, RAM, almacenamiento de /data y temperatura) | No está. ADB funciona igual desde iOS: es un pendiente, no un límite | 🟡 |
+| Resto (mando, apps, captura, consola, optimizar, archivos) | Ver `IOS_PARITY_MATRIX.md` | ✅ |
+
+`docs/IOS.md` sigue diciendo que Device Tools no está disponible en iPhone. No lo he cambiado porque está fuera de mi sección.
+
+## Pendiente de probar en el iPhone real
+
+- Pomodoro con avisos.
+- Exportar M3U con y sin credenciales.
+- Comprobación de canales con «Es un equipo de mi red».
+- Caché sin conexión de monedas.
+- Historial de CleanThis con el espacio libre que da iOS.

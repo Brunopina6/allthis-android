@@ -4,6 +4,46 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 513 pruebas en Windows pasan (con la revisión de Agenda, Finanzas y Trabajo). **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Herramientas: revisión función a función frente a Android
+
+Se han comparado con Android, función a función, estas herramientas: QR, PDF, traductor, calculadoras, temporizadores, CyberLab, IPTV, File Finder, CleanThis y el Asistente. De Device Tools solo se anotan las diferencias. La tabla completa, con los límites de iOS, está en docs/IOS_TOOLS_REVIEW.md.
+
+- **QR:**
+  - Historial con filtros (Todo, Favoritos, Leídos y Creados), buscador, favoritos y nombre propio. «Vaciar historial» conserva los favoritos.
+  - Al crear: seguridad Wi-Fi y red oculta, contacto con empresa, evento de día completo o con horas, y avisos de validación.
+  - Compartir y «Guardar en la bandeja».
+- **Calculadoras:**
+  - Calculadora científica con el mismo analizador y formato que Android (grados o radianes, «1,5×10^15»), y botón para copiar el resultado.
+  - IVA y reparto de la cuenta al céntimo, y porcentaje de subida o bajada.
+  - Las unidades de Android, con el grupo «Tiempo».
+  - Monedas sin conexión con los últimos tipos del BCE.
+- **Temporizadores:** editar, «Crear sin empezar», borrar con confirmación y pomodoro con descanso largo tras la última ronda.
+- **IPTV:**
+  - Lector `#EXTINF` y exportación como Android, sin credenciales salvo que se pidan con aviso. Las credenciales se ocultan con la detección completa de Android.
+  - Categorías unificadas y duplicados fusionados sin perder nombres ni logotipos.
+  - Buscador sin tildes, filtros y cinco órdenes.
+  - Comprobación con latencia, cancelable y sin tocar la red local salvo que se marque «Es un equipo de mi red».
+- **File Finder:**
+  - Versiones como en Android («v2.10» > «v2.9», prereleases, fechas y confianza).
+  - La última estable se elige por fecha y versión.
+  - Acepta «usuario/repo» tal cual.
+  - Guarda 50 búsquedas recientes sin repetir y se pueden borrar.
+- **CyberLab:** los 33 puertos comunes de Android (faltaban 12).
+- **CleanThis:**
+  - Tamaños como Android (nunca «1024,0 KB»).
+  - Historial de limpiezas con el espacio libre medido, solo con cifras.
+  - En los duplicados se ve lo que se libera y se elige qué copia conservar.
+- **Asistente:** «Organizar» guarda la hora de las tareas y deja cambiar entre tarea y nota.
+- **Copia de Android:** ya no pierde el nombre ni el formato de los códigos QR, ni el plan de los pomodoros.
+- **Límites de iOS** (detalle en docs/IOS_TOOLS_REVIEW.md):
+  - Sin ARP, barridos, SSID ni ping.
+  - Sin comprobación de IPTV por la IP que resuelve el DNS.
+  - Sin «Abrir con» (necesita una extensión).
+  - Sin catalán ni gallego en la traducción de Apple.
+  - Gemma no cabe en un iPhone de 4 GB.
+
+535 pruebas en Windows (`:ios-shared:desktopTest`) pasan. Compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
 ## Sin publicar (rama ios) – Agenda: revisión función a función frente a Android
 
 Calendario, tareas y recordatorios, cuentas atrás, notas y diario comparados con Android función a función. La tabla completa, con los límites de iOS, está en docs/IOS_AGENDA_REVIEW.md.
