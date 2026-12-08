@@ -229,7 +229,12 @@ class Store(private val fileName: String = FILE) {
     // Registros
     fun saveRec(r: Rec): String {
         val rec = if (r.id.isBlank()) r.copy(id = newId(), createdAt = now()) else r
-        update { d -> if (d.records.any { it.id == rec.id }) d.copy(records = d.records.map { if (it.id == rec.id) rec else it }) else d.copy(records = d.records + rec) }
+        update { d ->
+            val prev = d.records.firstOrNull { it.id == rec.id }
+            // Gestiones: «Creada» y los cambios de estado quedan en su historial (como Android).
+            val saved = ErrandHistory.onSave(prev, rec, Format.today())
+            if (prev != null) d.copy(records = d.records.map { if (it.id == saved.id) saved else it }) else d.copy(records = d.records + saved)
+        }
         return rec.id
     }
     fun deleteRec(id: String) = update { d -> d.copy(records = d.records.filterNot { it.id == id }) }
@@ -244,7 +249,10 @@ class Store(private val fileName: String = FILE) {
             else r.copy(history = r.history + today, date = today)
         })
     }
-    fun toggleRecDone(id: String) = update { d -> d.copy(records = d.records.map { if (it.id == id) it.copy(done = !it.done, doneAt = if (it.done) null else Format.today().toString()) else it }) }
+    fun toggleRecDone(id: String) = update { d -> d.copy(records = d.records.map {
+        // Un producto que vuelve a la despensa deja de estar «gastado» o «tirado».
+        if (it.id == id) it.copy(done = !it.done, doneAt = if (it.done) null else Format.today().toString(), extra = if (it.done && it.kind == "pantry") it.extra - PantryEnd.KEY else it.extra) else it
+    }) }
 
     // Fichaje
     fun clockIn() = update { d -> if (d.clock.any { it.end == null }) d else d.copy(clock = d.clock + ClockEntry(newId(), now())) }

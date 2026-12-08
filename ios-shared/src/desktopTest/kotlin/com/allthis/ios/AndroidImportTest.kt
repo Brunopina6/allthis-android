@@ -16,6 +16,8 @@ import com.allthis.ios.data.Zip
 import com.allthis.ios.data.Appointments
 import com.allthis.ios.data.CycleDays
 import com.allthis.ios.data.InventoryFields
+import com.allthis.ios.data.InventoryMore
+import com.allthis.ios.data.PantryEnd
 import com.allthis.ios.data.LastTimeEvery
 import com.allthis.ios.data.MeterChange
 import com.allthis.ios.data.PackItem
@@ -255,6 +257,63 @@ class AndroidImportTest {
         assertEquals("Cada 15 min", d.records.single { it.kind == "routine" }.extra[RoutineSteps.NAG])
         val day = d.records.single { it.kind == "cycleday" }
         assertEquals(Triple("2026-11-03", "Dolor abdominal, Cansancio", "Sensible"), Triple(day.date, day.extra[CycleDays.SYMPTOMS], day.extra[CycleDays.MOOD]))
+    }
+
+    /** Tercera vuelta: inventario con compra, garantía y plantillas; gestiones con historial; despensa tirada; gas en kWh; antelaciones libres; relaciones del ciclo. */
+    @Test fun inventarioGestionesDespensaGasAvisosYCicloDeAndroid() {
+        val dec20 = 1_797_724_800_000L
+        val day = 86_400_000L
+        val life = listOf("id", "kind", "parentId", "title", "person", "place", "status", "note", "tags", "amountCents", "direction", "date", "endDate", "everyDays", "target", "progress", "unit", "done", "doneAt", "isDemo", "createdAt")
+        fun lr(id: Int, kind: String, parent: Int?, title: String, status: String = "", date: String? = null, progress: Long? = null, done: Int = 0, doneAt: String? = null) =
+            listOf(id, kind, parent, title, "", "", status, "", "", null, "", date, null, null, null, progress, "", done, doneAt, 0, 1)
+        val tables = JsonArray(listOf(
+            table("life_records", life,
+                lr(1, "PANTRY", null, "Lechuga", status = "FRIDGE", date = "2026-12-01", done = 1, doneAt = "2026-12-03"),
+                lr(2, "PANTRY", null, "Arroz", status = "PANTRY", done = 1),
+                lr(3, "SUPPLY", null, "Gas", status = "GAS_KWH"), lr(4, "SUPPLY_READING", 3, "", date = "2026-11-01", progress = 5_000_000),
+                lr(5, "SUPPLY", null, "Gas viejo", status = "GAS_M3"), lr(6, "SUPPLY_READING", 5, "", date = "2026-11-01", progress = 100_000)),
+            table("life_record_logs", listOf("id", "recordId", "date", "note", "value", "createdAt"), listOf(1, 1, "2026-12-03", "Tirado", null, 1)),
+            table("home_items", listOf("id", "name", "category", "room", "brand", "model", "serialNumber", "purchaseDate", "priceCents", "store", "warrantyMonths", "note", "archived", "createdAt"),
+                listOf(1, "Caldera", "APPLIANCE", "Cocina", "", "", "", "2025-03-01", null, "", 24, "", 0, 1)),
+            table("home_maintenance", listOf("id", "itemId", "title", "templateKey", "intervalMonths", "lastDone", "provider", "note", "createdAt"),
+                listOf(1, 1, "Revisión de la caldera de gas", "boiler", 24, "2025-03-10", "Gasfitter", "", 1), listOf(2, 1, "Purgar", null, 12, "2025-10-01", "", "", 1)),
+            table("errands", listOf("id", "title", "status", "priority", "contact", "organism", "fileNumber", "nextAction", "note", "createdAt"),
+                listOf(1, "Beca", "WAITING", "NORMAL", "", "Ayuntamiento", "", "Llamar el lunes", "", 1)),
+            table("errand_logs", listOf("id", "errandId", "at", "text"), listOf(1, 1, dec20, "Creada · Pendiente"), listOf(2, 1, dec20 + day, "Estado: Pendiente → Esperando respuesta")),
+            table("health_appointments", listOf("id", "title", "professional", "place", "at", "remindMinutesBefore", "note", "createdAt"),
+                listOf(1, "Dentista", "", "", dec20 + 10 * 3_600_000, 45, "", 1), listOf(2, "Análisis", "", "", dec20 + 10 * 3_600_000, 4320, "", 1)),
+            table("cycle_days", listOf("id", "date", "flow", "symptoms", "mood", "sex", "protection", "note", "isDemo", "createdAt"),
+                listOf(1, "2026-11-20", "NONE", "", "", 1, "UNPROTECTED", "", 0, 1), listOf(2, "2026-11-21", "NONE", "", "", 0, "", "", 0, 1)),
+        ))
+        val data = obj("tables" to tables).toString().encodeToByteArray()
+        val manifest = obj("format" to 2, "app" to "AllThis", "appVersion" to "14.3.0").toString().encodeToByteArray()
+        val d = AndroidImport.read(secureStream(zipOf(listOf("data.json" to data, "prefs.json" to "{}".encodeToByteArray(), "manifest.json" to manifest)), "k", 1000, 300), "k").data
+        // Inventario: categoría, compra y garantía en meses; el primer mantenimiento en meses con su plantilla; el segundo, a «Última vez».
+        val inv = d.records.single { it.kind == "inventory" }
+        assertEquals(mapOf(InventoryMore.CATEGORY to "Electrodoméstico", InventoryMore.BOUGHT to "2025-03-01", InventoryMore.WARRANTY_MONTHS to "24",
+            InventoryMore.EVERY_UNIT to "Meses", InventoryMore.TEMPLATE to "Revisión de la caldera de gas"), inv.extra)
+        assertEquals(24 to "2025-03-10", inv.everyDays to inv.date)
+        assertEquals(kotlinx.datetime.LocalDate(2027, 3, 1), InventoryMore.warrantyEnd(inv))
+        assertNull(inv.endDate)
+        assertEquals("Mantenimiento: Gasfitter", inv.note)
+        val purgar = d.records.single { it.kind == "lasttime" }
+        assertEquals(Triple("Purgar (Caldera)", 12, "Meses"), Triple(purgar.title, purgar.everyDays, purgar.extra[LastTimeEvery.UNIT]))
+        // Gestión: historial con sus fechas (ya no en la nota).
+        val er = d.records.single { it.kind == "errand" }
+        assertEquals("Llamar el lunes", er.note)
+        assertEquals(listOf("Creada · Pendiente", "Estado: Pendiente → Esperando respuesta"), er.entries.map { it.note })
+        assertTrue(er.entries[0].date < er.entries[1].date)
+        // Despensa: tirado según su historial; sin apunte, gastado.
+        val pantry = d.records.filter { it.kind == "pantry" }.associateBy { it.title }
+        assertEquals(PantryEnd.WASTED to "2026-12-03", pantry.getValue("Lechuga").extra[PantryEnd.KEY] to pantry.getValue("Lechuga").doneAt)
+        assertEquals(PantryEnd.USED, pantry.getValue("Arroz").extra[PantryEnd.KEY])
+        // Gas en kWh y gas en m³.
+        assertEquals(setOf("Gas (kWh)", "Gas"), d.records.filter { it.kind == "supply" }.map { it.status }.toSet())
+        // Cualquier antelación de Android.
+        assertEquals(setOf("45 min antes", "3 días antes"), d.records.filter { it.kind == "appointment" }.map { it.extra[Appointments.REMIND] }.toSet())
+        // Ciclo: el día con relaciones se importa aunque no tenga síntomas; el vacío, no.
+        val cd = d.records.single { it.kind == "cycleday" }
+        assertEquals(Triple("2026-11-20", "Sí", "Sin protección"), Triple(cd.date, cd.extra[CycleDays.SEX], cd.extra[CycleDays.PROTECTION]))
     }
 
     private fun androidBackup(password: String): ByteArray {

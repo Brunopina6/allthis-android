@@ -284,6 +284,12 @@ internal object RecordReminders {
                         first = false
                     }
                 }
+                // Fin de la garantía de un objeto del inventario: 30 días antes (u hoy si queda menos), como Android.
+                "inventory" -> {
+                    val day = InventoryMore.warrantyNoticeDay(r, now.date) ?: return@forEach
+                    val end = InventoryMore.warrantyEnd(r) ?: return@forEach
+                    out += "warranty.inv.${r.id}" to PlannedReminder("${p}rec.${r.id}.warranty", "Garantía", body("home.inventory", "La garantía de ${r.title} acaba el ${Format.date(end.toString())}"), LocalDateTime(day, time))
+                }
                 "errand" -> {
                     val day = ErrandCalc.noResponseDay(r)?.let { Days.parse(it) } ?: return@forEach
                     val at = LocalDateTime(maxOf(day, now.date), time)

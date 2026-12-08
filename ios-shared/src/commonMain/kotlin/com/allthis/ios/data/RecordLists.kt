@@ -58,7 +58,7 @@ object TripPlan {
     fun withStops(r: Rec, l: List<TripStop>): Rec = ExtraJson.put(r, ITINERARY, l, TripStop.serializer())
 
     /** Minutos de antelación del aviso de cada parada, o null si no se quiere aviso (lo normal, como en Android). */
-    fun remindMinutes(r: Rec): Int? = when (r.x(REMIND)) { "15 min antes" -> 15; "30 min antes" -> 30; "1 hora antes" -> 60; "2 horas antes" -> 120; else -> null }
+    fun remindMinutes(r: Rec): Int? = r.x(REMIND).let { if (it.isBlank() || it == remindOptions.first()) null else Lead.parse(it) }
 
     /** Por día (en orden; sin día al final) y, dentro de cada día, por hora; lo que no tiene hora va al final del día. */
     fun byDay(stops: List<TripStop>): List<Pair<String?, List<TripStop>>> =
@@ -162,7 +162,11 @@ object Appointments {
 
     fun time(r: Rec): LocalTime? = HourMin.parse(r.x(TIME))
 
-    fun minutesBefore(r: Rec): Int? = when (r.x(REMIND)) { "Sin aviso" -> null; "30 min antes" -> 30; "1 hora antes" -> 60; "2 horas antes" -> 120; "2 días antes" -> 2880; else -> 1440 }
+    /** Cualquier antelación escrita («45 min antes», «3 días antes»…); vacío o ilegible, el día antes (lo de siempre). */
+    fun minutesBefore(r: Rec): Int? = when (val v = r.x(REMIND)) { "Sin aviso" -> null; "" -> 1440; else -> Lead.parse(v) ?: 1440 }
+
+    /** Antelación de Android en minutos (0 = sin aviso) → texto del iPhone. */
+    fun remindText(minutes: Long): String = if (minutes <= 0) "Sin aviso" else Lead.text(minutes.coerceAtMost(Lead.MAX_MINUTES.toLong()).toInt())
 
     /**
      * Cuándo avisar. Con hora: la hora de la cita menos los minutos elegidos. Sin hora: los días elegidos antes a la hora
@@ -261,6 +265,17 @@ object MeterChange {
 object CycleDays {
     internal const val SYMPTOMS = "symptoms"
     internal const val MOOD = "mood"
+    /** «Sí» si hubo relaciones ese día (como `CycleDay.sex` de Android). */
+    internal const val SEX = "sex"
+    /** Solo cuenta con [SEX]: «Con protección» o «Sin protección» (como `Protection`). */
+    internal const val PROTECTION = "protection"
+    val sexOptions = listOf("No", "Sí")
+    val protections = listOf("Sin anotar", "Con protección", "Sin protección")
+
+    fun sex(r: Rec): Boolean = r.x(SEX) == "Sí"
+    fun protection(r: Rec): String? = if (sex(r)) r.x(PROTECTION).takeIf { it in protections && it != protections.first() } else null
+    /** «relaciones (con protección)», o vacío. */
+    fun sexText(r: Rec): String = if (!sex(r)) "" else "relaciones" + (protection(r)?.let { " (${it.lowercase()})" } ?: "")
     val flows = listOf("Sin sangrado", "Manchado", "Ligero", "Medio", "Abundante")
     val symptoms = listOf("Dolor abdominal", "Dolor de cabeza", "Hinchazón", "Pecho sensible", "Acné", "Dolor de espalda", "Náuseas", "Cansancio", "Antojos")
     val moods = listOf("Sin anotar", "Bien", "Tranquila", "Sensible", "Irritable", "Triste", "Ansiosa")
@@ -286,6 +301,7 @@ internal object RecordMigrations {
         "inventory" -> InventoryFields.migrate(r)
         "appointment" -> appointment(r)
         "trip" -> trip(r)
+        "errand" -> ErrandHistory.migrate(r)
         else -> r
     }
 
@@ -320,9 +336,10 @@ internal object RecordMigrations {
 /** Texto que se puede buscar de lo que hay en [Rec.extra] (marca, n.º de serie, equipaje, itinerario, citas de la mascota). */
 internal object RecordText {
     fun searchable(r: Rec): String = when (r.kind) {
-        "inventory" -> listOf(InventoryFields.BRAND, InventoryFields.MODEL, InventoryFields.SERIAL, InventoryFields.SHOP).joinToString(" ") { r.x(it) }
+        "inventory" -> listOf(InventoryFields.BRAND, InventoryFields.MODEL, InventoryFields.SERIAL, InventoryFields.SHOP, InventoryMore.CATEGORY, InventoryMore.TEMPLATE).joinToString(" ") { r.x(it) }
         "trip" -> (TripPlan.pack(r).map { it.text } + TripPlan.stops(r).flatMap { listOf(it.title, it.place, it.note) }).joinToString(" ")
         "pet" -> PetEvents.list(r).joinToString(" ") { "${it.kind} ${it.title} ${it.note}" }
+        "errand" -> r.entries.joinToString(" ") { it.note }
         else -> ""
     }
 }
@@ -362,7 +379,7 @@ internal object ListReminders {
 
 private fun listId() = Store.now().toString(36) + kotlin.random.Random.nextInt(0, 1 shl 24).toString(36)
 
-private fun Store.editRec(id: String, f: (Rec) -> Rec) = update { d -> d.copy(records = d.records.map { if (it.id == id) f(it) else it }) }
+internal fun Store.editRec(id: String, f: (Rec) -> Rec) = update { d -> d.copy(records = d.records.map { if (it.id == id) f(it) else it }) }
 
 /** Añade algo al equipaje (sin repetir lo que ya está). */
 fun Store.addPackItem(id: String, text: String) = editRec(id) { r ->

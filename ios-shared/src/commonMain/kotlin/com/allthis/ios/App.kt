@@ -110,7 +110,8 @@ sealed interface Screen {
     data class EntryEdit(val id: String?, val date: String?) : Screen
     data object Journal : Screen
     data class Records(val nodeId: String, val tab: Int = 0) : Screen
-    data class RecordEdit(val kind: String, val id: String?) : Screen
+    /** [date]: día con el que empieza un registro nuevo (el que se toca en el calendario del ciclo). */
+    data class RecordEdit(val kind: String, val id: String?, val date: String? = null) : Screen
     data object Clock : Screen
     data object Timers : Screen
     data object TripCalc : Screen
@@ -377,6 +378,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) },
                                 header = { k ->
                                     com.allthis.ios.ui.RecHeader(k, data, store)
+                                    if (k == "cycleday") com.allthis.ios.ui.CycleCalendarCard(data.records) { day, id -> go(Screen.RecordEdit("cycleday", id, day)) }
                                     if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
                                     if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
                                     if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))
@@ -390,7 +392,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             RecordEditScreen(spec, data.records.firstOrNull { it.id == s.id },
                                 onSave = { store.saveRec(it) }, onDelete = { s.id?.let(store::deleteRec); back() },
                                 onToggleDone = { s.id?.let(store::toggleRecDone) }, onBack = back,
-                                extra = { com.allthis.ios.ui.RecExtras(it, store, go) })
+                                extra = { com.allthis.ios.ui.RecExtras(it, store, go) }, initialDate = s.date)
                         }
                         Screen.Settings -> SettingsScreen(data, store, back)
                     }

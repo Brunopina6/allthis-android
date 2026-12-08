@@ -140,9 +140,10 @@ object Supplies {
             val days = periods.sumOf { it.second }
             if (days <= 0) return@mapNotNull null
             val perDay = periods.sumOf { it.first } / days
-            val monthly = perDay * 30
+            // Un mes de 365/12 días, como `Supplies.monthlyForecast` de Android.
+            val monthly = perDay * SupplyKinds.MONTH_DAYS
             val price = s.last().target ?: s.mapNotNull { it.target }.lastOrNull()
             val fixed = s.last().amountCents ?: s.mapNotNull { it.amountCents }.lastOrNull() ?: 0
-            Forecast(type, perDay, monthly, price?.let { kotlin.math.round(monthly * it * 100).toLong() + fixed }, s.last().date!!, s.size)
+            Forecast(type, perDay, monthly, price?.let { SupplyKinds.cents(monthly * it) + fixed }, s.last().date!!, s.size)
         }
 }

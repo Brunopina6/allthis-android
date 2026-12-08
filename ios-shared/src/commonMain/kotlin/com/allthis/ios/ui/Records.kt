@@ -67,6 +67,9 @@ fun BadgePill(b: Badge) {
     Pill(b.text, container = c, content = t)
 }
 
+/** Tipos que se ven como calendario (la lista queda detrás de «Ver la lista»). */
+internal val calendarKinds = setOf("cycleday")
+
 /** Lista de una sección hecha con registros (una pestaña por tipo). */
 @Composable
 fun RecordsScreen(
@@ -83,6 +86,7 @@ fun RecordsScreen(
 ) {
     val spec = node.kinds[tabIndex.coerceIn(0, node.kinds.lastIndex)]
     var query by remember(spec.kind) { mutableStateOf("") }
+    var asList by remember(spec.kind) { mutableStateOf(false) }
     val today = Format.today()
     val mine = records.filter { it.kind == spec.kind }
     val shown = mine
@@ -102,6 +106,11 @@ fun RecordsScreen(
                 AllThisCard(Modifier.fillMaxWidth().testTag("resumen")) { Text(summary, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink) }
             }
             item(key = "cabecera-${spec.kind}") { header(spec.kind) }
+            // Los días del ciclo se ven en el calendario de la cabecera; la lista, solo si se pide.
+            if (spec.kind in calendarKinds && mine.isNotEmpty()) item(key = "ver-lista") {
+                SubtleButton(if (asList) "Ocultar la lista" else "Ver la lista (${mine.size})", { asList = !asList }, Modifier.testTag("ver-lista"))
+            }
+            if (spec.kind in calendarKinds && !asList) return@LazyColumn
             if (mine.size > 4) item { AllThisTextField(query, { query = it }, "Buscar", Modifier.fillMaxWidth(), leading = AllThisIcons.Search) }
             if (shown.isEmpty()) item {
                 EmptyState(st.icon, if (mine.isEmpty()) "Todavía no hay nada" else "Nada coincide", if (mine.isEmpty()) node.intro else "Prueba con otras palabras.")
@@ -157,13 +166,15 @@ fun RecordEditScreen(
     onBack: () -> Unit,
     /** Acciones propias del tipo bajo los campos (pagos parciales, cuadro de amortización, gasto a Finanzas…). */
     extra: @Composable (Rec) -> Unit = {},
+    /** Día con el que empieza un registro nuevo (p. ej. el que se toca en el calendario del ciclo). */
+    initialDate: String? = null,
 ) {
     var r by remember {
         mutableStateOf(existing ?: Rec(
             id = "", kind = spec.kind,
             title = spec.fields.firstOrNull { it.field == Field.TITLE && it.options.isNotEmpty() }?.options?.first().orEmpty(),
             status = spec.fields.firstOrNull { it.field == Field.STATUS }?.options?.first().orEmpty(),
-            date = if (spec.fields.any { it.field == Field.DATE } && spec.action == null) Format.today().toString() else null,
+            date = if (spec.fields.any { it.field == Field.DATE } && spec.action == null) (initialDate ?: Format.today().toString()) else null,
         ))
     }
     val current = androidx.compose.runtime.rememberUpdatedState(existing)
@@ -239,7 +250,16 @@ fun RecordEditScreen(
                             ExtraType.DATE -> DateField(fs.label, v.ifBlank { null }, { set(it) }, allowClear = true)
                             ExtraType.CHOICE -> {
                                 Text(fs.label, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
-                                ChoiceChips(fs.options, v.ifBlank { fs.options.first() }, { it }, { set(it) })
+                                // Un valor guardado que no está entre las opciones (p. ej. importado) también se ve.
+                                ChoiceChips(if (v.isNotBlank() && v !in fs.options) fs.options + v else fs.options, v.ifBlank { fs.options.first() }, { it }, { set(it) })
+                            }
+                            ExtraType.LEAD -> {
+                                Text(fs.label, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                                ChoiceChips(if (v.isNotBlank() && v !in fs.options) fs.options + v else fs.options, v.ifBlank { fs.options.first() }, { it }, { set(it) })
+                                var other by remember(fs.key) { mutableStateOf("") }
+                                val bad = other.isNotBlank() && com.allthis.ios.data.Lead.parse(other) == null
+                                AllThisTextField(other, { o -> other = o; com.allthis.ios.data.Lead.parse(o)?.let { set(com.allthis.ios.data.Lead.text(it)) } }, "Otra antelación", etag,
+                                    placeholder = "45 min, 3 horas, 4 días…", isError = bad, supporting = if (bad) "Escribe un número y «min», «horas» o «días» (hasta 60 días)" else null)
                             }
                             ExtraType.NUMBER -> AllThisTextField(v, { set(it.filter { c -> c.isDigit() }) }, fs.label, etag, number = true)
                             ExtraType.TEXT -> AllThisTextField(v, { set(it) }, fs.label, etag)
@@ -255,9 +275,9 @@ fun RecordEditScreen(
                                 }
                             }
                         }
-                        fs.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
                     }
                 }
+                fs.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
             }
             if (existing != null) extra(existing)
             if (spec.doneLabel != null && existing != null) AllThisCard(Modifier.fillMaxWidth()) {
@@ -277,7 +297,9 @@ fun RecordEditScreen(
     }
     // Como en las notas: al volver con cambios válidos, se guarda solo.
     val latest = androidx.compose.runtime.rememberUpdatedState(save)
-    val changed = androidx.compose.runtime.rememberUpdatedState(r != existing && valid)
+    // Un registro nuevo que se abre y se deja sin tocar no se guarda (p. ej. un día del calendario del ciclo).
+    val untouched = remember { r }
+    val changed = androidx.compose.runtime.rememberUpdatedState(r != (existing ?: untouched) && valid)
     DisposableEffect(Unit) { onDispose { if (changed.value) latest.value() } }
 }
 

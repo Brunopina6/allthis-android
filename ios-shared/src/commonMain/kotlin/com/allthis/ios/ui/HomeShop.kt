@@ -212,7 +212,7 @@ private fun SupplyCard(data: AppData) {
     AllThisCard(Modifier.fillMaxWidth().testTag("prevision")) {
         Text("Previsión", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         f.forEach { x ->
-            val unit = if (x.type == "Luz") "kWh" else "m³"
+            val unit = com.allthis.ios.data.SupplyKinds.unit(x.type)
             Text("${x.type}: ${fmt1(x.perDay)} $unit al día · ${fmt1(x.monthlyUnits)} $unit al mes" + (x.monthlyCents?.let { " · unos ${Format.money(it)} al mes" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
         }

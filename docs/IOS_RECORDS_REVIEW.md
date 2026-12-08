@@ -13,12 +13,21 @@ Las pruebas nuevas están en `ios-shared/src/desktopTest/.../RegistrosRevisionTe
 rutina en la ficha) y pruebas en `RegistrosListasTest.kt` y `AndroidImportTest.listasYCamposPropiosDeAndroid`. Se marca
 con 🆕² lo que se añadió en esta segunda vuelta.
 
-**Leyenda de estado:** ✅ igual que Android · 🆕 añadido en esta revisión · 🆕² añadido en la segunda vuelta · 🟡 parcial (se dice qué falta) · ⏳ pendiente · ➖ no aplica.
+**Tercera vuelta (8-dic, lo que aún quedaba):** inventario con categoría, compra, garantía en meses y plantillas de
+mantenimiento; calendario del ciclo con relaciones y protección; gas en kWh y mes de 365/12 días; despensa «gastado» o
+«tirado»; historial con fechas de las gestiones; antelaciones de aviso libres; y su importación desde Android. Lógica en
+`data/RecordMore.kt`, tarjetas en `ui/RecordMore.kt`, pruebas en `RegistrosTerceraTest.kt` y
+`AndroidImportTest.inventarioGestionesDespensaGasAvisosYCicloDeAndroid`. Se marca con 🆕³.
+
+**Leyenda de estado:** ✅ igual que Android · 🆕 añadido en esta revisión · 🆕² añadido en la segunda vuelta · 🆕³ añadido en la tercera · 🟡 parcial (se dice qué falta) · ⏳ pendiente · ➖ no aplica.
 
 **Cómo se guardan los campos nuevos.** Ningún campo existente cambia de clave ni de significado. Los campos nuevos de una
 sección van en `Rec.extra` (mapa de texto que ya existía) mediante `Field.EXTRA` + `FieldSpec.key`; un registro antiguo
 sin esas claves se lee igual que antes (el valor vacío significa lo de siempre). En `AppData` solo hay dos campos nuevos,
-con valor por defecto: `cycleReminder = false` y `cycleReminderSay = false` (la segunda vuelta no añade ninguno). Las
+con valor por defecto: `cycleReminder = false` y `cycleReminderSay = false` (la segunda y la tercera vuelta no añaden
+ninguno). La tercera vuelta usa en `Rec.extra` las claves `category`, `bought`, `warrantyMonths`, `maintTpl`, `everyUnit`
+(inventario), `sex`, `protection` (días del ciclo) y `end` (despensa), y guarda el historial de las gestiones en
+`Rec.entries`, que ya existía (fecha y texto). Las
 listas (equipaje, itinerario, citas de la mascota) se guardan como JSON dentro de un campo extra; si no se pudiera leer,
 se trata como vacía sin borrar el texto guardado.
 
@@ -27,6 +36,8 @@ solo lo que no deja duda, sin borrar nada: en el inventario, las líneas «N.º 
 «Tienda: …» de la nota (si el campo está vacío y la línea sale una sola vez; «Bosch Serie 4», que es como importaba
 marca y modelo juntos, se queda en la nota); en las citas médicas, la hora del final de «Centro y hora» con el formato
 que dejaba la importación («Clínica · 09:15»); en los viajes, las líneas «☑ …» / «☐ …» de la nota al equipaje.
+🆕³ En las gestiones sin historial propio, las líneas de la nota con el formato exacto que dejaba la importación
+(«7 dic 2026: Llamé a la notaría», con una fecha válida) pasan al historial; lo demás se queda en la nota.
 
 ## Agenda
 
@@ -50,8 +61,7 @@ que dejaba la importación («Clínica · 09:15»); en los viajes, las líneas �
 | Prioridad | Baja / Normal / Alta; ordena la lista | ⏳ | 🆕 «Prioridad» (`extra.priority`); orden: abiertas, prioridad, plazo |
 | Plazo límite | aviso «pronto» a 7 días | plazo con aviso el día del plazo; ámbar a 5 días | ✅ ámbar a 7 días, como Android |
 | Sin respuesta | `waitingSince` + `responseDays` → «sin respuesta» | ⏳ | 🆕 «Presentada o esperando desde» (`extra.sent`) y «Días para recibir respuesta» (`extra.respDays`): insignia «Sin respuesta desde…», aviso ese día (o hoy si ya pasó) y línea en el resumen de la mañana. Se importan de Android |
-| Historial de la gestión | registro de pasos con fecha | 🟡 se importa dentro de la nota | 🟡 igual |
-
+| Historial de la gestión | registro de pasos con fecha; «Creada · estado» y «Estado: A → B» automáticos | 🟡 se importa dentro de la nota | 🆕³ historial propio en la ficha (`Rec.entries`: fecha y texto), lo más reciente arriba, con apuntar (día y texto) y quitar. Como Android, al crearla se apunta «Creada · Pendiente» y cada cambio de estado «Estado: A → B». Se importa de `errand_logs` con su fecha y, en lo ya importado, se pasa de la nota lo inequívoco (ver «Arreglos al leer»). El historial se busca |
 ### agenda.lasttime · ¿Cuándo fue la última vez?
 
 | | Android (`LastTime`) | iPhone antes | iPhone ahora |
@@ -74,11 +84,11 @@ que dejaba la importación («Clínica · 09:15»); en los viajes, las líneas �
 
 | Nodo | Android | iPhone | Estado |
 |---|---|---|---|
-| home.inventory | nombre, categoría, estancia, marca, modelo, n.º de serie, compra, precio, tienda, garantía en meses, mantenimientos con plantillas (meses) | objeto, estancia, precio, fin de garantía, último mantenimiento, cada N días, notas | 🆕² marca, modelo, número de serie y tienda como campos propios (`extra.brand`, `model`, `serial`, `shop`), en el subtítulo y en el buscador; se importan así de Android y lo que estaba en la nota se pasa solo si es inequívoco (ver «Arreglos al leer»). El aviso de mantenimiento atrasado llega hoy 🆕. 🟡 sin categoría, fecha de compra, garantía en meses ni plantillas de mantenimiento |
+| home.inventory | nombre, categoría, estancia, marca, modelo, n.º de serie, compra, precio, tienda, garantía en meses, mantenimientos con plantillas (meses) | objeto, estancia, precio, fin de garantía, último mantenimiento, cada N días, notas | 🆕² marca, modelo, número de serie y tienda como campos propios (`extra.brand`, `model`, `serial`, `shop`), en el subtítulo y en el buscador; se importan así de Android y lo que estaba en la nota se pasa solo si es inequívoco (ver «Arreglos al leer»). El aviso de mantenimiento atrasado llega hoy 🆕. 🆕³ «Categoría» (las 8 de Android, `extra.category`), «Fecha de compra» (`extra.bought`) y «Garantía (meses)» (`extra.warrantyMonths`): el fin de la garantía es compra + meses, como `Deadlines.warrantyEnd`; si falta alguno, vale el «Fin de garantía» escrito a mano. Aviso 30 días antes del fin (u hoy si queda menos; nada si ya acabó), con el texto genérico si Hogar está protegido; la insignia enseña la garantía si el mantenimiento está al día y la garantía acaba en 30 días. Mantenimiento con las 8 plantillas de Android (`extra.maintTpl`; sin número se usa su intervalo) y «cada» en días o meses (`extra.everyUnit`; sin unidad, días, como siempre); nunca hecho = toca hoy. Al importar: el primer mantenimiento de cada objeto en meses con su plantilla y los demás a «Última vez» (antes se perdían); antes el intervalo se pasaba a días ×30. 🟡 un solo mantenimiento por objeto en la ficha (Android admite varios) |
 | home.whereis | qué, dónde (armario, cajón, caja, estante, otro), etiquetas | qué, dónde (texto), etiquetas | ✅ (el sitio es texto libre) |
 | home.lent | qué, a quién, desde, devolver antes de, devuelto; «Vuelve pronto» a 3 días; días fuera | igual, ámbar a 3 días | ✅ + 🆕 «(hace N días)» mientras está prestado |
-| home.supplies | suministro (luz, gas m³/kWh, agua), lecturas con «contador cambiado», coste con cuota fija, previsión mensual (365/12) | lecturas sueltas con tipo, precio y cuota; previsión por días (×30) y detección de contador cambiado por lectura menor | 🆕² «Contador cambiado» en cada lectura (`extra.meterChanged`, se importa de `METER_CHANGED`): la previsión usa la media de todos los tramos entre lecturas, como `Supplies.periods`, y salta el tramo que acaba en un cambio de contador; el resumen dice «contador cambiado el …» o, si una lectura baja sin la marca, pide revisarla o marcarla. 🟡 sin gas en kWh; el mes se sigue calculando con 30 días (Android: 365/12) |
-| home.pantry | producto, sitio, cantidad, unidad, caducidad; «pronto» a 3 días; aviso el día antes (o hoy si se apuntó tarde); gastado o tirado | igual; ámbar a 2 días; aviso el día antes (si ya había pasado, se perdía) | 🆕 ámbar a 3 días y aviso hoy si caduca hoy («Hoy caduca: …»); 🟡 no distingue gastado de tirado |
+| home.supplies | suministro (luz, gas m³/kWh, agua), lecturas con «contador cambiado», coste con cuota fija, previsión mensual (365/12) | lecturas sueltas con tipo, precio y cuota; previsión por días (×30) y detección de contador cambiado por lectura menor | 🆕² «Contador cambiado» en cada lectura (`extra.meterChanged`, se importa de `METER_CHANGED`): la previsión usa la media de todos los tramos entre lecturas, como `Supplies.periods`, y salta el tramo que acaba en un cambio de contador; el resumen dice «contador cambiado el …» o, si una lectura baja sin la marca, pide revisarla o marcarla. 🆕³ «Gas (kWh)» junto a «Gas» (m³), como `SupplyType.GAS_KWH`/`GAS_M3`; la unidad sale en el subtítulo, el resumen y la previsión. Android no convierte m³ en kWh (depende del poder calorífico de cada factura): aquí tampoco, se avisa en el formulario. El mes de la previsión y del resumen es de 365/12 días, como Android, con el coste redondeado a céntimos con la mitad hacia arriba (`TrabajoGarajeHogarTest.suministrosConsumoYPrevision` pasa de 300 kWh/55,00 € a 304,17 kWh/55,63 € por esto). Se importa `GAS_KWH` |
+| home.pantry | producto, sitio, cantidad, unidad, caducidad; «pronto» a 3 días; aviso el día antes (o hoy si se apuntó tarde); gastado o tirado | igual; ámbar a 2 días; aviso el día antes (si ya había pasado, se perdía) | 🆕 ámbar a 3 días y aviso hoy si caduca hoy («Hoy caduca: …»); 🆕³ botones «Gastado» y «Tirado» en la ficha (`extra.end`), con el día; ya acabado, «Fue tirado/gastado» y «Volver a la despensa». El interruptor de siempre sigue y, sin anotar, cuenta como gastado, como Android. Se importa del historial de Android («Tirado»/«Gastado»). Android no tiene estadística de desperdicio: aquí tampoco |
 | home.recipes | recetas, menú (comida/cena), «Qué puedo cocinar» por %, lo que falta para el menú | recetas, menú (comida, cena, desayuno), «¿Qué puedo cocinar?» por ingredientes que faltan y «Compra para el menú» | ✅ (orden por faltantes en vez de %, coincidencia de nombres algo más simple: 🟡) |
 | home.plants | planta, sitio, regar cada N, último riego; nunca regada → toca desde el día en que se apuntó | igual; nunca regada → «Toca regar» sin aviso | 🆕 aviso de riego atrasado o nunca regada: hoy |
 
@@ -96,10 +106,10 @@ que dejaba la importación («Clínica · 09:15»); en los viajes, las líneas �
 | Nodo | Android | iPhone | Estado |
 |---|---|---|---|
 | health.main · medicación | nombre, dosis, indicaciones, **horas de las tomas** («8, 14:30 y 22h»), desde, hasta, avisar de cada toma, activo | nombre, «dosis y horario» (texto), desde, hasta, nota, «Tomada hoy» | 🆕 «Horas de las tomas» (`extra.times`) y «Avisarme de cada toma» (`extra.notify`): aviso en cada toma de los próximos 2 días (como mucho 8 por medicamento, por el límite de 64 avisos de iOS), solo entre «Desde» y «Hasta»; insignia «próxima toma HH:MM», «Empieza…», «Terminado»; tarjeta «Tomas» en la ficha. Se importan de Android. Con Salud protegida el aviso no dice el medicamento |
-| health.main · citas | motivo, profesional, sitio, día y hora, aviso N minutos antes | motivo, día, centro y hora (texto), médico | 🆕² «Hora (HH:MM)» (`extra.time`) y «Aviso» (`extra.remind`): 1 día antes (lo de siempre), sin aviso, 30 min, 1 h, 2 h o 2 días antes. Con hora, el aviso es a esa hora menos la antelación; sin hora, el día que toca a la hora de los avisos. Texto «Cita de … mañana a las 10:30 (centro)» o, con Salud protegida, el genérico. Se importan la hora y la antelación de Android (0 = sin aviso). Sigue fuera del buscador y de los resúmenes |
+| health.main · citas | motivo, profesional, sitio, día y hora, aviso N minutos antes | motivo, día, centro y hora (texto), médico | 🆕² «Hora (HH:MM)» (`extra.time`) y «Aviso» (`extra.remind`): 1 día antes (lo de siempre), sin aviso, 30 min, 1 h, 2 h o 2 días antes. Con hora, el aviso es a esa hora menos la antelación; sin hora, el día que toca a la hora de los avisos. Texto «Cita de … mañana a las 10:30 (centro)» o, con Salud protegida, el genérico. Se importan la hora y la antelación de Android (0 = sin aviso). Sigue fuera del buscador y de los resúmenes. 🆕³ Antelación libre: además de los botones, «Otra antelación» («45 min», «3 horas», «4 días»…, hasta 60 días; se guarda como «45 min antes»), y la de Android se trae tal cual, con cualquier número de minutos (antes, lo que no era 0, 30, 60, 120, 1440 o 2880 quedaba en «1 día antes»). El aviso de las paradas del itinerario admite lo mismo |
 | health.main · historial | informes, análisis, vacunas… | se importa a Documentos (categoría Salud) | ✅ |
 | health.emergency | apartados en orden (grupo, alergias, enfermedades, medicación, contactos, médicos, otros), llamar | apartados en orden alfabético, sin «Otros datos» | 🆕 orden de Android, «Otros datos» (OTHER se importa así) y «Llamar al …» |
-| health.cycle | días con flujo, síntomas, ánimo; previsión con media de 6 ciclos (2 mínimo), retraso, día del ciclo, días fértiles estimados, aviso opcional y discreto | inicio y duración de cada regla; próxima regla con la media | 🆕 previsión como `CycleMath`: 28 días hasta tener 2 ciclos, retraso, día del ciclo, duración media, días fértiles estimados y aviso de que es una estimación. 🆕 aviso opcional el día antes (apagado por defecto; si no se pide, solo dice «Recordatorio de AllThis»). 🆕² pestaña «Días» (registro `cycleday`): sangrado (sin sangrado, manchado, ligero, medio, abundante), síntomas de Android (varios a la vez, `extra.symptoms`), ánimo (`extra.mood`) y nota, con resumen de los síntomas más frecuentes de 90 días. Se importan los días de Android con síntomas, ánimo o nota. Fuera del buscador, del Asistente y de los resúmenes (`DailySummary.sensitive`). 🟡 sin relaciones/protección ni un calendario de días; la previsión sigue usando los inicios de regla |
+| health.cycle | días con flujo, síntomas, ánimo; previsión con media de 6 ciclos (2 mínimo), retraso, día del ciclo, días fértiles estimados, aviso opcional y discreto | inicio y duración de cada regla; próxima regla con la media | 🆕 previsión como `CycleMath`: 28 días hasta tener 2 ciclos, retraso, día del ciclo, duración media, días fértiles estimados y aviso de que es una estimación. 🆕 aviso opcional el día antes (apagado por defecto; si no se pide, solo dice «Recordatorio de AllThis»). 🆕² pestaña «Días» (registro `cycleday`): sangrado (sin sangrado, manchado, ligero, medio, abundante), síntomas de Android (varios a la vez, `extra.symptoms`), ánimo (`extra.mood`) y nota, con resumen de los síntomas más frecuentes de 90 días. Se importan los días de Android con síntomas, ánimo o nota. Fuera del buscador, del Asistente y de los resúmenes (`DailySummary.sensitive`). 🆕³ calendario del mes en «Días» (la lista queda tras «Ver la lista»), como el de Android: regla anotada (inicio + duración y días de «Días» con sangrado), regla prevista de los 3 próximos ciclos (desde hoy), días fértiles estimados (solo sin retraso), marca de relaciones y de anotaciones, hoy con borde y leyenda; tocar un día abre su anotación o una nueva con ese día (si se sale sin tocar nada, no se guarda). «Relaciones sexuales este día» (`extra.sex`) y «Protección» (`extra.protection`: con o sin, como `Protection`; sin relaciones no cuenta), en la ficha del día y el subtítulo; se importan de Android (también los días que solo tienen relaciones). 🟡 la previsión sigue usando los inicios de regla (los días con sangrado de «Días» se pintan, pero no cambian la media) |
 
 ## Viajes
 
@@ -123,16 +133,16 @@ Prueba: `RegistrosRevisionTest.saludCicloFichaYAparcamientoFueraDelBuscadorYDelR
 
 ## Queda sin hacer (por orden de uso)
 
-Los seis puntos de la primera vuelta (pasos e insistencia de rutinas, citas con hora, ciclo por días, equipaje e
-itinerario, mascotas con varias citas, inventario y suministros, periodos de «última vez») están hechos en la segunda.
-Quedan detalles menores:
+Los seis puntos de la primera vuelta están hechos en la segunda, y los cinco detalles que quedaron (relaciones y
+calendario del ciclo, categoría/compra/garantía/plantillas del inventario, gas en kWh y mes de 365/12, gastado o tirado,
+historial de las gestiones) en la tercera, junto con las antelaciones libres. Quedan:
 
-1. Ciclo: relaciones y protección por día, y un calendario para tocar cada día (ahora es una lista de días anotados).
-2. Inventario: categoría, fecha de compra con garantía en meses y plantillas de mantenimiento.
-3. Suministros: gas en kWh y mes de 365/12 días.
-4. Despensa: distinguir «gastado» de «tirado». Gestiones: historial con fechas como lista propia (ahora en la nota).
-5. Los pasos hechos de días anteriores de una rutina no se importan de Android (solo si se completó ese día).
+1. Inventario: un solo mantenimiento por objeto en la ficha (Android admite varios; al importar, los demás van a «Última vez»).
+2. Ciclo: la previsión usa los inicios de regla, no los días con sangrado anotados en «Días» (Android la calcula con los días).
+3. Los pasos hechos de días anteriores de una rutina no se importan de Android (solo si se completó ese día).
+4. Gestiones: Android pone «Presentada o esperando desde» solo al pasar a esperar; aquí se sigue escribiendo a mano.
 
 Nada de esto se ha probado en el iPhone real: falta comprobar que llegan los avisos de las tomas, de las rutinas (y su
-insistencia), de «sin respuesta», del ciclo, de las citas médicas con su antelación, de las citas de las mascotas y de
-las paradas del itinerario, y el botón «Llamar» (enlace `tel:`) dentro de LiveContainer.
+insistencia), de «sin respuesta», del ciclo, de las citas médicas con su antelación (también las libres), de las citas
+de las mascotas, de las paradas del itinerario y del fin de garantía del inventario; el calendario del ciclo con el dedo
+(celdas pequeñas) y el botón «Llamar» (enlace `tel:`) dentro de LiveContainer.

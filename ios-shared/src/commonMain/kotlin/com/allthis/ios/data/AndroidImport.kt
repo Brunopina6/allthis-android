@@ -250,7 +250,10 @@ object AndroidImport {
                     "GOAL" -> rec("life_records", r.id, "goal", r.s("title"), { copy(number = r.l("progress")?.toDouble(), target = r.l("target")?.toDouble(), unit = r.s("unit"), date = r.so("date"), note = r.s("note"), done = r.b("done")) }, c)
                     "PANTRY" -> rec("life_records", r.id, "pantry", r.s("title"), {
                         copy(status = mapOf("FRIDGE" to "Nevera", "FREEZER" to "Congelador", "PANTRY" to "Despensa")[r.s("status")] ?: "Despensa",
-                            number = r.l("progress")?.toDouble(), unit = r.s("unit"), endDate = r.so("date"), done = r.b("done"))
+                            number = r.l("progress")?.toDouble(), unit = r.s("unit"), endDate = r.so("date"), done = r.b("done"), doneAt = r.so("doneAt").takeIf { r.b("done") },
+                            // Gastado o tirado: lo dice el último apunte de su historial (sin apunte, gastado, como Android).
+                            extra = if (!r.b("done")) emptyMap() else mapOf(PantryEnd.KEY to (logs[r.id].orEmpty().filter { it.s("note") == PantryEnd.USED || it.s("note") == PantryEnd.WASTED }
+                                .maxByOrNull { it.s("date") + it.l("createdAt").toString().padStart(15, '0') }?.s("note") ?: PantryEnd.USED)))
                     }, c)
                     "WISH" -> rec("life_records", r.id, "wish", r.s("title"), { copy(place = r.s("note"), amountCents = amount, target = r.l("target")?.let { it / 100.0 }, done = r.b("done")) }, c)
                     "EMERGENCY" -> rec("life_records", r.id, "emergency", r.s("title"), {
@@ -261,7 +264,8 @@ object AndroidImport {
                     "RECIPE" -> rec("life_records", r.id, "recipe", r.s("title"), { copy(number = r.l("progress")?.toDouble(), target = r.l("target")?.toDouble(), place = r.s("place"), note = r.s("note"), tags = tags(r.s("tags"))) }, c)
                     "MEAL" -> rec("life_records", r.id, "meal", r.s("title"), { copy(date = r.so("date"), status = if (r.s("status") == "DINNER") "Cena" else "Comida") }, c)
                     "SUPPLY" -> {
-                        val type = mapOf("POWER" to "Luz", "WATER" to "Agua")[r.s("status")] ?: "Gas"
+                        // Gas en kWh o en m³, como `SupplyType` de Android (GAS_M3, y lo que no se reconozca, en m³ como antes).
+                        val type = mapOf("POWER" to "Luz", "WATER" to "Agua", "GAS_KWH" to "Gas (kWh)")[r.s("status")] ?: "Gas"
                         val price = r.l("target")?.let { it / 1_000_000.0 }
                         val readings = kids(r, "SUPPLY_READING").sortedBy { it.s("date") }
                         for (x in readings) {
@@ -320,7 +324,9 @@ object AndroidImport {
                             r.l("responseDays")?.takeIf { it > 0 }?.let { ErrandCalc.RESPONSE_DAYS to it.toString() },
                         ).toMap(),
                         date = r.so("deadline") ?: r.so("nextActionDate"), person = r.s("contact"), place = listOf(r.s("organism"), r.s("fileNumber")).filter { it.isNotBlank() }.joinToString(" · "),
-                        note = lines(listOf(r.s("nextAction"), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"), erLogs[r.id].orEmpty().sortedBy { it.l("at") }.map { "${day(it.l("at") ?: 0).let(Format::date)}: ${it.s("text")}" }),
+                        note = listOf(r.s("nextAction"), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"),
+                        // Historial con su fecha, como `errand_logs` (antes iba al final de la nota).
+                        entries = erLogs[r.id].orEmpty().sortedBy { it.l("at") }.filter { it.s("text").isNotBlank() }.map { RecEntry(day(it.l("at") ?: 0), note = it.s("text")) },
                         done = st == "RESOLVED" || st == "CANCELLED")
                 }, r.l("createdAt") ?: 0)
             }
@@ -471,14 +477,33 @@ object AndroidImport {
         // ---- Hogar: inventario, mantenimiento y pedidos ----
         fun home() {
             val maint = rows("home_maintenance").groupBy { it.l("itemId") }
+            val categories = mapOf("APPLIANCE" to "Electrodoméstico", "FURNITURE" to "Mueble", "TV" to "Televisor e imagen", "COMPUTER" to "Ordenador y móvil",
+                "ELECTRONICS" to "Electrónica", "TOOL" to "Herramienta", "VALUABLE" to "Objeto de valor")
+            val extraMaint = mutableListOf<Rec>()
             val items = rows("home_items").filterNot { it.b("archived") }.map { r ->
-                val m = maint[r.id].orEmpty().firstOrNull()
-                val warranty = r.so("purchaseDate")?.let { d -> r.l("warrantyMonths")?.let { plusMonths(d, it.toInt()) } }
+                // El primer mantenimiento va en la ficha (en meses, con su plantilla); los demás, a «Última vez» para no perderlos.
+                val all = maint[r.id].orEmpty().sortedBy { it.id }
+                val m = all.firstOrNull()
+                all.drop(1).forEach { x ->
+                    val months = (x.l("intervalMonths") ?: 0).toInt().takeIf { it > 0 }
+                    extraMaint += rec("home_maintenance", x.id, "lasttime", "${x.s("title").ifBlank { "Mantenimiento" }} (${r.s("name")})", {
+                        copy(date = x.so("lastDone"), everyDays = months, note = lines(x.s("note"), listOfNotNull(x.so("provider"))),
+                            extra = if (months != null) mapOf(LastTimeEvery.UNIT to "Meses") else emptyMap())
+                    }, x.l("createdAt") ?: 0)
+                }
+                val bought = r.so("purchaseDate")
+                val months = r.l("warrantyMonths")?.toInt()?.takeIf { it > 0 }
+                val interval = m?.l("intervalMonths")?.toInt()?.takeIf { it > 0 }
                 rec("home_items", r.id, "inventory", r.s("name"), {
-                    copy(place = r.s("room"), amountCents = r.l("priceCents"), endDate = warranty, date = m?.so("lastDone"), everyDays = m?.l("intervalMonths")?.let { (it * 30).toInt() },
-                        note = r.s("note"),
+                    copy(place = r.s("room"), amountCents = r.l("priceCents"), date = m?.so("lastDone"), everyDays = interval,
+                        note = lines(r.s("note"), listOfNotNull(m?.so("provider")?.let { "Mantenimiento: $it" })),
                         extra = listOfNotNull(r.so("brand")?.let { InventoryFields.BRAND to it }, r.so("model")?.let { InventoryFields.MODEL to it },
-                            r.so("serialNumber")?.let { InventoryFields.SERIAL to it }, r.so("store")?.let { InventoryFields.SHOP to it }).toMap())
+                            r.so("serialNumber")?.let { InventoryFields.SERIAL to it }, r.so("store")?.let { InventoryFields.SHOP to it },
+                            categories[r.s("category")]?.let { InventoryMore.CATEGORY to it },
+                            // Fecha de compra y garantía en meses: el fin de la garantía se calcula igual que en Android.
+                            bought?.let { InventoryMore.BOUGHT to it }, months?.let { InventoryMore.WARRANTY_MONTHS to it.toString() },
+                            interval?.let { InventoryMore.EVERY_UNIT to "Meses" },
+                            InventoryMore.templateByKey(m?.so("templateKey"))?.let { InventoryMore.TEMPLATE to it.title }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             // Mantenimientos sin objeto: como «última vez» con su frecuencia.
@@ -499,8 +524,8 @@ object AndroidImport {
                         done = st == "RETURNED" || st == "DELIVERED", extra = listOfNotNull(r.so("orderDate")?.let { "bought" to it }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
-            records += items + loose + orders
-            count("objetos del inventario", items.size); count("mantenimientos", loose.size); count("pedidos", orders.size)
+            records += items + loose + extraMaint + orders
+            count("objetos del inventario", items.size); count("mantenimientos", loose.size + extraMaint.size); count("pedidos", orders.size)
         }
 
         // ---- Familia: fechas y contactos ----
@@ -531,7 +556,8 @@ object AndroidImport {
             val apps = rows("health_appointments").map { r ->
                 val at = r.l("at") ?: 0
                 // Hora propia y aviso con la misma antelación que en Android (0 = sin aviso).
-                val remind = r.l("remindMinutesBefore")?.let { m -> mapOf(0L to "Sin aviso", 30L to "30 min antes", 60L to "1 hora antes", 120L to "2 horas antes", 1440L to "1 día antes", 2880L to "2 días antes")[m] }
+                // Cualquier antelación (45 min, 3 h, 4 días…), no solo las de los botones.
+                val remind = r.l("remindMinutesBefore")?.let { m -> Appointments.remindText(m) }
                 rec("health_appointments", r.id, "appointment", r.s("title"), {
                     copy(date = day(at), place = r.s("place"), person = r.s("professional"), note = r.s("note"),
                         extra = listOfNotNull(Appointments.TIME to Time.hhmm(at), remind?.let { Appointments.REMIND to it }).toMap())
@@ -581,10 +607,13 @@ object AndroidImport {
             val symptomName = mapOf("CRAMPS" to "Dolor abdominal", "HEADACHE" to "Dolor de cabeza", "BLOATING" to "Hinchazón", "BREASTS" to "Pecho sensible", "ACNE" to "Acné",
                 "BACKACHE" to "Dolor de espalda", "NAUSEA" to "Náuseas", "TIRED" to "Cansancio", "CRAVINGS" to "Antojos")
             val moodName = mapOf("GOOD" to "Bien", "CALM" to "Tranquila", "SENSITIVE" to "Sensible", "IRRITABLE" to "Irritable", "SAD" to "Triste", "ANXIOUS" to "Ansiosa")
-            val days = rows("cycle_days").filter { it.so("date") != null && (it.so("symptoms") != null || it.so("mood") != null || it.so("note") != null) }.map { r ->
+            // También los días con relaciones (y su protección), como `CycleDay.sex` y `protection` de Android.
+            val days = rows("cycle_days").filter { it.so("date") != null && (it.so("symptoms") != null || it.so("mood") != null || it.so("note") != null || it.b("sex")) }.map { r ->
                 val symptoms = r.s("symptoms").split(',').mapNotNull { symptomName[it.trim()] }
                 Rec("a-cycle_day-${r.id}", "cycleday", "", date = r.s("date"), status = flowName[r.s("flow")] ?: "Sin sangrado", note = r.s("note"),
-                    extra = listOfNotNull(symptoms.takeIf { it.isNotEmpty() }?.let { CycleDays.SYMPTOMS to it.joinToString(", ") }, moodName[r.s("mood")]?.let { CycleDays.MOOD to it }).toMap(),
+                    extra = listOfNotNull(symptoms.takeIf { it.isNotEmpty() }?.let { CycleDays.SYMPTOMS to it.joinToString(", ") }, moodName[r.s("mood")]?.let { CycleDays.MOOD to it },
+                        if (r.b("sex")) CycleDays.SEX to "Sí" else null,
+                        if (r.b("sex")) mapOf("PROTECTED" to "Con protección", "UNPROTECTED" to "Sin protección")[r.s("protection")]?.let { CycleDays.PROTECTION to it } else null).toMap(),
                     createdAt = r.l("createdAt") ?: 0)
             }
             records += days

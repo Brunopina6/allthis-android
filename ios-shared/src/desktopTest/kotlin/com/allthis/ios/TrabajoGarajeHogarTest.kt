@@ -250,8 +250,9 @@ class TrabajoGarajeHogarTest {
         val f = Supplies.forecast(l).single()
         assertEquals("Luz", f.type)
         assertEquals(10.0, f.perDay, 0.0001) // 610 kWh en 61 días
-        assertEquals(300.0, f.monthlyUnits, 0.0001)
-        assertEquals(4_500L + 1_000L, f.monthlyCents) // 300 kWh × 0,15 € + 10 € fijos
+        // El mes es de 365/12 días (30,42), como `Supplies.monthlyForecast` de Android; antes se usaban 30 días (300 kWh y 55,00 €).
+        assertEquals(10.0 * 365 / 12, f.monthlyUnits, 0.0001) // 304,17 kWh
+        assertEquals(4_563L + 1_000L, f.monthlyCents) // 304,17 kWh × 0,15 € = 45,625 € → 45,63 € (mitad hacia arriba) + 10 € fijos
         // Contador cambiado: empieza a contar desde la lectura nueva.
         val cambio = l + Rec("5", "supply", "Luz", status = "Luz", date = "2026-12-11", number = 10.0) + Rec("6", "supply", "Luz", status = "Luz", date = "2026-12-21", number = 110.0)
         assertEquals(10.0, Supplies.forecast(cambio).single().perDay, 0.0001)
