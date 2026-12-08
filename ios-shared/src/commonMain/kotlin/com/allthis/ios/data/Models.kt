@@ -97,6 +97,21 @@ data class AppData(
     val quietOn: Boolean = false,
     val quietFrom: Int = 22 * 60,
     val quietTo: Int = 8 * 60,
+    // ── Herramientas (CyberLab, File Finder, CleanThis y Asistente) ──
+    /** CyberLab: informes guardados en el iPhone (los más recientes primero). */
+    val cyberReports: List<CyberSaved> = emptyList(),
+    /** File Finder: descargas guardadas en la carpeta de la app. */
+    val finderDownloads: List<FinderDownload> = emptyList(),
+    /** File Finder: límite de tamaño por descarga, en MB. */
+    val finderMaxMb: Int = 2048,
+    /** File Finder: avisar de versiones nuevas de los favoritos (consulta GitHub al abrir la app; apagado por defecto). */
+    val finderNotify: Boolean = false,
+    /** Última versión vista de cada favorito («usuario/repo» → etiqueta) y la última publicada que se conoce. */
+    val finderSeen: Map<String, String> = emptyMap(),
+    val finderLatest: Map<String, String> = emptyMap(),
+    val finderCheckedAt: Long = 0,
+    /** Asistente: servidor propio compatible con OpenAI (apagado hasta que la persona lo configura). */
+    val aiServer: AiServer = AiServer(),
 )
 
 @kotlinx.serialization.Serializable

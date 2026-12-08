@@ -5,6 +5,7 @@ enum class HashMatch { MATCH, MISMATCH, INVALID }
 /** Huella SHA-256 de un archivo (con el SHA-256 en Kotlin puro de [Sha256]) y comparación con una huella pegada. */
 object FileHasher {
     const val SHA256_HEX = 64
+    const val SHA512_HEX = 128
 
     fun sha256Hex(bytes: ByteArray): String = hex(Sha256.digest(bytes))
 
@@ -25,7 +26,7 @@ object FileHasher {
     fun compare(actualHex: String, expected: String): HashMatch {
         val e = normalize(expected)
         val a = actualHex.lowercase()
-        if (e.length != SHA256_HEX || !e.all { it in '0'..'9' || it in 'a'..'f' } || a.length != e.length) return HashMatch.INVALID
+        if ((e.length != SHA256_HEX && e.length != SHA512_HEX) || !e.all { it in '0'..'9' || it in 'a'..'f' } || a.length != e.length) return HashMatch.INVALID
         var diff = 0
         for (i in e.indices) diff = diff or (e[i].code xor a[i].code)
         return if (diff == 0) HashMatch.MATCH else HashMatch.MISMATCH

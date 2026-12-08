@@ -254,6 +254,7 @@ object Daily {
         }
         val shopping = d.shopping.count { !it.done }
         if (shopping > 0) out += "Lista de la compra: $shopping producto${if (shopping == 1) "" else "s"}"
+        FinderUpdates.dailyLine(d)?.let { out += it }
         return out
     }
 }

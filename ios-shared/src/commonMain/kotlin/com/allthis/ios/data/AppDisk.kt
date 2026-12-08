@@ -1,0 +1,34 @@
+package com.allthis.ios.data
+
+/** Un archivo dentro de la carpeta de AllThis. [path] es absoluta; [modified] en milisegundos. */
+data class DiskEntry(val path: String, val size: Long, val modified: Long)
+
+/** Espacio del teléfono en bytes. [important]: lo que iOS liberaría para algo importante (puede ser mayor que [free]). */
+data class DiskSpace(val total: Long, val free: Long, val important: Long?)
+
+/**
+ * Archivos de la propia app (iPhone: su contenedor; iOS no deja ver los de otras apps). Rutas absolutas.
+ * Nada de aquí ejecuta archivos: solo lee, mueve y borra lo que la app pide de forma expresa.
+ */
+expect object AppDisk {
+    /** Carpeta Documentos de AllThis (datos, grabaciones, descargas…). */
+    fun documents(): String
+    /** Library/Caches: caché que iOS y la app pueden regenerar. */
+    fun caches(): String
+    /** tmp/: temporales de la app. */
+    fun temp(): String
+    /** Todos los archivos bajo [dir] (recursivo; sin carpetas ni enlaces). */
+    fun list(dir: String): List<DiskEntry>
+    /** Hasta [max] bytes desde [offset]; vacío al final; null si no se puede leer. */
+    fun read(path: String, offset: Long, max: Int): ByteArray?
+    fun size(path: String): Long?
+    fun exists(path: String): Boolean
+    /** Mueve (crea la carpeta de destino). No sobrescribe: falla si [to] ya existe. */
+    fun move(from: String, to: String): Boolean
+    /** Borra un archivo o una carpeta vacía. */
+    fun delete(path: String): Boolean
+    fun readText(path: String): String?
+    /** Escritura atómica y protegida por iOS. */
+    fun writeText(path: String, text: String): Boolean
+    fun space(): DiskSpace?
+}

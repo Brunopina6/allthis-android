@@ -1,0 +1,267 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.ThemeState
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.AppDisk
+import com.allthis.ios.data.CleanItem
+import com.allthis.ios.data.CleanThis
+import com.allthis.ios.data.DiskArea
+import com.allthis.ios.data.DiskSpace
+import com.allthis.ios.data.MagicBytes
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.Trash
+import com.allthis.ios.data.TrashEntry
+import com.allthis.ios.data.formatMillis
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private enum class CleanTab(val label: String) { SUMMARY("Resumen"), LARGE("Grandes"), DUPES("Duplicados"), TEMP("Temporales"), TRASH("Papelera") }
+
+private val sizes = listOf(10L, 50L, 100L)
+
+/**
+ * CleanThis: la limpieza que iOS permite. Solo archivos de AllThis; revisión manual con selección desmarcable, confirmación y
+ * papelera propia antes de borrar de verdad. Los datos de AllThis nunca se pueden seleccionar.
+ */
+@Composable
+fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var tab by remember { mutableStateOf(CleanTab.SUMMARY) }
+    var space by remember { mutableStateOf<DiskSpace?>(null) }
+    var items by remember { mutableStateOf<List<CleanItem>?>(null) }
+    var scanning by remember { mutableStateOf(false) }
+    var dupes by remember { mutableStateOf<List<List<CleanItem>>?>(null) }
+    var hashing by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    var minMb by remember { mutableStateOf(50L) }
+    var trash by remember { mutableStateOf(Trash.entries()) }
+    var trashSel by remember { mutableStateOf(setOf<String>()) }
+    var confirmMove by remember { mutableStateOf(false) }
+    var confirmPurge by remember { mutableStateOf(false) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    val inUse = CleanThis.inUse(data)
+
+    fun scan() {
+        scanning = true
+        scope.launch {
+            val r = withContext(Dispatchers.Default) { CleanThis.scan(inUse) }
+            items = r; dupes = null; scanning = false
+            selected = selected.filter { p -> r.any { it.path == p && it.selectable } }.toSet()
+            space = AppDisk.space(); trash = Trash.entries()
+        }
+    }
+    LaunchedEffect(Unit) { space = AppDisk.space(); scan() }
+
+    val all = items.orEmpty()
+    val visible: List<CleanItem> = when (tab) {
+        CleanTab.LARGE -> CleanThis.large(all, minMb * 1024 * 1024)
+        CleanTab.TEMP -> all.filter { it.area != DiskArea.DOCS }
+        CleanTab.DUPES -> dupes.orEmpty().flatten()
+        else -> emptyList()
+    }
+    val chosen = all.filter { it.selectable && it.path in selected }
+
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("CleanThis", onBack, icon = AllThisIcons.CleanDroid)
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("explicacion-ios")) {
+                    Text("Qué se puede limpiar en iPhone", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, fontWeight = FontWeight.SemiBold)
+                    Text("iOS no deja a ninguna app ver ni borrar los archivos de otras apps (fotos, WhatsApp, descargas de Safari…). Para eso, ve a Ajustes › General › Almacenamiento del iPhone. Aquí se revisan solo los archivos de AllThis.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Text("Nada se borra sin que lo confirmes: primero va a la papelera de AllThis y desde ahí puedes restaurarlo. Tus datos, la Bóveda y las copias están protegidos.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                }
+            }
+            item { SpaceCard(space, all.sumOf { it.size }, Trash.size()) }
+            item { ChoiceChips(CleanTab.entries.toList(), tab, { it.label }, { tab = it; msg = null; if (it == CleanTab.TRASH) trash = Trash.entries() }, Modifier.testTag("pestanas-limpieza")) }
+            msg?.let { m -> item { Text(m, color = AllThisColors.Ink, modifier = Modifier.testTag("mensaje-limpieza")) } }
+            if (scanning) item { LinearProgressIndicator(Modifier.fillMaxWidth(), color = ThemeState.current.accent) }
+            when (tab) {
+                CleanTab.SUMMARY -> {
+                    val groups = CleanThis.breakdown(all)
+                    if (!scanning && all.isEmpty()) item { EmptyState(AllThisIcons.CleanDroid, "Nada que revisar", "AllThis aún no tiene archivos en este iPhone.") }
+                    items(groups, key = { it.group.name }) { g ->
+                        AllThisCard(Modifier.fillMaxWidth().testTag("grupo")) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(g.group.label, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                                Text("${g.count} · ${MagicBytes.size(g.bytes)}", color = AllThisColors.InkSoft)
+                            }
+                        }
+                    }
+                    val prot = all.count { !it.selectable }
+                    if (prot > 0) item { Text("$prot archivos protegidos o en uso (no se pueden seleccionar).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("protegidos")) }
+                    item { SubtleButton("Volver a analizar", { scan() }, Modifier.testTag("analizar"), icon = AllThisIcons.Refresh) }
+                }
+                CleanTab.LARGE -> {
+                    item { ChoiceChips(sizes, minMb, { "≥ $it MB" }, { minMb = it }) }
+                    if (visible.isEmpty() && !scanning) item { Text("No hay archivos de AllThis de $minMb MB o más.", color = AllThisColors.InkSoft) }
+                    items(visible, key = { "g-" + it.path }) { ItemRow(it, it.path in selected) { on -> selected = if (on) selected + it.path else selected - it.path } }
+                }
+                CleanTab.DUPES -> {
+                    item {
+                        SubtleButton(if (hashing) "Comparando huellas…" else "Buscar duplicados", {
+                            if (!hashing) {
+                                hashing = true
+                                scope.launch {
+                                    val g = withContext(Dispatchers.Default) { CleanThis.duplicates(all) }
+                                    dupes = g; hashing = false
+                                    selected = selected + g.flatMap { CleanThis.proposeDuplicates(it) }
+                                    if (g.isEmpty()) msg = "No hay duplicados."
+                                }
+                            }
+                        }, Modifier.testTag("buscar-duplicados"), icon = AllThisIcons.Duplicate)
+                    }
+                    item { Text("Se comparan por tamaño y después por SHA-256. Se propone conservar el más antiguo de cada grupo; puedes desmarcar lo que quieras.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                    dupes.orEmpty().forEachIndexed { gi, g ->
+                        item(key = "dg-$gi") { Text("Grupo ${gi + 1}: ${g.size} copias de ${MagicBytes.size(g.first().size)}", style = MaterialTheme.typography.labelLarge, color = AllThisColors.Ink, modifier = Modifier.testTag("grupo-duplicados")) }
+                        items(g, key = { "d-$gi-" + it.path }) { ItemRow(it, it.path in selected) { on -> selected = if (on) selected + it.path else selected - it.path } }
+                    }
+                }
+                CleanTab.TEMP -> {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SubtleButton("Marcar todo", { selected = selected + CleanThis.regenerable(all).map { it.path } }, Modifier.testTag("marcar-temporales"))
+                            SubtleButton("Desmarcar", { selected = selected - visible.map { it.path }.toSet() })
+                        }
+                    }
+                    item { Text("Temporales y caché de AllThis (tmp/ y Caches/): se pueden volver a generar.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                    if (visible.isEmpty() && !scanning) item { Text("No hay temporales.", color = AllThisColors.InkSoft) }
+                    items(visible, key = { "t-" + it.path }) { ItemRow(it, it.path in selected) { on -> selected = if (on) selected + it.path else selected - it.path } }
+                }
+                CleanTab.TRASH -> {
+                    if (trash.isEmpty()) item { EmptyState(AllThisIcons.Delete, "Papelera vacía", "Lo que muevas aquí desde CleanThis o File Finder se puede restaurar.") }
+                    items(trash, key = { "p-" + it.id }) { e -> TrashRow(e, e.id in trashSel, { on -> trashSel = if (on) trashSel + e.id else trashSel - e.id }) {
+                        msg = if (Trash.restore(e.id)) "Restaurado: ${e.rel.substringAfterLast('/')}" else "No se pudo restaurar."
+                        trash = Trash.entries(); trashSel = trashSel - e.id; scan()
+                    } }
+                    if (trash.isNotEmpty()) item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            SubtleButton("Marcar todo", { trashSel = trash.map { it.id }.toSet() })
+                            SubtleButton("Borrar definitivamente (${trashSel.size})", { if (trashSel.isNotEmpty()) confirmPurge = true }, Modifier.testTag("borrar-definitivo"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+                        }
+                    }
+                }
+            }
+        }
+        if (tab != CleanTab.TRASH && tab != CleanTab.SUMMARY) {
+            Column(Modifier.fillMaxWidth().padding16()) {
+                PrimaryButton("Mover a la papelera (${chosen.size} · ${MagicBytes.size(chosen.sumOf { it.size })})", { if (chosen.isNotEmpty()) confirmMove = true },
+                    Modifier.fillMaxWidth().testTag("mover-papelera"), enabled = chosen.isNotEmpty(), icon = AllThisIcons.Delete)
+            }
+        }
+    }
+    if (confirmMove) ConfirmDialog(
+        "¿Mover ${chosen.size} archivos (${MagicBytes.size(chosen.sumOf { it.size })}) a la papelera de AllThis? Podrás restaurarlos desde «Papelera».",
+        "Mover", { confirmMove = false },
+    ) {
+        confirmMove = false
+        val r = Trash.move(chosen.map { it.path }, inUse)
+        msg = "Movidos a la papelera: ${r.moved}" + (if (r.refused > 0) " · protegidos (no se tocan): ${r.refused}" else "") + (if (r.failed > 0) " · no se pudieron mover: ${r.failed}" else "")
+        selected = emptySet(); dupes = null; scan()
+    }
+    if (confirmPurge) ConfirmDialog(
+        "¿Borrar definitivamente ${trashSel.size} archivos de la papelera? Esto no se puede deshacer.",
+        "Borrar", { confirmPurge = false },
+    ) {
+        confirmPurge = false
+        val n = Trash.purge(trashSel)
+        msg = "Borrados definitivamente: $n"
+        trashSel = emptySet(); trash = Trash.entries(); space = AppDisk.space()
+    }
+}
+
+private fun Modifier.padding16() = this.padding(16.dp)
+
+@Composable
+private fun SpaceCard(space: DiskSpace?, mine: Long, inTrash: Long) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("espacio")) {
+        Text("Espacio del iPhone", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, fontWeight = FontWeight.SemiBold)
+        if (space == null || space.total <= 0) Text("No se pudo leer el espacio.", color = AllThisColors.InkSoft)
+        else {
+            val used = (space.total - space.free).coerceAtLeast(0)
+            LinearProgressIndicator(progress = { (used.toFloat() / space.total).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth(), color = ThemeState.current.accent)
+            Text("Libre: ${MagicBytes.size(space.free)} de ${MagicBytes.size(space.total)}", color = AllThisColors.Ink, modifier = Modifier.testTag("espacio-libre"))
+            space.important?.takeIf { it > space.free }?.let { Text("Disponible si iOS libera lo prescindible: ${MagicBytes.size(it)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+        }
+        Text("Archivos de AllThis: ${MagicBytes.size(mine)}" + if (inTrash > 0) " · en la papelera: ${MagicBytes.size(inTrash)}" else "", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("espacio-allthis"))
+    }
+}
+
+@Composable
+private fun ItemRow(it: CleanItem, checked: Boolean, onCheck: (Boolean) -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag(if (it.selectable) "archivo-limpiable" else "archivo-protegido")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            // Los protegidos no tienen casilla: nunca se pueden seleccionar.
+            if (it.selectable) Checkbox(checked, onCheck, modifier = Modifier.testTag("marcar-${it.name}"))
+            Column(Modifier.weight(1f)) {
+                Text(it.name, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${it.area.label} · ${it.rel.substringBeforeLast('/', "").ifBlank { "carpeta principal" }} · ${MagicBytes.size(it.size)} · ${formatMillis(it.modified)}",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                it.protectedReason?.let { r -> Text("Protegido: $r", style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDark) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrashRow(e: TrashEntry, checked: Boolean, onCheck: (Boolean) -> Unit, onRestore: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("en-papelera")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(checked, onCheck, modifier = Modifier.testTag("marcar-papelera-${e.rel.substringAfterLast('/')}"))
+            Column(Modifier.weight(1f)) {
+                Text(e.rel.substringAfterLast('/'), color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text("${MagicBytes.size(e.size)} · movido ${formatMillis(e.at)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            }
+            SubtleButton("Restaurar", onRestore, Modifier.testTag("restaurar-${e.rel.substringAfterLast('/')}"), icon = AllThisIcons.Restore)
+        }
+    }
+}
+
+@Composable
+private fun ConfirmDialog(text: String, action: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = AllThisColors.Surface,
+        text = { Text(text, color = AllThisColors.Ink, style = MaterialTheme.typography.bodyLarge) },
+        confirmButton = { TextButton(onConfirm, Modifier.testTag("confirmar")) { Text(action, color = AllThisColors.Danger) } },
+        dismissButton = { TextButton(onCancel) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+}
