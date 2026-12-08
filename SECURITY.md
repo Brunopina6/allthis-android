@@ -101,3 +101,25 @@ Estrategia de migración prevista (segura, sin pérdida):
 - Anti-SSRF: solo http/https; IP privadas, loopback, enlace local y CGNAT bloqueadas (también tras una redirección) salvo «Es un equipo de mi red»; 0.0.0.0, multidifusión y reservadas, siempre.
 - Credenciales de las URL siempre enmascaradas («•••») en pantalla, `toString` y registros; listas en JSON cifrado (AES-256-GCM, clave «iptv-dek» envuelta por Keystore) en `filesDir/iptv/`, fuera de las copias. Exportación sin credenciales por defecto, por `IptvFileProvider` (solo `cache/iptv-share/`).
 - Riesgos conocidos: http en claro bloqueado por Android (no se ha cambiado la política de la app) y DNS rebinding entre la comprobación y la conexión. Ver docs/herramientas/iptv.md.
+
+## App de iPhone (rama `ios`)
+
+- **Datos solo en el iPhone.** Se guardan en un JSON propio dentro de la app. Los campos nuevos siempre llevan valor por defecto y nada se borra al actualizar.
+- **Bóveda:**
+  - Cifrado AES-GCM con la clave en el Llavero, solo en este dispositivo.
+  - Al sacar un elemento, solo se borra de la bóveda tras comprobar su SHA-256 en Documentos.
+- **Bloqueo por sección:**
+  - Pide Face ID o el código del iPhone.
+  - Mientras está bloqueada, la sección no aparece en Inicio, buscador, asistente ni resúmenes, y sus avisos llevan texto genérico.
+  - Se vuelve a bloquear al pasar la app a segundo plano.
+- **Enlaces `allthis://`:**
+  - `capturar` y `gasto` piden confirmación antes de guardar.
+  - `aparcar` guarda solo si hay ubicación y siempre enseña lo que hizo, con «Deshacer».
+- **IA local:**
+  - El modelo (Qwen3 0,6B, Apache 2.0) se descarga solo si la persona lo pide, por https, con SHA-256 fijado por archivo.
+  - El texto se procesa en el iPhone. La respuesta solo se muestra y no ejecuta acciones.
+- **Device Tools:**
+  - Solo equipos de la red local y tras la autorización en su pantalla.
+  - Las órdenes van en lista blanca, la consola es de solo lectura y la optimización es reversible.
+  - La clave ADB está en el Llavero. No se registran claves, salidas ni IP completas.
+- **Sin servicios de pago, publicidad ni secretos en Git.** Drive y Gmail siguen inactivos hasta tener el ID de cliente OAuth de iOS del propietario.

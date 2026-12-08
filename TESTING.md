@@ -95,3 +95,20 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 | `core-ai` AiTextTest | 8 | lectura de respuestas, fechas por reglas, inventos descartados, respaldo sin IA, <think>, enlaces, palabras clave, catálogo fijado y RAM, SHA-256 |
 | `core-ai` AiAssistantTest | 4 | organizar y guardar vía Bandeja, preguntar sin datos no llama al modelo, solo datos encontrados y módulos bloqueados, mi día sin IA |
 | `app` AiScreenshotTest | 2 | presentación, modelos, organizar con motor falso (capturas 57–59) |
+
+## App de iPhone (rama `ios`)
+
+- **Pruebas en Windows:** `./gradlew :ios-shared:desktopTest`, con `ANDROID_HOME` y `LANG=C.UTF-8`. Son 369 pruebas en la 0.8, todas en verde. Hay de datos y de pantallas: con `createComposeRule` se pulsa como una persona. Lo que toca el sistema (Vision, Llavero, EventKit, MapKit, MLX, ADB por TCP) usa dobles deterministas de `desktopMain`.
+- **Compilar para iPhone:** `./gradlew :ios-shared:compileKotlinIosArm64 :ios-shared:compileKotlinIosSimulatorArm64`. Desde Windows solo se compila la parte Kotlin; Swift y MLX los compila la CI.
+- **CI** (`.github/workflows/ios.yml`, macOS 26): compila la IPA sin firmar y ejecuta una prueba de uso en el iPhone simulado (`iosApp/AllThisUITests`). La IPA se descarga al PC (`ipa/<versión>/`) y no se publica.
+- **Memoria:** las pruebas usan 1,5 GB (`maxHeapSize` en `ios-shared/build.gradle.kts`). Con los 512 MB por defecto, la suite tardaba unos 25 minutos y las esperas caducaban.
+- **Hilos en las pruebas de escritorio:** el entorno de Compose a veces no redibuja un cambio hecho desde otro hilo.
+  - Los resultados de trabajos en segundo plano se entregan por `MutableStateFlow` (ver `ui/Documents.kt`).
+  - `DeviceToolsTest` espera el estado real del controlador. Su fallo explica qué operación seguía abierta y qué respondió el TV simulado.
+- **Pendiente en el iPhone real (13 Pro Max, iOS 27, LiveContainer):** nada se ha probado todavía en el teléfono. Hay que comprobar:
+  - permisos (cámara, fotos, calendario, ubicación, notificaciones, red local);
+  - Face ID por sección;
+  - botones de los avisos;
+  - MapKit;
+  - la descarga y la carga del modelo de IA;
+  - los enlaces `allthis://` desde Atajos, sobre todo dentro de LiveContainer.
