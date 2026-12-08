@@ -43,6 +43,18 @@ final class AllThisUITests: XCTestCase {
         XCTAssertTrue(el(id).isHittable, "No se llega a: \(id)")
     }
 
+    /// El Inicio es largo (resumen del día, barra inferior…): desliza hacia arriba hasta que se pueda tocar el texto.
+    private func scrollToText(_ text: String) {
+        var tries = 0
+        while !(withText(text).exists && withText(text).isHittable) && tries < 12 { app.swipeUp(velocity: .slow); tries += 1 }
+    }
+
+    /// Vuelve hacia arriba del Inicio hasta que se pueda tocar el elemento.
+    private func scrollUpTo(_ id: String) {
+        var tries = 0
+        while !(el(id).exists && el(id).isHittable) && tries < 12 { app.swipeDown(velocity: .slow); tries += 1 }
+    }
+
     private func swipeBackFromEdge() {
         let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.5))
         let end = app.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5))
@@ -62,9 +74,11 @@ final class AllThisUITests: XCTestCase {
         type(into: "nota-texto", "Escrita en el simulador")
         shot("02 Nota escribiendo")
         el("guardar").tap()
+        scrollToText("Prueba iPhone")
         wait(withText("Prueba iPhone"), "la nota en el Inicio")
         sleep(1)
         shot("03 Inicio con nota")
+        scrollUpTo("Nueva nota")
 
         // Nota nueva que se guarda sola al volver deslizando desde el borde
         el("Nueva nota").tap()
@@ -134,9 +148,11 @@ final class AllThisUITests: XCTestCase {
         app.terminate()
         app.launch()
         wait(el("ir-notas"), "Inicio tras reabrir", timeout: 60)
+        scrollToText("Prueba iPhone")
         wait(withText("Prueba iPhone"), "la nota tras reabrir la app")
         sleep(2)
         shot("10 Reabierta")
+        scrollUpTo("ir-tareas")
         el("ir-tareas").tap()
         wait(el("Hecha: Llamar al banco"), "la tarea hecha tras reabrir")
     }

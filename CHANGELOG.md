@@ -27,6 +27,15 @@ compila para iPhone y simulador. **Sin probar en el iPhone real.**
   Lo comprado de la lista, también lo ya retirado, pasa al historial con sus días; importar dos veces no duplica.
 - Datos: solo campos nuevos con valor por defecto (`ShopHist.dates`, `ShoppingItem.note`) y `Rec.extra` en los pedidos; los
   datos antiguos se leen igual y los pedidos de antes siguen avisando con su fecha escrita a mano.
+## Sin publicar (rama ios) – Inicio: revisión función a función frente a Android
+
+Detalle en docs/IOS_HOME_REVIEW.md. 612 pruebas en Windows (`:ios-shared:desktopTest`, 25 nuevas): pasan (`DeviceToolsTest.flujoDePantalla` falló por tiempo con la suite completa y pasa sola); compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Cabecera y saludo**: campana con punto y «Necesita tu atención» (cuentas atrás de hoy y mañana, las que acaban de llegar y tareas vencidas); «Buenos días, Ana» con el nombre de pila; resumen del día bajo la fecha («2 cosas pendientes hoy · «Viaje» en 5 días»).
+- **Tarjetas**: bienvenida con el Inicio vacío («Crear mi primera cuenta atrás», ejemplos marcados con `isDemo`, traer la copia de Android); «Contenido protegido oculto» que se abre con un Face ID; «Hoy» solo con lo vencido, lo de hoy (también lo hecho, tachado) y lo sin fecha, con «Añadir»; «Próximos eventos» con las destacadas (hasta 2) o la más próxima, con su icono, color, cápsula y porcentaje; «Gastado este mes» con gasto neto, «Cómo vas», el presupuesto más gastado y lo que está por revisar (no sale con Finanzas apagado o protegido); nombres cortos en los accesos («IA», «Lector QR»…); «Personalizar inicio» al final.
+- **Navegación**: barra inferior con las pestañas de cada tema de Android y el «+» central de «¿Qué quieres añadir?» (las 10 opciones, sin las de módulos apagados); pantallas nuevas «Módulos» (todas las áreas y activar o desactivar) y «Estadísticas» (tareas de la semana con barras, cuentas atrás y gastos del mes).
+- Lo protegido, la bóveda y los datos de salud no aparecen en ninguna tarjeta. `AppData` no cambia.
+- Pruebas: `InicioRevisionTest` (25). Dos pruebas de `IosFlowTest` y la prueba de Xcode (`AllThisUITests.swift`) se desplazan hasta la nota del Inicio, que ahora queda más abajo; siguen comprobando lo mismo.
 
 ## Sin publicar (rama ios) – Herramientas: pendientes de la revisión frente a Android
 

@@ -99,6 +99,7 @@ import com.allthis.ios.ui.RecordEditScreen
 import com.allthis.ios.data.checkBudgets
 import com.allthis.ios.data.updateMovement
 import com.allthis.ios.data.setPinnedNode
+import com.allthis.ios.data.addDemo
 
 /** Pantallas de la app de iPhone. */
 sealed interface Screen {
@@ -116,6 +117,12 @@ sealed interface Screen {
     data object Modules : Screen
     /** Ajustes › Diagnóstico (avisos programados y recuentos, sin datos personales). */
     data object Diagnostics : Screen
+    /** «¿Qué quieres añadir?» (el «+» de la barra del Inicio). */
+    data object QuickAdd : Screen
+    /** «Módulos»: todas las áreas (pestaña de la barra del Inicio). */
+    data object AllAreas : Screen
+    /** «Estadísticas» de la semana (pestaña del tema Esmeralda). */
+    data object HomeStats : Screen
     data object Countdown : Screen
     data object Shopping : Screen
     data object Calendar : Screen
@@ -350,7 +357,15 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                     val guarded = screenNode(top)?.takeIf { it in lockedNodes }
                     if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back) else
                     when (val s = top) {
-                        Screen.Home -> HomeScreen(visible, go, store::toggleTask)
+                        Screen.Home -> HomeScreen(visible, go, store::toggleTask, lockedNodes, onDemo = { store.addDemo() },
+                            onUnlock = {
+                                // Como la tarjeta de Android: un solo Face ID abre lo protegido durante esta sesión.
+                                val toOpen = lockedNodes
+                                Biometrics.authenticate("Mostrar contenido protegido") { ok -> if (ok) toOpen.forEach(com.allthis.ios.data.NodeLock::unlock) }
+                            })
+                        Screen.QuickAdd -> com.allthis.ios.ui.QuickAddScreen(data, go, back)
+                        Screen.AllAreas -> com.allthis.ios.ui.AllAreasScreen(data, go, back)
+                        Screen.HomeStats -> com.allthis.ios.ui.HomeStatsScreen(visible, lockedNodes, go, back)
                         is Screen.Area -> AreaScreen(s.id, data, store, go, back)
                         is Screen.Node -> NodeInfoScreen(s.id, back)
                         Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back, onFav = store::toggleNoteFav)

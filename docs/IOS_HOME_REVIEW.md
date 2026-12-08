@@ -1,0 +1,108 @@
+# Revisión del Inicio y la navegación: Android → iPhone
+
+Hecha el 8-dic-2026 en la rama `ios`. Compara, función a función, el Inicio y la navegación de Android
+(`feature-dashboard`: `DashboardScreen.kt`, `DashboardViewModel.kt`, `ThemedHome.kt`, `HomeParts.kt`, `HubScreens.kt`;
+`app/navigation`: `AllThisApp.kt` con `QuickAddSheet`, `ThemedNav.kt`; `core-designsystem` para los componentes) con el iPhone
+(`ios-shared/src/commonMain/kotlin/com/allthis/ios/`).
+
+Lógica nueva en `data/HomeReview.kt` (`HomeLogic`, sin Compose); pantallas en `ui/Home.kt` (Inicio y barra inferior) y
+`ui/HomeMore.kt` («¿Qué quieres añadir?», «Módulos» y «Estadísticas»); rutas nuevas en `App.kt` (`Screen.QuickAdd`,
+`Screen.AllAreas`, `Screen.HomeStats`). Pruebas en `InicioRevisionTest.kt` (25: lógica con fecha fija y el Inicio pulsado).
+`feature-dashboard` no tiene pruebas en `src/test`; los casos se han escrito a partir del código de Android.
+
+**Leyenda:** ✅ igual que Android · 🆕 añadido en esta revisión · 🟡 parcial (se dice qué falta) · ➖ no aplica o límite de iOS.
+
+**Datos:** no cambia `AppData` (ni campos nuevos ni renombrados). Las tarjetas siguen siendo las de `HomeSections`; la de
+finanzas va dentro de «Tareas, notas y finanzas del mes» (la clave `stats`, a la que ya se traducía `FINANCE` de Android).
+
+**Privacidad:** el Inicio recibe los datos ya sin las secciones protegidas y cerradas (`NodeLock.mask`), y la bóveda nunca
+está en esos datos. La tarjeta de finanzas tampoco sale si Finanzas está protegido (aunque los presupuestos no lo estén).
+Ninguna tarjeta ni resumen usa registros de salud.
+
+## Cabecera y saludo
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Marca de cada tema (logotipo «A» o círculo de Salvia/Clásico) | Igual (`AllThisBrand` del sistema de diseño) | ✅ |
+| Campana con punto si hay algo y hoja «Necesita tu atención» | Campana con punto (`campana`); al tocarla se despliega la tarjeta «Necesita tu atención» bajo la cabecera | 🆕 |
+| «Necesita tu atención»: cuentas atrás que llegan hoy o mañana, las que ya han llegado y tareas vencidas | `HomeLogic.attention`; «Ha llegado el momento» solo el mismo día (en el iPhone las pasadas quedan en «Completados»); al tocar, Cuentas atrás o Tareas | 🆕 |
+| Foto de perfil o iniciales → Perfil | Foto → Ajustes; sin foto, botón de Ajustes | ✅ (sin iniciales) |
+| «+» de la cabecera (temas sin «+» en la barra) → «¿Qué quieres añadir?» | El «+» de la cabecera crea una nota directamente; «¿Qué quieres añadir?» está en el «+» central de la barra | 🟡 decisión iPhone (lo usan las pruebas y es el atajo más rápido) |
+| Menú «⋮» del Clásico: Personalizar inicio, Elegir tema, Ajustes, Diagnóstico | «Personalizar inicio» al final del Inicio; tema y Diagnóstico en Ajustes | 🆕 / ✅ |
+| Saludo por la hora (6–12, 13–20, resto) | Mismos tramos (`HomeLogic.greeting`) | ✅ |
+| «Hola, Ana» con el nombre de pila | «Buenos días, Ana»: saludo por la hora y solo el nombre de pila (antes, el nombre completo) | 🆕 |
+| Lema del tema o la fecha larga | Igual | ✅ |
+| Resumen del día («2 cosas pendientes hoy · «Viaje» en 5 días») | Debajo de la fecha, en todos los temas (`HomeLogic.summary`, `resumen-dia`) | 🆕 |
+
+## Buscador
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Barra «Buscar en AllThis» que abre el buscador | Lupa «Buscar en todo» en la cabecera, abre el mismo buscador | ✅ (botón en vez de barra, para que quepa en el iPhone) |
+| Botón a la derecha: lector QR (Azul) | «Leer código QR» en «¿Qué quieres añadir?» | 🟡 |
+| Botón a la derecha: filtros (Esmeralda) | Los filtros están en el propio buscador | ✅ |
+| Botón a la derecha: dictado (Salvia, Neón) | ➖ Se usa el micrófono del teclado de iOS en el buscador. El dictado propio del iPhone (`DictateButton`) guarda una grabación, y para buscar no tiene sentido guardarla |
+
+## Tarjetas
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Inicio vacío: «Bienvenido a AllThis», «Crear mi primera cuenta atrás», «Ver la app con datos de ejemplo (eliminables)» | `bienvenida` en el sitio de la cápsula (o arriba si está oculta); ejemplos con `isDemo` (`Store.addDemo`); además, «¿Vienes de Android? Trae tu copia en Ajustes» | 🆕 |
+| Recuperar copia de Google (reinstalar Android) | ➖ La copia de Android se importa en Ajustes; Drive del iPhone espera su ID de OAuth | ➖ |
+| «Contenido protegido oculto», con un toque y huella se abre todo | `inicio-protegido` con Face ID o el código: abre las secciones protegidas durante la sesión. Va al final del Inicio | 🆕 |
+| **Hoy**: vencidas + las de hoy (también hechas, tachadas), primero lo pendiente; «Vencida»/«Atrasada» u hora; «Añadir» y «Ver todo» | `HomeLogic.agenda`; las de fecha futura ya no salen (antes salía cualquier pendiente); «Vencida», la hora o «Hoy»; marcar y desmarcar; «Añadir» y «Ver todo»; «y N más» | 🆕 |
+| Tareas sin fecha en «Hoy» | El iPhone las enseña (sin hacer, o hechas hoy) porque se apuntan sin fecha desde Tareas | 🟡 más que Android, a propósito |
+| Recordatorios con campana separados de las tareas | En el iPhone son la misma lista de tareas (la campana está en Tareas) | 🟡 |
+| Vacío: «Nada pendiente para hoy. ¡Disfruta!» (toca para añadir) | Igual | 🆕 |
+| Cápsula de líquido de cada tema (`LiquidPill`) | Igual, con lo hecho hoy | ✅ (en el iPhone la cápsula cuenta las tareas; la cuenta atrás va en su tarjeta) |
+| **Próximos eventos**: 4 próximas con icono, color, lo que falta, cápsula y % | Las destacadas (hasta 2) o la más próxima, con icono y color, lo que falta, fecha, cápsula y % | 🟡 no se listan 4 (la prueba `destacadaSaleEnElInicio` fija que con una destacada no sale otra); el resto, en «Ver todos» |
+| Cuentas destacadas (hasta 2, `pinned`) | En «Próximos eventos» con chincheta | 🆕 |
+| Vacío: «Sin acontecimientos próximos» y «Crear cuenta atrás» | Igual | 🆕 |
+| Tocar el evento abre su detalle | Abre Cuentas atrás (donde está el detalle) | 🟡 |
+| **Tus finanzas**: gastado este mes (neto), frase de «Cómo vas», presupuesto más gastado con cápsula (verde, amarillo, melocotón) y «N por revisar» | `HomeLogic.finance` con `FinMath` y `Budgets.states`; por revisar = «Por revisar» + posibles duplicados; no sale sin movimientos ni presupuestos, ni con Finanzas apagado o protegido | 🆕 |
+| Estadísticas de Salvia (pendientes, avisos, eventos en 7 días) | El iPhone tiene su fila de Tareas, Notas y «Este mes» | 🟡 otra fila (la usan la prueba de Xcode y la de Windows) |
+| Notas | Tarjeta propia del iPhone (fijadas primero) | ✅ (no existe en Android) |
+| **Accesos**: áreas, fijadas y modo sencillo, nombres cortos | Igual con `HomeTiles` y los nombres cortos de `tileLabel` («IA», «Lector QR»…); chincheta en las fijadas | 🆕 nombres cortos |
+| Rejillas por tema (3+2, filas de Amatista, «Ver todos») | Rejilla de 3 en todos los temas, con todos los accesos; «Módulos» en la barra | 🟡 misma información, una sola forma |
+| Caducidades, aparcamiento, sugerencias | ➖ No son tarjetas del Inicio de Android (caducidades: en el resumen diario; aparcamiento: en su pantalla) | ➖ no se inventan |
+
+## Personalizar, modo sencillo y módulos
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Ordenar y ocultar tarjetas (`homeOrder`, `hiddenSections`) | Ajustes › Personalizar inicio (ya hecho; comprobado: el orden y lo oculto se respetan en el Inicio nuevo) | ✅ |
+| Orden de accesos y chincheta | Ya hecho | ✅ |
+| Modo sencillo («Lo básico») | Ya hecho | ✅ |
+| Módulos apagados | Desaparecen del Inicio, de «Módulos», de «¿Qué quieres añadir?» y de la tarjeta de finanzas; no se borra nada | ✅ / 🆕 |
+
+## Navegación
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Barra inferior de cada tema: Salvia (Inicio, Agenda, «+», Mi mente, Más); Terracota (… Notas, Perfil); Esmeralda (… Estadísticas, Perfil); Amatista, Azul y Neón (… Tareas, Perfil); Clásico (Inicio, Calendario, «+», Cuentas, Perfil) | `HomeLogic.tabs`, mismas pestañas; «+» siempre en el centro; aspecto según el tema (plana en Salvia y Clásico, cápsula en el resto, rellena en Terracota y Esmeralda) | 🆕 |
+| La barra está en las pantallas de las pestañas | Solo en el Inicio: cada pestaña abre su pantalla y se vuelve con «Volver» o deslizando desde el borde (navegación por pila del iPhone) | 🟡 |
+| «¿Qué quieres añadir?» (10 opciones) | `QuickAddScreen` con las 10 (cuenta atrás, tarea, nota, vaciar mi mente, gasto, compra, repostaje, escanear, QR, temporizador), sin las de módulos apagados | 🆕 |
+| Pantalla «Módulos» (todas las áreas + activar o desactivar) | `AllAreasScreen` | 🆕 |
+| Pantalla «Estadísticas» (tareas de la semana con barras L–D, atrasadas, cuentas atrás activas y en 30 días, próxima, gastos del mes) | `HomeStatsScreen` con `HomeLogic.week` y `countdownStats`; sin lo protegido | 🆕 |
+| «Mi mente» y «Más/Perfil» | Área Mi mente y Ajustes | ✅ |
+| Accesos del icono y enlaces | Ya hecho (docs/IOS_PARITY_MATRIX.md) | ✅ |
+
+## Aspecto
+
+Se ha dibujado el Inicio con los 7 temas aprobados (Clásico, Salvia, Terracota, Esmeralda, Amatista, Azul y Neón): todos los
+colores salen de `AllThisColors` y `EventPalettes`; no se añade ningún tema ni se copia la referencia 03. La prueba
+`losSieteTemasDibujanElInicio` cambia de tema y comprueba el saludo y las pestañas de cada uno.
+
+## Pruebas de antes que se han tocado
+
+- `IosFlowTest.notaNuevaSeGuardaYApareceEnInicio` y `notaSeGuardaSolaAlVolverSinPulsarGuardar`: el Inicio es más largo y la
+  nota queda más abajo; se desplazan hasta ella antes de comprobar lo mismo.
+- `iosApp/AllThisUITests/AllThisUITests.swift`: igual, desliza hasta la nota («Prueba iPhone») y vuelve arriba antes de
+  seguir. No cambian los identificadores que usa (`ir-notas`, `ir-tareas`, `ir-finanzas`, «Nueva nota», «Ajustes»).
+
+## Límites
+
+- Barra inferior solo en el Inicio (el iPhone navega por pila; la barra en cada pantalla sería otra navegación entera).
+- Búsqueda por voz con el micrófono del teclado de iOS.
+- «Próximos eventos» enseña las destacadas o la más próxima, no las 4 siguientes.
+- **Sin probar en el iPhone real.**
