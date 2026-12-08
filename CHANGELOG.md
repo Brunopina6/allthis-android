@@ -1,5 +1,8 @@
 # Changelog
 
+## App de iPhone 0.8 (sin publicar, rama ios)
+Agrupa las secciones de debajo hasta la 0.7: IA local con MLX (Qwen3 0,6B en el propio iPhone), filtros y favoritos de la recarga, reglas de repetición completas en el calendario, mapa propio con MapKit (gasolineras, recarga, aparcamiento y lugares, con elegir un punto), capturas inteligentes, bloqueo por sección, resumen de trayectos con gráficas, `allthis://aparcar` y sacar de la bóveda. La app pide ahora iOS 17 o posterior y se compila en macOS 26 (Xcode 26).
+
 ## Sin publicar (rama ios) – IA local en el iPhone (Asistente)
 - **«IA en el iPhone»** en el Asistente, como el motor de IA de Android (allí LiteRT-LM; aquí MLX Swift):
   - Modelo **Qwen3 0,6B en 4 bits** de `mlx-community` (revisión fija, **346,9 MB**, licencia Apache 2.0).

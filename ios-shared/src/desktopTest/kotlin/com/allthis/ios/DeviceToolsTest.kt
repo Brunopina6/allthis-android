@@ -377,13 +377,20 @@ class DeviceToolsTest {
 
     private fun waitTag(tag: String) = rule.waitUntil(15_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun waitIdleAdb() = try { rule.waitUntil(15_000) { rule.onAllNodesWithTag("devtools-ocupado").fetchSemanticsNodes().isNotEmpty().not() } } catch (e: Throwable) {
-        // Si se atasca, la prueba dice en qué operación y cuáles fueron las últimas órdenes que recibió el TV simulado.
-        val ocupado = runCatching { textOf("devtools-ocupado") }.getOrDefault("?")
-        val edt = java.util.concurrent.CountDownLatch(1).also { l -> javax.swing.SwingUtilities.invokeLater { l.countDown() } }.await(2, java.util.concurrent.TimeUnit.SECONDS)
-        val hilos = Thread.getAllStackTraces().entries.filter { it.key.name.startsWith("AWT-EventQueue") }.joinToString(" / ") { it.key.name + ": " + it.value.take(6).joinToString(" < ") }
+    /**
+     * Espera a que termine la operación ADB mirando el estado del controlador, que es la verdad.
+     * En el ordenador, el entorno de pruebas de Compose a veces no redibuja un cambio de StateFlow hecho desde otro hilo
+     * (comprobado: busy=null y sin trabajo activo mientras la pantalla seguía con «Aplicando el plan…»); en el iPhone el
+     * hilo principal es real. Los pasos siguientes de la prueba siguen comprobando la pantalla pulsando en ella.
+     */
+    private fun waitIdleAdb() {
         val vm = com.allthis.ios.adb.DeviceToolsController.lastCreated
-        throw AssertionError("Sigue ocupado en «$ocupado» [estado del controlador: busy=${vm?.state?.value?.busy}, trabajo activo=${vm?.job?.isActive}, enlace=${vm?.state?.value?.link}] (hilo de Swing libre: $edt; $hilos); órdenes: ${server?.commands?.size}, respuestas completas: ${server?.served?.get()}, últimas: ${server?.commands?.takeLast(4)}", e)
+        try {
+            rule.waitUntil(15_000) { vm != null && vm.state.value.busy == null && vm.job?.isActive != true }
+        } catch (e: Throwable) {
+            throw AssertionError("La operación ADB no termina: «${vm?.state?.value?.busy}», trabajo activo=${vm?.job?.isActive}, enlace=${vm?.state?.value?.link}; órdenes: ${server?.commands?.size}, respuestas completas: ${server?.served?.get()}, últimas: ${server?.commands?.takeLast(4)}", e)
+        }
+        rule.waitForIdle()
     }
 
     @Test fun flujoDePantalla() {
