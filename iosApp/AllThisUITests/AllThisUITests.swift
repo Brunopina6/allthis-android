@@ -109,6 +109,8 @@ final class AllThisUITests: XCTestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
         sleep(1)
         XCTAssertEqual(app.keyboards.count, 0, "El teclado no se cierra al tocar fuera")
+        // Desde la 0.9 el formulario es más largo (estado, devolución…): el botón puede quedar bajo el borde.
+        scrollTo("guardar-movimiento")
         el("guardar-movimiento").tap()
         wait(withText("12,50"), "el gasto guardado")
         sleep(1)
