@@ -54,6 +54,13 @@ enum class FuelProduct(val label: String, val field: String) {
     G95E10("95 E10", "Precio Gasolina 95 E10"),
     CNG("GNC", "Precio Gas Natural Comprimido"),
     ADBLUE("AdBlue", "Precio Adblue"),
+    // Revisión del garaje (8-dic): los demás productos que lee Android.
+    G95PREMIUM("95 Premium", "Precio Gasolina 95 E5 Premium"),
+    G98E10("98 E10", "Precio Gasolina 98 E10"),
+    RENEWABLE_DIESEL("Diésel renovable", "Precio Diésel Renovable"),
+    DIESEL_B("Gasóleo B", "Precio Gasoleo B"),
+    LNG("GNL", "Precio Gas Natural Licuado"),
+    HYDROGEN("Hidrógeno", "Precio Hidrogeno"),
 }
 
 data class FuelStation(
@@ -82,7 +89,12 @@ object Fuel {
         val lat = number(f("Latitud")) ?: return null
         val lon = number(f("Longitud (WGS84)", "Longitud")) ?: return null
         val p = LatLon(lat, lon).takeIf { it.valid } ?: return null
-        val prices = FuelProduct.entries.mapNotNull { pr -> priceMilli(f(pr.field))?.let { pr to it } }.toMap()
+        // Nombres de campo sin tildes ni mayúsculas (como Android): «Precio Diesel Renovable» = «Precio Diésel Renovable».
+        val byNorm = o.keys.associateBy { Norm.text(it).trim() }
+        val prices = FuelProduct.entries.mapNotNull { pr ->
+            val key = byNorm[Norm.text(pr.field).trim()] ?: return@mapNotNull null
+            priceMilli(f(key))?.let { pr to it }
+        }.toMap()
         return FuelStation(f("IDEESS").ifBlank { return null }, f("Rótulo", "Rotulo"), f("Dirección", "Direccion"), f("Localidad"), f("Municipio"),
             f("Provincia"), f("C.P."), p, f("Horario"), prices, f("Tipo Venta") != "R")
     }
@@ -93,24 +105,43 @@ object Fuel {
 
     data class Result(val station: FuelStation, val price: Long, val distance: Double?, val open: Boolean?)
 
-    enum class Sort(val label: String) { PRICE("Más barata"), DISTANCE("Más cerca") }
+    enum class Sort(val label: String) { PRICE("Más barata"), DISTANCE("Más cerca"), BALANCED("Equilibrado") }
 
-    /** Cerca de [center] (radio en km) o, sin ubicación, las que coinciden con [text] (municipio, localidad o código postal). */
-    fun search(all: List<FuelStation>, product: FuelProduct, center: LatLon?, radiusKm: Double, text: String, sort: Sort, at: LocalDateTime?): List<Result> {
+    /**
+     * Cerca de [center] (radio en km) o, sin ubicación, las que coinciden con [text] (municipio, localidad o código postal).
+     * [openOnly]: solo las abiertas a la hora [at] según el horario publicado (las de horario que no se entiende se muestran,
+     * como en Android). [brand]: solo esa marca (sin tildes ni mayúsculas, «contiene»).
+     */
+    fun search(all: List<FuelStation>, product: FuelProduct, center: LatLon?, radiusKm: Double, text: String, sort: Sort, at: LocalDateTime?,
+               openOnly: Boolean = false, brand: String? = null): List<Result> {
         val q = text.trim().lowercase()
+        val b = brand?.let { Norm.text(it).trim() }?.takeIf { it.isNotBlank() }
         return all.asSequence()
             .filter { it.publicSale }
             .filter { q.isEmpty() || listOf(it.municipality, it.locality, it.postalCode, it.brand, it.address).any { s -> s.lowercase().contains(q) } }
+            .filter { b == null || Norm.text(it.name).contains(b) }
             .mapNotNull { s ->
                 val price = s.prices[product] ?: return@mapNotNull null
                 val d = center?.let { Geo.distanceMeters(it, s.position) }
                 if (d != null && q.isEmpty() && d > radiusKm * 1000) return@mapNotNull null
                 Result(s, price, d, at?.let { FuelSchedule.isOpen(s.schedule, it) })
             }
+            .filter { !openOnly || it.open != false }
             .toList()
-            .let { l -> if (sort == Sort.DISTANCE && center != null) l.sortedBy { it.distance } else l.sortedWith(compareBy({ it.price }, { it.distance ?: 0.0 })) }
+            .let { l ->
+                when {
+                    sort == Sort.DISTANCE && center != null -> l.sortedBy { it.distance }
+                    // Precio más lo que cuesta ir y volver (7 L/100 km al precio de la propia gasolinera), como Android.
+                    sort == Sort.BALANCED && center != null -> l.sortedBy { it.price * 40 + (it.distance ?: 0.0) / 1000 * 2 * 0.07 * it.price }
+                    else -> l.sortedWith(compareBy({ it.price }, { it.distance ?: 0.0 }))
+                }
+            }
             .take(80)
     }
+
+    /** Marcas de una lista de resultados, de la más frecuente a la menos (para el filtro «Marca»). */
+    fun brands(results: List<Result>, max: Int = 8): List<String> =
+        results.groupingBy { it.station.name.trim() }.eachCount().entries.sortedWith(compareBy({ -it.value }, { it.key })).map { it.key }.take(max)
 
     /** Tercios por posición: verde barata, amarillo media, rojo cara. */
     fun level(prices: List<Long>, p: Long): Int {
@@ -183,6 +214,9 @@ object Chargers {
     private val names = linkedMapOf(
         "type2_combo" to "CCS", "chademo" to "CHAdeMO", "type2" to "Tipo 2", "type2_cable" to "Tipo 2 (cable)",
         "tesla_supercharger" to "Tesla", "type1" to "Tipo 1", "schuko" to "Schuko",
+        // Revisión del garaje (8-dic): los demás conectores que reconoce Android (antes esos puntos salían sin conectores).
+        "tesla_supercharger_ccs" to "Tesla (CCS)", "type1_combo" to "CCS (Combo 1)", "cee_blue" to "CEE azul",
+        "cee_red_16a" to "CEE rojo 16 A", "cee_red_32a" to "CEE rojo 32 A", "type3c" to "Tipo 3C",
     )
 
     /** Null si la respuesta no es válida o el servidor avisa de un error (no es lo mismo que «no hay puntos»). */
@@ -250,9 +284,18 @@ data class Place(
     val note: String = "", val onArrive: Boolean = false, val onLeave: Boolean = true,
     /** Al salir, recordar la lista de la compra si hay cosas pendientes. */
     val shopping: Boolean = false, val enabled: Boolean = true,
+    /** Tipo, como en Android: «HOME» (casa), «WORK», «SHOP» u «OTHER»; vacío en los lugares de antes (cuenta como «Otro»). */
+    val kind: String = "",
 )
 
 object Places {
+    /** Tipos de lugar de Android con su nombre. */
+    val kinds = listOf("HOME" to "Casa", "WORK" to "Trabajo", "SHOP" to "Tienda", "OTHER" to "Otro")
+
+    /** Domicilio (para buscar «Desde casa», como Android): el de tipo casa o, si no hay, el que se llama «Casa». */
+    fun home(list: List<Place>): Place? = list.firstOrNull { it.kind == "HOME" && LatLon(it.lat, it.lon).valid }
+        ?: list.firstOrNull { it.name.trim().equals("casa", ignoreCase = true) && LatLon(it.lat, it.lon).valid }
+
     /** Redondea a 6 decimales (unos 10 cm): suficiente para un aviso y sin ruido en la copia de seguridad. */
     fun round(p: LatLon): LatLon = LatLon(kotlin.math.round(p.lat * 1e6) / 1e6, kotlin.math.round(p.lon * 1e6) / 1e6)
 

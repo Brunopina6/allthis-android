@@ -4,6 +4,30 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 513 pruebas en Windows pasan (con la revisión de Agenda, Finanzas y Trabajo). **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Garaje: revisión función a función frente a Android
+
+Vehículos, gasolineras, recarga, calculadora, aparcamiento, trayectos y lugares comparados con Android función a función.
+La tabla completa, con los límites, está en docs/IOS_GARAGE_REVIEW.md.
+- **Vehículos:**
+  - ficha con tipo, primera matriculación, carburante, consumos, depósito y batería;
+  - ITV estimada por antigüedad como `ItvRules` («Usar estimación») e «ITV pasada hoy»;
+  - híbrido enchufable con repostajes (L) y recargas (kWh) aparte, y gasto medio mensual;
+  - otros gastos (reparación, ITV, peaje, lavado, multa) en los costes del año y en Finanzas sin duplicar;
+  - tipos de mantenimiento de Android (en español, sin los del motor en un eléctrico).
+- **Gasolineras y recarga:** orden «Equilibrado», «Solo abiertas ahora», filtro por marca, «Desde casa», seis productos y
+  seis conectores más.
+- **Calculadora:** con los datos de un vehículo, por cada 100 km, llenar el depósito, ¿compensa el desvío? y recarga con
+  kWh, coste y tiempo (los mismos resultados que las pruebas de Android).
+- **Aparcamiento:** tarjeta del coche actual, «Ya he recogido el coche» y parquímetro con aviso 5, 10 o 15 min antes.
+- **Trayectos:** km del cuentakilómetros, minutos al volante y «CSV detallado» con las columnas de Android.
+- **Lugares:** tipo de lugar (casa, trabajo, tienda).
+- **Copia de Android:** ya no pierde los datos del vehículo, sus gastos, las recargas, los mantenimientos, el
+  parquímetro, el precio por km, el tipo de lugar ni las favoritas; los trayectos ya no llegan con la hora de llegada como
+  km. Lo que se importó mal se arregla al volver a importar, sin borrar nada.
+- **Límites:** Bluetooth del coche, aviso por km del mantenimiento, «no repetir en 3 h» del aviso al salir de casa y
+  20 geovallas como mucho (iOS). 568 pruebas en Windows pasan (15 nuevas en `GarajeRevisionTest`); compila para iPhone y
+  simulador. **Sin probar en el iPhone real.**
+
 ## Sin publicar (rama ios) – Documentos: revisión función a función frente a Android
 
 Documentos, bóveda, escáner, capturas, grabadora, buscador y bandeja «Vaciar mi mente» comparados con Android función a

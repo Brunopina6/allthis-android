@@ -279,12 +279,16 @@ object RecordSpecs {
     val drives = KindSpec(
         "drive", "Trayectos", "Añadir trayecto",
         listOf(f(Field.DATE, "Día"), t("De dónde a dónde"), ex("start", "Salida (hh:mm)"), ex("end", "Llegada (hh:mm)", hint = "Si la llegada es antes que la salida, es del día siguiente."),
-            f(Field.NUMBER, "Kilómetros"), f(Field.STATUS, "Tipo", "Personal", "Laboral"), f(Field.PERSON, "Vehículo"), f(Field.NOTE, "Nota", multiline = true)),
-        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.number?.let { "${num(it)} km" }.orEmpty(), r.status) },
+            f(Field.NUMBER, "Kilómetros"),
+            // Revisión del garaje (8-dic): como Android, los km pueden salir del cuentakilómetros (finales − iniciales).
+            ex(DriveKm.KEY_ODO_START, "Km iniciales (cuentakilómetros)", ExtraType.NUMBER, hint = "Si escribes los km iniciales y finales, los km salen de ahí cuando «Kilómetros» está vacío."),
+            ex(DriveKm.KEY_ODO_END, "Km finales (cuentakilómetros)", ExtraType.NUMBER),
+            f(Field.STATUS, "Tipo", "Personal", "Laboral"), f(Field.PERSON, "Vehículo"), f(Field.NOTE, "Nota", multiline = true)),
+        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), Trips.kmOf(r)?.let { "${num(it)} km" }.orEmpty(), r.status) },
         sortKey = { r, _ -> invert(r.date ?: "") },
         summary = { l, today ->
             val m = l.filter { it.date?.startsWith(today.toString().take(7)) == true }
-            "Este mes: ${num(m.sumOf { it.number ?: 0.0 })} km (${num(m.filter { it.status == "Laboral" }.sumOf { it.number ?: 0.0 })} laborales)"
+            "Este mes: ${num(m.sumOf { Trips.kmOf(it) ?: 0.0 })} km (${num(m.filter { Trips.isWork(it) }.sumOf { Trips.kmOf(it) ?: 0.0 })} laborales)"
         },
     )
     val parking = KindSpec(

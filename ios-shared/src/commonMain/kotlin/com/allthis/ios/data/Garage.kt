@@ -40,11 +40,14 @@ data class FuelStats(val spans: List<FuelSpan>, val totalCents: Long, val totalL
 data class DueItem(val vehicleId: String, val what: String, val date: String?, val key: String = what)
 
 object GarageCalc {
-    val fuels = listOf("Gasolina", "Diésel", "Híbrido", "Eléctrico", "GLP", "Otro")
-    val maintenanceTypes = listOf("Aceite", "Filtros", "Distribución", "Neumáticos", "Frenos", "Batería", "Revisión", "Otro")
-    /** Intervalos orientativos que se proponen (la persona los cambia). */
+    val fuels = listOf("Gasolina", "Diésel", "Híbrido", "Híbrido enchufable", "Eléctrico", "GLP", "Otro")
+    val maintenanceTypes = listOf("Aceite", "Filtros", "Filtro de aire", "Filtro de habitáculo", "Distribución", "Neumáticos", "Frenos", "Líquido de frenos",
+        "Anticongelante", "Batería", "Escobillas", "Revisión", "Otro")
+    /** Intervalos orientativos que se proponen (la persona los cambia). Los añadidos el 8-dic, con los de Android. */
     val suggested = mapOf("Aceite" to (12 to 15_000.0), "Filtros" to (12 to 15_000.0), "Distribución" to (60 to 100_000.0), "Neumáticos" to (48 to 40_000.0),
-        "Frenos" to (24 to 30_000.0), "Batería" to (48 to null), "Revisión" to (12 to null))
+        "Frenos" to (24 to 30_000.0), "Batería" to (48 to null), "Revisión" to (12 to null),
+        "Filtro de aire" to (24 to 30_000.0), "Filtro de habitáculo" to (12 to 15_000.0), "Líquido de frenos" to (24 to null),
+        "Anticongelante" to (48 to null), "Escobillas" to (12 to null))
 
     /** ¿Este repostaje es de este vehículo? (por id; los antiguos, por nombre). */
     fun isOf(refuel: Rec, vehicle: Rec): Boolean =
@@ -107,7 +110,7 @@ object GarageCalc {
         v.date?.let { DueItem(v.id, "ITV", it) },
         v.endDate?.let { DueItem(v.id, "Seguro", it) },
         v.extra["tax"]?.let { DueItem(v.id, "Impuesto de circulación", it) },
-    ) + ms.filter { it.vehicleId == v.id }.mapNotNull { m -> nextDate(m)?.let { DueItem(v.id, m.type, it, m.id) } }
+    ) + ms.filter { it.vehicleId == v.id }.mapNotNull { m -> nextDate(m)?.let { DueItem(v.id, GarageMore.maintLabel(m.type), it, m.id) } }
 
     /** Costes de un año: combustible, mantenimiento, seguro e impuesto (los dos últimos, si tienen importe). */
     fun yearCosts(v: Rec, refuels: List<Rec>, ms: List<Maintenance>, year: Int): List<Pair<String, Long>> {

@@ -40,6 +40,8 @@ object ReminderPlan {
         d.timers.filter { it.endsAt != null }.forEach { t ->
             out += PlannedReminder("${PREFIX}timer.${t.id}", "Temporizador", if (t.pomodoro) "${t.label}: ${Pomodoro.label(t.phase).lowercase()} terminado" else "${t.label}: se acabó el tiempo",Time.local(t.endsAt!!))
         }
+        // Parquímetro del aparcamiento: avisa siempre, como un temporizador (revisión del garaje, 8-dic).
+        out += ParkingMeter.reminders(d, now).map { it.copy(body = body("garage.parking", it.body)) }
         // Lugares: no tienen hora; van siempre (iOS los vigila). Se cuentan dentro del máximo.
         val places = d.places.filter { it.enabled }.flatMap { p ->
             listOfNotNull(

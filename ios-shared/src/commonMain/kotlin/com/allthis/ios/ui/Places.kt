@@ -111,6 +111,14 @@ private fun PlaceEdit(start: Place, onSave: (Place) -> Unit, onBack: () -> Unit)
         Column(Modifier.fillMaxWidth().then(Modifier), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item { AllThisTextField(p.name, { p = p.copy(name = it) }, "Nombre (Casa, Trabajo, Gimnasio…)", Modifier.fillMaxWidth().testTag("nombre-lugar")) }
+                // Revisión del garaje (8-dic): tipo de lugar de Android (el de Casa sirve para «Desde casa» en gasolineras y recarga).
+                item {
+                    Column {
+                        Text("Tipo", color = AllThisColors.InkSoft)
+                        ChoiceChips(listOf("") + com.allthis.ios.data.Places.kinds.map { it.first }, p.kind,
+                            { k -> com.allthis.ios.data.Places.kinds.firstOrNull { it.first == k }?.second ?: "Sin tipo" }, { p = p.copy(kind = it) }, Modifier.testTag("tipo-lugar"))
+                    }
+                }
                 item(key = "mapa-lugar") {
                     val pos = LatLon(p.lat, p.lon)
                     val pins = listOfNotNull(MapPins.draft(p))

@@ -111,6 +111,8 @@ object AndroidImport {
         val prices = mutableListOf<PricePoint>()
         val docs = mutableListOf<DocItem>()
         val vaultDocs = mutableListOf<AndroidVaultDoc>()
+        /** Precio por km de los trayectos (`DRIVE_SETTINGS`), en milésimas de euro. */
+        var drivePrice: Long? = null
         val counts = linkedMapOf<String, Int>()
         fun rows(table: String) = t[table].orEmpty()
         fun count(label: String, n: Int) { if (n > 0) counts[label] = (counts[label] ?: 0) + n }
@@ -212,9 +214,19 @@ object AndroidImport {
             // Los lugares llegan sin avisos activados: se activan en el iPhone si se quieren.
             val places = rows("places").map { r ->
                 Place("a-places-${r.id}", r.s("name"), r.d("latitude") ?: 0.0, r.d("longitude") ?: 0.0, (r.l("radiusMeters") ?: 150).toInt(),
-                    onArrive = false, onLeave = false, enabled = false)
+                    onArrive = false, onLeave = false, enabled = false,
+                    // Revisión del garaje (8-dic): el tipo (casa, trabajo, tienda) se perdía; la casa sirve para buscar «Desde casa».
+                    kind = r.s("kind").takeIf { k -> Places.kinds.any { it.first == k } }.orEmpty())
             }
             count("lugares", places.size)
+
+            // Gasolineras y puntos de recarga favoritos (`mob_favorites`): con el id del Ministerio o de OpenStreetMap, como en el iPhone.
+            val favs = rows("mob_favorites").mapNotNull { r ->
+                val kind = when (r.s("kind")) { "FUEL" -> MobilityFavs.fuel; "EV", "CHARGER" -> MobilityFavs.ev; else -> return@mapNotNull null }
+                val lat = r.d("latitude") ?: return@mapNotNull null; val lon = r.d("longitude") ?: return@mapNotNull null
+                r.so("externalId")?.let { MobilityFav(kind, it, r.s("name").ifBlank { "Favorito" }, r.s("address"), lat, lon, r.l("createdAt") ?: 0) }
+            }.distinctBy { it.kind to it.id }
+            count("gasolineras y recargas favoritas", favs.size)
 
             val qr = rows("qr_history").map { r ->
                 QrItem("a-qr_history-${r.id}", r.s("raw"), if (r.s("source") == "GENERATED" || r.s("source") == "CREATED") "creado" else "leído",
@@ -247,7 +259,7 @@ object AndroidImport {
                     clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places,
                     splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules,
                     heldMovements = held, userCategories = userCats.distinctBy { it.name.lowercase() }, shiftTypes = shiftTypes, prices = prices,
-                    docs = docs),
+                    docs = docs, mobilityFavs = favs, drivePriceMilli = drivePrice),
                 files.second + photoBytes, counts, appVersion,
             ).also { it.vaultDocs = vaultDocs.toList() }
         }
@@ -344,13 +356,44 @@ object AndroidImport {
                         null
                     }
                     "CLOCK_SETTINGS" -> { r.l("target")?.let { weekly = it / 60.0 }; null }
-                    "PARKING" -> rec("life_records", r.id, "parking", r.s("title").ifBlank { "Aparcamiento" }, {
-                        val ll = r.s("place").split(',').mapNotNull { it.trim().toDoubleOrNull() }
-                        copy(place = r.s("note"), date = r.so("date"), endDate = r.l("progress")?.let(::day), note = r.s("unit").lineSequence().firstOrNull().orEmpty(),
-                            done = r.b("done"), lat = ll.getOrNull(0), lon = ll.getOrNull(1))
-                    }, c)
-                    "DRIVE" -> rec("life_records", r.id, "drive", r.s("title"), { copy(date = r.so("date"), number = r.l("progress")?.let { it / 1000.0 }, status = r.s("status"), person = r.s("person"), note = r.s("note")) }, c)
-                    "DRIVE_SETTINGS", "PET_EVENT", "GIFT_IDEA", "PACK_ITEM", "ITINERARY", "SUPPLY_READING", "SPLIT_EXPENSE", "CLOCK_PAUSE" -> null
+                    // Revisión del garaje (8-dic): como `Parking.toRecord()` de Android (hora en «target», fin del parquímetro en
+                    // «progress», aviso en «everyDays» y dirección, precisión y foto en «unit» como clave=valor). Antes la nota iba a
+                    // «Planta y plaza» y el texto clave=valor a la nota.
+                    "PARKING" -> {
+                        val kv = AndroidKeyValues.decode(r.s("unit"))
+                        val at = r.l("target") ?: c
+                        rec("life_records", r.id, "parking", kv["addr"]?.takeIf { it.isNotBlank() } ?: "Aparcado a las ${Time.hhmm(at)}", {
+                            val ll = r.s("place").split(',').mapNotNull { it.trim().toDoubleOrNull() }
+                            val meter = r.l("progress")
+                            copy(date = r.so("date") ?: day(at), endDate = meter?.let(::day), note = r.s("note"), done = r.b("done"), doneAt = r.so("doneAt"),
+                                lat = ll.getOrNull(0), lon = ll.getOrNull(1),
+                                extra = listOfNotNull(
+                                    meter?.let { ParkingMeter.KEY_END to it.toString() }, meter?.let { ParkingMeter.KEY_WARN to (r.l("everyDays") ?: 10).toString() },
+                                    kv["acc"]?.let { "accuracy" to it }, if (r.s("status") == "BLUETOOTH") "source" to "bluetooth" else null,
+                                ).toMap())
+                        }, at)
+                    }
+                    // Como `DriveEntry.toRecord()` de Android: salida y llegada en ms («target», «progress»), tipo WORK/PERSONAL y los
+                    // metros, el cuentakilómetros, el vehículo y cómo se detectó en «unit». Antes los km salían de la hora de llegada.
+                    "DRIVE" -> {
+                        val kv = AndroidKeyValues.decode(r.s("unit"))
+                        val start = r.l("target")
+                        val end = r.l("progress")
+                        val veh = kv["veh"]?.toLongOrNull()?.takeIf { id -> rows("vehicles").any { it.id == id && !it.b("archived") } }
+                        rec("life_records", r.id, "drive", r.s("title").ifBlank { "Trayecto" }.let { if (it == "Trayecto" && start != null) "Trayecto de las ${Time.hhmm(start)}" else it }, {
+                            copy(date = r.so("date") ?: start?.let(::day), number = kv["m"]?.toLongOrNull()?.let { it / 1000.0 },
+                                status = if (r.s("status") == "WORK") "Laboral" else "Personal", person = r.s("person"), note = r.s("note"),
+                                extra = listOfNotNull(
+                                    start?.let { "start" to Time.hhmm(it) }, end?.let { "end" to Time.hhmm(it) },
+                                    start?.takeIf { end != null && end > it }?.let { MotionTrips.KEY_START to it.toString() }, end?.takeIf { start != null && it > start }?.let { MotionTrips.KEY_END to it.toString() },
+                                    kv["src"]?.let { "src" to it }, kv["odo0"]?.toLongOrNull()?.let { DriveKm.KEY_ODO_START to Trips.fmtMeters(it) },
+                                    kv["odo1"]?.toLongOrNull()?.let { DriveKm.KEY_ODO_END to Trips.fmtMeters(it) }, veh?.let { "vehicle" to "a-vehicles-$it" },
+                                    if (kv["auto"] == "1") "auto" to "1" else null,
+                                ).toMap())
+                        }, c)
+                    }
+                    "DRIVE_SETTINGS" -> { r.l("target")?.takeIf { it in 1..Trips.MAX_PRICE_MILLI }?.let { drivePrice = it }; null }
+                    "PET_EVENT", "GIFT_IDEA", "PACK_ITEM", "ITINERARY", "SUPPLY_READING", "SPLIT_EXPENSE", "CLOCK_PAUSE" -> null
                     // Tipos que el iPhone no conoce: a la bandeja, para no perder nada.
                     else -> rec("life_records", r.id, "inbox", r.s("title"), { copy(note = lines(r.s("note"), listOfNotNull(r.so("place"), r.so("person"), r.so("date")))) }, c)
                 }
@@ -567,13 +610,24 @@ object AndroidImport {
             val v = vehicles.map { r ->
                 val others = logs.filter { it.l("vehicleId") == r.id && !isFuel(it) }.sortedBy { it.s("date") }
                     .map { listOfNotNull(Format.date(it.s("date")), it.s("title").ifBlank { it.s("kind") }, it.l("odometerKm")?.let { k -> "$k km" }, it.l("amountCents")?.let(Format::money)).joinToString(" · ") }
+                // Revisión del garaje (8-dic): ITV, seguros, reparaciones y otros gastos también como apuntes con importe (cuentan en «Costes»).
+                val costs = logs.filter { it.l("vehicleId") == r.id && it.s("kind") in setOf("ITV", "INSURANCE", "REPAIR", "OTHER") && it.so("date") != null }.sortedBy { it.s("date") }
+                    .map { RecEntry(it.s("date"), it.l("amountCents")?.takeIf { c -> c > 0 }, it.l("odometerKm")?.toDouble(),
+                        if (it.s("kind") == "ITV" && (it.l("amountCents") ?: 0) <= 0) GarageMore.ITV_ENTRY else it.s("title").ifBlank { LOG_KINDS[it.s("kind")].orEmpty() }) }
+                fun milli(c: String) = r.l(c)?.takeIf { it > 0 }?.let { GarageMore.numText(it / 1000.0) }
                 rec("vehicles", r.id, "vehicle", names[r.id].orEmpty(), {
                     copy(place = r.s("plate"), number = r.l("odometerKm")?.toDouble(), date = r.so("itvDue"), endDate = r.so("insuranceRenewal"),
-                        note = lines(r.s("note"), others),
+                        note = lines(r.s("note"), others), entries = costs,
                         extra = listOfNotNull(
                             ENERGY[r.s("energy")]?.let { "fuel" to it }, r.so("insurer")?.let { "insurer" to it }, r.so("policyNumber")?.let { "policy" to it },
                             r.l("insuranceCents")?.let { "insuranceCents" to it.toString() },
                             listOf(r.s("make"), r.s("model")).filter { it.isNotBlank() }.joinToString(" ").takeIf { it.isNotBlank() }?.let { "model" to it },
+                            // Lo que antes se perdía: tipo (para la ITV), carburante, consumo, depósito, batería y matriculación.
+                            r.so("kind")?.takeIf { k -> VehicleKind.entries.any { it.name == k } }?.let { GarageMore.KEY_KIND to it },
+                            r.so("fuelProduct")?.takeIf { p -> FuelProduct.entries.any { it.name == p } }?.let { GarageMore.KEY_PRODUCT to it },
+                            milli("consumptionMilli")?.let { GarageMore.KEY_CONS to it }, milli("electricConsumptionMilli")?.let { GarageMore.KEY_ECONS to it },
+                            milli("tankMilli")?.let { GarageMore.KEY_TANK to it }, milli("batteryMilli")?.let { GarageMore.KEY_BATTERY to it },
+                            r.so("registeredOn")?.takeIf { Days.parse(it) != null }?.let { GarageMore.KEY_REGISTERED to it },
                         ).toMap())
                 }, r.l("createdAt") ?: 0)
             }
@@ -583,17 +637,28 @@ object AndroidImport {
                     copy(date = r.so("date"), number = r.l("quantityMilli")?.let { it / 1000.0 }, amountCents = r.l("amountCents"), target = r.l("odometerKm")?.toDouble(),
                         place = r.s("placeName"), person = names[r.l("vehicleId")].orEmpty(), note = r.s("note"),
                         extra = listOfNotNull(r.l("vehicleId")?.takeIf { id -> vehicles.any { it.id == id } }?.let { "vehicle" to "a-vehicles-$it" }, "full" to if (r.l("fullTank") == null || r.b("fullTank")) "1" else "0",
-                            r.l("transactionId")?.let { "movement" to "a-fin_transactions-$it" }).toMap())
+                            r.l("transactionId")?.let { "movement" to "a-fin_transactions-$it" },
+                            // Recarga eléctrica (kWh): separa el consumo de los híbridos enchufables (revisión del garaje, 8-dic).
+                            if (r.s("kind").contains("CHARGE")) GarageMore.KEY_CHARGE to "1" else null).toMap())
                 }, r.l("createdAt") ?: 0)
             }
-            // Mantenimientos con próxima fecha o próximos km: a la lista de mantenimiento del vehículo.
-            val maint = logs.filter { it.s("kind") == "MAINTENANCE" && vehicles.any { v -> v.id == it.l("vehicleId") } && (it.so("nextDate") != null || it.l("nextKm") != null) }.map { r ->
-                val months = r.so("nextDate")?.let { n -> runCatching { (LocalDate.parse(n).let { it.year * 12 + it.month.ordinal } - LocalDate.parse(r.s("date")).let { it.year * 12 + it.month.ordinal }) }.getOrNull() }
-                val km = r.l("odometerKm")
-                Maintenance("a-vehicle_logs-${r.id}", "a-vehicles-${r.l("vehicleId")}", r.s("title").ifBlank { "Revisión" }, r.so("date"), km?.toDouble(),
-                    everyMonths = months?.takeIf { it > 0 }, everyKm = r.l("nextKm")?.let { n -> km?.let { n - it } }?.takeIf { it > 0 }?.toDouble(), note = r.s("note"),
-                    history = listOf(RecEntry(r.s("date"), r.l("amountCents"), km?.toDouble(), r.s("title"))))
-            }
+            // Mantenimientos: uno por vehículo y tipo (como «Próximos mantenimientos» de Android), con el último como referencia y todas
+            // las veces en el historial. Los tipos de Android («oil»…) llegan con su nombre en español; sin próxima fecha ni km, con los
+            // intervalos orientativos de Android. El id es el del último registro: importar otra vez no duplica.
+            val maint = logs.filter { it.s("kind") == "MAINTENANCE" && vehicles.any { v -> v.id == it.l("vehicleId") } && it.so("date") != null }
+                .groupBy { it.l("vehicleId") to GarageMore.maintLabel(it.s("title").ifBlank { "Revisión" }).lowercase() }.values.mapNotNull { group ->
+                    val r = group.maxWith(compareBy({ it.s("date") }, { it.id }))
+                    val key = r.s("title").ifBlank { "Revisión" }
+                    val defaults = GarageMore.androidMaintenance[key]
+                    val months = r.so("nextDate")?.let { n -> runCatching { (LocalDate.parse(n).let { it.year * 12 + it.month.ordinal } - LocalDate.parse(r.s("date")).let { it.year * 12 + it.month.ordinal }) }.getOrNull() }
+                        ?: defaults?.second.takeIf { r.so("nextDate") == null && r.l("nextKm") == null }
+                    val km = r.l("odometerKm")
+                    val everyKm = r.l("nextKm")?.let { n -> km?.let { (n - it).toDouble() } } ?: defaults?.third.takeIf { r.so("nextDate") == null && r.l("nextKm") == null }
+                    if ((months ?: 0) <= 0 && (everyKm ?: 0.0) <= 0.0) return@mapNotNull null
+                    Maintenance("a-vehicle_logs-${r.id}", "a-vehicles-${r.l("vehicleId")}", GarageMore.maintLabel(key), r.so("date"), km?.toDouble(),
+                        everyMonths = months?.takeIf { it > 0 }, everyKm = everyKm?.takeIf { it > 0 }, note = r.s("note"),
+                        history = group.sortedBy { it.s("date") }.map { x -> RecEntry(x.s("date"), x.l("amountCents"), x.l("odometerKm")?.toDouble(), GarageMore.maintLabel(x.s("title"))) })
+                }
             maintenance += maint
             records += v + fuel
             count("vehículos", v.size); count("repostajes", fuel.size); count("mantenimientos de vehículos", maint.size)
@@ -832,7 +897,9 @@ object AndroidImport {
         }
     }
 
-    private val ENERGY = mapOf("GASOLINE" to "Gasolina", "PETROL" to "Gasolina", "DIESEL" to "Diésel", "ELECTRIC" to "Eléctrico", "HYBRID" to "Híbrido", "PHEV" to "Híbrido", "LPG" to "GLP")
+    private val ENERGY = mapOf("GASOLINE" to "Gasolina", "PETROL" to "Gasolina", "DIESEL" to "Diésel", "ELECTRIC" to "Eléctrico", "HYBRID" to "Híbrido", "PHEV" to GarageMore.plugIn, "LPG" to "GLP")
+    /** Tipos de gasto de un vehículo en Android (`VehicleLogKind`). */
+    private val LOG_KINDS = mapOf("ITV" to "ITV", "INSURANCE" to "Seguro", "REPAIR" to "Reparación", "OTHER" to "Otro gasto")
     private val AISLES = mapOf("FRUIT" to "Fruta y verdura", "BAKERY" to "Panadería", "DAIRY" to "Lácteos y huevos", "MEAT" to "Carne y pescado", "FISH" to "Carne y pescado",
         "PANTRY" to "Despensa", "FROZEN" to "Congelados", "DRINKS" to "Bebidas", "CLEANING" to "Limpieza", "HYGIENE" to "Higiene", "PETS" to "Bebé y mascotas", "OTHER" to "Otros")
     private val MONTHS = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")

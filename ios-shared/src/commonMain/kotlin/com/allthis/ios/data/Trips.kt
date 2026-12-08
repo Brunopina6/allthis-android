@@ -51,23 +51,32 @@ object Trips {
     /** Coste en céntimos: metros × (milésimas de € por km) / 10 000, redondeado al céntimo. */
     fun costCents(km: Double, priceMilli: Long): Long = (meters(km) * priceMilli + 5_000) / 10_000
 
+    /** Km del trayecto: los escritos o, si no hay, los del cuentakilómetros (km finales − iniciales), como Android. */
+    fun kmOf(r: Rec): Double? = r.number ?: DriveKm.odometerKm(r)
+
+    /** Minutos al volante (de «Salida» a «Llegada», o las horas de Movimiento); null si faltan. */
+    fun minutesOf(r: Rec): Long? = MotionTrips.interval(r)?.let { (a, b) -> (b - a) / 60_000 }
+
+    /** Minutos al volante de todos los trayectos del mes que tienen salida y llegada. */
+    fun monthMinutes(records: List<Rec>, month: String): Long = ofMonth(records, month).sumOf { minutesOf(it) ?: 0 }
+
     fun month(records: List<Rec>, month: String, priceMilli: Long?): TripMonth {
         val list = ofMonth(records, month)
         val vehicles = records.filter { it.kind == "vehicle" }
         val work = list.filter(::isWork)
         val personal = list.filterNot(::isWork)
-        val wk = work.sumOf { it.number ?: 0.0 }
-        val pk = personal.sumOf { it.number ?: 0.0 }
+        val wk = work.sumOf { kmOf(it) ?: 0.0 }
+        val pk = personal.sumOf { kmOf(it) ?: 0.0 }
         val byVehicle = list.groupBy { vehicleOf(it, vehicles) }.map { (name, l) ->
-            val km = l.sumOf { it.number ?: 0.0 }
+            val km = l.sumOf { kmOf(it) ?: 0.0 }
             // Combustible aproximado: los km por lo que cuesta cada km según los repostajes de ese vehículo.
             val perKmX100 = vehicles.firstOrNull { it.title.trim() == name }?.let { v -> GarageCalc.fuel(GarageCalc.refuels(records, v)).centsPerKmX100 }
             VehicleTrips(
-                name, l.size, km, l.filter(::isWork).sumOf { it.number ?: 0.0 }, l.count { it.number == null },
+                name, l.size, km, l.filter(::isWork).sumOf { kmOf(it) ?: 0.0 }, l.count { kmOf(it) == null },
                 priceMilli?.let { costCents(km, it) }, perKmX100?.takeIf { km > 0 }?.let { kotlin.math.round(km * it / 100).toLong() },
             )
         }.sortedByDescending { it.km }
-        return TripMonth(month, list.size, work.size, personal.size, wk, pk, list.count { it.number == null },
+        return TripMonth(month, list.size, work.size, personal.size, wk, pk, list.count { kmOf(it) == null },
             priceMilli?.let { costCents(wk, it) }, priceMilli?.let { costCents(pk, it) }, byVehicle)
     }
 
@@ -128,12 +137,59 @@ object Trips {
         appendLine(header.joinToString(";"))
         for (r in ofMonth(records, month)) {
             val row = mutableListOf(
-                r.date.orEmpty(), cell(r.title), r.number?.let(::kmCell).orEmpty(), if (isWork(r)) "Laboral" else "Personal",
+                r.date.orEmpty(), cell(r.title), kmOf(r)?.let(::kmCell).orEmpty(), if (isWork(r)) "Laboral" else "Personal",
                 cell(vehicleOf(r, vehicles).takeIf { it != NO_VEHICLE }.orEmpty()), cell(r.note),
             )
-            if (priceMilli != null) row += r.number?.let { costCents(it, priceMilli) }?.let { "${it / 100},${(it % 100).toString().padStart(2, '0')}" }.orEmpty()
+            if (priceMilli != null) row += kmOf(r)?.let { costCents(it, priceMilli) }?.let { "${it / 100},${(it % 100).toString().padStart(2, '0')}" }.orEmpty()
             appendLine(row.joinToString(";"))
         }
+    }
+
+    /** Metros → km escritos como en el formulario («12345», «12345,6»). */
+    internal fun fmtMeters(m: Long): String = kmCell(m / 1000.0)
+
+    /** Km con tres decimales y coma («24,000»), como el CSV de Android. */
+    private fun km3(km: Double): String = meters(km).let { "${it / 1000},${(it % 1000).toString().padStart(3, '0')}" }
+
+    /** Celda del CSV detallado, como `Csv.table` de Android: entre comillas si lleva «;», comillas o saltos; sin fórmulas. */
+    internal fun quoted(s: String): String {
+        val t = s.trim().let { if (it.firstOrNull() in setOf('=', '+', '-', '@')) "'$it" else it }
+        return if (t.any { it == ';' || it == '"' || it == '\n' || it == '\r' }) "\"" + t.replace("\"", "\"\"") + "\"" else t
+    }
+
+    /** De dónde salen los km (columna «Cálculo» de Android). */
+    fun source(r: Rec): String = when (r.extra["src"]) {
+        "odo" -> "Cuentakilómetros"; "typed" -> "Km escritos"; "line" -> "Aprox. en línea recta"; "none" -> "Sin distancia"
+        else -> when { r.number != null -> "Km escritos"; DriveKm.odometerKm(r) != null -> "Cuentakilómetros"; else -> "Sin distancia" }
+    }
+
+    /** Cómo se apuntó (columna «Detección»): Bluetooth en Android, Movimiento en el iPhone o a mano. */
+    fun detection(r: Rec): String = when { r.extra["auto"] == "1" -> "Bluetooth"; r.extra["source"] == MotionTrips.SOURCE -> "Movimiento"; else -> "Manual" }
+
+    /**
+     * CSV detallado del mes con las columnas del de Android (salida, llegada, duración, de dónde salen los km, km del
+     * cuentakilómetros y cómo se detectó). Líneas con CRLF, como Android.
+     */
+    fun csvDetail(records: List<Rec>, month: String, priceMilli: Long?): String {
+        val vehicles = records.filter { it.kind == "vehicle" }
+        val header = mutableListOf("Fecha", "Salida", "Llegada", "Duración (min)", "Km", "Cálculo", "Tipo", "Vehículo", "Km iniciales", "Km finales", "Detección", "Nota")
+        if (priceMilli != null) header += "Coste (€)"
+        val rows = ofMonth(records, month).map { r ->
+            val span = MotionTrips.interval(r)
+            val next = span != null && Format.dayOf(span.second) != Format.dayOf(span.first)
+            val km = kmOf(r)
+            val row = mutableListOf(
+                r.date.orEmpty(), span?.let { Time.hhmm(it.first) }.orEmpty(), span?.let { Time.hhmm(it.second) + if (next) " (+1)" else "" }.orEmpty(),
+                minutesOf(r)?.toString().orEmpty(), km?.let(::km3).orEmpty(), source(r), if (isWork(r)) "Laboral" else "Personal",
+                vehicleOf(r, vehicles).takeIf { it != NO_VEHICLE }.orEmpty(),
+                r.extra[DriveKm.KEY_ODO_START]?.let(DriveKm::parseMeters)?.let { km3(it / 1000.0) }.orEmpty(),
+                r.extra[DriveKm.KEY_ODO_END]?.let(DriveKm::parseMeters)?.let { km3(it / 1000.0) }.orEmpty(),
+                detection(r), r.note.replace('\n', ' '),
+            )
+            if (priceMilli != null) row += km?.let { costCents(it, priceMilli) }?.let { "${it / 100},${(it % 100).toString().padStart(2, '0')}" }.orEmpty()
+            row
+        }
+        return (listOf(header) + rows).joinToString("\r\n", postfix = "\r\n") { l -> l.joinToString(";") { quoted(it) } }
     }
 }
 

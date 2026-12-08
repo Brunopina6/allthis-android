@@ -176,6 +176,9 @@ fun GarageTripsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Scre
                     }
                     Text("Total ${Trips.fmtKm(s.km)} · ${s.count} ${if (s.count == 1) "trayecto" else "trayectos"}" + (s.costCents?.let { " · ${Format.money(it)}" } ?: ""),
                         style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.padding(top = 10.dp).testTag("total-trayectos"))
+                    val minutes = Trips.monthMinutes(data.records, month)
+                    if (minutes > 0) Text("Al volante: ${com.allthis.ios.data.CarMath.minutesText(minutes)} (trayectos con hora de salida y llegada)",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("minutos-trayectos"))
                     if (s.withoutKm > 0) Text("${s.withoutKm} ${if (s.withoutKm == 1) "trayecto sin km" else "trayectos sin km"}: complétalos para la declaración.",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
                     Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -185,6 +188,11 @@ fun GarageTripsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Scre
                             else { BackupFiles.share("trayectos-$month.csv", Trips.csv(data.records, month, price)); msg = "CSV de ${Trips.monthTitle(month).lowercase()} listo para compartir." }
                         }, Modifier.testTag("exportar-trayectos"), icon = AllThisIcons.Export)
                     }
+                    // Revisión del garaje (8-dic): el CSV de Android (salida, llegada, duración, cálculo, cuentakilómetros, detección).
+                    SubtleButton("CSV detallado", {
+                        if (s.count == 0) msg = "No hay trayectos en este mes."
+                        else { BackupFiles.share("trayectos-detalle-$month.csv", Trips.csvDetail(data.records, month, price)); msg = "CSV detallado de ${Trips.monthTitle(month).lowercase()} listo para compartir." }
+                    }, Modifier.testTag("exportar-trayectos-detalle"), icon = AllThisIcons.Export)
                     msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("mensaje-trayectos")) }
                 }
             }
