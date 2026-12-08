@@ -1,0 +1,226 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.HourMin
+import com.allthis.ios.data.Repeat
+import com.allthis.ios.data.Snooze
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.TaskItem
+import com.allthis.ios.data.TaskView
+import com.allthis.ios.data.Tasks
+
+// ---------- Tareas: vistas (hoy, vencidas, próximas, sin fecha, hechas), posponer y edición ----------
+
+@Composable
+internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, onBack: () -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var due by remember { mutableStateOf<String?>(null) }
+    var view by remember { mutableStateOf(TaskView.ALL) }
+    var toDelete by remember { mutableStateOf<TaskItem?>(null) }
+    var snoozing by remember { mutableStateOf<TaskItem?>(null) }
+    val focus = LocalFocusManager.current
+    val today = Format.today().toString()
+    val tasks = data.tasks
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Tareas", onBack, icon = AllThisIcons.Reminders) {
+            IconButton({ onEdit(null) }) { Icon(AllThisIcons.Add, "Nueva tarea con detalles", tint = AllThisColors.SageDark) }
+        }
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = "nueva") {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    AllThisTextField(title, { title = it }, "Nueva tarea", Modifier.fillMaxWidth().testTag("tarea-titulo"))
+                    Spacer(Modifier.height(8.dp))
+                    DateField("Fecha límite", due, { due = it }, allowClear = true)
+                    Spacer(Modifier.height(8.dp))
+                    PrimaryButton("Añadir", { store.addTask(title, due); title = ""; due = null; focus.clearFocus() }, Modifier.fillMaxWidth().testTag("anadir"), enabled = title.isNotBlank(), icon = AllThisIcons.Add)
+                    SubtleButton("Con hora, prioridad, repetición o avisos ›", { onEdit(null) })
+                }
+            }
+            item(key = "vistas") { ChoiceChips(TaskView.entries, view, { it.label }, { view = it }, Modifier.testTag("vistas-tareas")) }
+            if (tasks.isEmpty()) item(key = "vacio") { EmptyState(AllThisIcons.Reminders, "Sin tareas", "Escribe arriba la primera.") }
+            else if (view == TaskView.ALL) {
+                listOf(TaskView.OVERDUE, TaskView.TODAY, TaskView.UPCOMING, TaskView.UNDATED, TaskView.DONE).forEach { v ->
+                    val list = Tasks.list(tasks, v, today)
+                    if (list.isNotEmpty()) {
+                        item(key = "h-$v") {
+                            Text("${v.label} (${list.size})", style = MaterialTheme.typography.titleSmall,
+                                color = if (v == TaskView.OVERDUE) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
+                        }
+                        items(list, key = { it.id }) { t -> TaskRow(t, today, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+                    }
+                }
+            } else {
+                val list = Tasks.list(tasks, view, today)
+                if (list.isEmpty()) item(key = "vacio-vista") { EmptyState(AllThisIcons.Check, "Nada en «${view.label}»", "Cambia de vista para ver las demás.") }
+                items(list, key = { it.id }) { t -> TaskRow(t, today, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+            }
+        }
+    }
+    toDelete?.let { t -> ConfirmDelete("¿Borrar la tarea «${t.title}»?", { store.deleteTask(t.id); toDelete = null }, { toDelete = null }) }
+    snoozing?.let { t -> SnoozeDialog(t, { s -> store.snoozeTask(t.id, s); snoozing = null }) { snoozing = null } }
+}
+
+@Composable
+private fun TaskRow(t: TaskItem, today: String, onToggle: () -> Unit, onOpen: () -> Unit, onSnooze: () -> Unit, onDelete: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundCheck(t.done, t.title, onToggle)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.title, style = MaterialTheme.typography.bodyLarge, color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink,
+                    textDecoration = if (t.done) TextDecoration.LineThrough else null)
+                Tasks.whenText(t, today)?.let { w ->
+                    val late = !t.done && t.due != null && t.due < today
+                    Text(w, style = MaterialTheme.typography.bodySmall, color = if (late) AllThisColors.Danger else AllThisColors.InkSoft)
+                }
+                if (t.priority > 0 && !t.done) Pill(Tasks.priorities[t.priority.coerceIn(0, 2)].second,
+                    container = if (t.priority >= 2) AllThisColors.PeachContainer else AllThisColors.YellowContainer, content = AllThisColors.Ink)
+            }
+            if (!t.done) IconButton(onSnooze) { Icon(AllThisIcons.Snooze, "Posponer tarea", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
+            IconButton(onDelete) { Icon(AllThisIcons.Delete, "Borrar tarea", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun SnoozeDialog(t: TaskItem, onPick: (Snooze) -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = AllThisColors.Surface,
+        title = { Text("Posponer «${t.title}»", color = AllThisColors.Ink) },
+        text = {
+            Column {
+                Text("Solo se mueve el aviso: la fecha y la repetición no cambian.", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodyMedium)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Snooze.entries.forEach { s -> SubtleButton(s.label, { onPick(s) }) } }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onCancel) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+}
+
+@Composable
+internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack: () -> Unit) {
+    var title by remember { mutableStateOf(task?.title.orEmpty()) }
+    var notes by remember { mutableStateOf(task?.notes.orEmpty()) }
+    var due by remember { mutableStateOf(task?.due) }
+    var time by remember { mutableStateOf(task?.time) }
+    var priority by remember { mutableStateOf(task?.priority ?: 0) }
+    var repeat by remember { mutableStateOf(task?.repeat ?: Repeat.NONE) }
+    var every by remember { mutableStateOf(task?.every ?: 1) }
+    var remind by remember { mutableStateOf(task?.remind ?: true) }
+    var nag by remember { mutableStateOf(task?.nagMinutes) }
+    var nagMax by remember { mutableStateOf(task?.nagMax ?: 3) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val today = Format.today().toString()
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(if (task == null) "Nueva tarea" else "Editar tarea", onBack) {
+            if (task != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar tarea", tint = AllThisColors.Danger) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            AllThisTextField(title, { title = it }, "Tarea", Modifier.fillMaxWidth().testTag("tarea-editar-titulo"))
+            AllThisTextField(notes, { notes = it }, "Notas (opcional)", Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
+            AllThisCard(Modifier.fillMaxWidth()) {
+                DateField("Fecha", due, { due = it; if (it == null) { time = null; repeat = Repeat.NONE } }, allowClear = true)
+                if (due != null) {
+                    Spacer(Modifier.height(8.dp))
+                    TimeField("Hora", time, { time = it })
+                    Spacer(Modifier.height(8.dp))
+                    Text("Repetir", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    Spacer(Modifier.height(6.dp))
+                    RepeatPicker(repeat, every) { r, n -> repeat = r; every = n }
+                    if (Repeat.isOn(repeat)) Hint("Al completarla pasa a la siguiente fecha y queda una copia en «Hechas». Posponer no la adelanta.")
+                } else Hint("Sin fecha: aparece en «Sin fecha» y no avisa (salvo que la pospongas).")
+            }
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Prioridad", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                Spacer(Modifier.height(6.dp))
+                ChoiceChips(Tasks.priorities.map { it.first }, priority, { p -> Tasks.priorities.first { it.first == p }.second }, { priority = it })
+            }
+            AllThisCard(Modifier.fillMaxWidth()) {
+                SwitchRow("Avisar", remind, { remind = it }, subtitle = if (time != null) "A las $time del día" else "A la hora general de los avisos (${data.reminderHour}:00)")
+                if (remind) {
+                    Text("Insistir hasta completarla", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    Spacer(Modifier.height(6.dp))
+                    ChoiceChips(listOf<Int?>(null, 5, 10, 15, 30, 60), nag, { if (it == null) "No insistir" else "Cada $it min" }, { nag = it })
+                    if (nag != null) {
+                        Spacer(Modifier.height(6.dp))
+                        ChoiceChips(listOf(1, 2, 3, 5, 10), nagMax, { "Hasta $it ${if (it == 1) "vez" else "veces"}" }, { nagMax = it })
+                        Hint("Repite el aviso como mucho $nagMax ${if (nagMax == 1) "vez" else "veces"}; al marcarla como hecha se cancela el resto.")
+                    }
+                    if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
+                    if (data.quietOn) Hint("Horas de descanso: ${com.allthis.ios.data.Quiet.label(data.quietFrom, data.quietTo)}. Lo que caiga dentro avisa al terminar.")
+                    Hint(iosNotice)
+                }
+            }
+            if (task != null && !task.done) AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Posponer el aviso", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                HourMin.parseIso(task.snoozeUntil)?.let { s ->
+                    Text("Pospuesta a ${Format.date(s.date.toString())} a las ${HourMin.text(s.time)}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Snooze.entries.forEach { s -> SubtleButton(s.label, { store.snoozeTask(task.id, s) }) }
+                    if (task.snoozeUntil != null) SubtleButton("Quitar", { store.clearSnooze(task.id) }, color = AllThisColors.Danger)
+                }
+            }
+            PrimaryButton("Guardar", {
+                store.saveTask(
+                    TaskItem(
+                        id = task?.id.orEmpty(), title = title, due = due, done = task?.done ?: false, createdAt = task?.createdAt ?: 0, doneAt = task?.doneAt,
+                        time = if (due == null) null else time, priority = priority, notes = notes, repeat = if (due == null) Repeat.NONE else repeat, every = every,
+                        anchor = task?.anchor, remind = remind, snoozeUntil = task?.snoozeUntil, nagMinutes = nag, nagMax = nagMax,
+                    ),
+                )
+                onBack()
+            }, Modifier.fillMaxWidth().testTag("guardar-tarea"), enabled = title.isNotBlank())
+            if (task != null) SubtleButton(if (task.done) "Marcar como pendiente" else "Marcar como hecha", { store.toggleTask(task.id); onBack() })
+            if (task?.due != null && task.due < today && !task.done) Hint("Esta tarea está vencida.")
+        }
+    }
+    if (confirmDelete && task != null) ConfirmDelete("¿Borrar la tarea «${task.title}»?", { store.deleteTask(task.id); confirmDelete = false; onBack() }, { confirmDelete = false })
+}

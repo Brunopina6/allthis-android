@@ -83,10 +83,14 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
         item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle("Próximos eventos", "Ver todos") { go(Screen.Countdown) }
-                val next = data.events.filter { it.date >= todayIso }.minByOrNull { it.date }
-                AllThisCard(Modifier.fillMaxWidth(), onClick = { go(Screen.Countdown) }) {
+                // Primero la destacada; si no hay, la más próxima (las que se repiten cuentan su siguiente fecha).
+                val now = Format.nowLocal()
+                val upcoming = data.events.filterNot { com.allthis.ios.data.Countdowns.isPast(it, now) }
+                val next = upcoming.filter { it.pinned }.minByOrNull { com.allthis.ios.data.Countdowns.next(it, now).toString() + (it.time ?: "") }
+                    ?: upcoming.minByOrNull { com.allthis.ios.data.Countdowns.next(it, now).toString() + (it.time ?: "") }
+                AllThisCard(Modifier.fillMaxWidth().testTag("inicio-evento"), onClick = { go(Screen.Countdown) }) {
                     Text(next?.title ?: "Añadir cuenta atrás", color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium)
-                    if (next != null) Text("${remaining(next.date, today)} días · ${Format.date(next.date)}", color = AllThisColors.InkSoft)
+                    if (next != null) Text("${com.allthis.ios.data.Countdowns.remainingText(next, now)} · ${com.allthis.ios.data.Countdowns.whenText(next, now)}", color = AllThisColors.InkSoft)
                 }
             }
         }
