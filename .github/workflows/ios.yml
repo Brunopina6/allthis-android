@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Más memoria para Kotlin/Native (solo en esta máquina de CI)
+        run: sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -62,6 +64,8 @@ jobs:
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
+      - name: Más memoria para Kotlin/Native (solo en esta máquina de CI)
+        run: sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

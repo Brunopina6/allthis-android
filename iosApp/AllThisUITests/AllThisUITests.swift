@@ -39,8 +39,8 @@ final class AllThisUITests: XCTestCase {
 
     private func scrollTo(_ id: String) {
         var tries = 0
-        while !el(id).isHittable && tries < 8 { app.swipeUp(velocity: .slow); tries += 1 }
-        XCTAssertTrue(el(id).isHittable, "No se llega a: (id)")
+        while !el(id).isHittable && tries < 20 { app.swipeUp(velocity: .slow); tries += 1 }
+        XCTAssertTrue(el(id).isHittable, "No se llega a: \(id)")
     }
 
     private func swipeBackFromEdge() {
