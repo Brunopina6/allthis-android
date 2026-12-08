@@ -101,6 +101,7 @@ En Windows, `core-database` MigrationTest falla por una comprobación de ruta de
 - **Pruebas en Windows:** `./gradlew :ios-shared:desktopTest`, con `ANDROID_HOME` y `LANG=C.UTF-8`. Son 369 pruebas en la 0.8, todas en verde. Hay de datos y de pantallas: con `createComposeRule` se pulsa como una persona. Lo que toca el sistema (Vision, Llavero, EventKit, MapKit, MLX, ADB por TCP) usa dobles deterministas de `desktopMain`.
 - **Compilar para iPhone:** `./gradlew :ios-shared:compileKotlinIosArm64 :ios-shared:compileKotlinIosSimulatorArm64`. Desde Windows solo se compila la parte Kotlin; Swift y MLX los compila la CI.
 - **CI** (`.github/workflows/ios.yml`, macOS 26): compila la IPA sin firmar y ejecuta una prueba de uso en el iPhone simulado (`iosApp/AllThisUITests`). La IPA se descarga al PC (`ipa/<versión>/`) y no se publica.
+- **Prueba que a veces falla por tiempo:** `DeviceToolsTest.flujoDePantalla` puede pasarse de los 15 s de espera cuando corre la suite entera con el PC cargado (8-dic: falló una vez entre 587 y pasó al repetir la suite y en tres vueltas sola). Si falla, repetirla sola antes de investigar.
 - **Memoria:** las pruebas usan 1,5 GB (`maxHeapSize` en `ios-shared/build.gradle.kts`). Con los 512 MB por defecto, la suite tardaba unos 25 minutos y las esperas caducaban.
 - **Hilos en las pruebas de escritorio:** el entorno de Compose a veces no redibuja un cambio hecho desde otro hilo.
   - Los resultados de trabajos en segundo plano se entregan por `MutableStateFlow` (ver `ui/Documents.kt`).
