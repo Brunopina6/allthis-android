@@ -1,5 +1,9 @@
 # Changelog
 
+## App de iPhone 0.9 (sin publicar, rama ios)
+
+Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 483 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**
+
 ## Sin publicar (rama ios) – Ajustes de Android en el iPhone
 
 Revisión campo a campo de los ajustes de Android (`feature-settings`, `PreferencesRepository`, `SecurityPrefsRepository` y el resto de DataStore). Lista completa con su estado en docs/IOS_PARITY_MATRIX.md («Ajustes»).
