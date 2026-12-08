@@ -81,9 +81,12 @@ import com.allthis.ios.ui.NoteEditScreen
 import com.allthis.ios.ui.NotesScreen
 import com.allthis.ios.ui.SettingsScreen
 import com.allthis.ios.ui.TasksScreen
+import com.allthis.ios.ui.TaskEditScreen
 import com.allthis.ios.ui.CountdownsScreen
+import com.allthis.ios.ui.CountdownEditScreen
 import com.allthis.ios.ui.ShoppingScreen
-import com.allthis.ios.ui.AgendaScreen
+import com.allthis.ios.ui.CalendarScreen
+import com.allthis.ios.ui.EntryEditScreen
 import com.allthis.ios.ui.RecordsScreen
 import com.allthis.ios.ui.RecordEditScreen
 
@@ -100,6 +103,10 @@ sealed interface Screen {
     data object Countdown : Screen
     data object Shopping : Screen
     data object Calendar : Screen
+    data class TaskEdit(val id: String?) : Screen
+    data class CountdownEdit(val id: String?) : Screen
+    data class EntryEdit(val id: String?, val date: String?) : Screen
+    data object Journal : Screen
     data class Records(val nodeId: String, val tab: Int = 0) : Screen
     data class RecordEdit(val kind: String, val id: String?) : Screen
     data object Clock : Screen
@@ -150,7 +157,9 @@ object IosAvailability {
         "tools.translate" to Screen.Translate,
         "ai.assistant" to Screen.Assistant,
         "tools.cyberlab" to Screen.CyberLab,
-    ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
+    ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
+        // El diario abre su línea temporal («un día como hoy»); la lista sigue a un toque.
+        mapOf("mind.journal" to Screen.Journal)
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
 
@@ -181,7 +190,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour) {
+    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
+        data.calendar, data.quietOn, data.quietFrom, data.quietTo) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
@@ -242,12 +252,16 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             onDelete = { s.id?.let(store::deleteNote); back() },
                             onBack = back,
                         )
-                        Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
+                        Screen.Tasks -> TasksScreen(data, store, { go(Screen.TaskEdit(it)) }, back)
+                        is Screen.TaskEdit -> TaskEditScreen(data.tasks.firstOrNull { it.id == s.id }, data, store, back)
+                        is Screen.CountdownEdit -> CountdownEditScreen(data.events.firstOrNull { it.id == s.id }, data, store, back)
+                        is Screen.EntryEdit -> EntryEditScreen(data.calendar.firstOrNull { it.id == s.id }, s.date, data, store, back)
+                        Screen.Journal -> com.allthis.ios.ui.JournalScreen(data, go, back)
                         Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back,
                             links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) }))
-                        Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
+                        Screen.Countdown -> CountdownsScreen(data, store, { go(Screen.CountdownEdit(it)) }, back)
                         Screen.Shopping -> ShoppingScreen(data.shopping, store::addShopping, store::toggleShopping, store::deleteShopping, back)
-                        Screen.Calendar -> AgendaScreen(data, back)
+                        Screen.Calendar -> CalendarScreen(data, store, go, back)
                         Screen.Clock -> com.allthis.ios.ui.ClockScreen(data, store, back)
                         Screen.Timers -> com.allthis.ios.ui.TimersScreen(data, store, back)
                         Screen.TripCalc -> com.allthis.ios.ui.TripCalcScreen(data, back)
@@ -315,7 +329,7 @@ private fun NodeRow(node: NodeEntry, onClick: () -> Unit) {
                 if (node.functions.isNotEmpty()) Text(node.functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
             }
             Pill(
-                when { node.id in setOf("agenda.countdown", "agenda.calendar", "shopping.list") -> "Parcial"; ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
+                when { node.id in setOf("shopping.list") -> "Parcial"; ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
                 container = if (ready) AllThisColors.SageContainer else AllThisColors.SurfaceSubtle,
                 content = if (ready) AllThisColors.SageDeep else AllThisColors.InkSoft,
             )

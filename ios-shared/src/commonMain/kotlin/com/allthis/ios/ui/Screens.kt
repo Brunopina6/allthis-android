@@ -143,60 +143,7 @@ fun NoteEditScreen(note: Note?, isNew: Boolean, onSave: (id: String?, title: Str
 
 // ---------- Tareas ----------
 
-@Composable
-fun TasksScreen(
-    tasks: List<TaskItem>,
-    onAdd: (String, String?) -> Unit,
-    onToggle: (String) -> Unit,
-    onDelete: (String) -> Unit,
-    onBack: () -> Unit,
-) {
-    var title by remember { mutableStateOf("") }
-    var due by remember { mutableStateOf<String?>(null) }
-    var toDelete by remember { mutableStateOf<TaskItem?>(null) }
-    val focus = LocalFocusManager.current
-    val today = Format.today().toString()
-    val pending = tasks.filter { !it.done }.sortedWith(compareBy<TaskItem> { it.due ?: "9999" }.thenBy { it.createdAt })
-    val done = tasks.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar("Tareas", onBack, icon = AllThisIcons.Reminders)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
-                AllThisCard(Modifier.fillMaxWidth()) {
-                    AllThisTextField(title, { title = it }, "Nueva tarea", Modifier.fillMaxWidth().testTag("tarea-titulo"))
-                    Spacer(Modifier.height(8.dp))
-                    DateField("Fecha límite", due, { due = it }, allowClear = true)
-                    Spacer(Modifier.height(8.dp))
-                    PrimaryButton("Añadir", { onAdd(title, due); title = ""; due = null; focus.clearFocus() }, Modifier.fillMaxWidth().testTag("anadir"), enabled = title.isNotBlank(), icon = AllThisIcons.Add)
-                }
-            }
-            if (tasks.isEmpty()) item { EmptyState(AllThisIcons.Reminders, "Sin tareas", "Escribe arriba la primera.") }
-            items(pending, key = { it.id }) { t -> TaskRow(t, today, onToggle) { toDelete = t } }
-            if (done.isNotEmpty()) item { Text("Hechas (${done.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp)) }
-            items(done, key = { it.id }) { t -> TaskRow(t, today, onToggle) { toDelete = t } }
-        }
-    }
-    toDelete?.let { t -> ConfirmDelete("¿Borrar la tarea «${t.title}»?", { onDelete(t.id); toDelete = null }, { toDelete = null }) }
-}
-
-@Composable
-private fun TaskRow(t: TaskItem, today: String, onToggle: (String) -> Unit, onDelete: () -> Unit) {
-    AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            RoundCheck(t.done, t.title) { onToggle(t.id) }
-            Spacer(Modifier.width(12.dp))
-            Column(Modifier.weight(1f)) {
-                Text(t.title, style = MaterialTheme.typography.bodyLarge, color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink,
-                    textDecoration = if (t.done) TextDecoration.LineThrough else null)
-                if (t.due != null) {
-                    val late = !t.done && t.due < today
-                    Text((if (late) "Vencida · " else "") + Format.date(t.due), style = MaterialTheme.typography.bodySmall, color = if (late) AllThisColors.Danger else AllThisColors.InkSoft)
-                }
-            }
-            IconButton(onDelete) { Icon(AllThisIcons.Delete, "Borrar tarea", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
-        }
-    }
-}
+// La pantalla de tareas está en Tasks.kt (vistas, repetición, posponer e insistir).
 
 // ---------- Finanzas ----------
 

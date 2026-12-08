@@ -65,6 +65,8 @@ object AndroidImport {
         fun d(c: String): Double? = (v(c) as? JsonPrimitive)?.doubleOrNull
         fun b(c: String): Boolean = (v(c) as? JsonPrimitive)?.let { it.longOrNull?.let { n -> n != 0L } ?: it.booleanOrNull } ?: false
         val id: Long get() = l("id") ?: 0
+        /** ¿La copia trae esta columna? (las copias antiguas de Android no tienen las nuevas). */
+        fun has(c: String): Boolean = c in cols
 
         private fun str(e: JsonElement?): String? = when (e) {
             null, JsonNull -> null
@@ -104,13 +106,37 @@ object AndroidImport {
 
             // Tareas del usuario (las que crean otros módulos para avisar, como caducidades, se generan solas en el iPhone).
             val tasks = rows("tasks").filter { it.so("ownerModule") == null }.map { r ->
+                val dueAt = r.l("dueAt")
                 TaskItem("a-tasks-${r.id}", r.s("title") + (r.so("notes")?.let { " — ${it.lineSequence().first()}" } ?: ""),
-                    due = r.l("dueAt")?.let(::day), done = r.b("done"), createdAt = r.l("createdAt") ?: 0, doneAt = r.l("doneAt"))
+                    due = dueAt?.let(::day), done = r.b("done"), createdAt = r.l("createdAt") ?: 0, doneAt = r.l("doneAt"),
+                    // Campos nuevos (si la copia los trae): hora, prioridad, avisar e insistir (como mucho 10 veces en el iPhone).
+                    time = if (dueAt != null && r.b("hasTime")) Time.hhmm(dueAt) else null,
+                    priority = (r.l("priority") ?: 0).toInt().coerceIn(0, 2),
+                    notes = r.s("notes").lineSequence().drop(1).joinToString("\n").trim(),
+                    remind = if (r.has("notify")) r.b("notify") else true,
+                    nagMinutes = r.l("nagMinutes")?.toInt()?.takeIf { it > 0 },
+                    nagMax = (r.l("nagMax") ?: 3).toInt().coerceIn(1, 10))
             }
             count("tareas", tasks.size)
 
+            // Avisos de cada cuenta atrás (tabla event_alerts): minutos, horas, días, semanas o meses antes.
+            val alerts = rows("event_alerts").filter { r -> !r.has("enabled") || r.b("enabled") }.groupBy { it.l("eventId") ?: -1 }.mapValues { (_, l) ->
+                l.mapNotNull { r ->
+                    val n = (r.l("amount") ?: return@mapNotNull null).toInt().coerceAtLeast(0)
+                    if (n == 0) "0" else when (r.s("unit")) { "MINUTES" -> "${n}min"; "HOURS" -> "${n}h"; "DAYS" -> "${n}d"; "WEEKS" -> "${n}w"; "MONTHS" -> "${n}m"; else -> null }
+                }.distinct()
+            }
             val events = rows("events").map { r ->
-                CountdownEvent("a-events-${r.id}", r.s("title"), start = day(r.l("startAt") ?: r.l("createdAt") ?: 0), date = day(r.l("targetAt") ?: 0))
+                // anchorLocal: fecha y hora local original (la serie se cuenta desde ahí); si falta, la del objetivo.
+                val anchor = r.so("anchorLocal")?.let { runCatching { kotlinx.datetime.LocalDateTime.parse(it) }.getOrNull() }
+                val target = anchor ?: Time.local(r.l("targetAt") ?: 0)
+                val time = if (r.has("anchorLocal") && (target.hour != 0 || target.minute != 0)) HourMin.text(target.time) else null
+                val repeat = r.so("recurrenceType")?.takeIf { it in Repeat.all } ?: Repeat.NONE
+                CountdownEvent("a-events-${r.id}", r.s("title"), start = day(r.l("startAt") ?: r.l("createdAt") ?: 0), date = target.date.toString(),
+                    time = time, icon = r.so("iconKey") ?: "event", color = r.so("colorKey") ?: "sage", pinned = r.b("pinned"),
+                    repeat = repeat, every = (r.l("recurrenceInterval") ?: 1).toInt().coerceIn(1, 999),
+                    alerts = if (r.has("alarmsEnabled") && !r.b("alarmsEnabled")) emptyList() else alerts[r.id] ?: if ("event_alerts" in t) emptyList() else null,
+                    note = r.s("description"))
             }
             count("cuentas atrás", events.size)
 

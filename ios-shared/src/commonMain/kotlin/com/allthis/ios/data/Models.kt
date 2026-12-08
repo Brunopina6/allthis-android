@@ -21,6 +21,23 @@ data class TaskItem(
     val done: Boolean = false,
     val createdAt: Long,
     val doneAt: Long? = null,
+    /** Hora opcional (HH:MM); sin ella avisa a la hora general de los avisos. */
+    val time: String? = null,
+    /** 0 normal, 1 alta, 2 urgente (como en Android). */
+    val priority: Int = 0,
+    val notes: String = "",
+    /** Repetición ([Repeat]) contada desde [anchor] (sin deriva de fechas). */
+    val repeat: String = Repeat.NONE,
+    val every: Int = 1,
+    /** Primera fecha de la serie (AAAA-MM-DD); null = [due]. */
+    val anchor: String? = null,
+    /** Avisar de esta tarea (además del interruptor general de avisos). */
+    val remind: Boolean = true,
+    /** Pospuesta hasta (AAAA-MM-DDTHH:MM): solo mueve el aviso, no cambia la fecha ni la repetición. */
+    val snoozeUntil: String? = null,
+    /** Insistir cada N minutos hasta completarla (null = un solo aviso), como mucho [nagMax] veces. */
+    val nagMinutes: Int? = null,
+    val nagMax: Int = 3,
 )
 
 @Serializable
@@ -74,6 +91,12 @@ data class AppData(
     val places: List<Place> = emptyList(),
     /** Pedir Face ID o el código al abrir la app. */
     val lockOn: Boolean = false,
+    /** Citas del calendario (propias e importadas de .ics). */
+    val calendar: List<CalendarEntry> = emptyList(),
+    /** Horas de descanso: los avisos que caen dentro se mueven al final (minutos del día). */
+    val quietOn: Boolean = false,
+    val quietFrom: Int = 22 * 60,
+    val quietTo: Int = 8 * 60,
 )
 
 @kotlinx.serialization.Serializable
@@ -84,7 +107,50 @@ object Categories {
     val income = listOf("Nómina", "Ventas", "Regalos", "Otros")
 }
 
+/**
+ * Cuenta atrás. [start]: día desde el que se llena la cápsula en el primer ciclo (editar no lo cambia).
+ * [date]: fecha del acontecimiento (si se repite, la primera de la serie).
+ */
 @Serializable
-data class CountdownEvent(val id: String, val title: String, val start: String, val date: String)
+data class CountdownEvent(
+    val id: String,
+    val title: String,
+    val start: String,
+    val date: String,
+    /** Hora local opcional (HH:MM); sin hora cuenta por días. */
+    val time: String? = null,
+    /** Claves de [EventIcons] y [EventPalettes] del sistema de diseño. */
+    val icon: String = "event",
+    val color: String = "sage",
+    /** Destacado en el Inicio. */
+    val pinned: Boolean = false,
+    val repeat: String = Repeat.NONE,
+    val every: Int = 1,
+    /** Avisos ([Alerts]): «0» en el momento, «1d», «2d», «1w», «1m», «5d»… null = los de siempre (el día antes y el mismo día). */
+    val alerts: List<String>? = null,
+    val note: String = "",
+)
+
+/** Cita del calendario (creada en el iPhone o importada de un archivo .ics). */
+@Serializable
+data class CalendarEntry(
+    val id: String,
+    /** UID del .ics (para no duplicar al importar otra vez). */
+    val uid: String,
+    val title: String,
+    /** AAAA-MM-DD. */
+    val date: String,
+    val time: String? = null,
+    val endDate: String? = null,
+    val endTime: String? = null,
+    val repeat: String = Repeat.NONE,
+    val every: Int = 1,
+    /** Último día de la serie (de UNTIL o COUNT). */
+    val until: String? = null,
+    val note: String = "",
+    val place: String = "",
+    val alerts: List<String> = emptyList(),
+    val createdAt: Long = 0,
+)
 @Serializable
 data class ShoppingItem(val id: String, val title: String, val quantity: String = "", val done: Boolean = false)

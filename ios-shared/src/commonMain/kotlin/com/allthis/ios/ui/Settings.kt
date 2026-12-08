@@ -53,7 +53,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text("Avisar de tareas y cuentas atrás", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
-                            Text("Tareas: el día que vencen. Cuentas atrás: el día antes y el mismo día.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            Text("Tareas: a su hora o a la hora general. Cuentas atrás y citas: los avisos que elijas en cada una.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                         }
                         Switch(
                             checked = data.remindersOn,
@@ -73,6 +73,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Text("Hora del aviso", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                         Spacer(Modifier.height(6.dp))
                         ChoiceChips(listOf(8, 9, 12, 18, 21), data.reminderHour, { "$it:00" }, store::setReminderHour)
+                        QuietHoursSetting(data, store)
                     }
                 }
             }

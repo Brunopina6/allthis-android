@@ -245,7 +245,9 @@ object Daily {
         val out = mutableListOf<String>()
         val tasks = d.tasks.filter { !it.done && it.due != null && it.due <= iso }
         if (tasks.isNotEmpty()) out += "${tasks.size} tarea${if (tasks.size == 1) "" else "s"}: " + tasks.take(3).joinToString(", ") { it.title }
-        d.events.filter { it.date == iso }.forEach { out += "Hoy: ${it.title}" }
+        // Las cuentas atrás que se repiten cuentan el día de cada ocurrencia.
+        d.events.filter { Countdowns.next(it, LocalDateTime(day, kotlinx.datetime.LocalTime(0, 0))) == day }.forEach { out += "Hoy: ${it.title}" }
+        AgendaCalendar.items(d.copy(tasks = emptyList(), events = emptyList(), records = emptyList()), day, day).forEach { out += "Cita: ${it.title}" + (it.time?.let { t -> " a las $t" } ?: "") }
         d.records.filter { !it.done }.forEach { r ->
             val (rIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r) ?: return@forEach
             if (rIso <= iso && (Days.until(rIso, day) ?: -99) >= -7) out += text

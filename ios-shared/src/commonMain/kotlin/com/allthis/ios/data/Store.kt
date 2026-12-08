@@ -3,6 +3,7 @@ package com.allthis.ios.data
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.json.Json
+import kotlinx.datetime.toLocalDateTime
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -78,10 +79,44 @@ class Store(private val fileName: String = FILE) {
 
     // Tareas
     fun addTask(title: String, due: String?) = update { d -> d.copy(tasks = d.tasks + TaskItem(newId(), title.trim(), due, createdAt = now())) }
+    /** Marca o desmarca. Si se repite, avanza al siguiente ciclo y deja una copia hecha (ver [Tasks.toggle]). */
     fun toggleTask(id: String) = update { d ->
-        d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(done = !it.done, doneAt = if (it.done) null else now()) else it })
+        val t = d.tasks.firstOrNull { it.id == id } ?: return@update d
+        val repl = Tasks.toggle(t, Format.today(), now())
+        val extra = repl.drop(1)
+        val ids = extra.map { it.id }.toSet()
+        d.copy(tasks = d.tasks.filterNot { it.id in ids }.flatMap { if (it.id == id) listOf(repl.first()) else listOf(it) } + extra)
     }
     fun deleteTask(id: String) = update { d -> d.copy(tasks = d.tasks.filterNot { it.id == id }) }
+
+    /** Crea o edita una tarea completa. Si cambian la fecha, la hora o la repetición, se quita lo pospuesto y la serie empieza en la nueva fecha. */
+    fun saveTask(t: TaskItem): String {
+        require(t.title.isNotBlank())
+        val id = t.id.ifBlank { newId() }
+        update { d ->
+            val old = d.tasks.firstOrNull { it.id == id }
+            val moved = old == null || old.due != t.due || old.time != t.time || old.repeat != t.repeat || old.every != t.every
+            val clean = t.copy(
+                id = id, title = t.title.trim(), notes = t.notes.trim(), createdAt = old?.createdAt ?: now(),
+                every = t.every.coerceIn(1, 999), nagMax = t.nagMax.coerceIn(1, 10), priority = t.priority.coerceIn(0, 2),
+                anchor = if (moved) t.due?.takeIf { Repeat.isOn(t.repeat) } else old?.anchor ?: t.due?.takeIf { Repeat.isOn(t.repeat) },
+                snoozeUntil = if (moved) null else t.snoozeUntil,
+                repeat = if (t.due == null) Repeat.NONE else t.repeat,
+            )
+            if (old == null) d.copy(tasks = d.tasks + clean) else d.copy(tasks = d.tasks.map { if (it.id == id) clean else it })
+        }
+        return id
+    }
+
+    /** Pospone el aviso (10 min, 1 h o mañana) sin cambiar la fecha ni avanzar la repetición. */
+    internal fun snoozeTask(id: String, s: Snooze, at: kotlinx.datetime.LocalDateTime = Format.nowLocal()) = update { d ->
+        d.copy(tasks = d.tasks.map { if (it.id == id && !it.done) Tasks.snooze(it, s, at, d.reminderHour) else it })
+    }
+
+    fun clearSnooze(id: String) = update { d -> d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(snoozeUntil = null) else it }) }
+
+    // Horas de descanso
+    fun setQuiet(on: Boolean, from: Int, to: Int) = update { it.copy(quietOn = on, quietFrom = from.mod(24 * 60), quietTo = to.mod(24 * 60)) }
 
     // Finanzas
     fun addMovement(cents: Long, income: Boolean, category: String, note: String, date: String) = update { d ->
@@ -92,10 +127,87 @@ class Store(private val fileName: String = FILE) {
     fun saveEvent(id: String?, title: String, date: String) = update { d ->
         require(title.isNotBlank() && Format.parseDate(date) != null)
         val old = d.events.firstOrNull { it.id == id }
-        val event = CountdownEvent(old?.id ?: newId(), title.trim(), old?.start ?: Format.today().toString(), date)
+        // Al editar se conservan el inicio (progreso) y lo demás (hora, icono, avisos…).
+        val event = old?.copy(title = title.trim(), date = date) ?: CountdownEvent(newId(), title.trim(), Format.today().toString(), date)
         d.copy(events = d.events.filterNot { it.id == event.id } + event)
     }
     fun deleteEvent(id: String) = update { d -> d.copy(events = d.events.filterNot { it.id == id }) }
+
+    /**
+     * Crea o edita una cuenta atrás completa. Editar conserva el día de inicio ([CountdownEvent.start]) para no vaciar
+     * la cápsula por accidente; solo una nueva empieza a contar hoy.
+     */
+    fun saveCountdown(e: CountdownEvent): String {
+        require(e.title.isNotBlank() && Format.parseDate(e.date) != null)
+        val id = e.id.ifBlank { newId() }
+        update { d ->
+            val old = d.events.firstOrNull { it.id == id }
+            val clean = e.copy(
+                id = id, title = e.title.trim(), note = e.note.trim(), start = old?.start ?: Format.today().toString(),
+                time = HourMin.parse(e.time)?.let(HourMin::text), every = e.every.coerceIn(1, 999),
+                alerts = e.alerts?.filter { Alerts.parse(it) != null }?.distinct(),
+            )
+            if (old == null) d.copy(events = d.events + clean) else d.copy(events = d.events.map { if (it.id == id) clean else it })
+        }
+        return id
+    }
+
+    fun togglePinEvent(id: String) = update { d -> d.copy(events = d.events.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }) }
+
+    // Calendario
+    fun saveEntry(c: CalendarEntry): String {
+        require(c.title.isNotBlank() && Format.parseDate(c.date) != null)
+        val id = c.id.ifBlank { newId() }
+        update { d ->
+            val old = d.calendar.firstOrNull { it.id == id }
+            val clean = c.copy(id = id, uid = c.uid.ifBlank { "allthis-ios-$id" }, title = c.title.trim(), note = c.note.trim(), place = c.place.trim(),
+                time = HourMin.parse(c.time)?.let(HourMin::text), endTime = HourMin.parse(c.endTime)?.let(HourMin::text),
+                every = c.every.coerceIn(1, 999), createdAt = old?.createdAt ?: now())
+            if (old == null) d.copy(calendar = d.calendar + clean) else d.copy(calendar = d.calendar.map { if (it.id == id) clean else it })
+        }
+        return id
+    }
+
+    fun deleteEntry(id: String) = update { d -> d.copy(calendar = d.calendar.filterNot { it.id == id }) }
+
+    /** Calendario en .ics con todo lo que tiene fecha (tareas, cuentas atrás y citas). */
+    @OptIn(ExperimentalTime::class)
+    fun exportIcs(zone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault()): String =
+        Ics.write(Ics.fromData(_data.value), zone, Clock.System.now().toLocalDateTime(kotlinx.datetime.TimeZone.UTC))
+
+    /**
+     * Importa un .ics sin borrar nada: los VEVENT pasan a citas y los VTODO a tareas. Lo que ya está (mismo UID y fecha)
+     * no se repite. Devuelve el mensaje para la persona.
+     */
+    fun importIcs(text: String, zone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault()): String {
+        if (!text.contains("BEGIN:VCALENDAR", ignoreCase = true)) return "Ese archivo no es un calendario (.ics). No se ha cambiado nada."
+        val items = Ics.parse(text, zone)
+        if (items.isEmpty()) return "El calendario no tiene eventos que se puedan leer. No se ha cambiado nada."
+        var added = 0
+        var dup = 0
+        update { d ->
+            val keys = Ics.existingKeys(d).toMutableSet()
+            val entries = mutableListOf<CalendarEntry>()
+            val tasks = mutableListOf<TaskItem>()
+            items.forEach { it ->
+                if (!keys.add(Ics.key(it.uid, it.start.toString()))) { dup++; return@forEach }
+                val id = newId()
+                if (it.todo) tasks += TaskItem(id, it.summary, it.start.toString(), done = it.completed, createdAt = now(), doneAt = if (it.completed) now() else null,
+                    time = it.startTime?.let(HourMin::text), notes = it.description, repeat = it.repeat, every = it.every, anchor = it.start.toString().takeIf { _ -> Repeat.isOn(it.repeat) })
+                else entries += CalendarEntry(id, it.uid, it.summary, it.start.toString(), it.startTime?.let(HourMin::text), it.end?.toString(), it.endTime?.let(HourMin::text),
+                    it.repeat, it.every, it.until?.toString(), it.description, it.location, createdAt = now())
+                added++
+            }
+            d.copy(calendar = d.calendar + entries, tasks = d.tasks + tasks)
+        }
+        val simplified = items.count { it.simplified }
+        return buildString {
+            append(if (added == 0) "Ya estaba todo: no se ha añadido nada." else "Importado: $added elemento${if (added == 1) "" else "s"} del calendario.")
+            if (dup > 0) append(" $dup ya estaba${if (dup == 1) "" else "n"}.")
+            if (simplified > 0) append(" $simplified repetici${if (simplified == 1) "ón compleja se ha" else "ones complejas se han"} simplificado (solo se leen repeticiones diarias, semanales, mensuales y anuales).")
+            append(" No se ha borrado nada.")
+        }
+    }
     fun addShopping(title: String, quantity: String) = update { d ->
         require(title.isNotBlank())
         d.copy(shopping = d.shopping + ShoppingItem(newId(), title.trim(), quantity.trim()))
@@ -235,6 +347,7 @@ class Store(private val fileName: String = FILE) {
                 playlists = merge(d.playlists, other.playlists) { it.id },
                 qr = merge(d.qr, other.qr) { it.id },
                 places = merge(d.places, other.places) { it.id },
+                calendar = merge(d.calendar, other.calendar) { it.id },
                 timers = merge(d.timers, other.timers) { it.id },
                 files = merge(d.files, other.files) { it.id },
                 finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
