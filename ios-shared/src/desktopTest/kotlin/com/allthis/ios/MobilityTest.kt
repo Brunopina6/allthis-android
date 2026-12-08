@@ -107,7 +107,8 @@ class MobilityTest {
         rule.setContent { AllThisIosApp(Store(), Screen.Fuel) }
         rule.waitForIdle()
         rule.onNodeWithTag("cerca").performClick()
-        rule.waitForIdle()
+        // El listado se lee en segundo plano: con el PC cargado puede tardar más que un waitForIdle.
+        rule.waitUntil(10_000) { rule.onAllNodesWithTag("gasolinera").fetchSemanticsNodes().isNotEmpty() }
         rule.onAllNodesWithTag("gasolinera").assertCountEquals(1) // 10 km
         rule.onNodeWithText("25 km").performClick()
         rule.waitForIdle()

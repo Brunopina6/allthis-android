@@ -51,6 +51,13 @@ data class Movement(
     /** AAAA-MM-DD. */
     val date: String,
     val createdAt: Long,
+    /**
+     * De dónde viene, si no se apuntó a mano: «rec:<id>» (repostaje, pedido…), «sub:<id>:<día>» (cobro de suscripción),
+     * «csv:<huella>» (extracto del banco)… Un mismo origen solo crea un movimiento: así nada se duplica.
+     */
+    val source: String = "",
+    /** Comercio tal como viene del banco (para las reglas de categoría). */
+    val merchant: String = "",
 )
 
 /** Todo lo que guarda la app de iPhone. Se amplía añadiendo campos con valor por defecto (nunca se pierde lo anterior). */
@@ -103,13 +110,30 @@ data class AppData(
     val vault: List<VaultItem> = emptyList(),
     /** Comprobación cifrada de la clave de la bóveda (vacía = aún no se ha creado). */
     val vaultCheck: String = "",
+    // ---- Finanzas, Trabajo, Garaje, Compras y Hogar ----
+    /** Reglas de categoría por comercio (importar extractos). */
+    val merchantRules: List<MerchantRule> = emptyList(),
+    /** Avisos de presupuesto ya dados (50/80/100 % por categoría y mes). */
+    val budgetAlerts: List<BudgetAlert> = emptyList(),
+    /** Gastos compartidos por grupos. */
+    val splitGroups: List<SplitGroup> = emptyList(),
+    /** Empleos y días del calendario laboral. */
+    val jobs: List<Job> = emptyList(),
+    val workShifts: List<WorkShift> = emptyList(),
+    /** Mantenimientos de los vehículos (por fecha o por kilómetros). */
+    val maintenance: List<Maintenance> = emptyList(),
+    /** Días antes de ITV, seguro, impuesto y mantenimiento en que avisar (0 = el mismo día). */
+    val garageStages: List<Int> = listOf(180, 30, 7, 0),
+    /** Lista de la compra: favoritos e historial para sugerir. */
+    val shopFavs: List<String> = emptyList(),
+    val shopHistory: List<ShopHist> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
 data class ClockEntry(val id: String, val start: Long, val end: Long? = null, val pauseMinutes: Int = 0, val note: String = "")
 
 object Categories {
-    val expense = listOf("Comida", "Casa", "Transporte", "Ocio", "Salud", "Ropa", "Regalos", "Otros")
+    val expense = listOf("Comida", "Casa", "Transporte", "Ocio", "Salud", "Ropa", "Regalos", "Suscripciones", "Préstamos", "Otros")
     val income = listOf("Nómina", "Ventas", "Regalos", "Otros")
 }
 
@@ -159,4 +183,12 @@ data class CalendarEntry(
     val createdAt: Long = 0,
 )
 @Serializable
-data class ShoppingItem(val id: String, val title: String, val quantity: String = "", val done: Boolean = false)
+data class ShoppingItem(
+    val id: String,
+    val title: String,
+    val quantity: String = "",
+    val done: Boolean = false,
+    /** Pasillo o sección del súper («Fruta y verdura», «Lácteos»…). */
+    val aisle: String = "",
+    val doneAt: Long? = null,
+)

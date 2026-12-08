@@ -34,7 +34,15 @@ data class Rec(
     /** Posición guardada (aparcamiento). */
     val lat: Double? = null,
     val lon: Double? = null,
+    /** Apuntes con fecha: pagos parciales, cambios de precio, cobros, amortizaciones anticipadas… */
+    val entries: List<RecEntry> = emptyList(),
+    /** Datos propios de cada sección sin campo fijo (combustible, aseguradora, vehículo del repostaje…). */
+    val extra: Map<String, String> = emptyMap(),
 )
+
+/** Apunte con fecha de un registro. [cents]: importe; [number]: kilómetros, litros…; [note]: qué es. */
+@Serializable
+data class RecEntry(val date: String, val cents: Long? = null, val number: Double? = null, val note: String = "")
 
 /** Campos que puede tener un registro. */
 enum class Field { TITLE, PERSON, PLACE, STATUS, NOTE, TAGS, AMOUNT, DATE, END_DATE, EVERY_DAYS, NUMBER, TARGET, UNIT }

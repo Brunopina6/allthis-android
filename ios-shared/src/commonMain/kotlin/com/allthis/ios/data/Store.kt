@@ -354,6 +354,14 @@ class Store(private val fileName: String = FILE) {
                 files = merge(d.files, other.files) { it.id },
                 docs = merge(d.docs, other.docs.filter { o -> d.docs.none { it.sha256.isNotEmpty() && it.sha256 == o.sha256 } }) { it.id },
                 finderFavs = d.finderFavs + other.finderFavs.filter { it !in d.finderFavs },
+                splitGroups = merge(d.splitGroups, other.splitGroups) { it.id },
+                jobs = merge(d.jobs, other.jobs) { it.id },
+                workShifts = merge(d.workShifts, other.workShifts) { it.id },
+                maintenance = merge(d.maintenance, other.maintenance) { it.id },
+                // Reglas, favoritos e historial: se añaden sin contar como elementos nuevos.
+                merchantRules = d.merchantRules + other.merchantRules.filter { r -> d.merchantRules.none { it.key == r.key } },
+                shopFavs = d.shopFavs + other.shopFavs.filter { it !in d.shopFavs },
+                shopHistory = d.shopHistory + other.shopHistory.filter { h -> d.shopHistory.none { it.name == h.name } },
             )
         }
         return added

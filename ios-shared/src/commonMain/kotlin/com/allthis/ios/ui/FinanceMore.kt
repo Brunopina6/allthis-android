@@ -1,0 +1,569 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.Pill
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.ThemeState
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.BackupFiles
+import com.allthis.ios.data.BankCsv
+import com.allthis.ios.data.BudgetState
+import com.allthis.ios.data.Budgets
+import com.allthis.ios.data.Categories
+import com.allthis.ios.data.CsvPreview
+import com.allthis.ios.data.Debts
+import com.allthis.ios.data.FinStats
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.LoanCalc
+import com.allthis.ios.data.Merchant
+import com.allthis.ios.data.Rec
+import com.allthis.ios.data.RecEntry
+import com.allthis.ios.data.Split
+import com.allthis.ios.data.SplitExpense
+import com.allthis.ios.data.SplitGroup
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.Subs
+import com.allthis.ios.data.addDebtPayment
+import com.allthis.ios.data.addMerchantRule
+import com.allthis.ios.data.addRecEntry
+import com.allthis.ios.data.addSplitExpense
+import com.allthis.ios.data.changeSubPrice
+import com.allthis.ios.data.deleteMerchantRule
+import com.allthis.ios.data.deleteSplitExpense
+import com.allthis.ios.data.deleteSplitGroup
+import com.allthis.ios.data.importCsv
+import com.allthis.ios.data.movementFor
+import com.allthis.ios.data.recToFinance
+import com.allthis.ios.data.registerSubCharge
+import com.allthis.ios.data.removeRecEntry
+import com.allthis.ios.data.saveSplitGroup
+
+/** Colores de las porciones del gráfico: los pasteles del tema, en orden. */
+@Composable
+internal fun chartColors(): List<Color> = listOf(AllThisColors.Sage, AllThisColors.Blue, AllThisColors.Peach, AllThisColors.Lavender, AllThisColors.Pink,
+    AllThisColors.Teal, AllThisColors.Yellow, AllThisColors.SageDeep, AllThisColors.InkSoft)
+
+/** Barra en forma de cápsula: [fraction] de 0 a 1 (se recorta), en [color]. */
+@Composable
+fun Capsule(fraction: Float, color: Color, modifier: Modifier = Modifier, label: String = "") {
+    Box(modifier.fillMaxWidth().height(12.dp).clip(RoundedCornerShape(50)).background(AllThisColors.SurfaceSubtle).semantics { contentDescription = label }) {
+        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).fillMaxHeight().clip(RoundedCornerShape(50)).background(color))
+    }
+}
+
+@Composable
+private fun budgetColor(s: BudgetState): Color = when {
+    s.percent >= 100 -> AllThisColors.Danger
+    s.percent >= 80 -> AllThisColors.Peach
+    s.percent >= 50 -> AllThisColors.Yellow
+    else -> ThemeState.current.accent
+}
+
+/** Presupuestos del mes en Finanzas, con su cápsula. */
+@Composable
+fun BudgetCards(data: AppData, year: Int, month: Int, onManage: () -> Unit) {
+    val states = Budgets.states(data.records, data.movements, year, month)
+    AllThisCard(Modifier.fillMaxWidth().testTag("presupuestos")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Presupuestos", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            SubtleButton(if (states.isEmpty()) "Poner límites ›" else "Cambiar ›", onManage)
+        }
+        if (states.isEmpty()) Text("Pon un límite al mes por categoría y AllThis te avisa al 50, 80 y 100 %.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        states.forEach { s ->
+            Row(Modifier.padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(s.category, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                Text("${Format.money(s.spentCents)} de ${Format.money(s.limitCents)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            }
+            Capsule(s.spentCents.toFloat() / s.limitCents, budgetColor(s), Modifier.padding(top = 4.dp), "${s.category}: ${s.percent} %")
+            Text(if (s.leftCents >= 0) "${s.percent} % · quedan ${Format.money(s.leftCents)}" else "${s.percent} % · te has pasado ${Format.money(-s.leftCents)}",
+                style = MaterialTheme.typography.bodySmall, color = if (s.leftCents < 0) AllThisColors.Danger else AllThisColors.InkSoft)
+        }
+    }
+}
+
+/** Por qué no hay «gastos desde avisos del banco» en iPhone y qué hay en su lugar. */
+@Composable
+fun BankInfoCard(onCsv: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth()) {
+        Text("Avisos del banco", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        Text("En Android, AllThis apuntaba solo los pagos leyendo las notificaciones del banco. iOS no deja a ninguna app leer las notificaciones de otras, así que en iPhone no es posible. " +
+            "En su lugar: importa el extracto en CSV desde la web o la app de tu banco (sin duplicar lo ya importado) o apunta el gasto arriba en dos toques.",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+        SubtleButton("Importar extracto CSV ›", onCsv, Modifier.testTag("ir-csv"))
+    }
+}
+
+// ---------------------------------------------------------------- Estadísticas
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
+    val today = Format.today()
+    var byYear by remember { mutableStateOf(false) }
+    var year by remember { mutableStateOf(today.year) }
+    var month by remember { mutableStateOf(today.month.ordinal + 1) }
+    var income by remember { mutableStateOf(false) }
+    val period = FinStats.inPeriod(data.movements, year, if (byYear) null else month)
+    val slices = FinStats.byCategory(period, income)
+    val total = slices.sumOf { it.second }
+    val inSum = period.filter { it.income }.sumOf { it.cents }
+    val outSum = period.filter { !it.income }.sumOf { it.cents }
+    val colors = chartColors()
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Estadísticas", onBack, icon = AllThisIcons.Stats)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    ChoiceChips(listOf(false, true), byYear, { if (it) "Año" else "Mes" }, { byYear = it })
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        SubtleButton("‹", { if (byYear) year-- else if (month == 1) { month = 12; year-- } else month-- })
+                        Text(if (byYear) "$year" else Format.month(year, month), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = AllThisColors.Ink, modifier = Modifier.weight(1f).testTag("periodo"))
+                        SubtleButton("›", { if (byYear) year++ else if (month == 12) { month = 1; year++ } else month++ })
+                    }
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Pill("Ingresos ${Format.money(inSum)}", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
+                        Pill("Gastos ${Format.money(outSum)}", container = AllThisColors.PeachContainer, content = AllThisColors.Ink)
+                        Pill("Ahorro ${Format.money(inSum - outSum)}", container = AllThisColors.SurfaceSubtle, content = if (inSum >= outSum) AllThisColors.SageDeep else AllThisColors.Danger)
+                    }
+                }
+            }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    ChoiceChips(listOf(false, true), income, { if (it) "Ingresos" else "Gastos" }, { income = it })
+                    if (slices.isEmpty()) Text("No hay ${if (income) "ingresos" else "gastos"} en este periodo.", color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
+                    else {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 12.dp)) {
+                            Donut(slices.map { it.second }, colors, Modifier.size(140.dp))
+                            Spacer(Modifier.width(16.dp))
+                            Column {
+                                Text("Total", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                                Text(Format.money(total), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.testTag("total-categorias"))
+                                if (!byYear) Text("${period.size} movimientos", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            }
+                        }
+                        slices.forEachIndexed { i, (cat, c) ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                                Box(Modifier.size(12.dp).clip(CircleShape).background(colors[i % colors.size]))
+                                Text(cat, color = AllThisColors.Ink, modifier = Modifier.weight(1f).padding(start = 8.dp))
+                                Text("${Format.money(c)} · ${FinStats.percent(c, total)} %", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                            }
+                        }
+                    }
+                }
+            }
+            item {
+                val months = FinStats.monthly(data.movements, year)
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Mes a mes en $year", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    Bars(months, AllThisColors.Peach, AllThisColors.Sage, Modifier.fillMaxWidth().height(150.dp).padding(top = 10.dp))
+                    Row(Modifier.fillMaxWidth()) { "EFMAMJJASOND".forEach { Text(it.toString(), style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f)) } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 6.dp)) {
+                        Legend(AllThisColors.Peach, "Gastos"); Legend(AllThisColors.Sage, "Ingresos")
+                    }
+                    val withData = months.count { it.first > 0 || it.second > 0 }
+                    if (withData > 0) Text("Media de gasto en los meses con datos: ${Format.money(months.sumOf { it.first } / withData)}",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Legend(c: Color, t: String) = Row(verticalAlignment = Alignment.CenterVertically) {
+    Box(Modifier.size(10.dp).clip(CircleShape).background(c)); Text(" $t", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+}
+
+@Composable
+private fun Donut(values: List<Long>, colors: List<Color>, modifier: Modifier) {
+    val total = values.sum().toFloat().coerceAtLeast(1f)
+    Canvas(modifier.semantics { contentDescription = "Gráfico por categorías" }) {
+        val w = size.minDimension * 0.18f
+        var start = -90f
+        values.forEachIndexed { i, v ->
+            val sweep = 360f * v / total
+            drawArc(colors[i % colors.size], start, sweep - if (values.size > 1) 1.5f else 0f, false,
+                topLeft = Offset(w / 2, w / 2), size = Size(size.width - w, size.height - w), style = Stroke(w))
+            start += sweep
+        }
+    }
+}
+
+@Composable
+private fun Bars(months: List<Pair<Long, Long>>, outColor: Color, inColor: Color, modifier: Modifier) {
+    val max = months.maxOf { maxOf(it.first, it.second) }.coerceAtLeast(1).toFloat()
+    Canvas(modifier.semantics { contentDescription = "Gráfico de gastos e ingresos por mes" }) {
+        val slot = size.width / 12
+        val bar = slot * 0.32f
+        months.forEachIndexed { i, (out, inc) ->
+            val x = i * slot + slot * 0.1f
+            val ho = size.height * out / max; val hi = size.height * inc / max
+            drawRoundRect(outColor, Offset(x, size.height - ho), Size(bar, ho), androidx.compose.ui.geometry.CornerRadius(bar / 2))
+            drawRoundRect(inColor, Offset(x + bar + 2f, size.height - hi), Size(bar, hi), androidx.compose.ui.geometry.CornerRadius(bar / 2))
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Importar extracto CSV
+
+@Composable
+fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var rows by remember { mutableStateOf<List<CsvPreview>>(emptyList()) }
+    var chosen by remember { mutableStateOf<Map<String, Boolean>>(emptyMap()) }
+    var cats by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var keep by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var open by remember { mutableStateOf<String?>(null) }
+    var msg by remember { mutableStateOf<String?>(null) }
+    fun load(t: String) {
+        val res = BankCsv.parse(t)
+        rows = BankCsv.preview(res.rows, store.data.value)
+        chosen = rows.associate { it.source to (it.status == CsvPreview.Status.NEW) }
+        cats = rows.associate { it.source to it.category }
+        keep = emptySet(); open = null
+        msg = res.error ?: ("${res.rows.size} movimientos leídos" + (if (res.skipped > 0) " · ${res.skipped} líneas sin fecha o importe" else "") +
+            rows.count { it.status == CsvPreview.Status.ALREADY }.let { if (it > 0) " · $it ya estaban" else "" })
+    }
+    val toAdd = rows.filter { chosen[it.source] == true && it.status != CsvPreview.Status.ALREADY }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Importar extracto", onBack, icon = AllThisIcons.Bank)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Descarga los movimientos en CSV desde la web o la app de tu banco y elígelo aquí. Se admiten separadores «;» y «,», decimales con coma y fechas dd/mm/aaaa. " +
+                        "Verás todo antes de añadir nada y lo que ya importaste no se repite.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    PrimaryButton("Elegir archivo CSV", { BackupFiles.pickText { t -> if (t != null) { text = t; load(t) } } }, Modifier.fillMaxWidth().padding(top = 8.dp), icon = AllThisIcons.Upload)
+                    AllThisTextField(text, { text = it }, "…o pega aquí el contenido", Modifier.fillMaxWidth().padding(top = 8.dp).testTag("csv-texto"), singleLine = false, minLines = 3)
+                    SubtleButton("Leer", { load(text) }, Modifier.testTag("csv-leer"))
+                    msg?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("csv-mensaje")) }
+                }
+            }
+            if (rows.isNotEmpty()) item {
+                PrimaryButton("Añadir ${toAdd.size} movimiento${if (toAdd.size == 1) "" else "s"}", {
+                    val n = store.importCsv(toAdd.map { it to (cats[it.source] ?: it.category) })
+                    toAdd.filter { it.source in keep }.forEach { store.addMerchantRule(it.tx.concept, cats[it.source] ?: it.category) }
+                    msg = "Añadidos $n movimientos a Finanzas."
+                    rows = BankCsv.preview(rows.map { it.tx }, store.data.value)
+                    chosen = rows.associate { it.source to (it.status == CsvPreview.Status.NEW) }
+                }, Modifier.fillMaxWidth().testTag("csv-importar"), enabled = toAdd.isNotEmpty(), icon = AllThisIcons.Add)
+            }
+            items(rows, key = { it.source }) { p ->
+                val cat = cats[p.source] ?: p.category
+                AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), onClick = { open = if (open == p.source) null else p.source }) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (p.status != CsvPreview.Status.ALREADY) RoundCheck(chosen[p.source] == true, p.tx.concept) { chosen = chosen + (p.source to (chosen[p.source] != true)) }
+                        Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                            Text(Merchant.display(p.tx.concept).ifBlank { "Sin concepto" }, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("${Format.date(p.tx.date)} · $cat", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            when (p.status) {
+                                CsvPreview.Status.ALREADY -> BadgePill(com.allthis.ios.data.Badge("Ya importado", com.allthis.ios.data.Tone.INFO))
+                                CsvPreview.Status.MAYBE_DUPLICATE -> BadgePill(com.allthis.ios.data.Badge("¿Ya apuntado a mano?", com.allthis.ios.data.Tone.WARN))
+                                else -> {}
+                            }
+                        }
+                        Text((if (p.tx.income) "+" else "−") + Format.money(kotlin.math.abs(p.tx.cents)), color = if (p.tx.income) AllThisColors.SageDeep else AllThisColors.Ink)
+                    }
+                    if (open == p.source) {
+                        val options = (if (p.tx.income) Categories.income else Categories.expense).let { if (cat in it) it else it + cat }
+                        ChoiceChips(options, cat, { it }, { cats = cats + (p.source to it) })
+                        SwitchRow("Usar siempre esta categoría para «${Merchant.key(p.tx.concept).ifBlank { p.tx.concept }}»", p.source in keep,
+                            { keep = if (it) keep + p.source else keep - p.source })
+                    }
+                }
+            }
+            if (data.merchantRules.isNotEmpty()) item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Tus reglas de comercio", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    data.merchantRules.forEach { r ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("«${r.key}» → ${r.category}", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
+                            IconButton({ store.deleteMerchantRule(r.key) }) { Icon(AllThisIcons.Delete, "Quitar regla ${r.key}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Gastos compartidos
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun SplitScreen(data: AppData, store: Store, onBack: () -> Unit) {
+    var openId by remember { mutableStateOf<String?>(null) }
+    var name by remember { mutableStateOf("") }
+    var people by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf<SplitGroup?>(null) }
+    val group = data.splitGroups.firstOrNull { it.id == openId }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar(group?.name ?: "Gastos compartidos", if (group != null) ({ openId = null }) else onBack, icon = AllThisIcons.Handshake) {
+            if (group != null) IconButton({ confirm = group }) { Icon(AllThisIcons.Delete, "Borrar grupo", tint = AllThisColors.Danger) }
+        }
+        if (group == null) LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Nuevo grupo (piso, viaje, cena…)", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    AllThisTextField(name, { name = it }, "Nombre del grupo", Modifier.fillMaxWidth().testTag("grupo-nombre"))
+                    AllThisTextField(people, { people = it }, "Personas (separadas por comas, tú incluida)", Modifier.fillMaxWidth().testTag("grupo-personas"))
+                    val list = people.split(',').map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    PrimaryButton("Crear grupo", { openId = store.saveSplitGroup(SplitGroup("", name.trim(), list)); name = ""; people = "" },
+                        Modifier.fillMaxWidth().testTag("grupo-crear"), enabled = name.isNotBlank() && list.size >= 2)
+                }
+            }
+            if (data.splitGroups.isEmpty()) item { EmptyState(AllThisIcons.Handshake, "Sin grupos", "Crea uno y apunta quién paga qué; AllThis calcula quién paga a quién con el mínimo de pagos.") }
+            items(data.splitGroups, key = { it.id }) { g ->
+                val pending = Split.settle(Split.balances(g))
+                AllThisCard(Modifier.fillMaxWidth(), onClick = { openId = g.id }) {
+                    Text(g.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                    Text("${g.people.joinToString(", ")} · ${g.expenses.size} gastos · ${Format.money(g.expenses.sumOf { it.cents })}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Text(if (pending.isEmpty()) "Todo saldado" else "${pending.size} pago${if (pending.size == 1) "" else "s"} pendiente${if (pending.size == 1) "" else "s"}",
+                        style = MaterialTheme.typography.bodySmall, color = if (pending.isEmpty()) AllThisColors.SageDeep else AllThisColors.Ink)
+                }
+            }
+        } else SplitGroupDetail(group, store)
+    }
+    confirm?.let { g -> ConfirmDelete("¿Borrar el grupo «${g.name}» con sus ${g.expenses.size} gastos?", { store.deleteSplitGroup(g.id); openId = null; confirm = null }, { confirm = null }) }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SplitGroupDetail(g: SplitGroup, store: Store) {
+    var title by remember(g.id) { mutableStateOf("") }
+    var amount by remember(g.id) { mutableStateOf("") }
+    var payer by remember(g.id) { mutableStateOf(g.people.first()) }
+    var among by remember(g.id) { mutableStateOf(g.people.toSet()) }
+    var day by remember(g.id) { mutableStateOf(Format.today().toString()) }
+    val cents = Format.parseMoney(amount)
+    val balances = Split.balances(g)
+    val transfers = Split.settle(balances)
+    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        item {
+            AllThisCard(Modifier.fillMaxWidth().testTag("quien-paga")) {
+                Text("Quién paga a quién", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                if (transfers.isEmpty()) Text("Todo saldado.", color = AllThisColors.SageDeep)
+                transfers.forEach { t -> Text("${t.from} paga ${Format.money(t.cents)} a ${t.to}", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp)) }
+                Text(balances.entries.joinToString(" · ") { (p, c) -> "$p ${if (c >= 0) "+" else ""}${Format.money(c)}" }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+            }
+        }
+        item {
+            AllThisCard(Modifier.fillMaxWidth()) {
+                Text("Añadir gasto", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                AllThisTextField(title, { title = it }, "Qué", Modifier.fillMaxWidth().testTag("gasto-que"))
+                AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth().testTag("gasto-importe"), number = true, isError = amount.isNotBlank() && cents == null)
+                DateField("Día", day, { if (it != null) day = it })
+                Text("Pagó", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                ChoiceChips(g.people, payer, { it }, { payer = it })
+                Text("Entre", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    g.people.forEach { p -> SubtleButton((if (p in among) "✓ " else "") + p, { among = if (p in among) among - p else among + p }, color = if (p in among) ThemeState.current.accent else AllThisColors.InkMuted) }
+                }
+                PrimaryButton("Añadir", {
+                    store.addSplitExpense(g.id, SplitExpense("", day, title.trim().ifBlank { "Gasto" }, cents!!, payer, if (among.size == g.people.size) emptyList() else g.people.filter { it in among }))
+                    title = ""; amount = ""
+                }, Modifier.fillMaxWidth().testTag("gasto-anadir"), enabled = cents != null && among.isNotEmpty(), icon = AllThisIcons.Add)
+            }
+        }
+        items(g.expenses.sortedByDescending { it.date }, key = { it.id }) { e ->
+            AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(e.title, color = AllThisColors.Ink)
+                        Text("${Format.date(e.date)} · pagó ${e.payer}" + if (e.among.isNotEmpty()) " · entre ${e.among.joinToString(", ")}" else "", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Text(Format.money(e.cents), color = AllThisColors.Ink)
+                    IconButton({ store.deleteSplitExpense(g.id, e.id) }) { Icon(AllThisIcons.Delete, "Borrar gasto ${e.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Acciones en la ficha de un registro
+
+/** Lo propio de cada tipo de registro en su ficha: pagos, cobros, cuadro de amortización, gasto a Finanzas… */
+@Composable
+fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
+    when (r.kind) {
+        "subscription" -> SubscriptionExtras(r, store)
+        "debt" -> DebtExtras(r, store)
+        "loan" -> LoanExtras(r, store)
+        "order", "inventory" -> ToFinanceExtras(r, store)
+        "refuel", "vehicle" -> AllThisCard(Modifier.fillMaxWidth()) {
+            Text("En Garaje tienes la ficha completa, el consumo entre llenos y los costes.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            SubtleButton("Abrir Garaje ›", { go(com.allthis.ios.Screen.Garage) })
+        }
+        else -> {}
+    }
+}
+
+@Composable
+private fun SectionTitle(t: String) = Text(t, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+
+@Composable
+private fun SubscriptionExtras(r: Rec, store: Store) {
+    val today = Format.today()
+    val next = Subs.next(r, today)
+    var price by remember(r.id) { mutableStateOf("") }
+    var since by remember(r.id) { mutableStateOf(today.toString()) }
+    val cents = Format.parseMoney(price)
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Cobros")
+        Text(next?.let { "Próximo cobro: ${Format.date(it.toString())} · ${Format.money(Subs.priceAt(r, it.toString()))}" } ?: "Pon la fecha del próximo cobro.", color = AllThisColors.Ink)
+        Text("${Format.money(Subs.monthly(r))} al mes · ${Format.money(Subs.monthly(r) * 12)} al año", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        val due = r.date?.takeIf { it <= today.toString() }
+        if (due != null && !r.done) PrimaryButton("Apuntar el cobro del ${Format.date(due)} en Finanzas", { store.registerSubCharge(r.id, due) }, Modifier.fillMaxWidth().padding(top = 6.dp).testTag("apuntar-cobro"))
+        val charges = Subs.charges(r)
+        if (charges.isNotEmpty()) {
+            Text("Historial", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
+            charges.take(24).forEach { Text("${Format.date(it.date)} · ${Format.money(it.cents ?: 0)}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink) }
+        }
+    }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Cambio de precio")
+        val prices = r.entries.filter { it.note == Subs.PRICE }.sortedBy { it.date }
+        prices.forEach { Text((if (it.date.isEmpty()) "Al principio" else "Desde el ${Format.date(it.date)}") + ": ${Format.money(it.cents ?: 0)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+        AllThisTextField(price, { price = it }, "Nuevo precio (€)", Modifier.fillMaxWidth().testTag("nuevo-precio"), number = true, isError = price.isNotBlank() && cents == null)
+        DateField("Desde", since, { if (it != null) since = it })
+        if (cents != null) SubtleButton("Guardar el nuevo precio", { store.changeSubPrice(r.id, cents, since); price = "" }, Modifier.testTag("guardar-precio"))
+    }
+}
+
+@Composable
+private fun DebtExtras(r: Rec, store: Store) {
+    var amount by remember(r.id) { mutableStateOf("") }
+    var day by remember(r.id) { mutableStateOf(Format.today().toString()) }
+    val cents = Format.parseMoney(amount)
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Pagos")
+        Text("Pagado ${Format.money(Debts.paid(r))} · queda ${Format.money(Debts.left(r))}", color = AllThisColors.Ink, modifier = Modifier.testTag("deuda-queda"))
+        val total = r.amountCents ?: 0
+        if (total > 0) Capsule(Debts.paid(r).toFloat() / total, ThemeState.current.accent, Modifier.padding(vertical = 6.dp))
+        r.entries.sortedBy { it.date }.forEach { e ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${Format.date(e.date)} · ${Format.money(e.cents ?: 0)}", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
+                IconButton({ store.removeRecEntry(r.id, e) }) { Icon(AllThisIcons.Delete, "Quitar pago", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        if (!r.done) {
+            AllThisTextField(amount, { amount = it }, "Pago parcial (€)", Modifier.fillMaxWidth().testTag("pago-importe"), number = true, isError = amount.isNotBlank() && cents == null)
+            DateField("Día del pago", day, { if (it != null) day = it })
+            PrimaryButton("Apuntar pago", { store.addDebtPayment(r.id, cents!!, day); amount = "" }, Modifier.fillMaxWidth().testTag("pago-apuntar"), enabled = cents != null)
+        }
+    }
+}
+
+@Composable
+private fun LoanExtras(r: Rec, store: Store) {
+    val table = LoanCalc.of(r)
+    val today = Format.today()
+    var all by remember(r.id) { mutableStateOf(false) }
+    var amount by remember(r.id) { mutableStateOf("") }
+    var day by remember(r.id) { mutableStateOf(today.toString()) }
+    val cents = Format.parseMoney(amount)
+    AllThisCard(Modifier.fillMaxWidth().testTag("cuadro")) {
+        SectionTitle("Cuadro de amortización")
+        if (table == null) { Text("Rellena capital, interés, plazo y primera cuota para ver el cuadro.", color = AllThisColors.InkSoft); return@AllThisCard }
+        Text("Cuota: ${Format.money(table.payment)} al mes", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("cuota"))
+        Text("Intereses totales: ${Format.money(table.totalInterest)} · Total a pagar: ${Format.money(table.totalPaid)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Text("Pendiente hoy: ${Format.money(table.pending(today, r.amountCents ?: 0))} · Última cuota: ${table.rows.lastOrNull()?.date?.toString()?.let(Format::date).orEmpty()}",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Text("Estimación con cuota constante (sistema francés); tu banco puede redondear distinto.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        Row(Modifier.padding(top = 8.dp)) {
+            listOf("N.º" to 0.6f, "Fecha" to 1.6f, "Cuota" to 1.3f, "Interés" to 1.2f, "Pendiente" to 1.5f).forEach { (t, w) ->
+                Text(t, style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(w))
+            }
+        }
+        val rows = if (all) table.rows else table.rows.filter { it.date >= today }.take(12).ifEmpty { table.rows.takeLast(12) }
+        rows.forEach { row ->
+            Row {
+                Text("${row.n}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.weight(0.6f))
+                Text(Format.date(row.date.toString()), style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.weight(1.6f))
+                Text(Format.money(row.payment + row.extra).removeSuffix(" €"), style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.weight(1.3f))
+                Text(Format.money(row.interest).removeSuffix(" €"), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(1.2f))
+                Text(Format.money(row.balance).removeSuffix(" €"), style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.weight(1.5f))
+            }
+        }
+        SubtleButton(if (all) "Ver solo las próximas" else "Ver las ${table.rows.size} cuotas", { all = !all })
+    }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Amortización anticipada")
+        r.entries.forEach { e ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${Format.date(e.date)} · ${Format.money(e.cents ?: 0)}", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
+                IconButton({ store.removeRecEntry(r.id, e) }) { Icon(AllThisIcons.Delete, "Quitar amortización", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth(), number = true, isError = amount.isNotBlank() && cents == null)
+        DateField("Día", day, { if (it != null) day = it })
+        SubtleButton("Añadir (reduce el plazo)", { if (cents != null) { store.addRecEntry(r.id, RecEntry(day, cents, note = "Amortización anticipada")); amount = "" } })
+    }
+}
+
+@Composable
+private fun ToFinanceExtras(r: Rec, store: Store) {
+    val linked = store.movementFor("rec:${r.id}", r.extra["movement"])
+    var category by remember(r.id) { mutableStateOf(if (r.kind == "order") "Otros" else "Casa") }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        SectionTitle("Gasto en Finanzas")
+        if (linked != null) Text("Apuntado: ${Format.money(linked.cents)} el ${Format.date(linked.date)} (${linked.category}).", color = AllThisColors.SageDeep, modifier = Modifier.testTag("en-finanzas"))
+        else if ((r.amountCents ?: 0) <= 0) Text("Pon el precio para poder pasarlo a Finanzas.", color = AllThisColors.InkSoft)
+        else {
+            ChoiceChips(Categories.expense, category, { it }, { category = it })
+            PrimaryButton("Pasar ${Format.money(r.amountCents!!)} a Finanzas", { store.recToFinance(r.id, category) }, Modifier.fillMaxWidth().testTag("a-finanzas"))
+        }
+        if (linked != null) SubtleButton("Actualizar con el precio actual", { store.recToFinance(r.id, linked.category) })
+    }
+}

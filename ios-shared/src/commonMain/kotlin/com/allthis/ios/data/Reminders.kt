@@ -101,6 +101,7 @@ object ReminderPlan {
             val day = parse(dayIso) ?: return@forEach
             timed += "rec.${r.id}" to PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", text, LocalDateTime(day, time))
         }
+        MoreReminders.plan(d, now).forEach { timed += it.id.removePrefix(PREFIX) to it }
         return done()
     }
 

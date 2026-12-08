@@ -77,6 +77,8 @@ fun RecordsScreen(
     onAction: (String) -> Unit,
     onBack: () -> Unit,
     onQuickSave: (Rec) -> Unit = {},
+    /** Tarjetas propias de un tipo encima de la lista (qué puedo cocinar, previsión de suministros…). */
+    header: @Composable (kind: String) -> Unit = {},
 ) {
     val spec = node.kinds[tabIndex.coerceIn(0, node.kinds.lastIndex)]
     var query by remember(spec.kind) { mutableStateOf("") }
@@ -98,6 +100,7 @@ fun RecordsScreen(
             if (summary != null) item {
                 AllThisCard(Modifier.fillMaxWidth().testTag("resumen")) { Text(summary, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink) }
             }
+            item(key = "cabecera-${spec.kind}") { header(spec.kind) }
             if (mine.size > 4) item { AllThisTextField(query, { query = it }, "Buscar", Modifier.fillMaxWidth(), leading = AllThisIcons.Search) }
             if (shown.isEmpty()) item {
                 EmptyState(st.icon, if (mine.isEmpty()) "Todavía no hay nada" else "Nada coincide", if (mine.isEmpty()) node.intro else "Prueba con otras palabras.")
@@ -150,6 +153,8 @@ fun RecordEditScreen(
     onDelete: () -> Unit,
     onToggleDone: () -> Unit,
     onBack: () -> Unit,
+    /** Acciones propias del tipo bajo los campos (pagos parciales, cuadro de amortización, gasto a Finanzas…). */
+    extra: @Composable (Rec) -> Unit = {},
 ) {
     var r by remember {
         mutableStateOf(existing ?: Rec(
@@ -160,6 +165,12 @@ fun RecordEditScreen(
         ))
     }
     val current = androidx.compose.runtime.rememberUpdatedState(existing)
+    // Si una acción de la pantalla (cambio de precio, pago…) cambia el registro guardado, se recogen los campos que no se han tocado aquí.
+    var base by remember { mutableStateOf(existing) }
+    androidx.compose.runtime.LaunchedEffect(existing) {
+        val b = base
+        if (existing != null && b != null && existing != b) { r = adoptUntouched(b, r, existing); base = existing }
+    }
     // Textos de los campos numéricos, tal cual se escriben.
     val texts = remember { mutableStateOf(mapOf<Field, String>()) }
     var confirm by remember { mutableStateOf(false) }
@@ -173,7 +184,8 @@ fun RecordEditScreen(
             saved = true
             val live = current.value
             onSave(r.copy(title = r.title.trim(), person = r.person.trim(), place = r.place.trim(),
-                done = live?.done ?: r.done, doneAt = live?.doneAt ?: r.doneAt, history = live?.history ?: r.history))
+                done = live?.done ?: r.done, doneAt = live?.doneAt ?: r.doneAt, history = live?.history ?: r.history,
+                entries = live?.entries ?: r.entries, extra = live?.extra ?: r.extra))
         }
     }
     Column(Modifier.fillMaxSize()) {
@@ -219,6 +231,7 @@ fun RecordEditScreen(
                     Field.UNIT -> AllThisTextField(r.unit, { r = r.copy(unit = it) }, fs.label, tag)
                 }
             }
+            if (existing != null) extra(existing)
             if (spec.doneLabel != null && existing != null) AllThisCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(spec.doneLabel, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
@@ -238,6 +251,19 @@ fun RecordEditScreen(
     val latest = androidx.compose.runtime.rememberUpdatedState(save)
     val changed = androidx.compose.runtime.rememberUpdatedState(r != existing && valid)
     DisposableEffect(Unit) { onDispose { if (changed.value) latest.value() } }
+}
+
+/** Campo a campo: si en pantalla sigue como estaba ([old]), se toma el valor nuevo guardado ([saved]). */
+internal fun adoptUntouched(old: Rec, edited: Rec, saved: Rec): Rec {
+    fun <T> pick(o: T, e: T, s: T) = if (e == o) s else e
+    return edited.copy(
+        title = pick(old.title, edited.title, saved.title), person = pick(old.person, edited.person, saved.person), place = pick(old.place, edited.place, saved.place),
+        status = pick(old.status, edited.status, saved.status), note = pick(old.note, edited.note, saved.note), tags = pick(old.tags, edited.tags, saved.tags),
+        amountCents = pick(old.amountCents, edited.amountCents, saved.amountCents), date = pick(old.date, edited.date, saved.date),
+        endDate = pick(old.endDate, edited.endDate, saved.endDate), everyDays = pick(old.everyDays, edited.everyDays, saved.everyDays),
+        number = pick(old.number, edited.number, saved.number), target = pick(old.target, edited.target, saved.target), unit = pick(old.unit, edited.unit, saved.unit),
+        done = saved.done, doneAt = saved.doneAt, history = saved.history, entries = saved.entries, extra = saved.extra,
+    )
 }
 
 private fun fieldText(r: Rec, f: Field): String = when (f) {

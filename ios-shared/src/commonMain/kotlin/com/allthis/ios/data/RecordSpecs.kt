@@ -118,13 +118,13 @@ object RecordSpecs {
         listOf(f(Field.PERSON, "Persona"), f(Field.STATUS, "Quién debe", "Me debe", "Le debo"), f(Field.AMOUNT, "Importe (€)"), t("Concepto"), f(Field.DATE, "Fecha"), f(Field.END_DATE, "Devolver antes de")),
         doneLabel = "Devuelto",
         badge = { r, today -> if (r.done) Badge("Devuelto", Tone.GOOD) else Days.dueBadge(r.endDate, today, "Vence", 3) ?: Badge(r.status, if (r.status == "Le debo") Tone.WARN else Tone.INFO) },
-        subtitle = { r -> join(r.person, money(r.amountCents), r.status) },
+        subtitle = { r -> join(r.person, money(r.amountCents), r.status, if (Debts.paid(r) > 0 && !r.done) "queda ${Format.money(Debts.left(r))}" else "") },
         sortKey = { r, _ -> (if (r.done) "1" else "0") + r.person.lowercase() },
         summary = { l, _ ->
             val open = l.filter { !it.done }
-            val owed = open.filter { it.status != "Le debo" }.sumOf { it.amountCents ?: 0 }
-            val owe = open.filter { it.status == "Le debo" }.sumOf { it.amountCents ?: 0 }
-            val perPerson = open.groupBy { it.person.trim() }.map { (p, xs) -> p to xs.sumOf { (it.amountCents ?: 0) * if (it.status == "Le debo") -1 else 1 } }
+            val owed = open.filter { it.status != "Le debo" }.sumOf { Debts.left(it) }
+            val owe = open.filter { it.status == "Le debo" }.sumOf { Debts.left(it) }
+            val perPerson = open.groupBy { it.person.trim() }.map { (p, xs) -> p to xs.sumOf { Debts.left(it) * if (it.status == "Le debo") -1 else 1 } }
                 .filter { it.second != 0L }.joinToString("\n") { (p, c) -> "${p.ifBlank { "Sin nombre" }}: " + if (c > 0) "te debe ${Format.money(c)}" else "le debes ${Format.money(-c)}" }
             "Te deben ${Format.money(owed)} · Debes ${Format.money(owe)}" + if (perPerson.isNotBlank()) "\n$perPerson" else ""
         },
@@ -132,20 +132,39 @@ object RecordSpecs {
     )
     val subscriptions = KindSpec(
         "subscription", "Suscripciones", "Añadir suscripción",
-        listOf(t("Servicio"), f(Field.AMOUNT, "Precio (€)"), f(Field.STATUS, "Cada", "Mes", "Año", "Semana"), f(Field.DATE, "Próximo cobro"), f(Field.NOTE, "Nota", multiline = true)),
+        listOf(t("Servicio"), f(Field.AMOUNT, "Precio (€)"), f(Field.STATUS, "Cada", "Mes", "Año", "Semana", "Trimestre"), f(Field.DATE, "Próximo cobro"), f(Field.NOTE, "Nota", multiline = true)),
         doneLabel = "Dada de baja",
-        badge = { r, today -> if (r.done) Badge("De baja", Tone.INFO) else Days.dueBadge(r.date, today, "Cobro", 3) },
+        badge = { r, today -> if (r.done) Badge("De baja", Tone.INFO) else Days.dueBadge(Subs.next(r, today)?.toString() ?: r.date, today, "Cobro", 3) },
         subtitle = { r -> join(money(r.amountCents), r.status.ifBlank { "Mes" }.let { "al $it".lowercase() }) },
         summary = { l, _ ->
-            val monthly = l.filter { !it.done }.sumOf { val c = it.amountCents ?: 0; when (it.status) { "Año" -> c / 12; "Semana" -> c * 52 / 12; else -> c } }
-            "Unos ${Format.money(monthly)} al mes"
+            val monthly = l.filter { !it.done }.sumOf { Subs.monthly(it) }
+            "Unos ${Format.money(monthly)} al mes · ${Format.money(monthly * 12)} al año"
         },
         reminder = { r -> if (!r.done && r.date != null) r.date to "Cobro de ${r.title}" else null },
     )
     val budgets = KindSpec(
         "budget", "Presupuestos", "Añadir presupuesto",
         listOf(FieldSpec(Field.TITLE, "Categoría", Categories.expense, required = true), f(Field.AMOUNT, "Límite al mes (€)")),
-        subtitle = { r -> "Límite ${money(r.amountCents)} al mes" },
+        subtitle = { r -> "Límite ${money(r.amountCents)} al mes · aviso al 50, 80 y 100 %" },
+    )
+    val loans = KindSpec(
+        "loan", "Préstamos e hipotecas", "Añadir préstamo o hipoteca",
+        listOf(t("Nombre"), f(Field.STATUS, "Tipo", "Préstamo", "Hipoteca"), f(Field.PERSON, "Banco o entidad"), f(Field.AMOUNT, "Capital prestado (€)"),
+            f(Field.NUMBER, "Interés anual TIN (%)"), f(Field.TARGET, "Plazo (meses)"), f(Field.DATE, "Primera cuota"), f(Field.NOTE, "Nota", multiline = true)),
+        doneLabel = "Cancelado",
+        badge = { r, today ->
+            val t = LoanCalc.of(r)
+            when {
+                r.done -> Badge("Cancelado", Tone.INFO)
+                t == null -> Badge("Faltan datos para el cuadro", Tone.WARN)
+                else -> t.next(today)?.let { n -> Badge("Cuota ${Format.money(n.payment)} · ${Days.inDays(Days.until(n.date.toString(), today) ?: 0)}", Tone.INFO) } ?: Badge("Pagado", Tone.GOOD)
+            }
+        },
+        subtitle = { r -> join(r.person, money(r.amountCents), r.number?.let { "${num(it)} %" }.orEmpty(), r.target?.let { "${num(it)} meses" }.orEmpty()) },
+        summary = { l, today ->
+            val open = l.filter { !it.done }.mapNotNull { r -> LoanCalc.of(r)?.let { r to it } }
+            if (open.isEmpty()) null else "Pendiente: ${Format.money(open.sumOf { (r, t) -> t.pending(today, r.amountCents ?: 0) })} · Cuotas al mes: ${Format.money(open.sumOf { it.second.payment })}"
+        },
     )
 
     // ---------------- Trabajo ----------------
@@ -177,7 +196,7 @@ object RecordSpecs {
             b.minByOrNull { it.tone.ordinal.let { o -> when (it.tone) { Tone.BAD -> 0; Tone.WARN -> 1; else -> 2 } } }
         },
         subtitle = { r -> join(r.place, r.number?.let { "${num(it)} km" }.orEmpty(), r.target?.let { "mantenimiento a ${num(it)} km" }.orEmpty()) },
-        reminder = { r -> Days.plus(r.date, -15)?.let { it to "ITV de ${r.title} en 15 días" } },
+        // Los avisos de ITV, seguro e impuesto van por etapas (Garaje), configurables.
     )
     val fuel = KindSpec(
         "refuel", "Repostajes", "Añadir repostaje",
@@ -446,7 +465,7 @@ object RecordSpecs {
         NodeSpec("mind.journal", "Diario y recuerdos", listOf(journal), "Entradas por día y qué pasó hace 1, 2 y 5 años."),
         NodeSpec("files.documents", "Documentos", listOf(documents), "Tus documentos con categoría, referencia y aviso antes de caducar."),
         NodeSpec("finance.lent", "Dinero prestado", listOf(debts), "Quién te debe y a quién debes, con saldo por persona."),
-        NodeSpec("finance.subscriptions", "Suscripciones y presupuestos", listOf(subscriptions, budgets), "Lo que pagas cada mes y tus límites por categoría."),
+        NodeSpec("finance.subscriptions", "Suscripciones y presupuestos", listOf(subscriptions, budgets, loans), "Lo que pagas cada mes, tus límites por categoría y tus préstamos con su cuadro de amortización."),
         NodeSpec("work.main", "Turnos, horas y nóminas", listOf(shifts, payslips), "Calendario laboral, horas extra, ausencias y nóminas."),
         NodeSpec("garage.vehicles", "Vehículos", listOf(vehicles, fuel), "Fichas con ITV, seguro y mantenimiento, y repostajes con consumo."),
         NodeSpec("garage.parking", "Aparcamiento", listOf(parking), "Apunta dónde aparcaste, la planta y la plaza."),
