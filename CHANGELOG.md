@@ -2,7 +2,7 @@
 
 ## App de iPhone 0.9 (sin publicar, rama ios)
 
-Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 483 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**
+Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 513 pruebas en Windows pasan (con la revisión de Agenda, Finanzas y Trabajo). **Nada probado aún en el iPhone real.**
 
 ## Sin publicar (rama ios) – Agenda: revisión función a función frente a Android
 
