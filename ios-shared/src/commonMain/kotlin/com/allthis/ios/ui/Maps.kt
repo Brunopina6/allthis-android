@@ -34,6 +34,7 @@ import com.allthis.ios.data.PinTone
 /**
  * Mapa propio de AllThis. En el iPhone es un MKMapView de MapKit (gratis, sin claves); en el ordenador, una lista de pines para las pruebas.
  * Se recoloca solo cuando cambia [frame]; [selected] marca el pin elegido; [onPinTap] recibe el id del pin pulsado.
+ * Con [onPick], mantener pulsado el mapa elige ese punto (buscar alrededor, colocar o mover un lugar).
  */
 @Composable
 expect fun AllThisMap(
@@ -43,6 +44,7 @@ expect fun AllThisMap(
     onPinTap: (String) -> Unit,
     modifier: Modifier = Modifier,
     me: LatLon? = null,
+    onPick: ((LatLon) -> Unit)? = null,
 )
 
 /** Color del pin según lo que representa (verde barata, amarillo media, rojo cara, como en la lista). */
@@ -53,7 +55,13 @@ fun pinColor(t: PinTone): Color = when (t) {
     PinTone.PARKING -> Color(0xFF3D8BE0)
     PinTone.PLACE -> Color(0xFF8A72D1)
     PinTone.ME -> Color(0xFF3F86D6)
+    PinTone.CHARGER -> Color(0xFF2E9C9A)
+    PinTone.FAST_CHARGER -> Color(0xFF5B5FD6)
+    PinTone.PICK -> Color(0xFFE07A3A)
 }
+
+/** Pines que solo marcan una posición (tú, el punto elegido): no abren tarjeta. */
+fun isMarkerOnly(t: PinTone): Boolean = t == PinTone.ME || t == PinTone.PICK
 
 /**
  * Mapa con sus pines y, al tocar uno, una tarjeta con sus datos y un botón que abre Mapas de Apple para la ruta.
@@ -68,13 +76,15 @@ fun MapPanel(
     routeLabel: String = "Cómo llegar",
     height: Dp = 300.dp,
     hint: String = "Toca un pin para ver sus datos.",
+    onPick: ((LatLon) -> Unit)? = null,
+    fallback: MapFrame? = null,
 ) {
     var selected by remember { mutableStateOf<String?>(null) }
-    val frame = remember(pins, me) { MapPins.frame(pins, me) }
-    val current = pins.firstOrNull { it.id == selected }
+    val frame = remember(pins, me, fallback) { MapPins.frame(pins, me) ?: fallback }
+    val current = pins.firstOrNull { it.id == selected && !isMarkerOnly(it.tone) }
     Column(modifier) {
-        AllThisMap(pins, frame, current?.id, { id -> selected = id },
-            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(22.dp)), me)
+        AllThisMap(pins, frame, current?.id, { id -> if (pins.none { it.id == id && isMarkerOnly(it.tone) }) selected = id },
+            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(22.dp)), me, onPick)
         if (current == null) Text(hint, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 4.dp))
         else AllThisCard(Modifier.fillMaxWidth().padding(top = 8.dp).testTag("tarjeta-pin")) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -103,9 +113,10 @@ fun ParkingMap(data: com.allthis.ios.data.AppData) {
 
 /** Lugares guardados con su radio de aviso. */
 @Composable
-fun PlacesMap(places: List<com.allthis.ios.data.Place>) {
+fun PlacesMap(places: List<com.allthis.ios.data.Place>, onPick: ((LatLon) -> Unit)? = null) {
     val pins = remember(places) { MapPins.places(places) }
     if (pins.isEmpty()) return
     MapPanel(pins, { p -> com.allthis.ios.data.Geo.mapsUrl(p.position, p.title) }, Modifier.fillMaxWidth().testTag("mapa-lugares"),
-        height = 260.dp, hint = "El círculo es la zona en la que avisa. Toca un lugar para ver sus datos.")
+        height = 260.dp, onPick = onPick,
+        hint = "El círculo es la zona en la que avisa. Toca un lugar para ver sus datos" + if (onPick != null) " o mantén pulsado el mapa para añadir uno ahí." else ".")
 }

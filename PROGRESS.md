@@ -217,6 +217,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 
 | AllThis para iPhone, garaje y bóveda (tras la 0.7) | 🟡 | Resumen mensual de trayectos con coste por km y CSV, gráficas de consumo y gasto, enlace `allthis://aparcar` para Atajos y sacar de la bóveda a Documentos. 289 pruebas en Windows: pasan (una ejecución completa limpia; `DeviceToolsTest.flujoDePantalla` falla a veces por tiempo); compila para iPhone. Sin probar en el iPhone real |
 | iPhone: mapa propio con MapKit | 🟡 | `AllThisMap` (`expect`/`actual`: MKMapView en `UIKitView`; doble con lista de pines en el ordenador) en gasolineras (precio y color por tercios), aparcamiento sin recoger («Cómo volver») y lugares (con su radio); tarjeta del pin con «Cómo llegar» a Mapas. 307 pruebas en Windows pasan (7 nuevas en `MapasTest`); compila para iPhone. **Sin probar en el iPhone real** |
+| iPhone: mapa en la recarga y elegir un punto en el mapa | 🟡 | Recarga eléctrica con «Lista / Mapa»: pines con la potencia y tarjeta con operador, conectores, precio y «Cómo llegar». Mantener pulsado el mapa (`onPick`) sirve para buscar gasolineras o recargas alrededor de ese punto y para crear o mover un lugar con su radio. 315 pruebas en Windows pasan (8 nuevas en `MapaElegirTest`) y compila para iPhone. **Sin probar en el iPhone real** |
 
 ## iOS — ampliación en validación
 - Cuentas atrás, agenda por fecha y compra manual: código y pruebas añadidos, pendientes de ejecutar; no equivalen aún a los módulos completos de Android.

@@ -11,9 +11,12 @@ import com.allthis.ios.data.MapFrame
 import com.allthis.ios.data.MapPin
 import com.allthis.ios.data.PinTone
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.ObjCSignatureOverride
 import kotlinx.cinterop.cValue
+import kotlinx.cinterop.useContents
 import platform.CoreLocation.CLLocationCoordinate2D
+import platform.Foundation.NSSelectorFromString
 import platform.MapKit.MKAnnotationProtocol
 import platform.MapKit.MKAnnotationView
 import platform.MapKit.MKCircle
@@ -29,6 +32,8 @@ import platform.MapKit.addOverlay
 import platform.MapKit.overlays
 import platform.MapKit.removeOverlays
 import platform.UIKit.UIColor
+import platform.UIKit.UIGestureRecognizerStateBegan
+import platform.UIKit.UILongPressGestureRecognizer
 import platform.darwin.NSObject
 
 /** Pin de AllThis dentro de MapKit: recuerda su id y su color. */
@@ -44,6 +49,8 @@ private fun coord(p: LatLon) = cValue<CLLocationCoordinate2D> { this.latitude = 
 @OptIn(ExperimentalForeignApi::class)
 private class MapDelegate : NSObject(), MKMapViewDelegateProtocol {
     var onTap: (String) -> Unit = {}
+    /** Color de cada círculo (el del lugar, el del radio de búsqueda…). Se compara por identidad. */
+    val circleTones = mutableListOf<Pair<MKCircle, PinTone>>()
 
     @ObjCSignatureOverride
     override fun mapView(mapView: MKMapView, viewForAnnotation: MKAnnotationProtocol): MKAnnotationView? {
@@ -52,7 +59,7 @@ private class MapDelegate : NSObject(), MKMapViewDelegateProtocol {
             ?: MKMarkerAnnotationView(annotation = a, reuseIdentifier = "pin")
         v.annotation = a
         v.markerTintColor = pinColor(a.tone).ui()
-        v.glyphText = if (a.tone == PinTone.ME) "•" else null
+        v.glyphText = if (isMarkerOnly(a.tone)) "•" else null
         v.displayPriority = 1000f // siempre visibles: son pocos y el precio importa
         v.canShowCallout = false
         return v
@@ -61,25 +68,44 @@ private class MapDelegate : NSObject(), MKMapViewDelegateProtocol {
     @ObjCSignatureOverride
     override fun mapView(mapView: MKMapView, didSelectAnnotationView: MKAnnotationView) {
         val a = didSelectAnnotationView.annotation as? PinAnnotation ?: return
-        if (a.tone == PinTone.ME) { mapView.deselectAnnotation(a, false); return }
+        if (isMarkerOnly(a.tone)) { mapView.deselectAnnotation(a, false); return }
         onTap(a.pinId)
     }
 
     @ObjCSignatureOverride
     override fun mapView(mapView: MKMapView, rendererForOverlay: MKOverlayProtocol): MKOverlayRenderer {
         val c = rendererForOverlay as? MKCircle ?: return MKOverlayRenderer(overlay = rendererForOverlay)
+        val tone = circleTones.firstOrNull { it.first === c }?.second ?: PinTone.PLACE
         return MKCircleRenderer(circle = c).apply {
-            val color = pinColor(PinTone.PLACE)
-            fillColor = color.ui(0.18f)
+            val color = pinColor(tone)
+            fillColor = color.ui(if (tone == PinTone.PICK) 0.08f else 0.18f)
             strokeColor = color.ui()
             lineWidth = 2.0
         }
     }
 }
 
+/** Objetivo de la pulsación larga: convierte el punto tocado en coordenadas. Clase NSObject con instancia retenida. */
+@OptIn(ExperimentalForeignApi::class)
+private class PickTarget : NSObject() {
+    var onPick: ((LatLon) -> Unit)? = null
+
+    @ObjCAction
+    fun onLongPress(sender: UILongPressGestureRecognizer) {
+        if (sender.state != UIGestureRecognizerStateBegan) return
+        val map = sender.view as? MKMapView ?: return
+        val pick = onPick ?: return
+        val c = map.convertPoint(sender.locationInView(map), toCoordinateFromView = map)
+        val p = c.useContents { LatLon(this.latitude, this.longitude) }
+        if (p.valid) pick(p)
+    }
+}
+
 /** Lo que el mapa necesita conservar entre recomposiciones. */
 private class MapHolder {
     val delegate = MapDelegate()
+    val picker = PickTarget()
+    var longPress: UILongPressGestureRecognizer? = null
     var pins: List<MapPin>? = null
     var me: LatLon? = null
     var frame: MapFrame? = null
@@ -88,10 +114,12 @@ private class MapHolder {
 
 @OptIn(ExperimentalForeignApi::class)
 @Composable
-actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, onPinTap: (String) -> Unit, modifier: Modifier, me: LatLon?) {
+actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, onPinTap: (String) -> Unit, modifier: Modifier, me: LatLon?, onPick: ((LatLon) -> Unit)?) {
     val holder = remember { MapHolder() }
     val tap = rememberUpdatedState(onPinTap)
+    val pick = rememberUpdatedState(onPick)
     holder.delegate.onTap = { tap.value(it) }
+    holder.picker.onPick = if (onPick != null) { p -> pick.value?.invoke(p) } else null
     UIKitView(
         factory = {
             MKMapView().apply {
@@ -99,24 +127,34 @@ actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, o
                 showsCompass = true
                 showsScale = true
                 pitchEnabled = false
+                val lp = UILongPressGestureRecognizer(target = holder.picker, action = NSSelectorFromString("onLongPress:"))
+                lp.minimumPressDuration = 0.5
+                addGestureRecognizer(lp)
+                holder.longPress = lp
             }
         },
         modifier = modifier,
         update = { map ->
+            holder.longPress?.enabled = onPick != null
             if (holder.pins != pins || holder.me != me) {
                 holder.pins = pins; holder.me = me
                 map.removeAnnotations(map.annotations)
                 map.removeOverlays(map.overlays)
                 holder.annotations.clear()
+                holder.delegate.circleTones.clear()
                 pins.forEach { p ->
                     val a = PinAnnotation(p.id, p.tone)
                     a.setCoordinate(coord(p.position))
-                    // El título se lee bajo el pin: en las gasolineras, el precio.
+                    // El título se lee bajo el pin: en las gasolineras, el precio; en la recarga, la potencia.
                     a.setTitle(p.label.ifBlank { p.title })
                     a.setSubtitle(if (p.label.isNotBlank()) p.title else null)
                     holder.annotations[p.id] = a
                     map.addAnnotation(a)
-                    p.radiusMeters?.let { r -> map.addOverlay(MKCircle.circleWithCenterCoordinate(coord(p.position), r.toDouble())) }
+                    p.radiusMeters?.let { r ->
+                        val c = MKCircle.circleWithCenterCoordinate(coord(p.position), r.toDouble())
+                        holder.delegate.circleTones += c to p.tone
+                        map.addOverlay(c)
+                    }
                 }
                 me?.let { m ->
                     val a = PinAnnotation("", PinTone.ME)
@@ -137,6 +175,10 @@ actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, o
             map.selectedAnnotations.filterIsInstance<PinAnnotation>().filter { it !== want }.forEach { map.deselectAnnotation(it, false) }
             if (want != null && map.selectedAnnotations.none { it === want }) map.selectAnnotation(want, true)
         },
-        onRelease = { map -> map.delegate = null },
+        onRelease = { map ->
+            holder.longPress?.let { map.removeGestureRecognizer(it) }
+            holder.longPress = null
+            map.delegate = null
+        },
     )
 }

@@ -208,6 +208,11 @@ object Chargers {
         if (out.isEmpty() && remark.contains("error", ignoreCase = true)) null else out
     }.getOrNull()
 
+    /** Lo que se enseña: solo rápidos (50 kW o más) si se pide, y del más cercano a [from] al más lejano. */
+    fun visible(list: List<Charger>, fastOnly: Boolean, from: LatLon?): List<Charger> = list
+        .filter { !fastOnly || (it.maxKw ?: 0.0) >= MapPins.fastKw }
+        .sortedBy { if (from != null) Geo.distanceMeters(from, it.position) else 0.0 }
+
     fun powerKw(s: String?): Double? {
         if (s.isNullOrBlank()) return null
         val m = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*(kw|w|kva)?").find(s.split(';').first().trim().lowercase()) ?: return null
@@ -249,7 +254,29 @@ data class Place(
 )
 
 object Places {
-    /** Texto del aviso según lo que toca en ese momento. Null si no hay nada que avisar. */
+    /** Redondea a 6 decimales (unos 10 cm): suficiente para un aviso y sin ruido en la copia de seguridad. */
+    fun round(p: LatLon): LatLon = LatLon(kotlin.math.round(p.lat * 1e6) / 1e6, kotlin.math.round(p.lon * 1e6) / 1e6)
+
+    /** Lugar nuevo en el punto elegido en el mapa. El primero se propone como «Casa», con aviso de la compra al salir. */
+    fun newAt(p: LatLon, existing: List<Place>): Place {
+        val r = round(p)
+        return Place("", if (existing.isEmpty()) "Casa" else "", r.lat, r.lon, shopping = existing.isEmpty())
+    }
+
+    /** Lugar nuevo aún sin posición: se coloca después manteniendo pulsado el mapa. */
+    fun blank(existing: List<Place>): Place =
+        Place("", if (existing.isEmpty()) "Casa" else "", 0.0, 0.0, shopping = existing.isEmpty())
+
+    /** Mueve el lugar al punto elegido conservando todo lo demás (nombre, radio, avisos). Sin cambios si el punto no es válido. */
+    fun moveTo(place: Place, p: LatLon): Place = if (!p.valid) place else round(p).let { place.copy(lat = it.lat, lon = it.lon) }
+
+    /** Se puede guardar si tiene nombre, posición y algún aviso. */
+    fun canSave(p: Place): Boolean = p.name.isNotBlank() && LatLon(p.lat, p.lon).valid && (p.onArrive || p.onLeave)
+
+    /** Coordenadas legibles: «42,8467 · −2,6716». */
+    fun coords(p: LatLon): String = "${Calc.show(p.lat, 5)} · ${Calc.show(p.lon, 5)}"
+
+    /** Texto del aviso del aviso según lo que toca en ese momento. Null si no hay nada que avisar. */
     fun body(p: Place, d: AppData, leaving: Boolean): String? {
         val parts = mutableListOf<String>()
         if (p.note.isNotBlank()) parts += p.note
