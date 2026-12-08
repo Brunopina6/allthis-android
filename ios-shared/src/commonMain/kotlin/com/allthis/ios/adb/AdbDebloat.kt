@@ -23,6 +23,8 @@ data class TvDevice(
     val lastConnected: Long? = null,
     /** El TV aceptó alguna vez la clave de AllThis. */
     val authorized: Boolean = false,
+    /** Emparejado con código (Depuración inalámbrica de Android 11+): conecta por TLS con su certificado. */
+    val paired: Boolean = false,
 ) {
     val subtitle: String get() = listOfNotNull(
         listOfNotNull(manufacturer, model).joinToString(" ").ifBlank { null },

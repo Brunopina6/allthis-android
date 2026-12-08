@@ -27,6 +27,8 @@ class FakeAdbServer(
     private val shellV2: Boolean = true,
     private val maxData: Int = 4096,
     @Volatile var autoApprove: Boolean = true,
+    /** Depuración inalámbrica (Android 11+): responde STLS y exige TLS 1.3 con un certificado de clave emparejada. */
+    private val tls: javax.net.ssl.SSLContext? = null,
 ) : AutoCloseable {
     private val server = ServerSocket(0, 10, InetAddress.getLoopbackAddress())
     val port: Int get() = server.localPort
@@ -63,8 +65,8 @@ class FakeAdbServer(
     private class Msg(val cmd: Int, val a0: Int, val a1: Int, val data: ByteArray)
 
     private inner class Conn(private val s: Socket) {
-        private val inp = DataInputStream(s.getInputStream())
-        private val out: OutputStream = s.getOutputStream()
+        private var inp = DataInputStream(s.getInputStream())
+        private var out: OutputStream = s.getOutputStream()
         private var nextId = 100
 
         private fun le(b: ByteArray, o: Int) = (0..3).fold(0) { acc, k -> acc or ((b[o + k].toInt() and 0xFF) shl (8 * k)) }
@@ -89,6 +91,28 @@ class FakeAdbServer(
             val cnxn = read()
             check(cnxn.cmd == CNXN)
             clientBanner = String(cnxn.data).trimEnd('\u0000')
+            if (tls != null) {
+                // Como adbd con Depuración inalámbrica: STLS, el cliente responde STLS y negocia TLS 1.3. La clave del
+                // certificado de cliente tiene que estar emparejada (en [authorized]); si no, el apretón TLS falla.
+                send(STLS, 0x01000000, 0)
+                val reply = read()
+                check(reply.cmd == STLS) { "se esperaba STLS" }
+                events += "stls"
+                val ssl = tls.socketFactory.createSocket(s, null, s.port, true) as javax.net.ssl.SSLSocket
+                ssl.useClientMode = false
+                ssl.needClientAuth = true
+                ssl.enabledProtocols = arrayOf("TLSv1.3")
+                ssl.startHandshake()
+                val modulus = (ssl.session.peerCertificates.first().publicKey as java.security.interfaces.RSAPublicKey).modulus
+                if (modulus !in authorized) { events += "tls-rechazado"; ssl.close(); return }
+                events += "tls-aceptado"
+                inp = DataInputStream(ssl.inputStream)
+                out = ssl.outputStream
+                val features = if (shellV2) "shell_v2,cmd,stat_v2" else "cmd"
+                send(CNXN, 0x01000001, maxData, "device::ro.product.name=sk1;ro.product.model=SK1;ro.product.device=sk1;features=$features\u0000".toByteArray())
+                serve()
+                return
+            }
             var token = ByteArray(20).also(SecureRandom()::nextBytes)
             send(AUTH, 1, 0, token)
             while (true) {
@@ -112,6 +136,10 @@ class FakeAdbServer(
             }
             val features = if (shellV2) "shell_v2,cmd,stat_v2" else "cmd"
             send(CNXN, 0x01000001, maxData, "device::ro.product.name=sk1;ro.product.model=SK1;ro.product.device=sk1;features=$features\u0000".toByteArray())
+            serve()
+        }
+
+        private fun serve() {
             while (!closed) {
                 val m = read()
                 if (m.cmd != OPEN) continue
@@ -276,5 +304,6 @@ class FakeAdbServer(
         const val CLSE = 0x45534c43
         const val WRTE = 0x45545257
         const val AUTH = 0x48545541
+        const val STLS = 0x534c5453
     }
 }

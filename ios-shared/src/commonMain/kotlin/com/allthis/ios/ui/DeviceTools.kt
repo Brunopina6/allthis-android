@@ -51,6 +51,7 @@ import com.allthis.ios.adb.DevTab
 import com.allthis.ios.adb.DeviceToolsController
 import com.allthis.ios.adb.DiagCommand
 import com.allthis.ios.adb.LinkState
+import com.allthis.ios.adb.PairUi
 import com.allthis.ios.adb.ScreenCheck
 import com.allthis.ios.adb.TextInput
 import com.allthis.ios.adb.TvDevice
@@ -70,7 +71,7 @@ private fun Title(text: String, modifier: Modifier = Modifier) =
 
 /**
  * Device Tools en el iPhone: mando, apps, captura, optimización reversible y consola de solo lectura para un TV o
- * TV Box Android propio, por ADB en la red local (depuración por red, puerto 5555).
+ * TV Box Android propio, por ADB en la red local (depuración por red clásica o «Depuración inalámbrica» con código).
  */
 @Composable
 internal fun DeviceToolsScreen(store: Store, onBack: () -> Unit) {
@@ -120,6 +121,7 @@ internal fun DeviceToolsScreen(store: Store, onBack: () -> Unit) {
         }
     }
     s.confirm?.let { c -> ConfirmBox(c, vm) }
+    s.pair?.let { p -> PairDialog(vm, p) }
 }
 
 // ---------- Equipos ----------
@@ -132,7 +134,9 @@ private fun LazyListScope.devicesSection(vm: DeviceToolsController, s: DevState,
             Body("2. En Opciones de desarrollador activa «Depuración USB» y «Depuración por red» (o «ADB por red»; en la Ugoos SK1 está en Ajustes › Sistema › Opciones de desarrollador). Usa el puerto 5555.")
             Body("3. Mira la IP del TV en Ajustes › Red y escríbela aquí. Al conectar, el TV preguntará «¿Permitir la depuración?»: compara la huella y pulsa Permitir.")
             Body("Solo para equipos propios y en tu red local: AllThis rechaza IP públicas y nunca ejecuta órdenes libres.", Modifier.padding(top = 6.dp), AllThisColors.Ink)
-            Body("La «Depuración inalámbrica» con código de emparejamiento (Android 11 o posterior) no está disponible en iPhone: necesita TLS con un certificado de cliente propio y el emparejamiento SPAKE2, que iOS no ofrece. Usa la depuración por red clásica (puerto 5555).", Modifier.padding(top = 6.dp))
+            Title("Android 11 o posterior: Depuración inalámbrica", Modifier.padding(top = 10.dp))
+            Body("Si el TV solo tiene «Depuración inalámbrica»: actívala, guarda aquí el equipo con la IP y el puerto que muestra esa pantalla, pulsa «Emparejar» y escribe el puerto y el código de 6 cifras de «Vincular dispositivo con código de sincronización». La conexión va cifrada (TLS 1.3) y el código nunca sale del iPhone.", Modifier.padding(top = 4.dp).testTag("devtools-ayuda-inalambrica"))
+            Body("Si tu TV tiene la depuración por red clásica (puerto 5555), es más sencilla: no hace falta emparejar.", Modifier.padding(top = 4.dp))
         }
     }
     if (devices.isEmpty()) item("vacio") {
@@ -152,11 +156,12 @@ private fun LazyListScope.devicesSection(vm: DeviceToolsController, s: DevState,
                         Text(f.name, color = AllThisColors.Ink)
                         Body(when {
                             f.endpoint == null -> "No tiene una IP privada utilizable"
-                            f.tls -> "${f.endpoint.host} · solo depuración inalámbrica (emparejamiento no compatible); prueba con el puerto 5555"
+                            f.pairing -> "${f.endpoint} · vinculación con código abierta en el TV (se rellena sola al emparejar)"
+                            f.tls -> "${f.endpoint} · depuración inalámbrica: añádelo y empareja con el código"
                             else -> f.endpoint.toString()
                         })
                     }
-                    if (f.endpoint != null) SubtleButton("Añadir", { vm.addDevice(f.name, "${f.endpoint.host}:${if (f.tls) 5555 else f.endpoint.port}")?.let { } })
+                    if (f.endpoint != null && !f.pairing) SubtleButton("Añadir", { vm.addDevice(f.name, f.endpoint.toString())?.let { } })
                 }
             }
         }
@@ -171,10 +176,12 @@ private fun DeviceCard(vm: DeviceToolsController, d: TvDevice) {
                 Title(d.alias)
                 Body("${d.host}:${d.port} · ${d.subtitle}")
             }
-            if (d.authorized) Pill("Autorizado", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
+            if (d.paired) Pill("Emparejado", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep, modifier = Modifier.testTag("emparejado-${d.alias}"))
+            else if (d.authorized) Pill("Autorizado", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
             PrimaryButton("Conectar", { vm.connect(d) }, Modifier.testTag("conectar-${d.alias}"))
+            SubtleButton("Emparejar", { vm.openPair(d) }, Modifier.testTag("emparejar-${d.alias}"), icon = AllThisIcons.Key)
             SubtleButton("Revocar clave", { vm.askRevoke(d) }, icon = AllThisIcons.Key)
             SubtleButton("Olvidar", { vm.askForget(d) }, color = AllThisColors.Danger)
         }
@@ -428,6 +435,29 @@ private fun FilesTab(vm: DeviceToolsController, s: DevState) {
 }
 
 // ---------- Confirmaciones ----------
+
+@Composable
+private fun PairDialog(vm: DeviceToolsController, p: PairUi) {
+    var port by remember(p.device.id) { mutableStateOf(vm.discoveredPairPort(p.device)?.toString() ?: "") }
+    var code by remember(p.device.id) { mutableStateOf("") }
+    var problem by remember(p.device.id) { mutableStateOf<String?>(null) }
+    AlertDialog(
+        onDismissRequest = vm::closePair,
+        containerColor = AllThisColors.Surface,
+        title = { Text("Emparejar ${p.device.alias}", color = AllThisColors.Ink) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Body("En el TV: Opciones de desarrollador › Depuración inalámbrica › «Vincular dispositivo con código de sincronización». Deja ese diálogo abierto y escribe aquí su puerto (lo que va tras «:») y el código.")
+                AllThisTextField(port, { port = it.filter { c -> c.isDigit() }.take(5); problem = null }, "Puerto de vinculación (${p.device.host}:…)", Modifier.fillMaxWidth().testTag("emparejar-puerto"))
+                AllThisTextField(code, { code = it.filter { c -> c.isDigit() }.take(6); problem = null }, "Código de 6 cifras", Modifier.fillMaxWidth().testTag("emparejar-codigo"))
+                if (p.running) Body("Emparejando…", Modifier.testTag("emparejar-progreso"), AllThisColors.Ink)
+                (problem ?: p.error)?.let { Body(it, Modifier.testTag("emparejar-error"), AllThisColors.Danger) }
+            }
+        },
+        confirmButton = { TextButton({ problem = vm.pair(port, code) }, Modifier.testTag("emparejar-confirmar"), enabled = !p.running) { Text("Emparejar", color = AllThisColors.Ink) } },
+        dismissButton = { TextButton(vm::closePair, Modifier.testTag("emparejar-cancelar"), enabled = !p.running) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+}
 
 @Composable
 private fun ConfirmBox(c: Confirm, vm: DeviceToolsController) {
