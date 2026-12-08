@@ -1,8 +1,8 @@
 # Changelog
 
-## App de iPhone 0.9 (sin publicar, rama ios)
+## App de iPhone 0.10 (sin publicar, rama ios)
 
-Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android, garaje y la revisión función a función de agenda, finanzas, trabajo, documentos, herramientas y garaje. 587 pruebas en Windows pasan (con las revisiones de Agenda, Finanzas y Trabajo, Documentos, Herramientas y Garaje). **Nada probado aún en el iPhone real.**
+Reúne las revisiones de Compras y Pedidos, Inicio, y Copias de seguridad y seguridad (copia cifrada con contraseña en el formato `ALLTHIS1` de Android, con archivos, restauración completa y «Deshacer»). 641 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**
 
 ## Sin publicar (rama ios) – Copias y seguridad: revisión función a función frente a Android
 
@@ -58,6 +58,10 @@ Detalle en docs/IOS_HOME_REVIEW.md. 612 pruebas en Windows (`:ios-shared:desktop
 - **Navegación**: barra inferior con las pestañas de cada tema de Android y el «+» central de «¿Qué quieres añadir?» (las 10 opciones, sin las de módulos apagados); pantallas nuevas «Módulos» (todas las áreas y activar o desactivar) y «Estadísticas» (tareas de la semana con barras, cuentas atrás y gastos del mes).
 - Lo protegido, la bóveda y los datos de salud no aparecen en ninguna tarjeta. `AppData` no cambia.
 - Pruebas: `InicioRevisionTest` (25). Dos pruebas de `IosFlowTest` y la prueba de Xcode (`AllThisUITests.swift`) se desplazan hasta la nota del Inicio, que ahora queda más abajo; siguen comprobando lo mismo.
+
+## App de iPhone 0.9 (rama ios; IPA en `ipa/0.9/`, SHA-256 fb57bfd4…67f7)
+
+Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android, garaje y la revisión función a función de agenda, finanzas, trabajo, documentos, herramientas y garaje. 587 pruebas en Windows pasan (con las revisiones de Agenda, Finanzas y Trabajo, Documentos, Herramientas y Garaje). **Nada probado aún en el iPhone real.**
 
 ## Sin publicar (rama ios) – Herramientas: pendientes de la revisión frente a Android
 
