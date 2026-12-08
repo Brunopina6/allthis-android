@@ -56,7 +56,7 @@ Versión de prueba 0.6, en la rama `ios`. La app de Android no cambia: no depend
 | Asistente: organizar un texto en tareas, notas y enlaces, buscar en tus datos y resumir el día | Hecho (0.6) con reglas. Con «IA en el iPhone» (modelo local Qwen3 0,6B con MLX, descarga verificada) también con IA, sin enviar nada a la nube; ver «IA en el iPhone» más abajo |
 | CyberLab: contraseñas y frases, inspector de URL y QR, huella SHA-256 y tipo real de archivos | Hecho (0.6). iOS no deja escanear la red ni los puertos ni inspeccionar apps |
 | **Traer los datos de Android** desde la copia cifrada `.allthis` | Hecho (0.6): Ajustes › Traer de Android, o restaurando una copia de Android desde Google Drive |
-| CleanDroid, avisos del banco y Device Tools | «No disponible en iPhone», con el motivo |
+| CleanDroid → CleanThis, avisos del banco y Device Tools | CleanThis solo limpia los archivos de AllThis (límite de iOS); los avisos del banco no se pueden leer (límite de iOS, con CSV y `allthis://gasto` como alternativa); Device Tools hecho: ADB por la red en modo clásico y con la «Depuración inalámbrica» de Android 11+ |
 | Copia en Google Drive (cifrada, las 5 últimas; ve también las copias de Android) | Hecha, pero inactiva hasta poner el ID de cliente OAuth de tipo iOS (`GoogleDrive.CLIENT_ID`) |
 
 Secciones de Registros:
