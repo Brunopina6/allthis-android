@@ -1,0 +1,98 @@
+# Paridad Android → iPhone
+
+Actualizada el 8-dic-2026 en la rama `ios`.
+
+Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último bloque al unirlo. Pulsan las pantallas reales con dobles de lo nativo.
+
+«Compila iOS» quiere decir que compila con `compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`, y en GitHub Actions con la IPA y el simulador. **Nada de esta tabla se ha probado todavía en el iPhone real** salvo lo que ya estaba en la 0.5.
+
+**Estados:**
+- **Hecho:** las funciones de Android están y tienen pruebas.
+- **Parcial:** falta algo y se dice qué.
+- **Límite iOS:** iOS no lo permite; se ofrece una alternativa.
+- **Planeado:** tampoco está en Android (nodo planeado).
+
+## Agenda
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| agenda.calendar | Mes, semana, día y agenda; importar y exportar ICS; calendarios del sistema | Hecho, salvo la sincronización | `ui/Calendar.kt`, `data/Ics.kt`; `AgendaTest`, `AgendaFlowTest` | Leer los eventos del Calendario de Apple (EventKit), en curso. Las reglas ICS con días concretos o excepciones se simplifican |
+| agenda.countdown | Cápsulas, varios avisos, recurrencia y ciclos | Hecho | `ui/Countdowns.kt`, `data/Agenda.kt`; 29-feb, día 31, cambio de hora | — |
+| agenda.reminders | Tareas, posponer, insistir, horas de descanso | Hecho. Los avisos son notificaciones normales, no alarmas | `ui/Tasks.kt`, `ReminderPlan` | Botones de posponer en la propia notificación |
+| agenda.routines, errands, lasttime, goals | Pasos, estados, plazos, rachas, «última vez» con aviso | Hecho, con registros | `RecordSpecs`; `RecordsTest` | — |
+| agenda.daily | Resumen de mañana y noche, apartados | Parcial: aviso cada mañana y «Mi día» en el Asistente | `Daily`, `DaySummary` | Resumen de noche y apartados configurables |
+
+## Mi mente
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| mind.notes | Notas, fijadas y favoritas | Hecho | `IosFlowTest` | — |
+| mind.inbox | Bandeja, dictado, recibir lo compartido, convertir | Parcial | Registros `inbox` | En curso: dictado, convertir y `allthis://capturar` para Atajos |
+| mind.journal | Entradas por día, línea temporal, «hace 1, 2 y 5 años» | Hecho | `ui/Journal.kt`; `AgendaFlowTest` | — |
+| mind.recorder | Notas de voz, renombrar, compartir, transcripción | Hecho (0.5) | `MediaTest` | — |
+| mind.screenshots | OCR de capturas | Planeado | — | Se puede apoyar en el OCR de Vision ya hecho |
+
+## Archivos
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| files.documents | Importar, categorías, caducidades, OCR, bóveda cifrada | Hecho | `ui/Documents.kt`, `data/Vault.kt` (AES-256-GCM, clave en el Llavero); `DocsVaultTest` | Probar el Llavero dentro de LiveContainer. Sacar archivos de la bóveda |
+| files.scanner | Escáner de documentos | Hecho con VisionKit | `MediaTest` | — |
+| Búsqueda universal | Sin tildes, meses, fechas, aproximada, OCR | Hecho, excluye la bóveda | `ui/Search.kt`; `DocsVaultTest` | — |
+
+## Finanzas y Trabajo
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| finance.main | Movimientos, presupuestos, tickets, suscripciones, préstamos, estadísticas | Parcial: falta el tique por OCR | `data/Finance.kt`, `ui/FinanceMore.kt`; `FinanzasTest`, `FinanzasFlowTest` (amortización en céntimos, CSV) | En curso: tique con OCR y detectar suscripciones |
+| finance.bank | Gastos desde los avisos del banco | **Límite iOS**: no se pueden leer avisos de otras apps | Alternativas: CSV del banco (hecho) y entrada rápida | En curso: `allthis://gasto` para la automatización «Transacción» de Wallet en Atajos |
+| finance.lent | Me deben y debo, repartos con el mínimo de pagos | Hecho | `ui/FinanceMore.kt` (`SplitScreen`) | — |
+| work.main | Calendario laboral, extras, nóminas con OCR, ausencias | Parcial: falta la nómina con OCR | `data/Work.kt`; `TrabajoGarajeHogarTest` | En curso: nómina con OCR. Horas nocturnas automáticas |
+| work.clock | Fichaje, pausas, correcciones, semana, CSV | Hecho (0.5) | `ToolsTest` | — |
+
+## Garaje y movilidad
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| garage.vehicles | Ficha, ITV, seguro, avisos por etapas, mantenimiento, consumo | Hecho | `data/Garage.kt`, `ui/Garage.kt` | Gráficos de consumo |
+| garage.fuel, garage.charge, garage.calculator | Precios oficiales, OSM, trayecto | Hecho (0.5) | `MobilityTest` | Mapa propio con MapKit (hoy se abre Mapas) |
+| garage.parking | Guardar al desconectar el Bluetooth del coche | **Límite iOS**: ninguna app puede detectar en segundo plano que se desconecta el Bluetooth del coche | «Aparcar aquí» y «Cómo volver» (hecho) | Automatización de Atajos «al desconectar CarPlay o Bluetooth» → enlace `allthis://aparcar` |
+| garage.trips | Inicio y fin por Bluetooth, trayectos a mano, resumen, CSV | Parcial: trayectos a mano con registros | `RecordSpecs` | Resumen por mes y CSV como en Android |
+
+## Hogar, compras, familia, salud y viajes
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| shopping.list | Lista inteligente, aviso al salir de casa | Hecho | `ui/HomeShop.kt`; `FinanzasFlowTest`; aviso por lugar (0.5) | — |
+| shopping.orders, shopping.prices | Devoluciones, garantías, gasto a Finanzas, deseos y precios | Hecho | `TrabajoGarajeHogarTest` | — |
+| home.* (inventario, dónde está, prestados, suministros, despensa, recetas, plantas) | Ver nodo | Hecho, con registros más la lógica propia (qué cocinar, previsión) | `RecordsTest`, `TrabajoGarajeHogarTest` | NFC (planeado en Android) |
+| family.people, gifts, pets, contacts | Cumpleaños, regalos, vacunas con aviso | Hecho, con registros | `RecordsTest` | Revisar pantalla a pantalla con el Redmi |
+| health.main, emergency, cycle | Tomas, citas, ficha, ciclo | Hecho, con registros | `RecordsTest` | Ficha de emergencia fuera del buscador: comprobar |
+| travel.trips | Equipaje, itinerario, presupuesto | Hecho, con registros | `RecordsTest` | — |
+| family.shared | Sincronización entre móviles | Planeado | — | — |
+
+## Herramientas
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| tools.qr, tools.qrgen | Leer, generar, historial | Hecho (0.5) | `QrTest`, `QrScreensTest` | — |
+| tools.pdf | Unir, sacar, comprimir, firma visual, quitar ubicación | Hecho | `MediaTest`, `PdfSignTest` | — |
+| tools.translate | Sin conexión, detecta el idioma, texto de una foto | Hecho con la traducción de Apple (iOS 18 o posterior) | `TranslateTest` | — |
+| tools.calc, tools.timers | Calculadoras, unidades, monedas; varios temporizadores | Hecho (0.5) | `ToolsTest` | — |
+| tools.cyberlab | Red, inventario, puertos autorizados, hash, TLS, contraseñas, URL y QR | Hecho dentro de lo que permite iOS | `CyberLabTest`, `ToolsParityTest`; puertos de un solo equipo con IP privada | Sin captura de tráfico ni barridos (iOS y norma) |
+| tools.iptv | M3U, foto con OCR, diagnóstico, credenciales ocultas | Hecho | `OnlineTest`, `DocsVaultTest` | — |
+| tools.device | ADB, mando, apps, captura, consola, optimización reversible | Hecho, solo en modo clásico (puerto 5555) | `adb/*`, `DeviceToolsTest` contra un servidor ADB simulado | Probar con la Ugoos. El emparejamiento con código (Android 11+) necesita SPAKE2 y TLS: pendiente |
+| tools.finder | GitHub, versiones, descargas verificadas, avisos de versión | Hecho | `FinderDownloads`; `ToolsParityTest` | Las descargas no siguen con la app cerrada |
+| tools.cleandroid → CleanThis | Limpieza | **Límite iOS**: solo los archivos de AllThis | `CleanThis`; papelera propia, nada protegido se puede seleccionar | — |
+| tools.nfc | Etiquetas NFC | Planeado. Core NFC necesita un permiso que la firma gratuita y LiveContainer probablemente no dan | — | Alternativa: QR |
+
+## Automatizaciones, correo, IA y sistema
+
+| Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
+|---|---|---|---|---|
+| auto.places | Domicilio, aviso al salir con compra, recordatorios por lugar | Hecho (0.5) | `PlacesLockTest` | — |
+| auto.notifications, auto.rules | Historial de avisos, reglas | Planeado (también en Android) | — | — |
+| mail.* | Gmail, Outlook, iCloud, clasificar, limpiar | Planeado (también en Android) | — | Necesita el cliente OAuth de iOS (Google) |
+| ai.assistant | Organizar, preguntar, resumen del día, modelos descargables | Parcial: sin modelo local | Reglas, búsqueda, «Mi día» y servidor propio opcional (Ollama) | Evaluar llama.cpp/MLX en el iPhone 13 (6 GB) |
+| Copia y Google Drive | Copia cifrada, Drive | Copia local, traer de Android y Drive hecho pero inactivo | `AndroidImportTest`, `DriveTest` | ID de cliente OAuth de iOS (lo crea la propietaria) |
+| Bloqueo | Face ID, bloqueo de app | Hecho (0.5) más la bóveda | `PlacesLockTest`, `DocsVaultTest` | Bloqueo por nodo |
