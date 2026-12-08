@@ -86,6 +86,8 @@ import com.allthis.ios.ui.ShoppingScreen
 import com.allthis.ios.ui.AgendaScreen
 import com.allthis.ios.ui.RecordsScreen
 import com.allthis.ios.ui.RecordEditScreen
+import com.allthis.ios.data.checkBudgets
+import com.allthis.ios.data.updateMovement
 
 /** Pantallas de la app de iPhone. */
 sealed interface Screen {
@@ -120,6 +122,13 @@ sealed interface Screen {
     data object Translate : Screen
     data object Assistant : Screen
     data object CyberLab : Screen
+    // Finanzas, Trabajo y Garaje
+    data object FinanceStats : Screen
+    data object CsvImport : Screen
+    data object Split : Screen
+    data object Work : Screen
+    data object Garage : Screen
+    data class Vehicle(val id: String) : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -150,7 +159,9 @@ object IosAvailability {
         "tools.translate" to Screen.Translate,
         "ai.assistant" to Screen.Assistant,
         "tools.cyberlab" to Screen.CyberLab,
-    ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) }
+    ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
+        // Secciones con pantalla propia (sus registros antiguos siguen a un toque desde ella).
+        mapOf("work.main" to Screen.Work, "garage.vehicles" to Screen.Garage)
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
 
@@ -181,8 +192,14 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour) {
+    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
+        data.budgetAlerts, data.maintenance, data.garageStages) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
+    }
+    // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
+    LaunchedEffect(data.movements, data.records) {
+        val t = Format.today()
+        runCatching { store.checkBudgets(t.year, t.month.ordinal + 1) }
     }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1, onBack = gestureBack)
@@ -244,9 +261,24 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         )
                         Screen.Tasks -> TasksScreen(data.tasks, store::addTask, store::toggleTask, store::deleteTask, back)
                         Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back,
-                            links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) }))
+                            links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) },
+                                "Estadísticas" to { go(Screen.FinanceStats) }, "Préstamos e hipotecas" to { go(Screen.Records("finance.subscriptions", 2)) },
+                                "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) }),
+                            onUpdate = store::updateMovement,
+                            monthCards = { y, m ->
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    com.allthis.ios.ui.BudgetCards(data, y, m) { go(Screen.Records("finance.subscriptions", 1)) }
+                                    com.allthis.ios.ui.BankInfoCard { go(Screen.CsvImport) }
+                                }
+                            })
+                        Screen.FinanceStats -> com.allthis.ios.ui.FinanceStatsScreen(data, back)
+                        Screen.CsvImport -> com.allthis.ios.ui.CsvImportScreen(data, store, back)
+                        Screen.Split -> com.allthis.ios.ui.SplitScreen(data, store, back)
+                        Screen.Work -> com.allthis.ios.ui.WorkScreen(data, store, back, go)
+                        Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
+                        is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back)
                         Screen.Countdown -> CountdownsScreen(data.events, store::saveEvent, store::deleteEvent, back)
-                        Screen.Shopping -> ShoppingScreen(data.shopping, store::addShopping, store::toggleShopping, store::deleteShopping, back)
+                        Screen.Shopping -> com.allthis.ios.ui.ShoppingListScreen(data, store, back, store::deleteShopping)
                         Screen.Calendar -> AgendaScreen(data, back)
                         Screen.Clock -> com.allthis.ios.ui.ClockScreen(data, store, back)
                         Screen.Timers -> com.allthis.ios.ui.TimersScreen(data, store, back)
@@ -270,12 +302,19 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             RecordsScreen(node, data.records, s.tab,
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },
                                 onOpen = { k, id -> go(Screen.RecordEdit(k, id)) },
-                                onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) })
+                                onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) },
+                                header = { k ->
+                                    com.allthis.ios.ui.RecHeader(k, data, store)
+                                    if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
+                                    if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
+                                    if (k == "vehicle" || k == "refuel") com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
+                                })
                         }
                         is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { spec ->
                             RecordEditScreen(spec, data.records.firstOrNull { it.id == s.id },
                                 onSave = { store.saveRec(it) }, onDelete = { s.id?.let(store::deleteRec); back() },
-                                onToggleDone = { s.id?.let(store::toggleRecDone) }, onBack = back)
+                                onToggleDone = { s.id?.let(store::toggleRecDone) }, onBack = back,
+                                extra = { com.allthis.ios.ui.RecExtras(it, store, go) })
                         }
                         Screen.Settings -> SettingsScreen(data, store, back)
                     }
@@ -315,7 +354,7 @@ private fun NodeRow(node: NodeEntry, onClick: () -> Unit) {
                 if (node.functions.isNotEmpty()) Text(node.functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
             }
             Pill(
-                when { node.id in setOf("agenda.countdown", "agenda.calendar", "shopping.list") -> "Parcial"; ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
+                when { node.id in setOf("agenda.countdown", "agenda.calendar") -> "Parcial"; ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
                 container = if (ready) AllThisColors.SageContainer else AllThisColors.SurfaceSubtle,
                 content = if (ready) AllThisColors.SageDeep else AllThisColors.InkSoft,
             )

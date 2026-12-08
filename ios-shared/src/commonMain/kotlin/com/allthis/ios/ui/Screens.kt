@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import kotlinx.coroutines.launch
 
 // ---------- Notas ----------
 
@@ -207,8 +208,15 @@ fun FinanceScreen(
     onDelete: (String) -> Unit,
     onBack: () -> Unit,
     links: List<Pair<String, () -> Unit>> = emptyList(),
+    /** Guardar los cambios de un movimiento ya apuntado (al tocarlo en la lista). */
+    onUpdate: ((Movement) -> Unit)? = null,
+    /** Tarjetas del mes elegido (presupuestos…), encima del formulario. */
+    monthCards: @Composable (year: Int, month: Int) -> Unit = { _, _ -> },
 ) {
     val today = Format.today()
+    var editing by remember { mutableStateOf<Movement?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
     var year by remember { mutableStateOf(today.year) }
     var month by remember { mutableStateOf(today.month.ordinal + 1) }
     var income by remember { mutableStateOf(false) }
@@ -227,7 +235,7 @@ fun FinanceScreen(
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Finanzas", onBack, icon = AllThisIcons.Finances)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (links.isNotEmpty()) item {
                 androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { links.forEach { (t, go) -> SubtleButton("$t ›", go) } }
             }
@@ -247,26 +255,40 @@ fun FinanceScreen(
             }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
+                    val ed = editing
+                    if (ed != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Editando el movimiento del ${Format.date(ed.date)}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                        SubtleButton("Cancelar", { editing = null; amount = ""; note = ""; date = today.toString() })
+                    }
                     ChoiceChips(listOf(false, true), income, { if (it) "Ingreso" else "Gasto" }, { income = it; category = (if (it) Categories.income else Categories.expense).first() })
                     Spacer(Modifier.height(8.dp))
                     AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth().testTag("importe"), number = true, isError = amount.isNotBlank() && cents == null,
                         supporting = if (amount.isNotBlank() && cents == null) "Escribe un importe como 12,50" else null)
                     Spacer(Modifier.height(8.dp))
-                    ChoiceChips(if (income) Categories.income else Categories.expense, category, { it }, { category = it })
+                    val cats = (if (income) Categories.income else Categories.expense).let { base -> if (category in base) base else base + category }
+                    ChoiceChips(cats, category, { it }, { category = it })
                     Spacer(Modifier.height(8.dp))
                     AllThisTextField(note, { note = it }, "Nota (opcional)", Modifier.fillMaxWidth())
                     Spacer(Modifier.height(8.dp))
                     DateField("Fecha", date, { if (it != null) date = it })
                     Spacer(Modifier.height(8.dp))
-                    PrimaryButton("Guardar", {
-                        onAdd(cents!!, income, category, note, validDate!!)
-                        amount = ""; note = ""; focus.clearFocus()
-                    }, Modifier.fillMaxWidth().testTag("guardar-movimiento"), enabled = cents != null && validDate != null, icon = AllThisIcons.Add)
+                    PrimaryButton(if (ed != null) "Guardar cambios" else "Guardar", {
+                        if (ed != null && onUpdate != null) onUpdate(ed.copy(cents = cents!!, income = income, category = category, note = note.trim(), date = validDate!!))
+                        else onAdd(cents!!, income, category, note, validDate!!)
+                        editing = null; amount = ""; note = ""; focus.clearFocus()
+                    }, Modifier.fillMaxWidth().testTag("guardar-movimiento"), enabled = cents != null && validDate != null, icon = if (ed != null) AllThisIcons.Check else AllThisIcons.Add)
                 }
             }
             if (ofMonth.isEmpty()) item { EmptyState(AllThisIcons.Finances, "Sin movimientos este mes", "Apunta arriba un gasto o un ingreso.") }
             items(ofMonth, key = { it.id }) { m ->
-                AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)) {
+                val open = if (onUpdate == null) null else ({
+                    editing = m; income = m.income; category = m.category; note = m.note; date = m.date
+                    amount = Format.money(m.cents).removeSuffix(" €")
+                    // Sube hasta el formulario (los enlaces y el mes van antes).
+                    scope.launch { listState.animateScrollToItem(if (links.isNotEmpty()) 2 else 1) }
+                    Unit
+                })
+                AllThisCard(Modifier.fillMaxWidth().testTag("movimiento-${m.id}"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), onClick = open) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(m.category + if (m.note.isNotBlank()) " · ${m.note}" else "", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -277,6 +299,8 @@ fun FinanceScreen(
                     }
                 }
             }
+            // Presupuestos y aviso del banco, al final para no esconder el formulario ni los movimientos.
+            item { monthCards(year, month) }
         }
     }
     toDelete?.let { m -> ConfirmDelete("¿Borrar este movimiento de ${Format.money(m.cents)}?", { onDelete(m.id); toDelete = null }, { toDelete = null }) }

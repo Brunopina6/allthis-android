@@ -1,0 +1,201 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ChoiceChips
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.ThemeState
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Cook
+import com.allthis.ios.data.Format
+import com.allthis.ios.data.Norm
+import com.allthis.ios.data.Shop
+import com.allthis.ios.data.ShoppingItem
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.Supplies
+import com.allthis.ios.data.addShop
+import com.allthis.ios.data.addShopMany
+import com.allthis.ios.data.clearBought
+import com.allthis.ios.data.setShopAisle
+import com.allthis.ios.data.toggleShop
+import com.allthis.ios.data.toggleShopFav
+
+/** Lista de la compra por pasillos, con cantidades, favoritos y sugerencias del historial. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ShoppingListScreen(data: AppData, store: Store, onBack: () -> Unit, onDelete: (String) -> Unit) {
+    var title by remember { mutableStateOf("") }
+    var quantity by remember { mutableStateOf("") }
+    var aisle by remember { mutableStateOf<String?>(null) }
+    var moving by remember { mutableStateOf<String?>(null) }
+    var confirmClear by remember { mutableStateOf(false) }
+    val pending = data.shopping.filter { !it.done }
+    val bought = data.shopping.filter { it.done }.sortedByDescending { it.doneAt ?: 0 }
+    val guess = Shop.aisle(title, data.shopHistory)
+    val suggestions = Shop.suggest(title, data)
+    fun add(t: String) { if (t.isNotBlank()) { store.addShop(t, quantity, aisle ?: Shop.aisle(t, data.shopHistory)); title = ""; quantity = ""; aisle = null } }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Lista de la compra", onBack, icon = AllThisIcons.Cart)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    AllThisTextField(title, { title = it }, "Producto", Modifier.fillMaxWidth().testTag("compra-producto"))
+                    AllThisTextField(quantity, { quantity = it }, "Cantidad (opcional)", Modifier.fillMaxWidth().testTag("compra-cantidad"))
+                    if (title.isNotBlank()) {
+                        Text("Pasillo", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        ChoiceChips(Shop.aisles, aisle ?: guess, { it }, { aisle = it })
+                    }
+                    PrimaryButton("Añadir", { add(title) }, Modifier.fillMaxWidth().testTag("compra-anadir"), enabled = title.isNotBlank(), icon = AllThisIcons.Add)
+                    if (suggestions.isNotEmpty()) {
+                        Text(if (title.isBlank()) "Sueles comprar" else "Sugerencias", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { suggestions.forEach { s -> SubtleButton("+ $s", { add(s) }) } }
+                    }
+                    Text("Pendientes: ${pending.size} · Comprados: ${bought.size}", color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
+            if (data.shopping.isEmpty()) item { EmptyState(AllThisIcons.Cart, "La lista está vacía", "Escribe arriba o toca una sugerencia.") }
+            Shop.aisles.forEach { a ->
+                val inAisle = pending.filter { (it.aisle.ifBlank { Shop.aisle(it.title, data.shopHistory) }) == a }
+                if (inAisle.isNotEmpty()) {
+                    item(key = "pasillo-$a") { Text(a, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }
+                    items(inAisle, key = { it.id }) { item -> ShopRow(item, data, store, moving == item.id, { moving = if (moving == item.id) null else item.id }, onDelete) }
+                }
+            }
+            if (bought.isNotEmpty()) {
+                item(key = "comprados") {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
+                        Text("Comprados (${bought.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
+                        SubtleButton("Quitar comprados", { confirmClear = true }, Modifier.testTag("quitar-comprados"))
+                    }
+                }
+                items(bought, key = { it.id }) { item -> ShopRow(item, data, store, false, {}, onDelete) }
+            }
+        }
+    }
+    if (confirmClear) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmClear = false }, containerColor = AllThisColors.Surface,
+        text = { Text("¿Quitar de la lista los ${bought.size} productos comprados? Seguirán en el historial para sugerirlos.", color = AllThisColors.Ink) },
+        confirmButton = { androidx.compose.material3.TextButton({ store.clearBought(); confirmClear = false }) { Text("Quitar", color = AllThisColors.Danger) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmClear = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+}
+
+@Composable
+private fun ShopRow(item: ShoppingItem, data: AppData, store: Store, moving: Boolean, onMove: () -> Unit, onDelete: (String) -> Unit) {
+    val fav = data.shopFavs.any { Norm.text(it) == Norm.text(item.title) }
+    var confirm by remember(item.id) { mutableStateOf(false) }
+    AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp), onClick = onMove) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            RoundCheck(item.done, item.title) { store.toggleShop(item.id) }
+            Column(Modifier.weight(1f)) {
+                Text(item.title, color = if (item.done) AllThisColors.InkMuted else AllThisColors.Ink, textDecoration = if (item.done) TextDecoration.LineThrough else null)
+                if (item.quantity.isNotBlank()) Text(item.quantity, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            }
+            IconButton({ store.toggleShopFav(item.title) }) {
+                Icon(if (fav) AllThisIcons.StarFilled else AllThisIcons.Star, if (fav) "Quitar de favoritos: ${item.title}" else "Favorito: ${item.title}",
+                    tint = if (fav) ThemeState.current.accent else AllThisColors.InkMuted, modifier = Modifier.size(20.dp))
+            }
+            IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar ${item.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
+        }
+        if (moving) ChoiceChips(Shop.aisles, item.aisle.ifBlank { Shop.aisle(item.title, data.shopHistory) }, { it }, { store.setShopAisle(item.id, it); onMove() })
+    }
+    if (confirm) ConfirmDelete("¿Borrar «${item.title}» de la lista?", { onDelete(item.id); confirm = false }, { confirm = false })
+}
+
+/** Tarjetas encima de algunas listas de registros (despensa, recetas, menú, suministros). */
+@Composable
+fun RecHeader(kind: String, data: AppData, store: Store) {
+    when (kind) {
+        "pantry", "recipe" -> CookCard(data, store)
+        "meal" -> MenuCard(data, store)
+        "supply" -> SupplyCard(data)
+        else -> {}
+    }
+}
+
+@Composable
+private fun CookCard(data: AppData, store: Store) {
+    val matches = Cook.matches(data.records)
+    if (matches.isEmpty()) return
+    var msg by remember { mutableStateOf<String?>(null) }
+    AllThisCard(Modifier.fillMaxWidth().testTag("que-cocinar")) {
+        Text("¿Qué puedo cocinar?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        Text("Con lo que tienes en la despensa (lo gastado no cuenta).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        matches.take(6).forEach { m ->
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Text(m.recipe.title, color = AllThisColors.Ink)
+                    Text(if (m.missing.isEmpty()) "Tienes todo" else "Falta: ${m.missing.joinToString(", ")}", style = MaterialTheme.typography.bodySmall,
+                        color = if (m.missing.isEmpty()) AllThisColors.SageDeep else AllThisColors.InkSoft)
+                }
+                if (m.missing.isNotEmpty()) SubtleButton("A la compra", { val n = store.addShopMany(m.missing); msg = "Añadidos $n a la lista de la compra." })
+            }
+        }
+        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("cocinar-mensaje")) }
+    }
+}
+
+@Composable
+private fun MenuCard(data: AppData, store: Store) {
+    val today = Format.today()
+    val missing = Cook.missingForMenu(data, today)
+    var msg by remember { mutableStateOf<String?>(null) }
+    AllThisCard(Modifier.fillMaxWidth().testTag("menu-compra")) {
+        Text("Compra para el menú de esta semana", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        Text(if (missing.isEmpty()) "No falta nada (o los platos no tienen receta con el mismo nombre)." else "Falta: ${missing.joinToString(", ")}",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        if (missing.isNotEmpty()) PrimaryButton("Copiar ${missing.size} a la lista de la compra", { val n = store.addShopMany(missing); msg = "Añadidos $n a la lista de la compra." },
+            Modifier.fillMaxWidth().testTag("menu-copiar"))
+        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep) }
+    }
+}
+
+@Composable
+private fun SupplyCard(data: AppData) {
+    val f = Supplies.forecast(data.records)
+    if (f.isEmpty()) return
+    AllThisCard(Modifier.fillMaxWidth().testTag("prevision")) {
+        Text("Previsión", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        f.forEach { x ->
+            val unit = if (x.type == "Luz") "kWh" else "m³"
+            Text("${x.type}: ${fmt1(x.perDay)} $unit al día · ${fmt1(x.monthlyUnits)} $unit al mes" + (x.monthlyCents?.let { " · unos ${Format.money(it)} al mes" } ?: ""),
+                style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
+        }
+        Text("Media desde la primera lectura (o desde el último cambio de contador). Con precio por unidad y cuota fija se estima el coste.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+    }
+}
+
+private fun fmt1(d: Double): String { val x = kotlin.math.round(d * 10).toLong(); return "${x / 10},${x % 10}" }

@@ -1,0 +1,508 @@
+package com.allthis.ios.data
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.plus
+import kotlinx.serialization.Serializable
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToLong
+
+/** Regla de categoría: los movimientos de un comercio ([key], normalizado) van a [category]. */
+@Serializable
+data class MerchantRule(val key: String, val category: String)
+
+/** Aviso de presupuesto ya dado: [key] = «categoría|AAAA-MM|nivel». [at]: cuándo avisar (milisegundos). */
+@Serializable
+data class BudgetAlert(val key: String, val category: String, val level: Int, val at: Long)
+
+/** Grupo de gastos compartidos (piso, viaje, cena…). */
+@Serializable
+data class SplitGroup(val id: String, val name: String, val people: List<String>, val expenses: List<SplitExpense> = emptyList(), val createdAt: Long = 0)
+
+/** Gasto de un grupo: [payer] pagó [cents] y se reparte a partes iguales entre [among] (vacío = todos). */
+@Serializable
+data class SplitExpense(val id: String, val date: String, val title: String, val cents: Long, val payer: String, val among: List<String> = emptyList())
+
+/** Texto para comparar: minúsculas, sin tildes y solo letras y números separados por un espacio. */
+internal object Norm {
+    private val from = "áàäâãéèëêíìïîóòöôõúùüûñçÁÀÄÂÃÉÈËÊÍÌÏÎÓÒÖÔÕÚÙÜÛÑÇ"
+    private val to = "aaaaaeeeeiiiiooooouuuuncaaaaaeeeeiiiiooooouuuunc"
+    fun text(s: String): String {
+        val sb = StringBuilder(s.length)
+        for (c in s) {
+            val i = from.indexOf(c)
+            val ch = if (i >= 0) to[i] else c.lowercaseChar()
+            sb.append(if (ch.isLetterOrDigit()) ch else ' ')
+        }
+        return sb.toString().split(' ').filter { it.isNotEmpty() }.joinToString(" ")
+    }
+    fun words(s: String): List<String> = text(s).split(' ').filter { it.isNotEmpty() }
+}
+
+// ---------------------------------------------------------------- Estadísticas y presupuestos
+
+/** Cálculos de Finanzas (todo en céntimos). */
+object FinStats {
+    fun inPeriod(ms: List<Movement>, year: Int, month: Int?): List<Movement> {
+        val prefix = if (month == null) "$year-" else "$year-${month.toString().padStart(2, '0')}"
+        return ms.filter { it.date.startsWith(prefix) }
+    }
+
+    /** Importe por categoría, de mayor a menor. */
+    fun byCategory(ms: List<Movement>, income: Boolean): List<Pair<String, Long>> =
+        ms.filter { it.income == income }.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.cents } }.sortedByDescending { it.second }
+
+    /** Gastos e ingresos de cada mes del año (12 valores). */
+    fun monthly(ms: List<Movement>, year: Int): List<Pair<Long, Long>> = (1..12).map { m ->
+        val l = inPeriod(ms, year, m)
+        l.filter { !it.income }.sumOf { it.cents } to l.filter { it.income }.sumOf { it.cents }
+    }
+
+    /** Porcentaje entero (redondeado) de [part] sobre [whole]. */
+    fun percent(part: Long, whole: Long): Int = if (whole <= 0) 0 else ((part * 100 + whole / 2) / whole).toInt()
+}
+
+data class BudgetState(val category: String, val limitCents: Long, val spentCents: Long) {
+    val percent: Int get() = FinStats.percent(spentCents, limitCents)
+    /** Mayor umbral alcanzado (50, 80 o 100), o 0. */
+    val level: Int get() = Budgets.levels.filter { percent >= it }.maxOrNull() ?: 0
+    val leftCents: Long get() = limitCents - spentCents
+}
+
+object Budgets {
+    val levels = listOf(50, 80, 100)
+
+    /** Presupuestos (registros «budget») frente a lo gastado en el mes. */
+    fun states(records: List<Rec>, ms: List<Movement>, year: Int, month: Int): List<BudgetState> {
+        val spent = FinStats.inPeriod(ms, year, month).filter { !it.income }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.cents } }
+        return records.filter { it.kind == "budget" && (it.amountCents ?: 0) > 0 }
+            .map { BudgetState(it.title, it.amountCents!!, spent[it.title] ?: 0) }
+            .sortedByDescending { it.percent }
+    }
+
+    /** Avisos nuevos que hay que dar (cada umbral una sola vez por categoría y mes). */
+    fun newAlerts(d: AppData, year: Int, month: Int, now: Long): List<BudgetAlert> {
+        val ym = "$year-${month.toString().padStart(2, '0')}"
+        val given = d.budgetAlerts.map { it.key }.toSet()
+        return states(d.records, d.movements, year, month).mapNotNull { s ->
+            val lvl = s.level
+            if (lvl == 0) return@mapNotNull null
+            val key = "${s.category}|$ym|$lvl"
+            // Si ya se avisó de un nivel mayor este mes, no se avisa del menor.
+            if (key in given || levels.filter { it > lvl }.any { "${s.category}|$ym|$it" in given }) null
+            else BudgetAlert(key, s.category, lvl, now + 3_000)
+        }
+    }
+
+    fun text(a: BudgetAlert): String = when {
+        a.level >= 100 -> "Has superado el presupuesto de ${a.category}"
+        else -> "Llevas el ${a.level} % del presupuesto de ${a.category}"
+    }
+}
+
+// ---------------------------------------------------------------- Suscripciones
+
+object Subs {
+    /** Meses de cada periodo (0 = semanal). */
+    fun months(status: String): Int = when (status) { "Año" -> 12; "Trimestre" -> 3; "Semana" -> 0; else -> 1 }
+
+    /** Cobro número [n] contando desde [start] (sin arrastrar el día recortado de los meses cortos). */
+    fun nth(start: LocalDate, status: String, n: Int): LocalDate {
+        val m = months(status)
+        return if (m == 0) start.plus(7 * n, DateTimeUnit.DAY) else start.plus(m * n, DateTimeUnit.MONTH)
+    }
+
+    /** Próximo cobro a partir de hoy (incluido), avanzando los periodos ya pasados. */
+    fun next(r: Rec, today: LocalDate): LocalDate? {
+        val start = Days.parse(r.date) ?: return null
+        var n = 0
+        var d = start
+        while (d < today && n < 5000) { n++; d = nth(start, r.status, n) }
+        return d
+    }
+
+    /** Precio vigente un día: el último cambio de precio en [Rec.entries] hasta ese día, o el precio actual. */
+    fun priceAt(r: Rec, day: String): Long {
+        val changes = r.entries.filter { it.note == PRICE && it.cents != null }.sortedBy { it.date }
+        if (changes.isEmpty()) return r.amountCents ?: 0
+        return (changes.lastOrNull { it.date <= day } ?: changes.first()).cents!!
+    }
+
+    /** Cambia el precio desde [since]: deja apuntado el anterior para el historial. */
+    fun changePrice(r: Rec, newCents: Long, since: String): Rec {
+        val base = if (r.entries.none { it.note == PRICE } && r.amountCents != null) listOf(RecEntry("", r.amountCents, note = PRICE)) else emptyList()
+        return r.copy(amountCents = newCents, entries = r.entries + base + RecEntry(since, newCents, note = PRICE))
+    }
+
+    fun monthly(r: Rec): Long {
+        val c = r.amountCents ?: 0
+        return when (months(r.status)) { 0 -> (c * 52 + 6) / 12; 12 -> (c + 6) / 12; 3 -> (c + 1) / 3; else -> c }
+    }
+
+    /** Cobros ya apuntados en Finanzas. */
+    fun charges(r: Rec): List<RecEntry> = r.entries.filter { it.note == CHARGE }.sortedByDescending { it.date }
+
+    const val PRICE = "Precio"
+    const val CHARGE = "Cobro"
+}
+
+// ---------------------------------------------------------------- Préstamos e hipotecas
+
+data class LoanRow(val n: Int, val date: LocalDate, val payment: Long, val interest: Long, val principal: Long, val balance: Long, val extra: Long = 0)
+
+data class LoanTable(val rows: List<LoanRow>, val payment: Long) {
+    val totalInterest: Long get() = rows.sumOf { it.interest }
+    val totalPaid: Long get() = rows.sumOf { it.payment + it.extra }
+    fun next(today: LocalDate): LoanRow? = rows.firstOrNull { it.date >= today }
+    /** Capital pendiente después de la última cuota pasada. */
+    fun pending(today: LocalDate, principal: Long): Long = rows.lastOrNull { it.date < today }?.balance ?: principal
+}
+
+/**
+ * Cuadro de amortización francés (cuota constante). Interés mensual = saldo × TIN / 12 en céntimos con redondeo
+ * bancario; la última cuota salda lo que quede. Es una estimación: el banco puede redondear distinto.
+ */
+object LoanCalc {
+    /** TIN en partes por millón: «3,25» → 32 500. */
+    fun ppm(percent: Double): Long = (percent * 10_000).roundToLong()
+
+    /** Redondeo bancario (mitad al par) de a/b, con a ≥ 0 y b > 0. */
+    internal fun divRound(a: Long, b: Long): Long {
+        val q = a / b; val r = a % b
+        return when { r * 2 > b -> q + 1; r * 2 < b -> q; else -> if (q % 2 == 0L) q else q + 1 }
+    }
+
+    fun interest(balance: Long, ratePpm: Long): Long = divRound(balance * ratePpm, 12_000_000)
+
+    fun payment(principal: Long, ratePpm: Long, months: Int): Long {
+        if (months <= 0 || principal <= 0) return principal.coerceAtLeast(0)
+        if (ratePpm == 0L) return (principal + months - 1) / months
+        val i = ratePpm / 12_000_000.0
+        return (principal * i / (1 - (1 + i).pow(-months))).roundToLong()
+    }
+
+    /** [extras]: amortizaciones anticipadas (fecha, céntimos); reducen plazo manteniendo la cuota. */
+    fun table(principal: Long, ratePpm: Long, months: Int, first: LocalDate, extras: List<Pair<LocalDate, Long>> = emptyList()): LoanTable {
+        val pay = payment(principal, ratePpm, months)
+        val ex = extras.sortedBy { it.first }.toMutableList()
+        val rows = mutableListOf<LoanRow>()
+        var balance = principal
+        var n = 0
+        while (balance > 0 && n < months && n < 1200) {
+            val date = first.plus(n, DateTimeUnit.MONTH)
+            var extra = 0L
+            while (ex.isNotEmpty() && ex.first().first <= date) { val e = ex.removeAt(0); val a = e.second.coerceIn(0, balance); balance -= a; extra += a }
+            if (balance <= 0) { if (extra > 0) rows += LoanRow(n + 1, date, 0, 0, 0, 0, extra); break }
+            val interest = interest(balance, ratePpm)
+            var princ = (pay - interest).coerceAtLeast(0)
+            if (n == months - 1 || princ > balance) princ = balance
+            balance -= princ
+            n++
+            rows += LoanRow(n, date, interest + princ, interest, princ, balance, extra)
+        }
+        return LoanTable(rows, pay)
+    }
+
+    fun of(r: Rec): LoanTable? {
+        val p = r.amountCents ?: return null
+        val months = r.target?.toInt()?.takeIf { it > 0 } ?: return null
+        val first = Days.parse(r.date) ?: return null
+        val extras = r.entries.filter { it.cents != null }.mapNotNull { e -> Days.parse(e.date)?.let { it to e.cents!! } }
+        return table(p, ppm(r.number ?: 0.0), months, first, extras)
+    }
+}
+
+// ---------------------------------------------------------------- Dinero prestado
+
+object Debts {
+    fun paid(r: Rec): Long = r.entries.sumOf { it.cents ?: 0 }
+    fun left(r: Rec): Long = ((r.amountCents ?: 0) - paid(r)).coerceAtLeast(0)
+}
+
+// ---------------------------------------------------------------- Gastos compartidos
+
+data class Transfer(val from: String, val to: String, val cents: Long)
+
+object Split {
+    /** Reparte [cents] entre [n] personas sin perder céntimos (los sobrantes van a las primeras). */
+    fun shares(cents: Long, n: Int): List<Long> {
+        if (n <= 0) return emptyList()
+        val base = cents / n; val rest = (cents % n).toInt()
+        return List(n) { if (it < rest) base + 1 else base }
+    }
+
+    /** Saldo de cada persona: lo que pagó menos lo que le toca (positivo = le deben). */
+    fun balances(g: SplitGroup): Map<String, Long> {
+        val out = linkedMapOf<String, Long>()
+        g.people.forEach { out[it] = 0 }
+        for (e in g.expenses) {
+            val among = e.among.ifEmpty { g.people }.filter { it.isNotBlank() }
+            if (among.isEmpty()) continue
+            out[e.payer] = (out[e.payer] ?: 0) + e.cents
+            among.zip(shares(e.cents, among.size)).forEach { (p, s) -> out[p] = (out[p] ?: 0) - s }
+        }
+        return out
+    }
+
+    /**
+     * Quién paga a quién con pocos pagos: primero las parejas que se saldan con un solo pago,
+     * luego el que más debe paga al que más tiene que recibir. Como mucho personas − 1 pagos.
+     */
+    fun settle(balances: Map<String, Long>): List<Transfer> {
+        val debt = balances.filter { it.value < 0 }.map { it.key to -it.value }.toMutableList()
+        val cred = balances.filter { it.value > 0 }.map { it.key to it.value }.toMutableList()
+        val out = mutableListOf<Transfer>()
+        // Parejas exactas.
+        for (d in debt.toList()) {
+            val c = cred.firstOrNull { it.second == d.second } ?: continue
+            out += Transfer(d.first, c.first, d.second)
+            debt.remove(d); cred.remove(c)
+        }
+        while (debt.isNotEmpty() && cred.isNotEmpty()) {
+            debt.sortByDescending { it.second }; cred.sortByDescending { it.second }
+            val (dn, da) = debt[0]; val (cn, ca) = cred[0]
+            val m = minOf(da, ca)
+            out += Transfer(dn, cn, m)
+            if (da == m) debt.removeAt(0) else debt[0] = dn to da - m
+            if (ca == m) cred.removeAt(0) else cred[0] = cn to ca - m
+        }
+        return out
+    }
+}
+
+// ---------------------------------------------------------------- Extractos del banco (CSV)
+
+data class CsvTx(val date: String, val concept: String, val cents: Long, val line: Int) {
+    val income: Boolean get() = cents > 0
+}
+
+data class CsvResult(val rows: List<CsvTx>, val skipped: Int, val error: String? = null)
+
+/** Fila de la vista previa: categoría propuesta y si ya existe. */
+data class CsvPreview(val tx: CsvTx, val source: String, val category: String, val status: Status) {
+    enum class Status { NEW, MAYBE_DUPLICATE, ALREADY }
+}
+
+object BankCsv {
+    private val dateWords = listOf("fecha operacion", "f operacion", "fecha", "date", "f valor", "fecha valor")
+    private val conceptWords = listOf("concepto", "descripcion", "detalle", "movimiento", "comercio", "beneficiario", "description", "concept", "texto")
+    private val amountWords = listOf("importe", "cantidad", "amount", "valor")
+    private val debitWords = listOf("cargo", "debe", "gasto", "salida", "debito", "cargos", "debit", "withdrawal")
+    private val creditWords = listOf("abono", "haber", "ingreso", "entrada", "credito", "abonos", "credit", "deposit")
+
+    /** Divide una línea respetando las comillas («"a;b"» es un solo campo, «""» es una comilla). */
+    fun split(line: String, sep: Char): List<String> {
+        val out = mutableListOf<String>()
+        val cur = StringBuilder()
+        var quoted = false
+        var i = 0
+        while (i < line.length) {
+            val c = line[i]
+            when {
+                c == '"' && quoted && line.getOrNull(i + 1) == '"' -> { cur.append('"'); i++ }
+                c == '"' -> quoted = !quoted
+                c == sep && !quoted -> { out += cur.toString().trim(); cur.clear() }
+                else -> cur.append(c)
+            }
+            i++
+        }
+        out += cur.toString().trim()
+        return out
+    }
+
+    /** «-1.234,56», «1,234.56», «12,5 €», «(3,00)», «−7» → céntimos con signo; null si no es un importe. */
+    fun amount(raw: String): Long? {
+        var t = raw.trim().replace(" ", "").replace(" ", "").replace("€", "").replace("EUR", "", ignoreCase = true).replace('−', '-')
+        if (t.isEmpty()) return null
+        var neg = false
+        if (t.startsWith("(") && t.endsWith(")")) { neg = true; t = t.substring(1, t.length - 1) }
+        if (t.startsWith("-")) { neg = !neg; t = t.substring(1) } else if (t.startsWith("+")) t = t.substring(1)
+        if (t.endsWith("-")) { neg = !neg; t = t.dropLast(1) }
+        if (t.isEmpty() || !t.all { it.isDigit() || it == '.' || it == ',' } || !t.first().isDigit() && t.first() != ',' && t.first() != '.') return null
+        val lastComma = t.lastIndexOf(','); val lastDot = t.lastIndexOf('.')
+        val decSep: Char? = when {
+            lastComma >= 0 && lastDot >= 0 -> if (lastComma > lastDot) ',' else '.'
+            lastComma >= 0 -> if (t.count { it == ',' } == 1 && t.length - lastComma - 1 in 1..2) ',' else null
+            lastDot >= 0 -> if (t.count { it == '.' } == 1 && t.length - lastDot - 1 in 1..2) '.' else null
+            else -> null
+        }
+        val (intPart, decPart) = if (decSep != null) t.substring(0, t.lastIndexOf(decSep)) to t.substring(t.lastIndexOf(decSep) + 1) else t to ""
+        val digits = intPart.replace(".", "").replace(",", "")
+        if (digits.length > 12 || !decPart.all { it.isDigit() } || decPart.length > 2) return null
+        val cents = (digits.ifEmpty { "0" }.toLong()) * 100 + decPart.padEnd(2, '0').ifEmpty { "00" }.toLong()
+        return if (neg) -cents else cents
+    }
+
+    /** «31/12/2026», «1-2-26», «31.12.2026», «2026-12-31», con o sin hora → AAAA-MM-DD. */
+    fun date(raw: String): String? {
+        val t = raw.trim().substringBefore(' ').substringBefore('T')
+        val p = t.split('/', '-', '.').map { it.trim() }
+        if (p.size != 3 || p.any { it.isEmpty() || !it.all(Char::isDigit) }) return null
+        val (y, m, d) = if (p[0].length == 4) Triple(p[0].toInt(), p[1].toInt(), p[2].toInt())
+        else Triple(p[2].toInt().let { if (p[2].length <= 2) 2000 + it else it }, p[1].toInt(), p[0].toInt())
+        return runCatching { LocalDate(y, m, d).toString() }.getOrNull()
+    }
+
+    private fun detectSep(lines: List<String>): Char {
+        val cands = listOf(';', '\t', ',', '|')
+        return cands.maxByOrNull { c ->
+            val counts = lines.take(30).map { l -> split(l, c).size }.filter { it >= 3 }
+            // Más líneas con el mismo número de columnas (≥3) gana; a igualdad, el orden de la lista (punto y coma primero).
+            if (counts.isEmpty()) -1 else counts.groupingBy { it }.eachCount().maxOf { it.value } * 10 - cands.indexOf(c)
+        } ?: ';'
+    }
+
+    private fun find(header: List<String>, words: List<String>, exclude: Set<Int> = emptySet()): Int? {
+        for (w in words) {
+            val i = header.indexOfFirst { h -> h == w || h.startsWith("$w ") || h.endsWith(" $w") || h.contains(" $w ") }
+            if (i >= 0 && i !in exclude) return i
+        }
+        return null
+    }
+
+    fun parse(text: String): CsvResult {
+        val lines = text.removePrefix("﻿").lines().map { it.trimEnd('\r') }.filter { it.isNotBlank() }
+        if (lines.isEmpty()) return CsvResult(emptyList(), 0, "El archivo está vacío.")
+        val sep = detectSep(lines)
+        val table = lines.map { split(it, sep) }
+        // Cabecera: la primera fila (de las 20 primeras) que nombra una fecha y un importe.
+        val headerIdx = table.take(20).indexOfFirst { row ->
+            val h = row.map(Norm::text)
+            find(h, dateWords) != null && (find(h, amountWords) != null || find(h, debitWords) != null || find(h, creditWords) != null)
+        }
+        var dateCol: Int?; var conceptCol: Int?; var amountCol: Int?; var debitCol: Int? = null; var creditCol: Int? = null
+        val dataRows: List<IndexedValue<List<String>>>
+        if (headerIdx >= 0) {
+            val h = table[headerIdx].map(Norm::text)
+            dateCol = find(h, dateWords)
+            amountCol = find(h, amountWords, setOfNotNull(dateCol))
+            if (amountCol == null) { debitCol = find(h, debitWords); creditCol = find(h, creditWords) }
+            conceptCol = find(h, conceptWords, setOfNotNull(dateCol, amountCol, debitCol, creditCol))
+            dataRows = table.withIndex().drop(headerIdx + 1)
+        } else {
+            // Sin cabecera: se deduce por el contenido.
+            val sample = table.take(40)
+            val width = sample.maxOf { it.size }
+            fun share(col: Int, ok: (String) -> Boolean) = sample.count { r -> r.getOrNull(col)?.let(ok) == true }
+            dateCol = (0 until width).maxByOrNull { share(it) { s -> date(s) != null } }?.takeIf { c -> share(c) { date(it) != null } * 2 >= sample.size }
+            amountCol = (0 until width).firstOrNull { it != dateCol && share(it) { s -> amount(s) != null && date(s) == null } * 2 >= sample.size }
+            conceptCol = (0 until width).filter { it != dateCol && it != amountCol }.maxByOrNull { c -> sample.sumOf { r -> r.getOrNull(c)?.count(Char::isLetter) ?: 0 } }
+            dataRows = table.withIndex().toList()
+        }
+        if (dateCol == null || (amountCol == null && debitCol == null && creditCol == null))
+            return CsvResult(emptyList(), lines.size, "No se encuentran las columnas de fecha e importe. Exporta el extracto en CSV desde la web de tu banco.")
+        val out = mutableListOf<CsvTx>()
+        var skipped = 0
+        for ((i, row) in dataRows) {
+            val d = row.getOrNull(dateCol)?.let(::date)
+            val cents = when {
+                amountCol != null -> row.getOrNull(amountCol)?.let(::amount)
+                else -> {
+                    val deb = debitCol?.let { row.getOrNull(it) }?.let(::amount)?.let { -abs(it) }
+                    val cre = creditCol?.let { row.getOrNull(it) }?.let(::amount)?.let { abs(it) }
+                    listOfNotNull(deb, cre).firstOrNull { it != 0L } ?: deb ?: cre
+                }
+            }
+            if (d == null || cents == null || cents == 0L) { skipped++; continue }
+            val concept = conceptCol?.let { row.getOrNull(it) }.orEmpty().replace(Regex("\\s+"), " ").trim()
+            out += CsvTx(d, concept, cents, i + 1)
+        }
+        return CsvResult(out, skipped, if (out.isEmpty()) "No hay movimientos que se puedan leer en el archivo." else null)
+    }
+
+    /** Huella estable de cada fila: misma fila en otra importación = misma huella (las repetidas el mismo día se numeran). */
+    fun sources(rows: List<CsvTx>): List<String> {
+        val seen = mutableMapOf<String, Int>()
+        return rows.map { r ->
+            val base = "${r.date}|${r.cents}|${Norm.text(r.concept).take(40)}"
+            val n = (seen[base] ?: 0) + 1
+            seen[base] = n
+            "csv:$base|$n"
+        }
+    }
+
+    fun preview(rows: List<CsvTx>, d: AppData): List<CsvPreview> {
+        val have = d.movements.map { it.source }.filter { it.isNotEmpty() }.toSet()
+        val manual = d.movements.filter { it.source.isEmpty() }.map { Triple(it.date, it.cents, it.income) }.toSet()
+        return rows.zip(sources(rows)).map { (r, src) ->
+            val status = when {
+                src in have -> CsvPreview.Status.ALREADY
+                Triple(r.date, abs(r.cents), r.income) in manual -> CsvPreview.Status.MAYBE_DUPLICATE
+                else -> CsvPreview.Status.NEW
+            }
+            CsvPreview(r, src, Classify.category(r.concept, r.income, d.merchantRules), status)
+        }
+    }
+
+    fun toMovement(p: CsvPreview, category: String, id: String, now: Long): Movement =
+        Movement(id, abs(p.tx.cents), p.tx.income, category, Merchant.display(p.tx.concept), p.tx.date, now, source = p.source, merchant = p.tx.concept)
+}
+
+object Merchant {
+    private val noise = setOf("sl", "sa", "slu", "sau", "compra", "pago", "tarjeta", "tarj", "en", "de", "del", "la", "el", "y", "com", "www", "es",
+        "eur", "visa", "mastercard", "transaccion", "contactless", "recibo", "adeudo", "transferencia", "bizum", "tpv", "pos", "op", "ref")
+
+    /** «COMPRA TARJ. MERCADONA S.A. 2345 BILBAO» → «mercadona bilbao». */
+    fun key(raw: String): String = Norm.words(raw).filter { it !in noise && !it.any(Char::isDigit) && it.length > 1 }.take(2).joinToString(" ")
+
+    /** Nombre legible: sin mayúsculas gritonas ni números de terminal. */
+    fun display(raw: String): String {
+        val cleaned = raw.replace(Regex("\\b\\d{4,}\\b"), "").replace(Regex("\\s{2,}"), " ").trim().trim('*', '-', '.', ',')
+        if (cleaned.isEmpty()) return raw.trim()
+        val letters = cleaned.count { it.isLetter() }.coerceAtLeast(1)
+        return if (cleaned.count { it.isUpperCase() } * 10 > letters * 7) cleaned.lowercase().split(' ').joinToString(" ") { it.replaceFirstChar(Char::uppercaseChar) } else cleaned
+    }
+}
+
+/** Categoría por reglas: primero las de la persona, luego un diccionario de comercios habituales. Nada de IA ni Internet. */
+object Classify {
+    private val dict: List<Pair<String, List<String>>> = listOf(
+        "Comida" to listOf("mercadona", "carrefour", "eroski", "lidl", "aldi", "dia", "alcampo", "hipercor", "bm", "consum", "caprabo", "ahorramas", "condis", "froiz", "gadis",
+            "spar", "supercor", "masymas", "supermercado", "coviran", "restaurante", "bar", "cafeteria", "cafe", "panaderia", "pasteleria", "pizzeria", "burger", "mcdonalds",
+            "telepizza", "kfc", "glovo", "just eat", "uber eats", "deliveroo", "fruteria", "carniceria", "pescaderia", "starbucks", "granier", "taberna", "sushi"),
+        "Transporte" to listOf("repsol", "cepsa", "moeve", "galp", "bp", "shell", "petronor", "ballenoil", "plenoil", "petroprix", "gasolinera", "carburantes", "renfe", "metro",
+            "bilbobus", "bizkaibus", "euskotren", "emt", "alsa", "uber", "cabify", "taxi", "iryo", "ouigo", "vueling", "iberia", "ryanair", "parking", "aparcamiento", "peaje",
+            "autopista", "itv", "taller", "zunder", "ionity", "recarga"),
+        "Casa" to listOf("ikea", "leroy merlin", "bricomart", "bauhaus", "ferreteria", "conforama", "iberdrola", "endesa", "naturgy", "totalenergies", "holaluz", "repsol luz",
+            "aguas", "agua", "comunidad", "alquiler", "movistar", "vodafone", "orange", "digi", "jazztel", "masmovil", "pepephone", "seguro hogar"),
+        "Ocio" to listOf("cine", "cines", "yelmo", "kinepolis", "teatro", "entradas", "ticketmaster", "steam", "playstation", "nintendo", "xbox", "museo", "gimnasio", "gym",
+            "basic fit", "fnac", "libreria"),
+        "Salud" to listOf("farmacia", "parafarmacia", "clinica", "dentista", "dental", "optica", "fisioterapia", "hospital", "medico", "laboratorio", "veterinario", "sanitas", "adeslas", "dkv"),
+        "Ropa" to listOf("zara", "bershka", "pull bear", "stradivarius", "mango", "primark", "hm", "decathlon", "kiabi", "massimo dutti", "oysho", "lefties", "springfield",
+            "cortefiel", "shein", "zalando", "calzados", "zapateria"),
+        "Suscripciones" to listOf("netflix", "spotify", "hbo", "max", "disney", "prime video", "amazon prime", "youtube premium", "icloud", "apple com bill", "google one",
+            "dazn", "filmin", "movistar plus", "audible", "chatgpt", "openai"),
+        "Préstamos" to listOf("hipoteca", "prestamo", "cuota prestamo", "amortizacion"),
+    )
+    private val compiled = dict.map { (c, kws) -> c to kws.map { Norm.words(it) } }
+
+    fun category(concept: String, income: Boolean, rules: List<MerchantRule>): String {
+        val key = Merchant.key(concept)
+        val norm = " ${Norm.text(concept)} "
+        rules.sortedByDescending { it.key.length }.firstOrNull { it.key.isNotBlank() && (it.key == key || norm.contains(" ${it.key} ")) }?.let { return it.category }
+        if (income) {
+            return when {
+                listOf("nomina", "salario", "sueldo").any { norm.contains(" $it ") } -> "Nómina"
+                listOf("bizum", "regalo").any { norm.contains(" $it ") } -> "Regalos"
+                else -> "Otros"
+            }
+        }
+        val words = Norm.words(concept)
+        var best: Pair<String, Int>? = null
+        for ((cat, kws) in compiled) for (kw in kws) {
+            if (contains(words, kw)) { val score = kw.sumOf { it.length }; if (best == null || score > best.second) best = cat to score }
+        }
+        return best?.first ?: "Otros"
+    }
+
+    private fun contains(words: List<String>, seq: List<String>): Boolean {
+        if (seq.isEmpty() || seq.size > words.size) return false
+        for (i in 0..words.size - seq.size) if (seq.indices.all { words[i + it] == seq[it] }) return true
+        return false
+    }
+}
+
+/** Utilidades de fechas para Finanzas. */
+internal fun daysBetween(a: LocalDate, b: LocalDate): Int = a.daysUntil(b)

@@ -1,0 +1,146 @@
+package com.allthis.ios.data
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.plus
+import kotlinx.serialization.Serializable
+
+/** Producto comprado antes: para sugerir al escribir y recordar su pasillo. */
+@Serializable
+data class ShopHist(val name: String, val aisle: String = "", val count: Int = 1, val last: Long = 0)
+
+/** Lista de la compra: pasillos, sugerencias e historial. */
+object Shop {
+    val aisles = listOf("Fruta y verdura", "Carne y pescado", "Lácteos y huevos", "Panadería", "Despensa", "Congelados", "Bebidas", "Limpieza", "Higiene", "Bebé y mascotas", "Otros")
+
+    private val words: Map<String, List<String>> = mapOf(
+        "Fruta y verdura" to listOf("manzana", "platano", "naranja", "limon", "pera", "uva", "fresa", "kiwi", "melon", "sandia", "tomate", "lechuga", "cebolla", "ajo",
+            "patata", "zanahoria", "pimiento", "calabacin", "berenjena", "pepino", "espinaca", "brocoli", "aguacate", "fruta", "verdura", "puerro", "champinon", "judia verde"),
+        "Carne y pescado" to listOf("pollo", "ternera", "cerdo", "carne", "filete", "hamburguesa", "salchicha", "jamon", "chorizo", "pavo", "pescado", "merluza", "salmon",
+            "atun fresco", "bacalao", "gamba", "langostino", "calamar", "mejillon", "lomo", "costilla", "picada"),
+        "Lácteos y huevos" to listOf("leche", "yogur", "queso", "mantequilla", "nata", "huevo", "huevos", "kefir", "requeson", "batido"),
+        "Panadería" to listOf("pan", "barra", "baguette", "croissant", "magdalena", "bolleria", "tostada", "pan de molde"),
+        "Despensa" to listOf("arroz", "pasta", "macarron", "espagueti", "harina", "azucar", "sal", "aceite", "vinagre", "lenteja", "garbanzo", "alubia", "atun", "tomate frito",
+            "cafe", "te", "cacao", "galleta", "cereal", "conserva", "especia", "caldo", "mermelada", "miel", "chocolate", "legumbre", "tortilla"),
+        "Congelados" to listOf("congelado", "helado", "pizza", "guisantes congelados", "croqueta", "varitas"),
+        "Bebidas" to listOf("agua", "zumo", "refresco", "cola", "cerveza", "vino", "gaseosa", "tonica", "bebida"),
+        "Limpieza" to listOf("detergente", "suavizante", "lejia", "friegasuelos", "lavavajillas", "bayeta", "estropajo", "papel cocina", "bolsa basura", "limpiador", "fregona", "jabon platos"),
+        "Higiene" to listOf("champu", "gel", "desodorante", "pasta de dientes", "dentifrico", "cepillo", "papel higienico", "compresa", "tampon", "maquinilla", "crema", "colonia", "jabon"),
+        "Bebé y mascotas" to listOf("panal", "toallita", "pienso", "comida gato", "comida perro", "arena gato", "potito"),
+    )
+
+    /** Pasillo probable: el del historial si ya se compró, si no por palabras. */
+    fun aisle(name: String, history: List<ShopHist> = emptyList()): String {
+        val n = Norm.text(name)
+        history.firstOrNull { Norm.text(it.name) == n && it.aisle.isNotBlank() }?.let { return it.aisle }
+        val w = " $n "
+        var best: Pair<String, Int>? = null
+        for ((a, kws) in words) for (k in kws) {
+            val kn = Norm.text(k)
+            if (w.contains(" $kn ") || w.contains(" ${kn}s ") || w.contains(" ${kn}es ")) if (best == null || kn.length > best.second) best = a to kn.length
+        }
+        return best?.first ?: "Otros"
+    }
+
+    /** Sugerencias al escribir: favoritos y lo más comprado que empiece (o contenga) lo escrito y no esté ya en la lista. */
+    fun suggest(text: String, d: AppData, limit: Int = 6): List<String> {
+        val q = Norm.text(text)
+        val pending = d.shopping.filter { !it.done }.map { Norm.text(it.title) }.toSet()
+        val pool = (d.shopFavs.map { it to Int.MAX_VALUE } + d.shopHistory.map { it.name to it.count })
+            .groupBy { Norm.text(it.first) }.map { (_, l) -> l.maxBy { it.second } }
+            .filter { Norm.text(it.first) !in pending }
+        val hits = if (q.isEmpty()) pool else pool.filter { Norm.text(it.first).startsWith(q) || Norm.text(it.first).contains(" $q") }
+        return hits.sortedByDescending { it.second }.map { it.first }.take(limit)
+    }
+
+    /** Anota en el historial un producto comprado. */
+    fun remember(h: List<ShopHist>, item: ShoppingItem, now: Long): List<ShopHist> {
+        val n = Norm.text(item.title)
+        val old = h.firstOrNull { Norm.text(it.name) == n }
+        val next = ShopHist(item.title.trim(), item.aisle.ifBlank { old?.aisle.orEmpty() }, (old?.count ?: 0) + 1, now)
+        return (listOf(next) + h.filter { Norm.text(it.name) != n }).take(300)
+    }
+}
+
+/** Recetas y despensa: qué se puede cocinar y qué falta. */
+object Cook {
+    private val units = setOf("g", "gr", "gramos", "kg", "ml", "l", "litro", "litros", "cl", "cucharada", "cucharadas", "cucharadita", "cucharaditas", "taza", "tazas",
+        "vaso", "vasos", "pizca", "puñado", "punado", "diente", "dientes", "lata", "latas", "paquete", "sobre", "unidad", "unidades", "uds", "ud", "chorro", "rama", "hoja", "hojas")
+    private val filler = setOf("de", "del", "la", "el", "los", "las", "un", "una", "unos", "unas", "al", "y", "o", "a", "gusto", "opcional", "fresco", "fresca", "picado", "picada", "grande", "pequeño", "pequeno", "mediano", "mediana")
+
+    /** «200 g de harina de trigo» → «harina trigo». */
+    fun key(line: String): String {
+        val w = Norm.words(line.substringBefore('(').substringBefore(','))
+            .filter { it !in units && it !in filler && !it.any(Char::isDigit) && it.length > 1 }
+        return w.take(3).joinToString(" ")
+    }
+
+    fun ingredients(recipe: Rec): List<String> = recipe.place.lines().map { it.trim().trimStart('-', '•', '*', ' ') }.filter { it.isNotBlank() }
+
+    private fun singular(w: String) = when { w.endsWith("es") && w.length > 4 -> w.dropLast(2); w.endsWith("s") && w.length > 3 -> w.dropLast(1); else -> w }
+
+    /** ¿Hay en casa algo que valga para este ingrediente? (coinciden las palabras principales, sin plurales). */
+    fun have(ingredient: String, pantry: List<String>): Boolean {
+        val k = key(ingredient).split(' ').filter { it.isNotEmpty() }.map(::singular)
+        if (k.isEmpty()) return true
+        return pantry.any { p ->
+            val pw = Norm.words(p).map(::singular)
+            pw.isNotEmpty() && (k.first() in pw || pw.first() in k)
+        }
+    }
+
+    data class Match(val recipe: Rec, val have: List<String>, val missing: List<String>) {
+        val total: Int get() = have.size + missing.size
+    }
+
+    /** Recetas ordenadas por lo que se puede cocinar ya (menos ingredientes que faltan primero). */
+    fun matches(records: List<Rec>): List<Match> {
+        val pantry = records.filter { it.kind == "pantry" && !it.done }.map { it.title }
+        return records.filter { it.kind == "recipe" }.map { r ->
+            val (h, m) = ingredients(r).partition { have(it, pantry) }
+            Match(r, h, m)
+        }.filter { it.total > 0 }.sortedWith(compareBy({ it.missing.size }, { -it.have.size }))
+    }
+
+    /** Ingredientes que faltan para los platos del menú entre [from] y 7 días después, sin repetir los que ya están en la lista. */
+    fun missingForMenu(d: AppData, from: LocalDate): List<String> {
+        val to = from.plus(6, DateTimeUnit.DAY).toString()
+        val meals = d.records.filter { it.kind == "meal" && it.date != null && it.date >= from.toString() && it.date <= to }
+        val byTitle = d.records.filter { it.kind == "recipe" }.associateBy { Norm.text(it.title) }
+        val pantry = d.records.filter { it.kind == "pantry" && !it.done }.map { it.title }
+        val inList = d.shopping.filter { !it.done }.map { key(it.title) }.toSet()
+        val out = linkedMapOf<String, String>()
+        for (m in meals) {
+            val recipe = byTitle[Norm.text(m.title)] ?: continue
+            for (i in ingredients(recipe)) {
+                val k = key(i)
+                if (k.isEmpty() || have(i, pantry) || k in inList) continue
+                out.getOrPut(k) { i }
+            }
+        }
+        return out.values.toList()
+    }
+}
+
+/** Suministros: consumo medio y previsión a partir de las lecturas del contador. */
+object Supplies {
+    data class Forecast(val type: String, val perDay: Double, val monthlyUnits: Double, val monthlyCents: Long?, val lastDate: String, val readings: Int)
+
+    fun forecast(records: List<Rec>): List<Forecast> =
+        records.filter { it.kind == "supply" }.groupBy { it.status.ifBlank { "Luz" } }.mapNotNull { (type, rs) ->
+            val s = rs.filter { it.number != null && it.date != null }.sortedBy { it.date }
+            if (s.size < 2) return@mapNotNull null
+            // Desde la primera lectura válida tras el último cambio de contador (lectura menor que la anterior).
+            val startIdx = (1 until s.size).lastOrNull { s[it].number!! < s[it - 1].number!! } ?: 0
+            val seg = s.drop(startIdx)
+            if (seg.size < 2) return@mapNotNull null
+            val days = Days.since(seg.first().date, Days.parse(seg.last().date)!!) ?: 0
+            if (days <= 0) return@mapNotNull null
+            val used = seg.last().number!! - seg.first().number!!
+            val perDay = used / days
+            val monthly = perDay * 30
+            val price = seg.last().target ?: seg.mapNotNull { it.target }.lastOrNull()
+            val fixed = seg.last().amountCents ?: seg.mapNotNull { it.amountCents }.lastOrNull() ?: 0
+            Forecast(type, perDay, monthly, price?.let { kotlin.math.round(monthly * it * 100).toLong() + fixed }, seg.last().date!!, seg.size)
+        }
+}
