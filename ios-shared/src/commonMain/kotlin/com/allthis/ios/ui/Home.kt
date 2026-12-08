@@ -22,6 +22,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,13 +42,19 @@ import com.allthis.core.common.modules.HomeTile
 import com.allthis.core.common.modules.HomeTiles
 import com.allthis.ios.data.HomeSections
 import org.jetbrains.compose.resources.decodeToImageBitmap
+import com.allthis.core.designsystem.capsule.HorizontalCapsule
 import com.allthis.core.designsystem.capsule.LiquidPill
 import com.allthis.core.designsystem.capsule.PillLook
 import com.allthis.core.designsystem.component.AllThisBrand
 import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.IconBadge
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.SubtleButton
 import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.icon.EventIcons
 import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.EventPalettes
 import com.allthis.core.designsystem.theme.HomeLayout
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
@@ -52,80 +62,116 @@ import com.allthis.feature.dashboard.themeDecor
 import com.allthis.ios.IosAvailability
 import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Countdowns
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.HomeLogic
 import com.allthis.ios.data.TaskItem
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 
-/** Inicio de iPhone con el estilo de cada tema de Android: adorno, saludo, cápsula de líquido, resumen y espacios. */
+/**
+ * Inicio de iPhone con el estilo de cada tema de Android: adorno, saludo con el resumen del día, campana «Necesita tu atención»,
+ * cápsula de líquido, próximos eventos, resumen del mes, hoy, notas, espacios y la barra inferior de cada tema.
+ *
+ * [data] llega ya sin las secciones protegidas y cerradas ([lockedNodes]); por eso nada protegido ni de la bóveda sale aquí.
+ */
 @Composable
-fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Unit) {
+fun HomeScreen(
+    data: AppData,
+    go: (Screen) -> Unit,
+    onToggleTask: (String) -> Unit,
+    lockedNodes: Set<String> = emptySet(),
+    onDemo: () -> Unit = {},
+    onUnlock: () -> Unit = {},
+) {
     val theme = ThemeState.current
-    val today = Format.today()
+    val now = Format.nowLocal()
+    val today = now.date
     val todayIso = today.toString()
-    val pending = data.tasks.filter { !it.done }.sortedWith(compareBy<TaskItem> { it.due ?: "9999" }.thenBy { it.createdAt })
+    val pending = data.tasks.filter { !it.done }
     val dueToday = pending.filter { it.due != null && it.due <= todayIso }
     val doneToday = data.tasks.count { it.done && it.doneAt != null && Format.dayOf(it.doneAt) == todayIso }
     val prefix = todayIso.take(7)
     val month = data.movements.filter { it.date.startsWith(prefix) }
     val balance = month.sumOf { if (it.income) it.cents else -it.cents }
+    val attention = remember(data.events, data.tasks, todayIso) { HomeLogic.attention(data.events, data.tasks, now) }
+    val empty = HomeLogic.isEmpty(data, lockedNodes)
+    var showAttention by remember { mutableStateOf(false) }
+    val sections = HomeSections.visible(data)
 
+    Column(Modifier.fillMaxSize()) {
     LazyColumn(
-        Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 32.dp),
+        Modifier.weight(1f).fillMaxWidth(),
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp),
     ) {
         item(key = "header") {
             Box(Modifier.themeDecor(theme.layout, AllThisColors.Sage, AllThisColors.AccentTop, 18.dp)) {
-                Header(data.avatarPath, onAdd = { go(Screen.NoteEdit(null)) }, onSettings = { go(Screen.Settings) }, onSearch = { SearchMemory.clear(); go(Screen.Search) })
+                Header(data.avatarPath, attention.isNotEmpty(), onBell = { showAttention = !showAttention },
+                    onAdd = { go(Screen.NoteEdit(null)) }, onSettings = { go(Screen.Settings) }, onSearch = { SearchMemory.clear(); go(Screen.Search) })
             }
         }
-        item(key = "greeting") { Greeting(data.userName) }
+        if (showAttention) item(key = "atencion") { AttentionCard(attention, go) { showAttention = false } }
+        item(key = "greeting") { Greeting(data.userName, HomeLogic.summary(data.tasks, data.events, now)) }
+        // Inicio vacío: bienvenida (en el sitio de la cápsula; si la cápsula está oculta, aquí arriba).
+        if (empty && HomeSections.HERO !in sections) item(key = "bienvenida") { WelcomeCard(go, onDemo) }
         val pinned = data.notes.sortedWith(compareByDescending<com.allthis.ios.data.Note> { it.pinned }.thenByDescending { it.updatedAt }).take(2)
         // Tarjetas en el orden y con las ocultas de Ajustes › Personalizar inicio.
-        for (section in HomeSections.visible(data)) when (section) {
-        HomeSections.HERO -> item(key = "hero") { TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
+        for (section in sections) when (section) {
+        HomeSections.HERO -> item(key = "hero") { if (empty) WelcomeCard(go, onDemo) else TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
         HomeSections.EVENTS -> item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                SectionTitle("Próximos eventos", "Ver todos") { go(Screen.Countdown) }
-                // Primero la destacada; si no hay, la más próxima (las que se repiten cuentan su siguiente fecha).
-                val now = Format.nowLocal()
-                val upcoming = data.events.filterNot { com.allthis.ios.data.Countdowns.isPast(it, now) }
-                val next = upcoming.filter { it.pinned }.minByOrNull { com.allthis.ios.data.Countdowns.next(it, now).toString() + (it.time ?: "") }
-                    ?: upcoming.minByOrNull { com.allthis.ios.data.Countdowns.next(it, now).toString() + (it.time ?: "") }
-                AllThisCard(Modifier.fillMaxWidth().testTag("inicio-evento"), onClick = { go(Screen.Countdown) }) {
-                    Text(next?.title ?: "Añadir cuenta atrás", color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium)
-                    if (next != null) Text("${com.allthis.ios.data.Countdowns.remainingText(next, now)} · ${com.allthis.ios.data.Countdowns.whenText(next, now)}", color = AllThisColors.InkSoft)
+                HomeSectionTitle("Próximos eventos", "Ver todos") { go(Screen.Countdown) }
+                // Las destacadas (hasta 2) o, si no hay, la más próxima (las que se repiten cuentan su siguiente fecha).
+                val featured = HomeLogic.featured(data.events, now)
+                Column(Modifier.testTag("inicio-evento"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    if (featured.isEmpty()) AllThisCard(Modifier.fillMaxWidth(), onClick = { go(Screen.CountdownEdit(null)) }) {
+                        Text("Sin acontecimientos próximos.", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodyLarge)
+                        SubtleButton("Crear cuenta atrás", { go(Screen.CountdownEdit(null)) }, Modifier.testTag("crear-cuenta-atras"), icon = AllThisIcons.Add)
+                    }
+                    featured.forEach { e -> EventCard(e, now) { go(Screen.Countdown) } }
                 }
             }
         }
         HomeSections.STATS -> item(key = "stats") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Stat(pending.size.toString(), "Tareas", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f).testTag("ir-tareas")) { go(Screen.Tasks) }
-                Stat(data.notes.size.toString(), "Notas", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Modifier.weight(1f).testTag("ir-notas")) { go(Screen.Notes) }
-                Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f).testTag("ir-finanzas")) { go(Screen.Finance) }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Stat(pending.size.toString(), "Tareas", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f).testTag("ir-tareas")) { go(Screen.Tasks) }
+                    Stat(data.notes.size.toString(), "Notas", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Modifier.weight(1f).testTag("ir-notas")) { go(Screen.Notes) }
+                    Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f).testTag("ir-finanzas")) { go(Screen.Finance) }
+                }
+                // «Tus finanzas» de Android: gasto neto del mes, cómo vas, el presupuesto más gastado y lo que está por revisar.
+                HomeLogic.finance(data, today, financeHidden = "finance.main" in lockedNodes)?.let { g -> FinanceGlanceCard(g) { go(Screen.Finance) } }
             }
         }
         HomeSections.TODAY -> item(key = "today") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("Hoy", "Ver todo") { go(Screen.Tasks) }
-                AllThisCard(Modifier.fillMaxWidth().animateContentSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
-                    val rows = pending.take(4)
+                HomeSectionTitle("Hoy", "Ver todo") { go(Screen.Tasks) }
+                AllThisCard(Modifier.fillMaxWidth().animateContentSize().testTag("inicio-hoy"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                    val agenda = HomeLogic.agenda(data.tasks, todayIso)
+                    val rows = agenda.rows.take(4)
                     if (rows.isEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable { go(Screen.TaskEdit(null)) }.padding(vertical = 8.dp)) {
                             Icon(AllThisIcons.Check, null, tint = AllThisColors.Sage, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(10.dp))
-                            Text("Nada pendiente. Añade una tarea cuando quieras.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                            Text("Nada pendiente para hoy. ¡Disfruta!", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
                         }
                     }
-                    rows.forEach { t -> TaskLine(t, todayIso) { onToggleTask(t.id) } }
+                    rows.forEach { t -> TaskLine(t, t.id in agenda.overdue, todayIso) { onToggleTask(t.id) } }
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+                        if (agenda.rows.size > rows.size) Text("y ${agenda.rows.size - rows.size} más", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+                        SubtleButton("Añadir", { go(Screen.TaskEdit(null)) }, Modifier.testTag("hoy-anadir"), icon = AllThisIcons.Add)
+                    }
                 }
             }
         }
         HomeSections.NOTES -> if (pinned.isNotEmpty()) item(key = "notes") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                SectionTitle("Notas", "Ver todas") { go(Screen.Notes) }
+                HomeSectionTitle("Notas", "Ver todas") { go(Screen.Notes) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pinned.forEach { n ->
                         AllThisCard(Modifier.weight(1f).height(108.dp), onClick = { go(Screen.NoteEdit(n.id)) }, contentPadding = PaddingValues(14.dp)) {
@@ -142,23 +188,32 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
         }
         HomeSections.SPACES -> item(key = "spaces") {
             // Áreas (sin las de módulos apagados) y apartados fijados con la chincheta; en modo sencillo, solo los básicos elegidos.
-            val tiles = homeTiles(data)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionTitle(if (data.simpleMode) "Lo básico" else "Mis espacios", null) {}
-                tiles.chunked(3).forEach { row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { t ->
-                            val direct = t.pinned || t.simple
-                            SpaceTile(t.id, t.node.name, if (direct) t.id in IosAvailability.ready else IosAvailability.areaHasReady(t.id), Modifier.weight(1f).testTag("acceso-${t.id}")) {
-                                go(if (direct) IosAvailability.ready[t.id] ?: Screen.Node(t.id) else Screen.Area(t.id))
-                            }
-                        }
-                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
-                    }
-                }
+                HomeSectionTitle(if (data.simpleMode) "Lo básico" else "Mis espacios", null) {}
+                SpacesGrid(homeTiles(data), go)
             }
         }
         }
+        // Como Android: si hay secciones protegidas y cerradas, se dice que hay contenido oculto (sin decir qué ni cuánto).
+        if (lockedNodes.isNotEmpty()) item(key = "protegido") {
+            AllThisCard(Modifier.fillMaxWidth().testTag("inicio-protegido"), onClick = onUnlock) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(AllThisIcons.Lock, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Contenido protegido oculto", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                        Text("Algunas secciones están protegidas. Toca para abrirlas con Face ID o el código.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Icon(AllThisIcons.LockOpen, null, tint = AllThisColors.SageDark)
+                }
+            }
+        }
+        item(key = "personalizar") {
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                SubtleButton("Personalizar inicio", { go(Screen.CustomizeHome) }, Modifier.testTag("inicio-personalizar"), icon = AllThisIcons.Tune)
+            }
+        }
+    }
+        BottomBar(theme.layout, go)
     }
 }
 
@@ -169,24 +224,48 @@ internal fun homeTiles(data: AppData): List<HomeTile> {
     else HomeTiles.build(off, data.pinnedNodes, data.tileOrder)
 }
 
+/** Rejilla de accesos (también la usa la pantalla «Módulos»). Los fijados y los del modo sencillo abren su pantalla directamente. */
 @Composable
-private fun Header(avatarPath: String, onAdd: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit) {
+internal fun SpacesGrid(tiles: List<HomeTile>, go: (Screen) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        tiles.chunked(3).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                row.forEach { t ->
+                    val direct = t.pinned || t.simple
+                    SpaceTile(t.id, HomeLogic.tileLabel(t), if (direct) t.id in IosAvailability.ready else IosAvailability.areaHasReady(t.id), t.pinned, Modifier.weight(1f).testTag("acceso-${t.id}")) {
+                        go(if (direct) IosAvailability.ready[t.id] ?: Screen.Node(t.id) else Screen.Area(t.id))
+                    }
+                }
+                repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(avatarPath: String, hasAttention: Boolean, onBell: () -> Unit, onAdd: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ThemeState.current.layout == HomeLayout.SAGE || ThemeState.current.layout == HomeLayout.CLASSIC) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(36.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage))), contentAlignment = Alignment.Center) {
-                    Icon(AllThisIcons.Check, null, tint = AllThisColors.OnAccent, modifier = Modifier.size(22.dp))
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage))), contentAlignment = Alignment.Center) {
+                    Icon(AllThisIcons.Check, null, tint = AllThisColors.OnAccent, modifier = Modifier.size(20.dp))
                 }
-                Spacer(Modifier.width(10.dp))
-                Text("AllThis", style = TextStyle(fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp), color = AllThisColors.Heading)
+                Spacer(Modifier.width(8.dp))
+                Text("AllThis", style = TextStyle(fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp), color = AllThisColors.Heading, maxLines = 1, overflow = TextOverflow.Clip)
             }
         } else {
             AllThisBrand(AllThisColors.Sage, AllThisColors.AccentTop.copy(alpha = 0.75f), AllThisColors.Heading, Modifier.weight(1f))
         }
         RoundButton(AllThisIcons.Search, "Buscar en todo", filled = false, onClick = onSearch)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
+        // Campana de Android: el punto dice que hay algo que mirar; al tocarla se abre «Necesita tu atención».
+        Box {
+            RoundButton(if (hasAttention) AllThisIcons.BellActive else AllThisIcons.Bell, if (hasAttention) "Avisos pendientes" else "Sin avisos pendientes", filled = false, onClick = onBell, tag = "campana")
+            if (hasAttention) Box(Modifier.align(Alignment.TopEnd).padding(top = 6.dp, end = 6.dp).size(9.dp).clip(CircleShape).background(AllThisColors.Sage).border(1.5.dp, AllThisColors.Background, CircleShape))
+        }
+        Spacer(Modifier.width(6.dp))
         RoundButton(AllThisIcons.Add, "Nueva nota", filled = true, onClick = onAdd)
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(6.dp))
         // Con foto de perfil, la foto abre Ajustes (como el avatar del Inicio de Android).
         val photo = rememberAvatar(avatarPath)
         if (photo != null) Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick = onSettings).semantics { contentDescription = "Ajustes" }) {
@@ -204,29 +283,67 @@ internal fun rememberAvatar(path: String): androidx.compose.ui.graphics.ImageBit
 }
 
 @Composable
-private fun RoundButton(icon: ImageVector, label: String, filled: Boolean, onClick: () -> Unit) {
+private fun RoundButton(icon: ImageVector, label: String, filled: Boolean, onClick: () -> Unit, tag: String? = null) {
     val bg = if (filled) Modifier.background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage)))
         else Modifier.background(AllThisColors.Surface).border(1.dp, AllThisColors.Outline, CircleShape)
-    Box(Modifier.size(44.dp).clip(CircleShape).then(bg).pressable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(44.dp).clip(CircleShape).then(bg).pressable(onClick = onClick).then(if (tag != null) Modifier.testTag(tag) else Modifier), contentAlignment = Alignment.Center) {
         Icon(icon, label, tint = if (filled) AllThisColors.OnAccent else AllThisColors.Ink, modifier = Modifier.size(24.dp))
     }
 }
 
 @Composable
-private fun Greeting(name: String) {
+private fun Greeting(name: String, summary: String) {
     val theme = ThemeState.current
-    val hello = when (Format.hourNow()) { in 6..12 -> "Buenos días"; in 13..20 -> "Buenas tardes"; else -> "Buenas noches" }
     Column(Modifier.padding(start = 2.dp)) {
         Text(
-            // El nombre de Ajustes › Tu perfil, como el «Hola, …» de Android.
-            if (name.isBlank()) hello else "$hello, ${name.trim()}",
+            // «Buenos días, Ana»: el nombre de pila de Ajustes › Tu perfil, como el «Hola, …» de Android.
+            HomeLogic.hello(name, Format.hourNow()),
             modifier = Modifier.testTag("saludo"),
             style = if (theme.layout == HomeLayout.SAGE) TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
                 else TextStyle(fontSize = 35.sp, lineHeight = 41.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
-            color = AllThisColors.Heading,
+            color = AllThisColors.Heading, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(theme.tagline ?: Format.longDate(Format.today()), style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp),
             color = if (AllThisColors.isDark) AllThisColors.InkSoft else AllThisColors.Ink.copy(alpha = 0.82f))
+        // Resumen del día en una frase (el saludo del Inicio de Android).
+        Text(summary, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(top = 2.dp).testTag("resumen-dia"))
+    }
+}
+
+/** «Necesita tu atención» (la campana de Android): lo que llega hoy o mañana y lo vencido. */
+@Composable
+private fun AttentionCard(items: List<HomeLogic.Attention>, go: (Screen) -> Unit, onClose: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("atencion")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Necesita tu atención", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            SubtleButton("Cerrar", onClose)
+        }
+        if (items.isEmpty()) Text("Todo en orden. No hay nada urgente.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+        items.forEach { a ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { onClose(); go(if (a.isTask) Screen.Tasks else Screen.Countdown) }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(if (a.isTask) AllThisIcons.Reminders else AllThisIcons.Countdown, if (a.isTask) AllThisColors.PinkContainer else AllThisColors.SageContainer,
+                    if (a.isTask) AllThisColors.Pink else AllThisColors.SageDark, size = 38.dp)
+                Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(a.title, style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(a.subtitle, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                }
+                Icon(AllThisIcons.ChevronRight, null, tint = AllThisColors.InkMuted)
+            }
+        }
+    }
+}
+
+/** Inicio vacío, como la bienvenida de Android: crear la primera cuenta atrás, ver ejemplos (marcados y eliminables) o traer la copia de Android. */
+@Composable
+private fun WelcomeCard(go: (Screen) -> Unit, onDemo: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("bienvenida")) {
+        Text("Bienvenido a AllThis", style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Heading)
+        Text("Menos en tu mente, más en tu vida. Empieza creando una cuenta atrás o una tarea.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp))
+        PrimaryButton("Crear mi primera cuenta atrás", { go(Screen.CountdownEdit(null)) }, Modifier.fillMaxWidth().testTag("bienvenida-crear"), icon = AllThisIcons.Add)
+        SubtleButton("Ver la app con datos de ejemplo (eliminables)", onDemo, Modifier.testTag("bienvenida-ejemplos"))
+        SubtleButton("¿Vienes de Android? Trae tu copia en Ajustes ›", { go(Screen.Settings) }, Modifier.testTag("bienvenida-android"))
     }
 }
 
@@ -263,6 +380,51 @@ private fun TodayPill(left: Int, done: Int, onClick: () -> Unit) {
     }
 }
 
+/** Cuenta atrás del Inicio (como la fila de «Próximos eventos» de Android): icono y color propios, lo que falta y su cápsula. */
+@Composable
+private fun EventCard(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.datetime.LocalDateTime, onClick: () -> Unit) {
+    val pal = EventPalettes.byKey(e.color)
+    val progress = Countdowns.progress(e, now)
+    AllThisCard(Modifier.fillMaxWidth(), onClick = onClick, contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(EventIcons.byKey(e.icon), pal.container, pal.accent, size = 42.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(e.title, color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                    if (e.pinned) Icon(AllThisIcons.Pin, "Destacada", tint = AllThisColors.InkMuted, modifier = Modifier.padding(start = 6.dp).size(14.dp))
+                }
+                Text("${Countdowns.remainingText(e, now)} · ${Countdowns.whenText(e, now)}", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
+        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalCapsule(progress, pal, Modifier.weight(1f).height(14.dp))
+            Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Ink, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/** «Tus finanzas» del Inicio de Android (FinanceGlanceCard). */
+@Composable
+private fun FinanceGlanceCard(g: HomeLogic.FinanceGlance, onOpen: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("inicio-finanzas"), onClick = onOpen) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            IconBadge(AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text("Gastado este mes", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted)
+                Text(Format.money(g.spentCents), style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+            }
+            if (g.toReview > 0) com.allthis.core.designsystem.component.Pill("${g.toReview} por revisar", container = AllThisColors.PeachContainer, content = AllThisColors.Peach)
+        }
+        g.sentence?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+        g.budget?.let { b ->
+            Text("Presupuesto · ${g.budgetName} · ${b.percent} %", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
+            // Verde hasta el 75 %, amarillo hasta el 100 % y melocotón al pasarse (pasteles, como Android).
+            val f = b.spentCents.toFloat() / b.limitCents
+            HorizontalCapsule(f.coerceAtMost(1f), when { f < 0.75f -> EventPalettes.Sage; f <= 1f -> EventPalettes.Yellow; else -> EventPalettes.Peach }, Modifier.fillMaxWidth().height(22.dp))
+        }
+    }
+}
+
 @Composable
 private fun Stat(value: String, label: String, icon: ImageVector, container: Color, tint: Color, modifier: Modifier, onClick: () -> Unit) {
     AllThisCard(modifier, onClick = onClick, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)) {
@@ -275,7 +437,7 @@ private fun Stat(value: String, label: String, icon: ImageVector, container: Col
 }
 
 @Composable
-private fun SectionTitle(text: String, action: String?, onAction: () -> Unit) {
+internal fun HomeSectionTitle(text: String, action: String?, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(text, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp), color = AllThisColors.Heading, modifier = Modifier.weight(1f))
         if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = AllThisColors.Sage, modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(onClick = onAction).padding(6.dp))
@@ -283,23 +445,25 @@ private fun SectionTitle(text: String, action: String?, onAction: () -> Unit) {
 }
 
 @Composable
-private fun TaskLine(t: TaskItem, todayIso: String, onToggle: () -> Unit) {
-    val late = t.due != null && t.due < todayIso
+private fun TaskLine(t: TaskItem, overdue: Boolean, todayIso: String, onToggle: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(24.dp).clip(CircleShape).border(2.dp, if (late) AllThisColors.Danger else AllThisColors.Sage, CircleShape).pressable(onClick = onToggle)
-                .semantics { contentDescription = "Marcar como hecha: ${t.title}" },
-        )
+            Modifier.size(24.dp).clip(CircleShape).background(if (t.done) AllThisColors.Sage else Color.Transparent)
+                .border(2.dp, if (overdue) AllThisColors.Danger else AllThisColors.Sage, CircleShape).pressable(onClick = onToggle)
+                .semantics { contentDescription = if (t.done) "Marcar como pendiente: ${t.title}" else "Marcar como hecha: ${t.title}" },
+            contentAlignment = Alignment.Center,
+        ) { if (t.done) Icon(AllThisIcons.Check, null, tint = AllThisColors.OnAccent, modifier = Modifier.size(16.dp)) }
         Spacer(Modifier.width(12.dp))
-        Text(t.title, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+        Text(t.title, style = MaterialTheme.typography.bodyLarge, color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
             textDecoration = if (t.done) TextDecoration.LineThrough else null)
-        if (t.due != null) Text(if (late) "Vencida" else if (t.due == todayIso) "Hoy" else Format.date(t.due), style = MaterialTheme.typography.labelMedium,
-            color = if (late) AllThisColors.Danger else AllThisColors.InkSoft)
+        HomeLogic.agendaTime(t, overdue, todayIso)?.let {
+            Text(it, style = MaterialTheme.typography.labelMedium, color = if (overdue) AllThisColors.Danger else AllThisColors.InkSoft)
+        }
     }
 }
 
 @Composable
-private fun SpaceTile(id: String, name: String, ready: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun SpaceTile(id: String, name: String, ready: Boolean, pinned: Boolean, modifier: Modifier, onClick: () -> Unit) {
     val st = nodeStyle(id)
     Column(
         modifier.height(104.dp).clip(RoundedCornerShape(22.dp)).background(st.container).pressable(onClick = onClick).padding(12.dp),
@@ -308,8 +472,85 @@ private fun SpaceTile(id: String, name: String, ready: Boolean, modifier: Modifi
         Row(verticalAlignment = Alignment.Top) {
             Icon(st.icon, null, tint = st.accent, modifier = Modifier.size(28.dp))
             Spacer(Modifier.weight(1f))
-            if (ready) Box(Modifier.size(8.dp).clip(CircleShape).background(AllThisColors.Sage))
+            if (pinned) Icon(AllThisIcons.Pin, "Fijado", tint = st.accent, modifier = Modifier.size(14.dp))
+            else if (ready) Box(Modifier.size(8.dp).clip(CircleShape).background(AllThisColors.Sage))
         }
         Text(name, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp), color = if (AllThisColors.isDark) Color.White else AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
+}
+
+/**
+ * Barra inferior de cada tema (como `ThemedBottomBar` y la barra del Clásico de Android) con el «+» de «¿Qué quieres añadir?» en
+ * el centro. En el iPhone solo está en el Inicio: cada pestaña abre su pantalla y se vuelve con «Volver» o deslizando.
+ */
+@Composable
+private fun BottomBar(layout: HomeLayout, go: (Screen) -> Unit) {
+    val tabs = HomeLogic.tabs(layout)
+    val filled = layout == HomeLayout.TERRACOTTA || layout == HomeLayout.EMERALD
+    val flat = layout == HomeLayout.SAGE || layout == HomeLayout.CLASSIC
+    val shape = RoundedCornerShape(30.dp)
+    val bar = if (flat) Modifier.fillMaxWidth().background(AllThisColors.Surface)
+        else Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth().clip(shape).then(
+            if (filled) Modifier.background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage, AllThisColors.SageDark)))
+            else Modifier.background(AllThisColors.Surface).border(1.dp, if (layout == HomeLayout.NEON) AllThisColors.Sage.copy(alpha = 0.35f) else AllThisColors.OutlineStrong, shape))
+    Column(Modifier.fillMaxWidth().testTag("barra-inferior")) {
+        if (flat) Box(Modifier.fillMaxWidth().height(1.dp).background(AllThisColors.Outline))
+        Row(bar.height(66.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            tabs.forEach { key ->
+                if (key == HomeLogic.TAB_ADD) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(50.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage)))
+                            .then(if (filled) Modifier.border(2.dp, AllThisColors.OnAccent.copy(alpha = 0.8f), CircleShape) else Modifier)
+                            .pressable { go(Screen.QuickAdd) }.testTag("barra-anadir").clearAndSetSemantics { contentDescription = "Añadir"; role = Role.Button },
+                        contentAlignment = Alignment.Center,
+                    ) { Icon(AllThisIcons.Add, null, tint = AllThisColors.OnAccent, modifier = Modifier.size(28.dp)) }
+                } else {
+                    val selected = key == HomeLogic.TAB_HOME
+                    val fg = when {
+                        filled -> if (selected) AllThisColors.OnAccent else AllThisColors.OnAccent.copy(alpha = 0.82f)
+                        selected -> AllThisColors.Sage
+                        else -> AllThisColors.InkSoft
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxSize().padding(vertical = 6.dp).clip(RoundedCornerShape(18.dp))
+                            .then(if (selected && !flat) Modifier.background(if (filled) Color.Black.copy(alpha = 0.14f) else AllThisColors.SageContainer) else Modifier)
+                            .pressable { tabScreen(key)?.let(go) }.testTag("pestana-$key")
+                            // Solo la etiqueta accesible (sin texto suelto): así no se confunde con las tarjetas que se llaman igual.
+                            .clearAndSetSemantics { contentDescription = HomeLogic.tabLabel(key); role = Role.Tab },
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(tabIcon(key, selected), null, tint = fg, modifier = Modifier.size(24.dp))
+                        Text(HomeLogic.tabLabel(key), style = TextStyle(fontSize = if (HomeLogic.tabLabel(key).length > 9) 10.sp else 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
+                            color = fg, maxLines = 1, softWrap = false)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun tabIcon(key: String, selected: Boolean): ImageVector = when (key) {
+    HomeLogic.TAB_HOME -> if (selected) AllThisIcons.HomeFilled else AllThisIcons.Home
+    HomeLogic.TAB_AGENDA, HomeLogic.TAB_CALENDAR -> AllThisIcons.Calendar
+    HomeLogic.TAB_MODULES -> AllThisIcons.Modules
+    HomeLogic.TAB_NOTES -> AllThisIcons.Edit
+    HomeLogic.TAB_TASKS -> AllThisIcons.Tasks
+    HomeLogic.TAB_STATS -> AllThisIcons.Stats
+    HomeLogic.TAB_MIND -> AllThisIcons.Mind
+    HomeLogic.TAB_MORE -> AllThisIcons.MoreHoriz
+    HomeLogic.TAB_COUNTDOWNS -> AllThisIcons.Countdown
+    else -> AllThisIcons.Profile
+}
+
+/** Pantalla de cada pestaña (null = Inicio, donde ya se está). */
+internal fun tabScreen(key: String): Screen? = when (key) {
+    HomeLogic.TAB_AGENDA, HomeLogic.TAB_CALENDAR -> Screen.Calendar
+    HomeLogic.TAB_MODULES -> Screen.AllAreas
+    HomeLogic.TAB_NOTES -> Screen.Notes
+    HomeLogic.TAB_TASKS -> Screen.Tasks
+    HomeLogic.TAB_STATS -> Screen.HomeStats
+    HomeLogic.TAB_MIND -> Screen.Area(com.allthis.core.common.modules.NodeIds.AREA_MIND)
+    HomeLogic.TAB_COUNTDOWNS -> Screen.Countdown
+    HomeLogic.TAB_PROFILE, HomeLogic.TAB_MORE -> Screen.Settings
+    else -> null
 }

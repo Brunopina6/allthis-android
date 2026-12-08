@@ -1,0 +1,230 @@
+package com.allthis.ios.data
+
+import com.allthis.core.common.modules.HomeTile
+import com.allthis.core.common.modules.NodeTree
+import com.allthis.core.designsystem.theme.HomeLayout
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.daysUntil
+import kotlinx.datetime.plus
+
+/**
+ * Lógica del Inicio portada de Android (`feature-dashboard`: `DashboardScreen`, `ThemedHome`, `HomeParts`, `HubScreens` y la
+ * barra de `app/navigation`), sin Compose para poder probarla. Solo lee los datos que recibe: el Inicio le pasa los datos ya sin
+ * las secciones protegidas y cerradas ([NodeLock.mask]), así que nada protegido llega aquí. Nunca usa registros de salud.
+ */
+object HomeLogic {
+    /** Saludo según la hora, con los tramos de Android (6–12 días, 13–20 tardes, el resto noches). */
+    fun greeting(hour: Int): String = when (hour) { in 6..12 -> "Buenos días"; in 13..20 -> "Buenas tardes"; else -> "Buenas noches" }
+
+    /** Saludo con el nombre de pila (Android usa la primera palabra del nombre de Ajustes › Tu perfil). */
+    fun hello(name: String, hour: Int): String {
+        val first = name.trim().substringBefore(' ')
+        return if (first.isBlank()) greeting(hour) else "${greeting(hour)}, $first"
+    }
+
+    /** Tareas sin hacer para hoy o ya vencidas (como `GreetingCard` y `SageStats` de Android). */
+    fun pendingToday(tasks: List<TaskItem>, todayIso: String): Int = tasks.count { !it.done && it.due != null && it.due <= todayIso }
+
+    private fun eventKey(e: CountdownEvent, now: LocalDateTime) = Countdowns.next(e, now).toString() + (e.time ?: "")
+
+    /** Cuentas atrás que aún no han pasado, de la más próxima a la más lejana (las que se repiten cuentan su siguiente fecha). */
+    fun upcoming(events: List<CountdownEvent>, now: LocalDateTime): List<CountdownEvent> =
+        events.filterNot { Countdowns.isPast(it, now) }.sortedBy { eventKey(it, now) }
+
+    /**
+     * Cuentas atrás de la tarjeta «Próximos eventos»: las destacadas (como mucho 2, igual que las cuentas destacadas de Android)
+     * o, si no hay ninguna, la más próxima.
+     */
+    fun featured(events: List<CountdownEvent>, now: LocalDateTime): List<CountdownEvent> {
+        val up = upcoming(events, now)
+        return up.filter { it.pinned }.take(2).ifEmpty { up.take(1) }
+    }
+
+    /** Días de calendario hasta la ocurrencia actual (negativo si ya pasó); null si la fecha no se entiende. */
+    fun daysTo(e: CountdownEvent, now: LocalDateTime): Int? = Countdowns.next(e, now)?.let { now.date.daysUntil(it) }
+
+    /** Resumen del día en una frase, como el saludo de Android: «2 cosas pendientes hoy · «Viaje» en 5 días». */
+    fun summary(tasks: List<TaskItem>, events: List<CountdownEvent>, now: LocalDateTime): String {
+        val pending = pendingToday(tasks, now.date.toString())
+        val parts = mutableListOf(when (pending) { 0 -> "Nada pendiente para hoy"; 1 -> "1 cosa pendiente hoy"; else -> "$pending cosas pendientes hoy" })
+        upcoming(events, now).firstOrNull()?.let { e ->
+            val d = daysTo(e, now) ?: return@let
+            parts += "«${e.title}» " + when (d) { 0 -> "es hoy"; 1 -> "es mañana"; else -> "en $d días" }
+        }
+        return parts.joinToString(" · ")
+    }
+
+    /** Filas de la tarjeta «Hoy» y cuáles están vencidas. */
+    data class Agenda(val rows: List<TaskItem>, val overdue: Set<String>)
+
+    /**
+     * «Hoy» de Android (`agendaRows`): lo vencido y sin hacer más lo de hoy (también lo ya hecho, tachado), primero lo pendiente.
+     * En el iPhone, además, las tareas sin fecha sin hacer (o hechas hoy): las que se apuntan rápido desde el Inicio no llevan fecha.
+     * Las que tienen fecha futura no salen: están en Tareas › Próximas.
+     */
+    fun agenda(tasks: List<TaskItem>, todayIso: String, dayOf: (Long) -> String = Format::dayOf): Agenda {
+        val overdue = tasks.filter { !it.done && it.due != null && it.due < todayIso }
+        val todays = tasks.filter { it.due == todayIso }
+        val undated = tasks.filter { it.due == null && (!it.done || it.doneAt?.let(dayOf) == todayIso) }
+        val rows = (overdue + todays + undated).distinctBy { it.id }
+            .sortedWith(compareBy<TaskItem>({ it.done }, { it.due ?: "9999" }, { it.time ?: "99" }, { it.createdAt }))
+        return Agenda(rows, overdue.map { it.id }.toSet())
+    }
+
+    /** Lo que se ve a la derecha de cada fila de «Hoy»: «Vencida», la hora, «Hoy» o nada (sin fecha). */
+    fun agendaTime(t: TaskItem, overdue: Boolean, todayIso: String): String? = when {
+        overdue -> "Vencida"
+        t.time != null && t.due == todayIso -> t.time
+        t.due == todayIso -> "Hoy"
+        else -> null
+    }
+
+    /** Elemento de «Necesita tu atención» (campana del Inicio de Android). */
+    data class Attention(val title: String, val subtitle: String, val eventId: String? = null, val isTask: Boolean = false)
+
+    /**
+     * «Necesita tu atención» de Android: cuentas atrás que llegan hoy o mañana, las que acaban de llegar y las tareas vencidas.
+     * En el iPhone una cuenta atrás que ya pasó queda en «Completados», así que «Ha llegado el momento» solo sale el mismo día.
+     */
+    fun attention(events: List<CountdownEvent>, tasks: List<TaskItem>, now: LocalDateTime): List<Attention> {
+        val out = mutableListOf<Attention>()
+        val today = now.date.toString()
+        events.filter { Countdowns.isPast(it, now) && daysTo(it, now) == 0 }.forEach { out += Attention(it.title, "Ha llegado el momento", eventId = it.id) }
+        upcoming(events, now).filter { (daysTo(it, now) ?: 99) in 0..1 }.forEach { e ->
+            out += Attention(e.title, if (daysTo(e, now) == 0) "Hoy" else "Mañana", eventId = e.id)
+        }
+        tasks.filter { !it.done && it.due != null && it.due < today }.sortedBy { it.due }.forEach { out += Attention(it.title, "Tarea vencida", isTask = true) }
+        return out
+    }
+
+    /** Resumen de finanzas del mes (`FinanceGlance` de Android). */
+    data class FinanceGlance(val spentCents: Long, val sentence: String?, val budget: BudgetState?, val toReview: Int) {
+        /** Nombre del presupuesto más gastado («Gasto total» si es el de todo el gasto). */
+        val budgetName: String? get() = budget?.let { if (it.category == Budgets.ALL) "Gasto total" else it.category }
+    }
+
+    /**
+     * Gasto neto del mes (sin transferencias, anulados ni duplicados, con devoluciones restadas), la primera frase de
+     * «Cómo vas», el presupuesto más gastado y lo que está por revisar. Null si no hay movimientos ni presupuestos (como Android)
+     * o si Finanzas está apagado o protegido.
+     */
+    fun finance(d: AppData, today: LocalDate, financeHidden: Boolean = false): FinanceGlance? {
+        if (financeHidden || com.allthis.core.common.modules.ModuleIds.FINANCES in d.disabledModules) return null
+        val budgets = d.records.filter { it.kind == "budget" && (it.amountCents ?: 0) > 0 }
+        if (d.movements.isEmpty() && budgets.isEmpty()) return null
+        val spent = FinMath.totals(d.movements, LocalDate(today.year, today.month, 1), today).netExpenses
+        val worst = Budgets.states(d.records, d.movements, today.year, today.month.ordinal + 1).maxByOrNull { it.percent }
+        val review = d.movements.count { it.status == MoveKind.REVIEW } + d.heldMovements.count { it.status == MoveKind.DUPLICATE }
+        return FinanceGlance(spent, FinMath.summary(d.movements, today).firstOrNull(), worst, review)
+    }
+
+    /** ¿No hay nada que enseñar? (el Inicio vacío de Android ofrece crear la primera cuenta atrás o ver ejemplos). */
+    fun isEmpty(d: AppData, lockedNodes: Set<String>): Boolean =
+        lockedNodes.isEmpty() && d.tasks.isEmpty() && d.events.isEmpty() && d.notes.isEmpty() && d.movements.isEmpty()
+
+    /** Nombre corto del acceso, como `tileLabel` de Android (para que quepa en la baldosa). */
+    fun tileLabel(t: HomeTile): String = when (t.id) {
+        "area.ai" -> "IA"
+        "area.automations" -> "Automatizar"
+        "area.tools" -> "Herramientas"
+        "agenda.reminders" -> "Recordatorios"
+        "shopping.list" -> "Compra"
+        "tools.qr" -> "Lector QR"
+        "tools.qrgen" -> "Crear QR"
+        "tools.calc" -> "Calculadora"
+        "tools.timers" -> "Temporizador"
+        "agenda.lasttime" -> "Última vez"
+        "agenda.errands" -> "Gestiones"
+        "agenda.daily" -> "Resumen"
+        else -> t.node.name
+    }
+
+    // ── Barra inferior (app/navigation de Android) ──
+
+    const val TAB_HOME = "home"
+    const val TAB_CALENDAR = "calendar"
+    const val TAB_AGENDA = "agenda"
+    const val TAB_MODULES = "modules"
+    const val TAB_NOTES = "notes"
+    const val TAB_TASKS = "tasks"
+    const val TAB_STATS = "stats"
+    const val TAB_PROFILE = "profile"
+    const val TAB_MIND = "mind"
+    const val TAB_MORE = "more"
+    const val TAB_COUNTDOWNS = "countdowns"
+    /** Hueco del botón «+» central. */
+    const val TAB_ADD = "add"
+
+    fun tabLabel(key: String): String = when (key) {
+        TAB_HOME -> "Inicio"; TAB_CALENDAR -> "Calendario"; TAB_AGENDA -> "Agenda"; TAB_MODULES -> "Módulos"; TAB_NOTES -> "Notas"
+        TAB_TASKS -> "Tareas"; TAB_STATS -> "Estadísticas"; TAB_PROFILE -> "Perfil"; TAB_MIND -> "Mi mente"; TAB_MORE -> "Más"
+        TAB_COUNTDOWNS -> "Cuentas"; else -> "Añadir"
+    }
+
+    /**
+     * Pestañas de cada tema, como `tabsFor` (temas nuevos) y la barra del Clásico de Android. En el iPhone el «+» va siempre en el
+     * centro (en Android, los temas sin «+» en la barra lo llevan en la cabecera; aquí el «+» de la cabecera crea una nota).
+     */
+    fun tabs(layout: HomeLayout): List<String> {
+        val list = when (layout) {
+            HomeLayout.SAGE -> listOf(TAB_HOME, TAB_AGENDA, TAB_MIND, TAB_MORE)
+            HomeLayout.TERRACOTTA -> listOf(TAB_HOME, TAB_AGENDA, TAB_MODULES, TAB_NOTES, TAB_PROFILE)
+            HomeLayout.EMERALD -> listOf(TAB_HOME, TAB_AGENDA, TAB_MODULES, TAB_STATS, TAB_PROFILE)
+            HomeLayout.AMETHYST, HomeLayout.BLUE, HomeLayout.NEON -> listOf(TAB_HOME, TAB_AGENDA, TAB_MODULES, TAB_TASKS, TAB_PROFILE)
+            HomeLayout.CLASSIC -> listOf(TAB_HOME, TAB_CALENDAR, TAB_COUNTDOWNS, TAB_PROFILE)
+        }
+        val mid = list.size / 2
+        return list.take(mid) + TAB_ADD + list.drop(mid)
+    }
+
+    // ── «¿Qué quieres añadir?» (QuickAddSheet de Android) ──
+
+    /** Opción del «+»: [key] dice a qué pantalla lleva; [node] es su apartado (si su módulo está apagado, no sale). */
+    data class AddOption(val key: String, val label: String, val sub: String, val node: String)
+
+    val addOptions: List<AddOption> = listOf(
+        AddOption("countdown", "Cuenta atrás", "Un acontecimiento con cápsula", "agenda.countdown"),
+        AddOption("task", "Tarea o recordatorio", "Con hora y aviso opcional", "agenda.reminders"),
+        AddOption("note", "Nota", "Ideas, listas o cualquier cosa", "mind.notes"),
+        AddOption("inbox", "Vaciar mi mente", "Escribe o dicta todo lo pendiente", "mind.inbox"),
+        AddOption("money", "Gasto o ingreso", "Anótalo en tus finanzas", "finance.main"),
+        AddOption("shopping", "A la lista de la compra", "Lo que te falta en casa", "shopping.list"),
+        AddOption("refuel", "Repostaje o recarga", "En tu garaje y en Finanzas", "garage.vehicles"),
+        AddOption("scan", "Escanear documento", "Contratos, tickets, facturas… a PDF", "files.scanner"),
+        AddOption("qr", "Leer código QR", "Ver su contenido antes de abrir nada", "tools.qr"),
+        AddOption("timer", "Temporizador", "Cocina, lavadora, pomodoro…", "tools.timers"),
+    )
+
+    /** Opciones que se ofrecen: las de Android, sin las de módulos apagados en Ajustes › Módulos (no se borra nada). */
+    fun addOptionsFor(disabledModules: List<String>): List<AddOption> =
+        addOptions.filter { o -> NodeTree.byId(o.node)?.moduleId?.let { it !in disabledModules } ?: true }
+
+    // ── «Estadísticas» (StatsScreen de Android) ──
+
+    /** Semana de lunes a domingo con hechas y total de tareas por día (por su fecha). */
+    data class Week(val days: List<LocalDate>, val done: List<Int>, val total: List<Int>, val overdue: Int) {
+        val doneSum: Int get() = done.sum()
+        val totalSum: Int get() = total.sum()
+    }
+
+    fun week(tasks: List<TaskItem>, today: LocalDate): Week {
+        val monday = today.plus(-today.dayOfWeek.ordinal, DateTimeUnit.DAY)
+        val days = (0..6).map { monday.plus(it, DateTimeUnit.DAY) }
+        val byDay = days.map { d -> tasks.filter { it.due == d.toString() } }
+        val iso = today.toString()
+        return Week(days, byDay.map { l -> l.count { it.done } }, byDay.map { it.size }, tasks.count { !it.done && it.due != null && it.due < iso })
+    }
+
+    /** Cuentas atrás activas, las que llegan en 30 días y la próxima. */
+    data class CountdownStats(val active: Int, val soon: Int, val next: CountdownEvent?, val nextDays: Int?)
+
+    fun countdownStats(events: List<CountdownEvent>, now: LocalDateTime): CountdownStats {
+        val up = upcoming(events, now)
+        val next = up.firstOrNull()
+        return CountdownStats(up.size, up.count { (daysTo(it, now) ?: 99) in 0..30 }, next, next?.let { daysTo(it, now) })
+    }
+
+    fun inDays(d: Int): String = when (d) { 0 -> "hoy"; 1 -> "mañana"; else -> "en $d días" }
+}

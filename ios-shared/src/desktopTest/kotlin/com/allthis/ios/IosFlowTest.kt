@@ -54,6 +54,8 @@ class IosFlowTest {
         rule.waitForIdle()
         assertEquals(1, store.data.value.notes.size)
         assertEquals("Pan y leche", store.data.value.notes.single().body)
+        // El Inicio es más largo (barra, resumen del día…): se desplaza hasta la nota sin cambiar lo que se comprueba.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Lista de la compra"))
         rule.onNodeWithText("Lista de la compra").assertExists()
         // Sigue ahí al volver a abrir la app.
         assertEquals("Lista de la compra", Store().data.value.notes.single().title)
@@ -67,6 +69,7 @@ class IosFlowTest {
         rule.waitForIdle()
         assertEquals("Idea", store.data.value.notes.single().title)
         // Editar y volver: se guarda el cambio sin duplicar la nota.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Idea"))
         rule.onNodeWithText("Idea").performClick()
         rule.onNodeWithTag("nota-texto").performTextInput("con detalles")
         rule.onNodeWithContentDescription("Volver").performClick()
