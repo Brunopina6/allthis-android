@@ -15,7 +15,14 @@ object NotificationActions {
     const val done = "allthis.done"
 
     /** Botones de la categoría de tareas, en orden: identificador y texto. */
-    val taskButtons: List<Pair<String, String>> = listOf(snooze10 to "Posponer 10 min", snooze60 to "Posponer 1 h", done to "Hecho")
+    val taskButtons: List<Pair<String, String>> get() = taskButtons(10)
+
+    /**
+     * Botones con el «Posponer» corto elegido en Ajustes ([AppData.snoozeMinutes]). El identificador sigue siendo [snooze10]
+     * (iOS ya lo tiene registrado); lo que cambia es el texto y lo que dura.
+     */
+    fun taskButtons(shortMinutes: Int): List<Pair<String, String>> =
+        listOf(snooze10 to "Posponer ${Prefs.minutesText(shortMinutes)}", snooze60 to "Posponer 1 h", done to "Hecho")
 
     private val nagSuffix = Regex("""\.n\d+$""")
 
@@ -34,7 +41,7 @@ object NotificationActions {
         return when (action) {
             snooze10, snooze60 -> {
                 val s = if (action == snooze10) Snooze.MIN10 else Snooze.HOUR
-                d.copy(tasks = d.tasks.map { if (it.id == id) Tasks.snooze(it, s, now, d.reminderHour) else it })
+                d.copy(tasks = d.tasks.map { if (it.id == id) Tasks.snooze(it, s, now, d.reminderHour, d.snoozeMinutes) else it })
             }
             done -> {
                 val repl = Tasks.toggle(t, now.date, nowMs)

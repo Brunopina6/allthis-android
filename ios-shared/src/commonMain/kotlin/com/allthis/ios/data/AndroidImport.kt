@@ -27,6 +27,9 @@ import kotlinx.serialization.json.longOrNull
  */
 object AndroidImport {
     class Result(val data: AppData, val files: List<Pair<String, ByteArray>>, val counts: Map<String, Int>, val appVersion: String) {
+        /** Ajustes de la app de Android (`prefs.json`), si la copia los trae; se aplican con [AndroidPrefs.apply]. */
+        var prefs: JsonObject? = null
+
         /** «12 notas, 30 tareas…» para mostrar antes de añadir nada. */
         val summary: String get() = counts.filterValues { it > 0 }.entries.joinToString(", ") { "${it.value} ${it.key}" }.ifBlank { "nada" }
     }
@@ -53,7 +56,9 @@ object AndroidImport {
         if (format > 2) throw AndroidImportException("La copia es de una versión más nueva de AllThis para Android.")
         val tables = parseTables(Zip.read(zip, dataEntry).decodeToString())
         val fileBytes: (String) -> ByteArray? = { rel -> entries.firstOrNull { it.name == "files/$rel" }?.let { Zip.read(zip, it) } }
-        return Converter(tables, fileBytes, newPath).run(manifest?.get("appVersion")?.jsonPrimitive?.contentOrNull.orEmpty())
+        return Converter(tables, fileBytes, newPath).run(manifest?.get("appVersion")?.jsonPrimitive?.contentOrNull.orEmpty()).also { r ->
+            r.prefs = entries.firstOrNull { it.name == "prefs.json" }?.let { e -> runCatching { AndroidPrefs.parse(Zip.read(zip, e).decodeToString()) }.getOrNull() }
+        }
     }
 
     /** Fila de una tabla de Android: acceso por nombre de columna. */

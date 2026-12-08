@@ -91,6 +91,7 @@ import com.allthis.ios.ui.RecordsScreen
 import com.allthis.ios.ui.RecordEditScreen
 import com.allthis.ios.data.checkBudgets
 import com.allthis.ios.data.updateMovement
+import com.allthis.ios.data.setPinnedNode
 
 /** Pantallas de la app de iPhone. */
 sealed interface Screen {
@@ -102,6 +103,12 @@ sealed interface Screen {
     data object Tasks : Screen
     data object Finance : Screen
     data object Settings : Screen
+    /** Ajustes › Personalizar inicio (modo sencillo, tarjetas y accesos). */
+    data object CustomizeHome : Screen
+    /** Ajustes › Módulos (apagar lo que no se usa, sin borrar nada). */
+    data object Modules : Screen
+    /** Ajustes › Diagnóstico (avisos programados y recuentos, sin datos personales). */
+    data object Diagnostics : Screen
     data object Countdown : Screen
     data object Shopping : Screen
     data object Calendar : Screen
@@ -234,7 +241,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
 fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val data by store.data.collectAsState()
     val problem by store.problem.collectAsState()
-    ThemeState.current = AppThemes.byKey(data.themeKey)
+    ThemeState.current = com.allthis.core.designsystem.theme.ThemeTints.apply(AppThemes.byKey(data.themeKey), data.themeTints)
     val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
     val focus = LocalFocusManager.current
     val go: (Screen) -> Unit = { focus.clearFocus(); stack.add(it) }
@@ -244,7 +251,23 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
     // Bloqueo con Face ID: al abrir y cada vez que la app vuelve del segundo plano.
     var locked by remember { mutableStateOf(store.data.value.lockOn && Biometrics.kind() != null) }
-    androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { com.allthis.ios.data.Vault.lock(); com.allthis.ios.data.NodeLock.lockAll(); if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
+    // «Volver a bloquear tras» (Ajustes): con 0 se bloquea al salir; si no, al volver tras ese tiempo fuera.
+    // La bóveda y las secciones protegidas se cierran siempre al salir.
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        var leftAt = 0L
+        val stopBg = Biometrics.onBackground {
+            leftAt = Store.now()
+            com.allthis.ios.data.Vault.lock(); com.allthis.ios.data.NodeLock.lockAll()
+            if (com.allthis.ios.data.Prefs.lockOnLeave(store.data.value) && Biometrics.kind() != null) locked = true
+        }
+        val stopFg = Biometrics.onForeground {
+            if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
+            leftAt = 0L
+        }
+        onDispose { stopBg(); stopFg() }
+    }
+    // «Ocultar en el selector de apps» (Ajustes › Seguridad).
+    LaunchedEffect(data.hideInSwitcher) { runCatching { com.allthis.ios.data.PrivacyCover.set(data.hideInSwitcher) } }
     // Bloqueo por nodo: lo protegido y aún sin desbloquear pide Face ID al abrirse y no sale en el Inicio, el buscador, el asistente ni el resumen.
     val unlockedNodes by com.allthis.ios.data.NodeLock.unlocked.collectAsState()
     val lockedNodes = remember(data.lockedNodes, unlockedNodes) { com.allthis.ios.data.NodeLock.locked(data, unlockedNodes, Biometrics.kind() != null) }
@@ -253,7 +276,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
     LaunchedEffect(data.lockedNodes, data.tasks,data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
         data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen,
-        data.dailyMinute, data.eveningOn, data.eveningHour, data.eveningMinute, data.summaryOff, data.movements) {
+        data.dailyMinute, data.eveningOn, data.eveningHour, data.eveningMinute, data.summaryOff, data.movements, data.snoozeMinutes) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
@@ -269,7 +292,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1, onBack = gestureBack)
 
-    AllThisTheme {
+    // Apariencia y movimiento (Ajustes): las cápsulas, tarjetas y botones del sistema de diseño los leen.
+    val visual = com.allthis.core.designsystem.theme.VisualPrefs(data.animationsOn, data.bubblesOn, data.hapticsOn, data.showSeconds)
+    AllThisTheme(visualPrefs = visual) {
         val theme = ThemeState.current
         Box(
             Modifier.fillMaxSize()
@@ -303,6 +328,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             AnimatedContent(
                 targetState = stack.toList(),
                 transitionSpec = {
+                    // Sin animaciones: se cambia de pantalla sin deslizar.
+                    if (!visual.animationsEnabled) return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
                     val forward = targetState.size >= initialState.size
                     val spec = tween<IntOffset>(320, easing = FastOutSlowInEasing)
                     if (forward) (slideInHorizontally(spec) { it } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(spec) { -it / 4 } + fadeOut(tween(200)))
@@ -317,7 +344,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                     if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back) else
                     when (val s = top) {
                         Screen.Home -> HomeScreen(visible, go, store::toggleTask)
-                        is Screen.Area -> AreaScreen(s.id, go, back)
+                        is Screen.Area -> AreaScreen(s.id, data, store, go, back)
                         is Screen.Node -> NodeInfoScreen(s.id, back)
                         Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
                         is Screen.NoteEdit -> NoteEditScreen(
@@ -405,7 +432,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 onToggleDone = { s.id?.let(store::toggleRecDone) }, onBack = back,
                                 extra = { com.allthis.ios.ui.RecExtras(it, store, go) }, initialDate = s.date)
                         }
-                        Screen.Settings -> SettingsScreen(data, store, back)
+                        Screen.Settings -> SettingsScreen(data, store, back, go)
+                        Screen.CustomizeHome -> com.allthis.ios.ui.CustomizeHomeScreen(data, store, back)
+                        Screen.Modules -> com.allthis.ios.ui.ModulesScreen(data, store, back)
+                        Screen.Diagnostics -> com.allthis.ios.ui.DiagnosticsScreen(data, back)
                     }
                 }
             }
@@ -420,19 +450,30 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
 }
 
 @Composable
-private fun AreaScreen(areaId: String, go: (Screen) -> Unit, back: () -> Unit) {
+private fun AreaScreen(areaId: String, data: com.allthis.ios.data.AppData, store: Store, go: (Screen) -> Unit, back: () -> Unit) {
     val area = NodeTree.byId(areaId)
-    val children = NodeTree.children(areaId)
+    // Los apartados de módulos apagados en Ajustes › Módulos no se ven (sus datos siguen ahí).
+    val children = NodeTree.children(areaId).filter { it.moduleId == null || it.moduleId !in data.disabledModules }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(area?.name ?: "", onBack = back)
         LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            items(children, key = { it.id }) { node -> NodeRow(node) { go(IosAvailability.ready[node.id] ?: Screen.Node(node.id)) } }
+            items(children, key = { it.id }) { node ->
+                // Chincheta, como en Android: fija el apartado en el Inicio (solo los que ya están en el iPhone).
+                val canPin = node.id in IosAvailability.ready && node.usable && node.kind == com.allthis.core.common.modules.NodeKind.SUBNODE
+                NodeRow(node, pinned = if (canPin) node.id in data.pinnedNodes else null, onPin = { store.setPinnedNode(node.id, node.id !in data.pinnedNodes) }) {
+                    go(IosAvailability.ready[node.id] ?: Screen.Node(node.id))
+                }
+            }
+            if (children.size < NodeTree.children(areaId).size) item(key = "ocultos") {
+                Text("Algunos apartados están ocultos porque apagaste su módulo en Ajustes › Módulos. Sus datos no se han borrado.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            }
         }
     }
 }
 
 @Composable
-private fun NodeRow(node: NodeEntry, onClick: () -> Unit) {
+private fun NodeRow(node: NodeEntry, pinned: Boolean? = null, onPin: () -> Unit = {}, onClick: () -> Unit) {
     val st = nodeStyle(node.id)
     val ready = node.id in IosAvailability.ready
     AllThisCard(Modifier.fillMaxWidth(), onClick = onClick) {
@@ -441,6 +482,10 @@ private fun NodeRow(node: NodeEntry, onClick: () -> Unit) {
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(node.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
                 if (node.functions.isNotEmpty()) Text(node.functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
+            }
+            if (pinned != null) androidx.compose.material3.IconButton(onPin, Modifier.testTag("fijar-${node.id}")) {
+                androidx.compose.material3.Icon(AllThisIcons.Pin, if (pinned) "Quitar del Inicio: ${node.name}" else "Fijar en Inicio: ${node.name}",
+                    tint = if (pinned) AllThisColors.Sage else AllThisColors.InkMuted)
             }
             Pill(
                 when { ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },

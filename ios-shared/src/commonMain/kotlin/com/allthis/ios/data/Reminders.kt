@@ -179,4 +179,11 @@ expect object Biometrics {
     fun authenticate(reason: String, onResult: (Boolean) -> Unit)
     /** Avisa cuando la app pasa a segundo plano; devuelve cómo dejar de escuchar. */
     fun onBackground(f: () -> Unit): () -> Unit
+    /** Avisa cuando la app vuelve del segundo plano (para «Volver a bloquear tras…»); devuelve cómo dejar de escuchar. */
+    fun onForeground(f: () -> Unit): () -> Unit
+}
+
+/** «Ocultar en el selector de apps»: tapa la app cuando deja de estar activa ([AppData.hideInSwitcher]). */
+expect object PrivacyCover {
+    fun set(on: Boolean)
 }

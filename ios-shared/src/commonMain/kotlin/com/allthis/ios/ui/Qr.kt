@@ -137,7 +137,7 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var asQr by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf("Historial") }
     fun got(text: String?, err: String?) {
-        if (text != null) { current = text; msg = null; asQr = false; store.addQr(text, "leído") } else msg = err
+        if (text != null) { current = text; msg = null; asQr = false; if (data.qrHistory) store.addQr(text, "leído") } else msg = err
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Leer códigos", onBack, icon = nodeStyle("tools.qr").icon)

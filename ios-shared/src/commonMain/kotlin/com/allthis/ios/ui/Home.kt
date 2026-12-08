@@ -34,7 +34,10 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.allthis.core.common.modules.NodeTree
+import com.allthis.core.common.modules.HomeTile
+import com.allthis.core.common.modules.HomeTiles
+import com.allthis.ios.data.HomeSections
+import org.jetbrains.compose.resources.decodeToImageBitmap
 import com.allthis.core.designsystem.capsule.LiquidPill
 import com.allthis.core.designsystem.capsule.PillLook
 import com.allthis.core.designsystem.component.AllThisBrand
@@ -75,12 +78,15 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
     ) {
         item(key = "header") {
             Box(Modifier.themeDecor(theme.layout, AllThisColors.Sage, AllThisColors.AccentTop, 18.dp)) {
-                Header(onAdd = { go(Screen.NoteEdit(null)) }, onSettings = { go(Screen.Settings) }, onSearch = { SearchMemory.clear(); go(Screen.Search) })
+                Header(data.avatarPath, onAdd = { go(Screen.NoteEdit(null)) }, onSettings = { go(Screen.Settings) }, onSearch = { SearchMemory.clear(); go(Screen.Search) })
             }
         }
-        item(key = "greeting") { Greeting() }
-        item(key = "hero") { TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
-        item(key = "events") {
+        item(key = "greeting") { Greeting(data.userName) }
+        val pinned = data.notes.sortedWith(compareByDescending<com.allthis.ios.data.Note> { it.pinned }.thenByDescending { it.updatedAt }).take(2)
+        // Tarjetas en el orden y con las ocultas de Ajustes › Personalizar inicio.
+        for (section in HomeSections.visible(data)) when (section) {
+        HomeSections.HERO -> item(key = "hero") { TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
+        HomeSections.EVENTS -> item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 SectionTitle("Próximos eventos", "Ver todos") { go(Screen.Countdown) }
                 // Primero la destacada; si no hay, la más próxima (las que se repiten cuentan su siguiente fecha).
@@ -94,14 +100,14 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
                 }
             }
         }
-        item(key = "stats") {
+        HomeSections.STATS -> item(key = "stats") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Stat(pending.size.toString(), "Tareas", AllThisIcons.Reminders, AllThisColors.LavenderContainer, AllThisColors.Lavender, Modifier.weight(1f).testTag("ir-tareas")) { go(Screen.Tasks) }
                 Stat(data.notes.size.toString(), "Notas", AllThisIcons.Notes, AllThisColors.YellowContainer, AllThisColors.Yellow, Modifier.weight(1f).testTag("ir-notas")) { go(Screen.Notes) }
                 Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f).testTag("ir-finanzas")) { go(Screen.Finance) }
             }
         }
-        item(key = "today") {
+        HomeSections.TODAY -> item(key = "today") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle("Hoy", "Ver todo") { go(Screen.Tasks) }
                 AllThisCard(Modifier.fillMaxWidth().animateContentSize(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
@@ -117,8 +123,7 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
                 }
             }
         }
-        val pinned = data.notes.sortedWith(compareByDescending<com.allthis.ios.data.Note> { it.pinned }.thenByDescending { it.updatedAt }).take(2)
-        if (pinned.isNotEmpty()) item(key = "notes") {
+        HomeSections.NOTES -> if (pinned.isNotEmpty()) item(key = "notes") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 SectionTitle("Notas", "Ver todas") { go(Screen.Notes) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -135,22 +140,37 @@ fun HomeScreen(data: AppData, go: (Screen) -> Unit, onToggleTask: (String) -> Un
                 }
             }
         }
-        item(key = "spaces") {
+        HomeSections.SPACES -> item(key = "spaces") {
+            // Áreas (sin las de módulos apagados) y apartados fijados con la chincheta; en modo sencillo, solo los básicos elegidos.
+            val tiles = homeTiles(data)
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                SectionTitle("Mis espacios", null) {}
-                NodeTree.homeAreas.chunked(3).forEach { row ->
+                SectionTitle(if (data.simpleMode) "Lo básico" else "Mis espacios", null) {}
+                tiles.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        row.forEach { area -> SpaceTile(area.id, area.name, IosAvailability.areaHasReady(area.id), Modifier.weight(1f)) { go(Screen.Area(area.id)) } }
+                        row.forEach { t ->
+                            val direct = t.pinned || t.simple
+                            SpaceTile(t.id, t.node.name, if (direct) t.id in IosAvailability.ready else IosAvailability.areaHasReady(t.id), Modifier.weight(1f).testTag("acceso-${t.id}")) {
+                                go(if (direct) IosAvailability.ready[t.id] ?: Screen.Node(t.id) else Screen.Area(t.id))
+                            }
+                        }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
+        }
     }
 }
 
+/** Accesos del Inicio con los ajustes de Android: módulos apagados, apartados fijados, orden y modo sencillo. */
+internal fun homeTiles(data: AppData): List<HomeTile> {
+    val off = data.disabledModules.toSet()
+    return if (data.simpleMode) HomeTiles.simple(off, data.simpleNodes, data.pinnedNodes, data.tileOrder)
+    else HomeTiles.build(off, data.pinnedNodes, data.tileOrder)
+}
+
 @Composable
-private fun Header(onAdd: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit) {
+private fun Header(avatarPath: String, onAdd: () -> Unit, onSettings: () -> Unit, onSearch: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         if (ThemeState.current.layout == HomeLayout.SAGE || ThemeState.current.layout == HomeLayout.CLASSIC) {
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
@@ -167,8 +187,20 @@ private fun Header(onAdd: () -> Unit, onSettings: () -> Unit, onSearch: () -> Un
         Spacer(Modifier.width(8.dp))
         RoundButton(AllThisIcons.Add, "Nueva nota", filled = true, onClick = onAdd)
         Spacer(Modifier.width(8.dp))
-        RoundButton(AllThisIcons.Settings, "Ajustes", filled = false, onClick = onSettings)
+        // Con foto de perfil, la foto abre Ajustes (como el avatar del Inicio de Android).
+        val photo = rememberAvatar(avatarPath)
+        if (photo != null) Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick = onSettings).semantics { contentDescription = "Ajustes" }) {
+            androidx.compose.foundation.Image(photo, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+        } else RoundButton(AllThisIcons.Settings, "Ajustes", filled = false, onClick = onSettings)
     }
+}
+
+/** Foto de perfil guardada (null si no hay o no se puede leer). */
+@OptIn(org.jetbrains.compose.resources.ExperimentalResourceApi::class)
+@Composable
+internal fun rememberAvatar(path: String): androidx.compose.ui.graphics.ImageBitmap? = androidx.compose.runtime.remember(path) {
+    if (path.isBlank()) null
+    else runCatching { com.allthis.ios.data.FileIo.readBytes(path)?.decodeToImageBitmap() }.getOrNull()
 }
 
 @Composable
@@ -181,12 +213,14 @@ private fun RoundButton(icon: ImageVector, label: String, filled: Boolean, onCli
 }
 
 @Composable
-private fun Greeting() {
+private fun Greeting(name: String) {
     val theme = ThemeState.current
     val hello = when (Format.hourNow()) { in 6..12 -> "Buenos días"; in 13..20 -> "Buenas tardes"; else -> "Buenas noches" }
     Column(Modifier.padding(start = 2.dp)) {
         Text(
-            hello,
+            // El nombre de Ajustes › Tu perfil, como el «Hola, …» de Android.
+            if (name.isBlank()) hello else "$hello, ${name.trim()}",
+            modifier = Modifier.testTag("saludo"),
             style = if (theme.layout == HomeLayout.SAGE) TextStyle(fontSize = 32.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.6).sp)
                 else TextStyle(fontSize = 35.sp, lineHeight = 41.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.8).sp),
             color = AllThisColors.Heading,

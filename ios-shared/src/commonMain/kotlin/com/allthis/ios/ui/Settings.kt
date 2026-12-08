@@ -1,6 +1,7 @@
 package com.allthis.ios.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -9,8 +10,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
@@ -23,30 +27,65 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.AllThisTextField
 import com.allthis.core.designsystem.component.ChoiceChips
 import com.allthis.core.designsystem.component.PrimaryButton
 import com.allthis.core.designsystem.component.ScreenTopBar
 import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.SwitchRow
+import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.AppThemes
 import com.allthis.core.designsystem.theme.ThemeState
+import com.allthis.core.designsystem.theme.ThemeTints
+import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.BackupFiles
+import com.allthis.ios.data.Demo
+import com.allthis.ios.data.Device
+import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.Links
 import com.allthis.ios.data.Notifier
+import com.allthis.ios.data.Prefs
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.addDemo
+import com.allthis.ios.data.removeDemo
+import com.allthis.ios.data.setAnimations
+import com.allthis.ios.data.setAvatar
+import com.allthis.ios.data.setBubbles
+import com.allthis.ios.data.setHaptics
+import com.allthis.ios.data.setHideInSwitcher
+import com.allthis.ios.data.setLockAfter
+import com.allthis.ios.data.setQrHistory
+import com.allthis.ios.data.setShowSeconds
+import com.allthis.ios.data.setSnoozeMinutes
+import com.allthis.ios.data.setThemeTint
+import com.allthis.ios.data.setUserName
 
 @Composable
-fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
+fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> Unit = {}) {
     var message by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Ajustes", onBack, icon = AllThisIcons.Settings)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { Section("Tu perfil") }
+            item { ProfileCard(data, store) { message = it } }
+            item { Section("Organización") }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    NavLine(AllThisIcons.Tune, "Personalizar inicio", "Ordena y oculta tarjetas, accesos y modo sencillo", Modifier.testTag("ir-personalizar")) { go(Screen.CustomizeHome) }
+                    NavLine(AllThisIcons.Star, "Módulos", "Activa solo lo que necesitas (no se borra nada)", Modifier.testTag("ir-modulos")) { go(Screen.Modules) }
+                    NavLine(AllThisIcons.Place, "Lugares y domicilio", "Casa, aviso al salir y recordatorios por ubicación", Modifier.testTag("ir-lugares")) { go(Screen.Places) }
+                }
+            }
             item { Section("Avisos") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
@@ -75,6 +114,28 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         ChoiceChips(listOf(8, 9, 12, 18, 21), data.reminderHour, { "$it:00" }, store::setReminderHour)
                         QuietHoursSetting(data, store)
                     }
+                    Spacer(Modifier.height(10.dp))
+                    Text("Duración de «Posponer»", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                    Spacer(Modifier.height(6.dp))
+                    ChoiceChips(Prefs.snoozeChoices, data.snoozeMinutes, { Prefs.minutesText(it) }, store::setSnoozeMinutes, Modifier.testTag("posponer"))
+                    Text("En la tarea y en el botón del aviso. «1 h» y «Mañana» siguen igual.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                    Spacer(Modifier.height(8.dp))
+                    // En Android es «Ocultar contenido en pantalla bloqueada»; en el iPhone lo hace iOS para todas las apps.
+                    Text(
+                        "Contenido en la pantalla bloqueada: lo decide iOS en Ajustes del iPhone › Notificaciones › Mostrar previsualizaciones " +
+                            "(«Si está desbloqueado» es lo que trae de fábrica). Las secciones protegidas con Face ID nunca enseñan el texto.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("previsualizaciones"),
+                    )
+                }
+            }
+            item { Section("Apariencia y movimiento") }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    SwitchRow("Animaciones", data.animationsOn, store::setAnimations, Modifier.testTag("animaciones"),
+                        subtitle = "Líquido, brillos y transiciones. Desactívalas para reducir el movimiento")
+                    SwitchRow("Burbujas en las cápsulas", data.bubblesOn, store::setBubbles, Modifier.testTag("burbujas"), enabled = data.animationsOn)
+                    SwitchRow("Respuesta háptica", data.hapticsOn, store::setHaptics, Modifier.testTag("haptica"))
+                    SwitchRow("Mostrar segundos en las cuentas atrás", data.showSeconds, store::setShowSeconds, Modifier.testTag("segundos"))
                 }
             }
             item { Section("Seguridad") }
@@ -96,9 +157,33 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             modifier = Modifier.testTag("bloquear"),
                         )
                     }
+                    if (data.lockOn && method != null) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("Volver a bloquear tras", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                        Spacer(Modifier.height(6.dp))
+                        // Alargar el tiempo también pide Face ID (como quitar el bloqueo); acortarlo, no.
+                        ChoiceChips(Prefs.lockAfterChoices, data.lockAfterSeconds, Prefs::lockAfterText, { s ->
+                            if (s <= data.lockAfterSeconds) store.setLockAfter(s)
+                            else com.allthis.ios.data.Biometrics.authenticate("Cambiar cuándo se bloquea") { ok -> if (ok) store.setLockAfter(s) }
+                        }, Modifier.testTag("rebloquear"))
+                    }
+                    SwitchRow("Ocultar en el selector de apps", data.hideInSwitcher, store::setHideInSwitcher, Modifier.testTag("ocultar-selector"),
+                        subtitle = "Tapa AllThis al cambiar de app o abrir el Centro de control. iOS no deja bloquear las capturas de pantalla")
                 }
             }
             item { NodeLockSettings(data, store) }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Permisos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    Text(
+                        "AllThis pide cada permiso solo cuando usas la función que lo necesita (avisos, ubicación, cámara, micrófono, fotos, " +
+                            "calendario, movimiento y Face ID). Denegar uno no impide usar el resto. Para cambiarlos, en Ajustes del iPhone " +
+                            "(con LiveContainer, en los de LiveContainer).",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
+                    )
+                    SubtleButton("Abrir Ajustes del iPhone", { Links.open("app-settings:") }, Modifier.testTag("abrir-ajustes-iphone"), icon = AllThisIcons.Settings)
+                }
+            }
             item { Section("Copia de seguridad") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
@@ -132,6 +217,31 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            // Tonos del tema elegido (los mismos que en Android; el Clásico no tiene).
+            val tints = ThemeTints.forTheme(data.themeKey)
+            if (tints.isNotEmpty()) item(key = "tonos") {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Tono de ${AppThemes.byKey(data.themeKey).name}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    Text("Cambia el color del acento y del líquido de las cápsulas.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Spacer(Modifier.height(6.dp))
+                    val current = ThemeTints.parse(data.themeTints)[data.themeKey] ?: "orig"
+                    ChoiceChips(tints.map { it.key }, current, { k -> tints.first { it.key == k }.name }, { k -> store.setThemeTint(data.themeKey, k) }, Modifier.testTag("tonos"))
+                }
+            }
+            item { Section("Datos") }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    SwitchRow("Guardar los códigos QR leídos", data.qrHistory, store::setQrHistory, Modifier.testTag("historial-qr"),
+                        subtitle = "En el historial de Leer códigos. Los que creas solo se guardan si lo pides")
+                    Text("Los datos de ejemplo se marcan como tales y nunca se mezclan con los tuyos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SubtleButton("Añadir ejemplos", { store.addDemo(); message = "Datos de ejemplo añadidos" }, Modifier.testTag("anadir-ejemplos"), icon = AllThisIcons.Add)
+                        if (Demo.has(data)) SubtleButton("Eliminar ejemplos", { store.removeDemo(); message = "Datos de ejemplo eliminados. Lo tuyo sigue igual." },
+                            Modifier.testTag("eliminar-ejemplos"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+                    }
+                    NavLine(AllThisIcons.Diagnostics, "Diagnóstico", "Avisos programados y estado, sin datos personales", Modifier.testTag("ir-diagnostico")) { go(Screen.Diagnostics) }
+                }
+            }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Tus datos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
@@ -147,6 +257,57 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit) {
     }
 }
 
+/** Nombre del saludo y foto de perfil (como «Tu perfil» de Android). Solo se guardan en el iPhone. */
 @Composable
-private fun Section(text: String) =
+private fun ProfileCard(data: AppData, store: Store, onMessage: (String?) -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            val photo = rememberAvatar(data.avatarPath)
+            Box(Modifier.size(56.dp).clip(CircleShape), contentAlignment = Alignment.Center) {
+                if (photo != null) androidx.compose.foundation.Image(photo, "Tu foto", Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
+                else Icon(AllThisIcons.Profile, null, tint = AllThisColors.InkSoft, modifier = Modifier.size(36.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            AllThisTextField(data.userName, store::setUserName, "Tu nombre (para el saludo)", Modifier.weight(1f).testTag("nombre"))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SubtleButton(if (data.avatarPath.isBlank()) "Elegir foto" else "Cambiar foto", {
+                // La foto se guarda sin ubicación ni datos de la cámara, en la carpeta de la app; la original no se toca.
+                Device.photoWithoutLocation { p, err ->
+                    if (p == null) { if (err != null) onMessage(err); return@photoWithoutLocation }
+                    val bytes = FileIo.readBytes(p)
+                    val rel = "profile/avatar-${Store.now()}.jpg"
+                    if (bytes != null && Device.writeBytes(rel, bytes)) {
+                        val old = data.avatarPath
+                        store.setAvatar(rel)
+                        if (old.isNotBlank()) runCatching { Device.delete(old) }
+                        onMessage(null)
+                    } else onMessage("No se pudo usar esa foto.")
+                }
+            }, Modifier.testTag("elegir-foto"), icon = AllThisIcons.Profile)
+            if (data.avatarPath.isNotBlank()) SubtleButton("Quitar foto", {
+                val old = data.avatarPath
+                store.setAvatar("")
+                runCatching { Device.delete(old) }
+            }, Modifier.testTag("quitar-foto"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+        }
+    }
+}
+
+@Composable
+internal fun NavLine(icon: ImageVector, title: String, subtitle: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    Row(modifier.fillMaxWidth().clip(androidx.compose.foundation.shape.RoundedCornerShape(12.dp)).pressable(onClick = onClick).padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, null, tint = ThemeState.current.accent, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        }
+        Icon(AllThisIcons.Arrow, null, tint = AllThisColors.InkMuted)
+    }
+}
+
+@Composable
+internal fun Section(text: String) =
     Text(text, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 6.dp))

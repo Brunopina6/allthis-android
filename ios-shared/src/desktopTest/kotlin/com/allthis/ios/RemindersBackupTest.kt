@@ -95,6 +95,7 @@ class RemindersBackupTest {
         rule.onNodeWithText("18:00").performClick()
         rule.waitForIdle()
         assertEquals(18, Notifier.scheduled.single().at.hour)
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("exportar"))
         rule.onNodeWithTag("exportar").performClick()
         assertTrue(BackupFiles.lastShared!!.second.contains("Dentista"))
     }
@@ -114,9 +115,11 @@ class RemindersBackupTest {
         BackupFiles.toPick = """{"notes":[{"id":"n1","title":"Importada","body":"","createdAt":1,"updatedAt":1}]}"""
         val store = Store()
         rule.setContent { AllThisIosApp(store, Screen.Settings) }
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("importar"))
         rule.onNodeWithTag("importar").performClick()
         rule.waitForIdle()
         assertEquals("Importada", store.data.value.notes.single().title)
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("mensaje-ajustes"))
         rule.onNodeWithText("Importado: 1 elemento nuevo. No se ha borrado nada.").assertExists()
     }
 }

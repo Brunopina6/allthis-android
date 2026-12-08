@@ -33,6 +33,9 @@ Registro breve de por qué la versión de iPhone está hecha como está. Cada en
 | ADB por USB | iOS no da acceso USB | ADB por la red con cliente propio (`adb/`): clásico (puerto 5555) y «Depuración inalámbrica» de Android 11+ (emparejamiento con código y TLS 1.3), ver «Depuración inalámbrica en el iPhone» |
 | Procesos o servicios permanentes | iOS suspende las apps | Avisos programados con UserNotifications y comprobaciones al abrir |
 | Trayectos que empiezan y acaban solos con el Bluetooth del coche | No hay eventos de Bluetooth del sistema ni ejecución continua en segundo plano | Tramos en coche de Movimiento (Core Motion, últimos 7 días) propuestos al abrir «Resumen de trayectos», ver «Trayectos con Movimiento» |
+| Bloquear capturas de pantalla dentro de AllThis (ventana segura) | iOS no tiene equivalente a `FLAG_SECURE`: no deja impedir capturas ni grabaciones | «Ocultar en el selector de apps»: desenfoque al dejar de estar activa (`PrivacyCover`, iosMain) |
+| Copia automática diaria o semanal en una carpeta elegida | iOS no deja escribir en una carpeta externa con la app cerrada ni de forma periódica | «Exportar copia» a Archivos o iCloud Drive y copia en Google Drive (cuando tenga el ID de cliente OAuth) |
+| «Ocultar contenido en pantalla bloqueada» de AllThis | Lo controla iOS para todas las apps | Ajustes del iPhone › Notificaciones › Mostrar previsualizaciones; las secciones protegidas nunca enseñan el texto |
 
 ## Trayectos con Movimiento (nodo garage.trips)
 

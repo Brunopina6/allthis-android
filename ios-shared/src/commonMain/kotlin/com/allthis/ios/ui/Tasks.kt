@@ -102,7 +102,7 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
         }
     }
     toDelete?.let { t -> ConfirmDelete("¿Borrar la tarea «${t.title}»?", { store.deleteTask(t.id); toDelete = null }, { toDelete = null }) }
-    snoozing?.let { t -> SnoozeDialog(t, { s -> store.snoozeTask(t.id, s); snoozing = null }) { snoozing = null } }
+    snoozing?.let { t -> SnoozeDialog(t, data.snoozeMinutes, { s -> store.snoozeTask(t.id, s); snoozing = null }) { snoozing = null } }
 }
 
 @Composable
@@ -128,7 +128,7 @@ private fun TaskRow(t: TaskItem, today: String, onToggle: () -> Unit, onOpen: ()
 }
 
 @Composable
-private fun SnoozeDialog(t: TaskItem, onPick: (Snooze) -> Unit, onCancel: () -> Unit) {
+private fun SnoozeDialog(t: TaskItem, shortMinutes: Int, onPick: (Snooze) -> Unit, onCancel: () -> Unit) {
     AlertDialog(
         onDismissRequest = onCancel,
         containerColor = AllThisColors.Surface,
@@ -136,7 +136,7 @@ private fun SnoozeDialog(t: TaskItem, onPick: (Snooze) -> Unit, onCancel: () -> 
         text = {
             Column {
                 Text("Solo se mueve el aviso: la fecha y la repetición no cambian.", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodyMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Snooze.entries.forEach { s -> SubtleButton(s.label, { onPick(s) }) } }
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) { Snooze.entries.forEach { s -> SubtleButton(s.label(shortMinutes), { onPick(s) }) } }
             }
         },
         confirmButton = {},
@@ -204,7 +204,7 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
                     Text("Pospuesta a ${Format.date(s.date.toString())} a las ${HourMin.text(s.time)}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Snooze.entries.forEach { s -> SubtleButton(s.label, { store.snoozeTask(task.id, s) }) }
+                    Snooze.entries.forEach { s -> SubtleButton(s.label(data.snoozeMinutes), { store.snoozeTask(task.id, s) }) }
                     if (task.snoozeUntil != null) SubtleButton("Quitar", { store.clearSnooze(task.id) }, color = AllThisColors.Danger)
                 }
             }

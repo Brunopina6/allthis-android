@@ -114,7 +114,7 @@ class Store(private val fileName: String = FILE) {
 
     /** Pospone el aviso (10 min, 1 h o mañana) sin cambiar la fecha ni avanzar la repetición. */
     internal fun snoozeTask(id: String, s: Snooze, at: kotlinx.datetime.LocalDateTime = Format.nowLocal()) = update { d ->
-        d.copy(tasks = d.tasks.map { if (it.id == id && !it.done) Tasks.snooze(it, s, at, d.reminderHour) else it })
+        d.copy(tasks = d.tasks.map { if (it.id == id && !it.done) Tasks.snooze(it, s, at, d.reminderHour, d.snoozeMinutes) else it })
     }
 
     fun clearSnooze(id: String) = update { d -> d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(snoozeUntil = null) else it }) }
@@ -355,8 +355,12 @@ class Store(private val fileName: String = FILE) {
         val lost = r.data.files.size - saved.size
         val added = mergeIn(r.data.copy(files = saved))
         if (data.value.weeklyHours == 40.0 && r.data.weeklyHours != 40.0) update { it.copy(weeklyHours = r.data.weeklyHours) }
+        // Ajustes de Android: solo los que aquí siguen como vienen de fábrica.
+        var prefs = 0
+        r.prefs?.let { p -> if (AndroidPrefs.apply(data.value, p).second > 0) update { d -> AndroidPrefs.apply(d, p).also { prefs = it.second }.first } }
         val head = if (added == 0) "Ya estaba todo: la copia de Android no tenía nada nuevo." else "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada."
-        return head + if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else ""
+        return head + (if (prefs > 0) " También $prefs ajuste${if (prefs == 1) "" else "s"} de Android (los que aquí no habías cambiado)." else "") +
+            if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else ""
     }
 
     /** Añade lo que no esté ya (por identificador). Nunca borra ni cambia lo que hay. Devuelve cuántos elementos se añadieron. */

@@ -115,6 +115,14 @@ actual object Biometrics {
     actual fun authenticate(reason: String, onResult: (Boolean) -> Unit) { asked++; onResult(succeed) }
     var background: (() -> Unit)? = null
     actual fun onBackground(f: () -> Unit): () -> Unit { background = f; return { background = null } }
+    var foreground: (() -> Unit)? = null
+    actual fun onForeground(f: () -> Unit): () -> Unit { foreground = f; return { foreground = null } }
+}
+
+actual object PrivacyCover {
+    /** En las pruebas: lo último que pidió la app. */
+    var on = false
+    actual fun set(on: Boolean) { this.on = on }
 }
 
 actual object Translator {

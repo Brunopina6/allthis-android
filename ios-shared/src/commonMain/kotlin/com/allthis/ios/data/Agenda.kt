@@ -254,6 +254,21 @@ internal object Countdowns {
         return (at.toInstant(tz) - now.toInstant(tz)).inWholeMinutes
     }
 
+    /**
+     * Lo que falta con segundos («3 d 04:05:06» o «04:05:06»), para «Mostrar segundos en las cuentas atrás».
+     * Null si ya pasó. Sin hora, cuenta hasta las 00:00 del día.
+     */
+    @OptIn(ExperimentalTime::class)
+    fun clockText(e: CountdownEvent, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): String? {
+        if (isPast(e, now)) return null
+        val s = series(e) ?: return null
+        val secs = (s.at(index(e, now)).toInstant(tz) - now.toInstant(tz)).inWholeSeconds
+        if (secs < 0) return null
+        fun two(n: Long) = n.toString().padStart(2, '0')
+        val d = secs / 86_400
+        return (if (d > 0) "$d d " else "") + "${two(secs % 86_400 / 3600)}:${two(secs % 3600 / 60)}:${two(secs % 60)}"
+    }
+
     fun remainingText(e: CountdownEvent, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): String {
         val target = next(e, now) ?: return ""
         val days = now.date.daysUntil(target)
@@ -277,7 +292,12 @@ internal enum class TaskView(val label: String) {
     ALL("Todas"), TODAY("Hoy"), OVERDUE("Vencidas"), UPCOMING("Próximas"), UNDATED("Sin fecha"), DONE("Hechas")
 }
 
-internal enum class Snooze(val label: String) { MIN10("10 min"), HOUR("1 h"), TOMORROW("Mañana") }
+/** [MIN10] es el «Posponer» corto: dura [AppData.snoozeMinutes] (10 min si no se cambia). */
+internal enum class Snooze(val label: String) {
+    MIN10("10 min"), HOUR("1 h"), TOMORROW("Mañana");
+
+    fun label(shortMinutes: Int): String = if (this == MIN10) Prefs.minutesText(shortMinutes) else label
+}
 
 /** Tareas: vistas, completar (con repetición), posponer y momento del aviso. */
 internal object Tasks {
@@ -314,9 +334,9 @@ internal object Tasks {
     }
 
     /** Posponer solo mueve el aviso: no cambia la fecha ni avanza la repetición. */
-    fun snooze(t: TaskItem, s: Snooze, now: LocalDateTime, hour: Int): TaskItem {
+    fun snooze(t: TaskItem, s: Snooze, now: LocalDateTime, hour: Int, shortMinutes: Int = 10): TaskItem {
         val at = when (s) {
-            Snooze.MIN10 -> HourMin.plusMinutes(now, 10)
+            Snooze.MIN10 -> HourMin.plusMinutes(now, shortMinutes.coerceIn(1, 240))
             Snooze.HOUR -> HourMin.plusMinutes(now, 60)
             Snooze.TOMORROW -> LocalDateTime(now.date.plus(1, DateTimeUnit.DAY), HourMin.parse(t.time) ?: LocalTime(hour.coerceIn(0, 23), 0))
         }

@@ -4,6 +4,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.performTextInput
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.Biometrics
@@ -77,7 +81,8 @@ class PlacesLockTest {
     @Test fun activarElBloqueoPideFaceId() {
         val store = Store()
         rule.setContent { AllThisIosApp(store, Screen.Settings) }
-        rule.onNodeWithTag("bloquear").performScrollTo().performClick()
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("bloquear"))
+        rule.onNodeWithTag("bloquear").performClick()
         rule.waitForIdle()
         assertEquals(1, Biometrics.asked)
         assertTrue(Store().data.value.lockOn)

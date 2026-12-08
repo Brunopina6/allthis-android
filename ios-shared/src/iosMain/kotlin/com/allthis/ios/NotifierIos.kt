@@ -172,21 +172,24 @@ internal fun netProbe(url: String, onResult: (Int?, String?) -> Unit) {
 // La delegada es débil en iOS: se guarda aquí para que no se libere. Una clase (no un object) porque Kotlin/Native no admite objects que heredan de NSObject.
 private val foreground = Foreground()
 
-private var actionsInstalled = false
+/** Minutos del «Posponer» corto con los que se registraron los botones (null = aún no se han registrado). */
+private var actionsMinutes: Int? = null
 
 /**
  * Pone el delegado de avisos y registra los botones de las tareas («Posponer 10 min», «Posponer 1 h», «Hecho»).
  * Swift lo llama al arrancar (`AllThisApp.init`): iOS pide el delegado antes de terminar de abrir la app para entregar
- * el botón pulsado aunque la app estuviera cerrada. También se llama al programar avisos (no hace nada la segunda vez).
+ * el botón pulsado aunque la app estuviera cerrada. También se llama al programar avisos: solo vuelve a registrar los
+ * botones si ha cambiado la duración de «Posponer» en Ajustes.
  */
 @Suppress("unused")
 fun installNotificationActions() {
     val center = UNUserNotificationCenter.currentNotificationCenter()
     if (center.delegate == null) center.delegate = foreground
-    if (actionsInstalled) return
-    actionsInstalled = true
+    val minutes = runCatching { AppStore.shared.data.value.snoozeMinutes }.getOrDefault(10)
+    if (actionsMinutes == minutes) return
+    actionsMinutes = minutes
     // Sin la opción «foreground»: posponer o marcar hecho no abre la app.
-    val actions = NotificationActions.taskButtons.map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
+    val actions = NotificationActions.taskButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
     val task = platform.UserNotifications.UNNotificationCategory.categoryWithIdentifier(NotificationActions.taskCategory, actions, emptyList<String>(), 0uL)
     center.setNotificationCategories(setOf(task))
 }
@@ -230,5 +233,49 @@ actual object Biometrics {
         val nc = platform.Foundation.NSNotificationCenter.defaultCenter
         val token = nc.addObserverForName(platform.UIKit.UIApplicationDidEnterBackgroundNotification, `object` = null, queue = platform.Foundation.NSOperationQueue.mainQueue) { _ -> f() }
         return { nc.removeObserver(token) }
+    }
+
+    actual fun onForeground(f: () -> Unit): () -> Unit {
+        val nc = platform.Foundation.NSNotificationCenter.defaultCenter
+        val token = nc.addObserverForName(platform.UIKit.UIApplicationWillEnterForegroundNotification, `object` = null, queue = platform.Foundation.NSOperationQueue.mainQueue) { _ -> f() }
+        return { nc.removeObserver(token) }
+    }
+}
+
+/**
+ * Tapa la app con un desenfoque cuando deja de estar activa (selector de apps, Centro de control, Centro de notificaciones),
+ * si la persona lo activó en Ajustes. iOS hace la miniatura del selector justo después: así no se ve el contenido.
+ * iOS no deja impedir las capturas de pantalla (no hay equivalente a FLAG_SECURE de Android).
+ */
+@OptIn(ExperimentalForeignApi::class)
+actual object PrivacyCover {
+    private var enabled = false
+    private var installed = false
+    private var cover: platform.UIKit.UIView? = null
+
+    actual fun set(on: Boolean) {
+        enabled = on
+        if (!on) hide()
+        if (installed) return
+        installed = true
+        val nc = platform.Foundation.NSNotificationCenter.defaultCenter
+        val queue = platform.Foundation.NSOperationQueue.mainQueue
+        nc.addObserverForName(platform.UIKit.UIApplicationWillResignActiveNotification, `object` = null, queue = queue) { _ -> if (enabled) show() }
+        nc.addObserverForName(platform.UIKit.UIApplicationDidBecomeActiveNotification, `object` = null, queue = queue) { _ -> hide() }
+    }
+
+    private fun show() {
+        if (cover != null) return
+        val window = UIApplication.sharedApplication.keyWindow ?: return
+        val blur = platform.UIKit.UIVisualEffectView(effect = platform.UIKit.UIBlurEffect.effectWithStyle(platform.UIKit.UIBlurEffectStyle.UIBlurEffectStyleSystemMaterial))
+        blur.setFrame(window.bounds)
+        blur.autoresizingMask = platform.UIKit.UIViewAutoresizingFlexibleWidth or platform.UIKit.UIViewAutoresizingFlexibleHeight
+        window.addSubview(blur)
+        cover = blur
+    }
+
+    private fun hide() {
+        cover?.removeFromSuperview()
+        cover = null
     }
 }

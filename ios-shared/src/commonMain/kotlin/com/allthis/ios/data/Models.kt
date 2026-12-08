@@ -10,6 +10,8 @@ data class Note(
     val pinned: Boolean = false,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Dato de ejemplo ([Demo]): se quita con «Eliminar ejemplos» y nunca se mezcla con lo tuyo. */
+    val isDemo: Boolean = false,
 )
 
 @Serializable
@@ -38,6 +40,8 @@ data class TaskItem(
     /** Insistir cada N minutos hasta completarla (null = un solo aviso), como mucho [nagMax] veces. */
     val nagMinutes: Int? = null,
     val nagMax: Int = 3,
+    /** Dato de ejemplo ([Demo]). */
+    val isDemo: Boolean = false,
 )
 
 @Serializable
@@ -58,6 +62,8 @@ data class Movement(
     val source: String = "",
     /** Comercio tal como viene del banco (para las reglas de categoría). */
     val merchant: String = "",
+    /** Dato de ejemplo ([Demo]). */
+    val isDemo: Boolean = false,
 )
 
 /** Todo lo que guarda la app de iPhone. Se amplía añadiendo campos con valor por defecto (nunca se pierde lo anterior). */
@@ -186,6 +192,42 @@ data class AppData(
     val cycleReminder: Boolean = false,
     /** El aviso del ciclo dice de qué es; si no, solo «Recordatorio de AllThis». */
     val cycleReminderSay: Boolean = false,
+    // ── Ajustes que venían de Android (perfil, apariencia, avisos, Inicio, módulos y seguridad); ver [Prefs] ──
+    /** Nombre para el saludo del Inicio («Buenos días, …»). Solo se guarda en el iPhone. */
+    val userName: String = "",
+    /** Foto de perfil: copia limpia (sin ubicación) en la carpeta de la app, ruta relativa; vacía = sin foto. */
+    val avatarPath: String = "",
+    /** Tono elegido para cada tema («tema=tono;…», el mismo formato que Android: ThemeTints del sistema de diseño). */
+    val themeTints: String = "",
+    /** Animaciones (líquido, brillos y transiciones); apagadas reducen el movimiento. */
+    val animationsOn: Boolean = true,
+    /** Burbujas dentro de las cápsulas (solo con las animaciones encendidas). */
+    val bubblesOn: Boolean = true,
+    /** Respuesta háptica al tocar tarjetas y botones. */
+    val hapticsOn: Boolean = true,
+    /** Cuentas atrás con horas, minutos y segundos que corren. */
+    val showSeconds: Boolean = false,
+    /** Minutos de «Posponer» corto (en la tarea y en el botón del aviso). */
+    val snoozeMinutes: Int = 10,
+    /** Orden de las tarjetas del Inicio (claves de [HomeSections]); vacío = el de siempre. */
+    val homeOrder: List<String> = emptyList(),
+    /** Tarjetas del Inicio ocultas (claves de [HomeSections]). Ocultar no borra nada. */
+    val homeHidden: List<String> = emptyList(),
+    /** Módulos apagados (ids de ModuleCatalog, como en Android): se ocultan del Inicio y de su área; sus datos no se tocan. */
+    val disabledModules: List<String> = emptyList(),
+    /** Apartados fijados en el Inicio (ids de NodeTree), en el orden en que se fijaron. */
+    val pinnedNodes: List<String> = emptyList(),
+    /** Orden de los accesos del Inicio (ids de NodeTree; también ids antiguos de módulo de Android). */
+    val tileOrder: List<String> = emptyList(),
+    /** Modo sencillo: el Inicio enseña solo los apartados básicos de [simpleNodes] en vez de las áreas. */
+    val simpleMode: Boolean = false,
+    val simpleNodes: List<String> = Prefs.defaultSimpleNodes,
+    /** Guardar en el historial los códigos QR leídos (los creados solo si se pide). */
+    val qrHistory: Boolean = true,
+    /** Con el bloqueo puesto: segundos en segundo plano antes de volver a pedir Face ID (0 = al salir). */
+    val lockAfterSeconds: Int = 0,
+    /** Tapar el contenido en el selector de apps de iOS (y mientras están el Centro de control o el de notificaciones). */
+    val hideInSwitcher: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable
@@ -218,6 +260,8 @@ data class CountdownEvent(
     /** Avisos ([Alerts]): «0» en el momento, «1d», «2d», «1w», «1m», «5d»… null = los de siempre (el día antes y el mismo día). */
     val alerts: List<String>? = null,
     val note: String = "",
+    /** Dato de ejemplo ([Demo]). */
+    val isDemo: Boolean = false,
 )
 
 /** Cita del calendario (creada en el iPhone o importada de un archivo .ics). */
@@ -260,4 +304,6 @@ data class ShoppingItem(
     /** Pasillo o sección del súper («Fruta y verdura», «Lácteos»…). */
     val aisle: String = "",
     val doneAt: Long? = null,
+    /** Dato de ejemplo ([Demo]). */
+    val isDemo: Boolean = false,
 )

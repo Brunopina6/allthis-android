@@ -189,6 +189,28 @@ class AndroidImportTest {
         assertEquals(2, store.data.value.notes.size)
     }
 
+    @Test fun traeLosAjustesDeAndroidSinPisarLosDelIPhone() {
+        val prefs = """{"user_name":"Ana","seconds":true,"snooze_minutes":15,"disabled_modules":{"set":["iptv"]},"quiet_enabled":true,"quiet_start":1380,"quiet_end":420,"cycle_reminder":true}"""
+        val r = AndroidImport.read(androidBackup("k", prefs), "k")
+        assertEquals("Ana", (r.prefs!!["user_name"] as JsonPrimitive).content)
+        val store = Store()
+        store.update { it.copy(snoozeMinutes = 30) }
+        val msg = store.importAndroid(r)
+        assertTrue(msg.contains("4 ajustes de Android"), msg)
+        val d = store.data.value
+        assertEquals("Ana", d.userName)
+        assertTrue(d.showSeconds)
+        assertEquals(30, d.snoozeMinutes, "Lo cambiado en el iPhone no se toca")
+        assertEquals(listOf("iptv"), d.disabledModules)
+        assertEquals(Triple(true, 1380, 420), Triple(d.quietOn, d.quietFrom, d.quietTo))
+        assertTrue(!d.cycleReminder, "Los avisos que piden permiso se activan a mano")
+        // Otra vez: ni datos ni ajustes nuevos.
+        val again = store.importAndroid(AndroidImport.read(androidBackup("k", prefs), "k"))
+        assertTrue(again.startsWith("Ya estaba todo") && !again.contains("ajuste"), again)
+        // Copia sin prefs.json legible: se importan los datos igual.
+        assertNull(AndroidImport.read(androidBackup("k", "no es json"), "k").prefs)
+    }
+
     @Test fun desdeAjustesConLaContrasena() {
         val store = Store()
         BackupFiles.bytesToPick = androidBackup("recuperación")
@@ -355,7 +377,7 @@ class AndroidImportTest {
         assertEquals(Triple("2026-11-20", "Sí", "Sin protección"), Triple(cd.date, cd.extra[CycleDays.SEX], cd.extra[CycleDays.PROTECTION]))
     }
 
-    private fun androidBackup(password: String): ByteArray {
+    private fun androidBackup(password: String, prefs: String = "{}"): ByteArray {
         val day = 86_400_000L
         val dec20 = 1_797_724_800_000L // 2026-12-20 00:00 UTC, +10 h para no depender de la zona.
         val tables = JsonArray(listOf(
@@ -392,7 +414,7 @@ class AndroidImportTest {
         ))
         val data = obj("tables" to tables).toString().encodeToByteArray()
         val manifest = obj("format" to 2, "app" to "AllThis", "appVersion" to "14.2.0").toString().encodeToByteArray()
-        val zip = zipOf(listOf("files/store/ab/cd.pdf" to "%PDF-1.4 prueba".encodeToByteArray(), "data.json" to data, "prefs.json" to "{}".encodeToByteArray(), "manifest.json" to manifest))
+        val zip = zipOf(listOf("files/store/ab/cd.pdf" to "%PDF-1.4 prueba".encodeToByteArray(), "data.json" to data, "prefs.json" to prefs.encodeToByteArray(), "manifest.json" to manifest))
         return secureStream(zip, password, iterations = 1000, chunk = 300)
     }
 

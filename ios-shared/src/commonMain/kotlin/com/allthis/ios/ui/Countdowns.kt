@@ -66,7 +66,8 @@ import com.allthis.ios.data.Store
 internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, back: () -> Unit) {
     // Se refresca cada minuto mientras la pantalla está abierta.
     var now by remember { mutableStateOf(Format.nowLocal()) }
-    androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(60_000); now = Format.nowLocal() } }
+    // Con «Mostrar segundos» (Ajustes), cada segundo.
+    androidx.compose.runtime.LaunchedEffect(data.showSeconds) { now = Format.nowLocal(); while (true) { kotlinx.coroutines.delay(if (data.showSeconds) 1_000 else 60_000); now = Format.nowLocal() } }
     val upcoming = data.events.filterNot { Countdowns.isPast(it, now) }
         .sortedWith(compareByDescending<CountdownEvent> { it.pinned }.thenBy { Countdowns.next(it, now)?.toString() ?: "" }.thenBy { it.time ?: "" })
     val past = data.events.filter { Countdowns.isPast(it, now) }.sortedByDescending { it.date }
@@ -80,7 +81,7 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
                     PrimaryButton("Añadir cuenta atrás", { onEdit(null) }, Modifier.testTag("anadir-evento"))
                 }
             }
-            items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, { onEdit(e.id) }) { store.togglePinEvent(e.id) } }
+            items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, data.showSeconds, { onEdit(e.id) }) { store.togglePinEvent(e.id) } }
             if (past.isNotEmpty()) {
                 item(key = "pasados") { Text("Pasados (${past.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp)) }
                 items(past, key = { it.id }) { e ->
@@ -102,7 +103,7 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
 }
 
 @Composable
-private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, onOpen: () -> Unit, onPin: () -> Unit) {
+private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, seconds: Boolean, onOpen: () -> Unit, onPin: () -> Unit) {
     val pal = EventPalettes.byKey(e.color)
     AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
         LiquidPill(
@@ -117,6 +118,9 @@ private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime
                     Text(e.title, color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium)
                 }
                 Text(Countdowns.remainingText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+                if (seconds) Countdowns.clockText(e, now)?.let {
+                    Text(it, color = AllThisColors.Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("segundos-${e.id}"))
+                }
                 Text(Countdowns.whenText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall)
             }
         }

@@ -2,7 +2,7 @@
 
 Actualizada el 8-dic-2026 en la rama `ios`.
 
-Las pruebas son de `:ios-shared:desktopTest`: 313 en verde en esta rama (con capturas inteligentes y bloqueo por nodo). Pulsan las pantallas reales con dobles de lo nativo.
+Las pruebas son de `:ios-shared:desktopTest`: 482 en verde en esta rama (con los ajustes de Android, 8-dic). Pulsan las pantallas reales con dobles de lo nativo.
 
 «Compila iOS» quiere decir que compila con `compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`, y en GitHub Actions con la IPA y el simulador. **Nada de esta tabla se ha probado todavía en el iPhone real** salvo lo que ya estaba en la 0.5.
 
@@ -97,3 +97,45 @@ Las pruebas son de `:ios-shared:desktopTest`: 313 en verde en esta rama (con cap
 | Copia y Google Drive | Copia cifrada, Drive | Copia local, traer de Android y Drive hecho pero inactivo | `AndroidImportTest`, `DriveTest` | ID de cliente OAuth de iOS (lo crea la propietaria) |
 | Bloqueo | Face ID, bloqueo de app, proteger módulos | Hecho (0.5) más la bóveda y el bloqueo por nodo | `PlacesLockTest`, `DocsVaultTest`, `CapturasBloqueoTest`. Ajustes › Seguridad › Proteger secciones (`lockedNodes`): piden Face ID al abrirse; hasta entonces no salen en el buscador, el Inicio, el asistente ni el resumen, y sus avisos no enseñan el texto; se vuelven a bloquear al pasar a segundo plano | Sin probar en el iPhone real (Face ID por sección) |
 | Accesos rápidos y widget | Accesos del icono (Añadir, Buscar, Leer QR, Traducir) y widget de escritorio (próxima cuenta atrás y lo de hoy) | Accesos: hecho el 8-dic, en el icono al mantenerlo pulsado (`UIApplicationShortcutItems` dinámicos, `QuickActions.swift`) y como enlaces `allthis://nuevo`, `buscar`, `qr`, `traducir` y `abrir?seccion=<id>` para un atajo en la pantalla de inicio. **Límite (LiveContainer)**: el widget necesita una extensión WidgetKit y LiveContainer no ejecuta extensiones de las apps que lleva dentro (y su icono es el de LiveContainer, así que tampoco salen los accesos del icono; los enlaces sí, con `livecontainer://open-url`) | `data/IncomingLinks.kt` (`Incoming.Open`), `IosAvailability.screenFor`, `ui/Inbox.kt` (Atajos › «Accesos rápidos»); `AccesosRapidosTest` | Probar el icono con una instalación normal; widget WidgetKit solo si algún día se instala fuera de LiveContainer |
+
+## Ajustes (revisión campo a campo, 8-dic)
+
+Fuentes de Android: `feature-settings` (pantallas y `SettingsViewModel`), `core-data/prefs/PreferencesRepository.kt` (`UserPrefs`), `SecurityPrefsRepository.kt`, `core-backup/AutoBackup.kt`, `core-cloud/CloudBackup.kt`, `core-ai/AiPrefs.kt`, `core-bank/BankNotificationSettings.kt` y `MobilityPrefs.kt`. En el iPhone: `ui/Settings.kt`, `ui/SettingsMore.kt`, `data/Prefs.kt` y los campos nuevos de `AppData` (todos con valor por defecto). Pruebas: `AjustesTest` (18) y `AndroidImportTest.traeLosAjustesDeAndroidSinPisarLosDelIPhone`. **Nada de esto se ha probado en el iPhone real.**
+
+Android no tiene ajustes de formato de fecha o moneda, inicio de semana, sección de inicio, tamaño de texto, confirmaciones ni idioma de la IA: no se han inventado en el iPhone. El tamaño de texto lo pone iOS (Ajustes › Pantalla y brillo › Tamaño del texto).
+
+| Ajuste de Android | iPhone | Cómo / motivo |
+|---|---|---|
+| Nombre para el saludo (`userName`) | Hecho | Ajustes › Tu perfil; «Buenos días, Ana» en el Inicio (`AppData.userName`) |
+| Foto de perfil (`avatarPath`) | Hecho | Se elige en Fotos y se guarda sin ubicación en `profile/`; en el Inicio sustituye al botón de Ajustes. Al cambiarla o quitarla se borra la copia anterior (la de Fotos no se toca) |
+| Tema (`appTheme`) | Hecho (ya estaba) | Los 7 temas aprobados; no se añade ninguno |
+| Tono de cada tema (`themeTints`) | Hecho | Mismos tonos y formato que Android (`ThemeTints`) |
+| Animaciones, burbujas, háptica (`animations`, `bubbles`, `haptics`) | Hecho | Se pasan a `VisualPrefs` del sistema de diseño; sin animaciones, el cambio de pantalla tampoco se desliza |
+| Mostrar segundos en las cuentas atrás (`showSeconds`) | Hecho | La cápsula enseña «3 d 04:05:06» y se refresca cada segundo |
+| Duración de «Posponer» (`snoozeMinutes`) | Hecho | 5, 10, 15, 30 o 60 min en la tarea y en el botón del aviso (la categoría de iOS se vuelve a registrar al cambiarla) |
+| Ocultar contenido en pantalla bloqueada (`hideSensitiveOnLockScreen`) | Lo hace iOS | iOS lo decide para todas las apps en Ajustes › Notificaciones › Mostrar previsualizaciones («Si está desbloqueado» de fábrica); Ajustes lo explica. Las secciones protegidas nunca enseñan el texto |
+| Horas de descanso (`quiet*`) | Hecho (ya estaba) | — |
+| Resumen diario mañana/noche (`summary*`) | Hecho (ya estaba) | En su pantalla (Mi día) |
+| Aviso del ciclo (`cycleReminder*`) | Hecho (ya estaba) | En Salud › Ciclo |
+| Personalizar inicio: tarjetas ordenables y ocultables (`homeOrder`, `hiddenSections`) | Hecho | Tarjetas del Inicio del iPhone (cápsula, próximos eventos, resumen, hoy, notas, mis espacios); las de Android se traducen al importar |
+| Orden de los accesos y chincheta (`tileOrder`, `pinnedNodes`) | Hecho | Chincheta en cada apartado de un área (los que ya están en el iPhone); orden con flechas |
+| Modo sencillo (`simpleMode`, `simpleNodes`) | Hecho | Mismos básicos por defecto que Android |
+| Módulos (`disabledModules`) | Hecho | Mismo catálogo; apagar uno lo oculta del Inicio y de su área, sin borrar nada. El buscador sigue encontrando sus datos |
+| Historial de QR leídos (`qrHistory`) | Hecho | — |
+| Datos de ejemplo (`isDemo`) | Hecho | «Añadir ejemplos» y «Eliminar ejemplos» (notas, tareas, cuentas atrás, movimientos y compra marcados con `isDemo`); eliminar solo quita esos |
+| Diagnóstico | Hecho (parcial) | Recuentos y próximos avisos por tipo y hora, sin textos. No hay registro técnico como el de Android |
+| Centro de permisos | Parcial | iOS no deja consultar todos los permisos sin pedirlos; se explica cuándo se pide cada uno y hay un botón a Ajustes del iPhone (con LiveContainer, abre los de LiveContainer) |
+| Lugares y domicilio | Hecho (ya estaba) | Acceso desde Ajustes |
+| Bloqueo con huella (`appLock`) | Hecho (ya estaba) | Face ID o código |
+| Volver a bloquear tras (`lockAfterSeconds`) | Hecho | Al salir, 1, 5 o 15 min; alargarlo pide Face ID. La bóveda y las secciones protegidas se cierran siempre al salir |
+| Proteger módulos con huella (`protectedModules`) | Hecho (ya estaba) | Por sección (`lockedNodes`) |
+| Ocultar en recientes y bloquear capturas (`secureWindow`) | Parcial / **Límite iOS** | «Ocultar en el selector de apps» tapa la app con un desenfoque al dejar de estar activa. iOS no deja impedir capturas ni grabaciones de pantalla |
+| Copia automática (diaria/semanal, solo Wi-Fi, carpeta, copias que se conservan) | **Límite iOS** | iOS no deja escribir a diario en una carpeta elegida con la app cerrada. Alternativa: «Exportar copia» a Archivos o iCloud Drive y la copia de Google Drive |
+| Contraseña de recuperación (copias cifradas) | Parcial | «Exportar copia» del iPhone es un JSON sin cifrar (guárdalo en un sitio seguro); la de Drive y la bóveda van cifradas con contraseña |
+| Google Drive: copias que se conservan | Pendiente | Drive está inactivo hasta tener el ID de cliente OAuth de iOS |
+| IA: consentimiento, modelo, descargar solo con Wi-Fi | Parcial | Se confirma antes de descargar y se avisa del tamaño; para no gastar datos, iOS tiene Ajustes › AllThis (o LiveContainer) › Datos móviles |
+| Detección de gastos por avisos del banco | **Límite iOS** | Ninguna app puede leer las notificaciones de otras (ver Finanzas) |
+| Gasolineras: carburante y radio (`MobilityPrefs`) | Parcial | La recarga guarda radio y filtros; las gasolineras aún no recuerdan el carburante |
+| Primer arranque (`onboardingDone`), `themeMode`, `homePreview`, `homePalette` | No aplica | Restos de versiones anteriores de Android, sustituidos por los temas |
+
+**Copia de Android:** si la copia `.allthis` trae `prefs.json`, se aplican nombre, tema y tono, apariencia, posponer, tarjetas, módulos, chinchetas, orden, modo sencillo, historial de QR y horas de descanso, solo si en el iPhone siguen como vienen de fábrica. No se activan solos los que necesitan permiso de avisos (resumen, ciclo) ni los de seguridad (Android tampoco los guarda en la copia).

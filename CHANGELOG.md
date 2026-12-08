@@ -1,5 +1,22 @@
 # Changelog
 
+## Sin publicar (rama ios) – Ajustes de Android en el iPhone
+
+Revisión campo a campo de los ajustes de Android (`feature-settings`, `PreferencesRepository`, `SecurityPrefsRepository` y el resto de DataStore). Lista completa con su estado en docs/IOS_PARITY_MATRIX.md («Ajustes»).
+- **Tu perfil:** nombre para el saludo del Inicio («Buenos días, Ana») y foto de perfil elegida en Fotos, guardada sin ubicación; en el Inicio sustituye al botón de Ajustes.
+- **Tema:** tono de cada tema (los mismos de Android). No se añade ningún tema.
+- **Apariencia y movimiento:** animaciones (también las transiciones entre pantallas), burbujas, respuesta háptica y «Mostrar segundos en las cuentas atrás».
+- **Avisos:** duración de «Posponer» (5–60 min) en la tarea y en el botón del aviso. Lo de ocultar el contenido con el iPhone bloqueado lo decide iOS (se explica dónde).
+- **Personalizar inicio:** ordenar y ocultar las tarjetas del Inicio, ordenar los accesos, fijar apartados con la chincheta desde su área y modo sencillo con los mismos básicos que Android.
+- **Módulos:** el mismo catálogo; apagar uno lo oculta del Inicio y de su área sin borrar nada.
+- **Seguridad:** «Volver a bloquear tras» (al salir, 1, 5 o 15 min; alargarlo pide Face ID) y «Ocultar en el selector de apps» (desenfoque). iOS no deja bloquear capturas.
+- **Datos:** «Guardar los códigos QR leídos», «Añadir ejemplos» y «Eliminar ejemplos» (marcados con `isDemo`; eliminar solo quita esos), «Diagnóstico» (recuentos y próximos avisos por tipo y hora, sin textos) y botón a Ajustes del iPhone para los permisos.
+- **Copia de Android:** si trae `prefs.json`, se aplican también sus ajustes, solo los que en el iPhone siguen como vienen de fábrica. No se activan solos el resumen ni el aviso del ciclo (necesitan el permiso de avisos).
+- `AppData`: campos nuevos con valor por defecto (`userName`, `avatarPath`, `themeTints`, `animationsOn`, `bubblesOn`, `hapticsOn`, `showSeconds`, `snoozeMinutes`, `homeOrder`, `homeHidden`, `disabledModules`, `pinnedNodes`, `tileOrder`, `simpleMode`, `simpleNodes`, `qrHistory`, `lockAfterSeconds`, `hideInSwitcher`) e `isDemo` en notas, tareas, movimientos, cuentas atrás y compra. Los datos antiguos se siguen leyendo; no se borra nada.
+- Límites documentados: copia automática periódica, bloquear capturas, centro de permisos completo, «solo con Wi-Fi» de la IA (lo hace iOS con Datos móviles) y detección por avisos del banco.
+- 482 pruebas en Windows pasan (18 nuevas en `AjustesTest` y 1 en `AndroidImportTest`; 3 pruebas antiguas ahora se desplazan hasta el botón porque Ajustes es más largo). Compila para iPhone y simulador (`compileKotlinIosArm64`, `compileKotlinIosSimulatorArm64`).
+- **Sin probar en el iPhone real:** desenfoque del selector de apps, háptica, foto de perfil y el nuevo registro de los botones del aviso.
+
 ## Sin publicar (rama ios) – Accesos rápidos como en Android
 
 - Icono de AllThis (mantener pulsado): «Añadir», «Buscar», «Leer QR» y «Traducir», los mismos que en Android (`QuickActions.swift`, con la app cerrada o abierta). Solo se aceptan esos cuatro.
