@@ -210,8 +210,12 @@ object AndroidImport {
                     "STORED" -> rec("life_records", r.id, "stored", r.s("title"), { copy(place = r.s("place"), tags = tags(r.s("tags")), note = r.s("note")) }, c)
                     "PLANT" -> rec("life_records", r.id, "plant", r.s("title"), { copy(place = r.s("place"), everyDays = r.l("everyDays")?.toInt(), date = r.so("date") ?: hist(r).lastOrNull(), note = r.s("note"), history = hist(r)) }, c)
                     "PET" -> rec("life_records", r.id, "pet", r.s("title"), {
-                        copy(status = r.s("status"), date = r.so("date"), person = r.s("person"),
-                            note = lines(r.s("note"), kids(r, "PET_EVENT").sortedBy { it.s("date") }.map { e -> listOfNotNull(e.so("date")?.let(Format::date), e.s("title"), e.so("note")).joinToString(" · ") }))
+                        // Citas (vacuna, veterinario, desparasitación…) a su lista, con su aviso y si ya se hicieron.
+                        PetEvents.withList(copy(status = r.s("status"), date = r.so("date"), person = r.s("person"), note = r.s("note")),
+                            kids(r, "PET_EVENT").sortedBy { it.s("date") }.map { e ->
+                                PetEvent("a${e.id}", mapOf("VACCINE" to "Vacuna", "VET" to "Veterinario", "DEWORM" to "Desparasitación")[e.s("status")] ?: "Otro",
+                                    e.s("title").ifBlank { "Cita" }, e.so("date"), e.b("done"), !e.has("notify") || e.b("notify"), e.s("note"))
+                            })
                     }, c)
                     "GIFT_PERSON" -> {
                         for (g in kids(r, "GIFT_IDEA")) {
@@ -234,10 +238,12 @@ object AndroidImport {
                         null
                     }
                     "TRIP" -> rec("life_records", r.id, "trip", r.s("title"), {
-                        copy(date = r.so("date"), endDate = r.so("endDate"), amountCents = amount, place = r.s("place"),
-                            note = lines(r.s("note"),
-                                kids(r, "PACK_ITEM").map { p -> (if (p.b("done")) "☑ " else "☐ ") + p.s("title") } +
-                                    kids(r, "ITINERARY").sortedBy { it.s("date") + it.s("unit") }.map { i -> listOfNotNull(i.so("date")?.let(Format::date), i.so("unit"), i.s("title"), i.so("place")).joinToString(" · ") }))
+                        // Equipaje con sus casillas e itinerario por día y hora, como en Android.
+                        val base = copy(date = r.so("date"), endDate = r.so("endDate"), amountCents = amount, place = r.s("place"), note = r.s("note"))
+                        TripPlan.withStops(TripPlan.withPack(base, kids(r, "PACK_ITEM").filter { it.s("title").isNotBlank() }.map { p -> PackItem(p.s("title"), p.b("done")) }),
+                            kids(r, "ITINERARY").sortedBy { it.s("date") + it.s("unit") }.map { i ->
+                                TripStop("a${i.id}", i.so("date"), TripPlan.parseTime(i.s("unit"))?.let { HourMin.text(it) }.orEmpty(), i.s("title").ifBlank { "Parada" }, i.s("place"), i.s("note"))
+                            })
                     }, c)
                     "JOURNAL" -> rec("life_records", r.id, "journal", r.s("title"), { copy(date = r.so("date") ?: day(c), status = r.s("status"), note = r.s("note")) }, c)
                     "HABIT" -> rec("life_records", r.id, "habit", r.s("title"), { copy(note = r.s("note"), history = hist(r)) }, c)
@@ -259,7 +265,8 @@ object AndroidImport {
                         val price = r.l("target")?.let { it / 1_000_000.0 }
                         val readings = kids(r, "SUPPLY_READING").sortedBy { it.s("date") }
                         for (x in readings) {
-                            records += rec("life_records", x.id, "supply", r.s("title").ifBlank { type }, { copy(status = type, date = x.so("date"), number = x.l("progress")?.let { it / 1000.0 }, target = price, amountCents = amount, note = lines(x.s("note"), listOfNotNull(r.so("person")))) }, x.l("createdAt") ?: 0)
+                            records += rec("life_records", x.id, "supply", r.s("title").ifBlank { type }, { copy(status = type, date = x.so("date"), number = x.l("progress")?.let { it / 1000.0 }, target = price, amountCents = amount, note = lines(x.s("note"), listOfNotNull(r.so("person"))),
+                                extra = if (x.s("status") == "METER_CHANGED") mapOf(MeterChange.KEY to "Sí") else emptyMap()) }, x.l("createdAt") ?: 0)
                             n++
                         }
                         if (readings.isEmpty()) rec("life_records", r.id, "supply", r.s("title").ifBlank { type }, { copy(status = type, target = price, amountCents = amount, note = lines(r.s("note"), listOfNotNull(r.so("person")))) }, c) else null
@@ -295,7 +302,12 @@ object AndroidImport {
             val ltLogs = rows("last_time_logs").groupBy { it.l("itemId") }
             val lt = rows("last_time_items").filterNot { it.b("archived") }.map { r ->
                 val h = ltLogs[r.id].orEmpty().map { it.s("date") }.filter { it.isNotBlank() }.distinct().sorted()
-                rec("last_time_items", r.id, "lasttime", r.s("title"), { copy(date = r.so("lastDone") ?: h.lastOrNull(), everyDays = everyDays(r.so("every")), note = r.s("note"), history = h) }, r.l("createdAt") ?: 0)
+                rec("last_time_items", r.id, "lasttime", r.s("title"), {
+                    // «Cada 3 meses» o «cada año» se guardan tal cual (número y unidad); días y semanas, en días (son exactos).
+                    val cal = calendarEvery(r.so("every"))
+                    copy(date = r.so("lastDone") ?: h.lastOrNull(), everyDays = cal?.first ?: everyDays(r.so("every")), note = r.s("note"), history = h,
+                        extra = cal?.let { mapOf(LastTimeEvery.UNIT to it.second) } ?: emptyMap())
+                }, r.l("createdAt") ?: 0)
             }
             val erLogs = rows("errand_logs").groupBy { it.l("errandId") }
             val er = rows("errands").map { r ->
@@ -322,6 +334,7 @@ object AndroidImport {
                         extra = listOfNotNull(
                             mapOf(0b0011111L to "De lunes a viernes", 0b1100000L to "Fines de semana", 0b0010101L to "Lunes, miércoles y viernes", 0b0001010L to "Martes y jueves")[r.l("days")]?.let { RoutineDays.DAYS to it },
                             r.l("minute")?.takeIf { r.b("notify") || !r.has("notify") }?.let { RoutineDays.TIME to HourMin.ofMinutes(it.toInt()) },
+                            mapOf(5L to "Cada 5 min", 15L to "Cada 15 min", 60L to "Cada hora")[r.l("persistMinutes")]?.let { RoutineSteps.NAG to it },
                         ).toMap(),
                         history = runs[r.id].orEmpty().filter { it.l("completedAt") != null }.map { it.s("date") }.distinct().sorted())
                 }, r.l("createdAt") ?: 0)
@@ -463,12 +476,18 @@ object AndroidImport {
                 val warranty = r.so("purchaseDate")?.let { d -> r.l("warrantyMonths")?.let { plusMonths(d, it.toInt()) } }
                 rec("home_items", r.id, "inventory", r.s("name"), {
                     copy(place = r.s("room"), amountCents = r.l("priceCents"), endDate = warranty, date = m?.so("lastDone"), everyDays = m?.l("intervalMonths")?.let { (it * 30).toInt() },
-                        note = listOf(listOf(r.s("brand"), r.s("model")).filter { it.isNotBlank() }.joinToString(" "), r.so("serialNumber")?.let { "N.º de serie: $it" }.orEmpty(), r.so("store")?.let { "Tienda: $it" }.orEmpty(), r.s("note")).filter { it.isNotBlank() }.joinToString("\n"))
+                        note = r.s("note"),
+                        extra = listOfNotNull(r.so("brand")?.let { InventoryFields.BRAND to it }, r.so("model")?.let { InventoryFields.MODEL to it },
+                            r.so("serialNumber")?.let { InventoryFields.SERIAL to it }, r.so("store")?.let { InventoryFields.SHOP to it }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             // Mantenimientos sin objeto: como «última vez» con su frecuencia.
             val loose = maint[null].orEmpty().map { r ->
-                rec("home_maintenance", r.id, "lasttime", r.s("title"), { copy(date = r.so("lastDone"), everyDays = (r.l("intervalMonths") ?: 0).toInt().takeIf { it > 0 }?.times(30), note = lines(r.s("note"), listOfNotNull(r.so("provider")))) }, r.l("createdAt") ?: 0)
+                rec("home_maintenance", r.id, "lasttime", r.s("title"), {
+                    val months = (r.l("intervalMonths") ?: 0).toInt().takeIf { it > 0 }
+                    copy(date = r.so("lastDone"), everyDays = months, note = lines(r.s("note"), listOfNotNull(r.so("provider"))),
+                        extra = if (months != null) mapOf(LastTimeEvery.UNIT to "Meses") else emptyMap())
+                }, r.l("createdAt") ?: 0)
             }
             val orders = rows("orders").filter { it.s("status") != "CANCELLED" }.map { r ->
                 val st = r.s("status")
@@ -511,7 +530,12 @@ object AndroidImport {
             }
             val apps = rows("health_appointments").map { r ->
                 val at = r.l("at") ?: 0
-                rec("health_appointments", r.id, "appointment", r.s("title"), { copy(date = day(at), place = listOf(r.s("place"), Time.hhmm(at)).filter { it.isNotBlank() }.joinToString(" · "), person = r.s("professional"), note = r.s("note")) }, r.l("createdAt") ?: 0)
+                // Hora propia y aviso con la misma antelación que en Android (0 = sin aviso).
+                val remind = r.l("remindMinutesBefore")?.let { m -> mapOf(0L to "Sin aviso", 30L to "30 min antes", 60L to "1 hora antes", 120L to "2 horas antes", 1440L to "1 día antes", 2880L to "2 días antes")[m] }
+                rec("health_appointments", r.id, "appointment", r.s("title"), {
+                    copy(date = day(at), place = r.s("place"), person = r.s("professional"), note = r.s("note"),
+                        extra = listOfNotNull(Appointments.TIME to Time.hhmm(at), remind?.let { Appointments.REMIND to it }).toMap())
+                }, r.l("createdAt") ?: 0)
             }
             val hist = rows("health_records").map { r ->
                 rec("health_records", r.id, "document", r.s("title"), { copy(status = "Salud", note = lines(r.s("note"), listOfNotNull(r.so("date")?.let { "Fecha: ${Format.date(it)}" }, r.so("kind")))) }, r.l("createdAt") ?: 0)
@@ -552,6 +576,19 @@ object AndroidImport {
             }
             close()
             count("ciclos", made)
+            // Días con síntomas, ánimo o nota: a «Días» del ciclo (los que solo tienen sangrado ya están en los inicios de regla).
+            val flowName = mapOf("NONE" to "Sin sangrado", "SPOTTING" to "Manchado", "LIGHT" to "Ligero", "MEDIUM" to "Medio", "HEAVY" to "Abundante")
+            val symptomName = mapOf("CRAMPS" to "Dolor abdominal", "HEADACHE" to "Dolor de cabeza", "BLOATING" to "Hinchazón", "BREASTS" to "Pecho sensible", "ACNE" to "Acné",
+                "BACKACHE" to "Dolor de espalda", "NAUSEA" to "Náuseas", "TIRED" to "Cansancio", "CRAVINGS" to "Antojos")
+            val moodName = mapOf("GOOD" to "Bien", "CALM" to "Tranquila", "SENSITIVE" to "Sensible", "IRRITABLE" to "Irritable", "SAD" to "Triste", "ANXIOUS" to "Ansiosa")
+            val days = rows("cycle_days").filter { it.so("date") != null && (it.so("symptoms") != null || it.so("mood") != null || it.so("note") != null) }.map { r ->
+                val symptoms = r.s("symptoms").split(',').mapNotNull { symptomName[it.trim()] }
+                Rec("a-cycle_day-${r.id}", "cycleday", "", date = r.s("date"), status = flowName[r.s("flow")] ?: "Sin sangrado", note = r.s("note"),
+                    extra = listOfNotNull(symptoms.takeIf { it.isNotEmpty() }?.let { CycleDays.SYMPTOMS to it.joinToString(", ") }, moodName[r.s("mood")]?.let { CycleDays.MOOD to it }).toMap(),
+                    createdAt = r.l("createdAt") ?: 0)
+            }
+            records += days
+            count("días del ciclo anotados", days.size)
         }
 
         /** Archivos guardados en Android: PDF y escaneos, imágenes y audio. */
@@ -584,6 +621,13 @@ object AndroidImport {
     private fun plusMonths(d: String, n: Int) = runCatching { LocalDate.parse(d).plus(n, DateTimeUnit.MONTH).toString() }.getOrNull()
 
     /** «Cada» de Android, guardado como «3:MONTHS», en días. */
+    /** «3:MONTHS» → (3, «Meses»); «1:YEARS» → (1, «Años»). Días y semanas: null (se guardan en días). */
+    fun calendarEvery(s: String?): Pair<Int, String>? {
+        val (a, u) = s?.split(':')?.takeIf { it.size == 2 } ?: return null
+        val n = a.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null
+        return when (u.trim()) { "MONTHS" -> n to "Meses"; "YEARS" -> n to "Años"; else -> null }
+    }
+
     fun everyDays(s: String?): Int? {
         val (a, u) = s?.split(':')?.takeIf { it.size == 2 } ?: return null
         val n = a.trim().toIntOrNull()?.takeIf { it > 0 } ?: return null

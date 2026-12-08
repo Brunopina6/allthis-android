@@ -1,5 +1,19 @@
 # Changelog
 
+## Sin publicar (rama ios) – Registros: lo que quedaba pendiente de la revisión
+Segunda vuelta de docs/IOS_RECORDS_REVIEW.md (marcado 🆕²). Lógica en `data/RecordLists.kt`, ficha en `ui/RecordLists.kt`.
+- **Viajes:** equipaje con casillas (añadir, marcar, quitar, progreso) e itinerario por día y hora («Día 2», sin hora al final del día; hora como 9:30, 9.30 o 9h30), en la ficha del viaje. Aviso opcional antes de cada parada con hora (apagado por defecto; 15 min a 2 h; próximas 2 semanas, máx. 6 por viaje). Android no tiene plantillas de equipaje: aquí tampoco.
+- **Citas médicas:** hora propia y aviso 30 min, 1 h, 2 h, 1 día (por defecto, como antes) o 2 días antes, o sin aviso. Con Salud protegida el aviso es genérico. Siguen fuera del buscador y de los resúmenes.
+- **Rutinas:** marcar pasos sueltos en la ficha (con todos marcados queda hecha hoy; desmarcar uno la deshace) e insistencia del aviso (cada 5 min, 15 min o 1 h; máx. 6, solo la próxima vez que toca y nunca en las horas de descanso).
+- **Mascotas:** varias citas (veterinario, vacuna, desparasitación, otro) con «hecha» y aviso el día de cada una (las 3 próximas por mascota). La «próxima vacuna o cita» de siempre sigue funcionando.
+- **Inventario:** marca, modelo, número de serie y tienda como campos (también en el buscador). Al abrir los datos se pasan de la nota solo las líneas inequívocas («N.º de serie: …», «Tienda: …»…); «Bosch Serie 4» se queda en la nota.
+- **Suministros:** «Contador cambiado» en cada lectura; la previsión usa todos los tramos entre lecturas y salta el del cambio, como Android. **Última vez:** periodos en días, semanas, meses o años («cada 3 meses» suma meses de calendario).
+- **Ciclo por días:** pestaña «Días» con sangrado, síntomas (varios), ánimo y nota, y resumen de los síntomas más frecuentes. Fuera del buscador, del Asistente y de los resúmenes.
+- **Traer de Android:** equipaje, itinerario, citas de mascotas, «contador cambiado», marca/modelo/serie/tienda, hora y antelación de las citas médicas, periodos en meses y años, insistencia de las rutinas y días del ciclo con síntomas o ánimo (antes iban a la nota o se perdían).
+- Formularios: tipo de campo extra `MULTI` (varias opciones). Ningún campo nuevo en `AppData`; los nuevos van en `Rec.extra` (claves `pack`, `itin`, `itinRemind`, `time`, `remind`, `stepsDone`, `nag`, `events`, `brand`, `model`, `serial`, `shop`, `meterChanged`, `everyUnit`, `symptoms`, `mood`) y el tipo de registro nuevo `cycleday`.
+- 406 pruebas en Windows pasan a la primera (20 nuevas: 19 en `RegistrosListasTest` y `AndroidImportTest.listasYCamposPropiosDeAndroid`) y compila para iPhone (`compileKotlinIosArm64`).
+- **Sin probar en el iPhone real:** que lleguen los avisos nuevos (paradas, citas médicas con antelación, citas de mascotas, insistencia de rutinas) y las casillas en pantalla táctil.
+
 ## Sin publicar (rama ios) – Revisión de las secciones de registros frente a Android
 Revisión campo a campo y acción a acción de agenda, hogar, familia, salud y viajes (tabla completa en docs/IOS_RECORDS_REVIEW.md).
 - **Medicación:** «Horas de las tomas» («8, 14:30 y 22h») y «Avisarme de cada toma». Aviso en cada toma de los próximos 2 días (como mucho 8 por medicamento, por el límite de iOS), solo entre «Desde» y «Hasta»; insignia con la próxima toma, «Empieza…» y «Terminado»; tarjeta «Tomas» en la ficha. Con Salud protegida el aviso no dice el medicamento.

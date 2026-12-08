@@ -216,7 +216,7 @@ private fun SupplyCard(data: AppData) {
             Text("${x.type}: ${fmt1(x.perDay)} $unit al día · ${fmt1(x.monthlyUnits)} $unit al mes" + (x.monthlyCents?.let { " · unos ${Format.money(it)} al mes" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
         }
-        Text("Media desde la primera lectura (o desde el último cambio de contador). Con precio por unidad y cuota fija se estima el coste.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        Text("Media de los tramos entre lecturas; el tramo en que se cambió el contador no cuenta. Con precio por unidad y cuota fija se estima el coste.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
     }
 }
 

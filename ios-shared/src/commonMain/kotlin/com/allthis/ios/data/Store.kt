@@ -35,7 +35,11 @@ class Store(private val fileName: String = FILE) {
             return AppData()
         }
         return try {
-            json.decodeFromString(AppData.serializer(), text)
+            json.decodeFromString(AppData.serializer(), text).let { d ->
+                // Pasa a su campo lo que estaba en la nota sin duda (n.º de serie, hora de la cita, equipaje…). No borra nada.
+                val fixed = d.records.map(RecordMigrations::apply)
+                if (fixed == d.records) d else d.copy(records = fixed)
+            }
         } catch (e: Exception) {
             val copy = "$fileName.ilegible-${now()}"
             val copied = runCatching { LocalFiles.keepCopy(fileName, copy) }.isSuccess
@@ -234,7 +238,9 @@ class Store(private val fileName: String = FILE) {
         val today = Format.today().toString()
         d.copy(records = d.records.map { r ->
             if (r.id != id) r
-            else if (today in r.history) r.copy(history = r.history - today, date = r.history.filter { it != today }.maxOrNull() ?: r.date.takeIf { it != today })
+            // Al deshacer, los pasos marcados hoy de una rutina también se desmarcan.
+            else if (today in r.history) r.copy(history = r.history - today, date = r.history.filter { it != today }.maxOrNull() ?: r.date.takeIf { it != today },
+                extra = if (r.x(RoutineSteps.DONE).startsWith("$today:")) r.extra - RoutineSteps.DONE else r.extra)
             else r.copy(history = r.history + today, date = today)
         })
     }

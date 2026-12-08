@@ -196,7 +196,7 @@ object DataSearch {
         // Fuera del buscador (y de lo que el Asistente lee): salud, ciclo y ficha de emergencia, y dónde aparcas o por dónde vas (como en Android).
         d.records.filterNot { it.kind in notSearchable }.forEach { r ->
             out += Item(Hit(kindTitle[r.kind] ?: "Registros", r.title, listOfNotNull(r.date?.let(Format::date), r.place.ifBlank { null }, r.person.ifBlank { null }, r.amountCents?.let(Format::money)).joinToString(" · "), Target.REC, r.id, group = "Registros", recKind = r.kind),
-                listOf(r.title, r.person, r.place, r.status, r.note, r.tags.joinToString(" "), kindTitle[r.kind].orEmpty()).joinToString(" "), listOfNotNull(r.date, r.endDate, day(r.createdAt)) + r.history, r.date ?: day(r.createdAt).orEmpty())
+                listOf(r.title, r.person, r.place, r.status, r.note, r.tags.joinToString(" "), kindTitle[r.kind].orEmpty(), RecordText.searchable(r)).joinToString(" "), listOfNotNull(r.date, r.endDate, day(r.createdAt)) + r.history, r.date ?: day(r.createdAt).orEmpty())
         }
         d.qr.forEach { out += Item(Hit("QR", it.text.take(80), "${it.origin} · ${Format.date(Format.dayOf(it.at))}", Target.QR, it.id), it.text, listOfNotNull(day(it.at)), day(it.at).orEmpty()) }
         d.files.forEach { out += Item(Hit("Archivos", it.name, listOfNotNull(it.kind, Format.date(Format.dayOf(it.at)), it.text.take(80).ifBlank { null }).joinToString(" · "), Target.FILE, it.id, recKind = it.kind), it.name + " " + it.text, listOfNotNull(day(it.at)), day(it.at).orEmpty()) }

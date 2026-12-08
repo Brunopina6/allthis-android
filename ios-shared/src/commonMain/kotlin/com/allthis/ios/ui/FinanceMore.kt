@@ -442,6 +442,9 @@ fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
         "debt" -> DebtExtras(r, store)
         "loan" -> LoanExtras(r, store)
         "order", "inventory" -> ToFinanceExtras(r, store)
+        "trip" -> TripExtras(r, store)
+        "pet" -> PetExtras(r, store)
+        "routine" -> RoutineStepsCard(r, store)
         // Ficha de emergencia y contactos: llamar al teléfono guardado (como el «Llamar» de Android).
         "emergency", "contact" -> com.allthis.ios.data.Phone.dialable(r.place)?.let { tel ->
             SubtleButton("Llamar al $tel", { com.allthis.ios.data.Links.open("tel:$tel") }, Modifier.testTag("llamar"))

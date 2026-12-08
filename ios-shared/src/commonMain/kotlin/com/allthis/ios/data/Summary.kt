@@ -29,7 +29,7 @@ data class SummaryBlock(val section: SummarySection, val lines: List<String>)
  */
 object DailySummary {
     /** Tipos de registro con datos de salud: no salen nunca en el resumen ni en su aviso. */
-    internal val sensitive = setOf("med", "appointment", "period", "emergency")
+    internal val sensitive = setOf("med", "appointment", "period", "cycleday", "emergency")
 
     fun build(d: AppData, kind: SummaryKind, today: LocalDate): List<SummaryBlock> {
         val off = d.summaryOff.toSet()
@@ -66,7 +66,7 @@ object DailySummary {
                     }
                 }.take(6)
                 SummarySection.LASTTIME -> records.filter { it.kind == "lasttime" && !it.done }.mapNotNull { r ->
-                    val due = Days.plus(r.date, r.everyDays) ?: return@mapNotNull null
+                    val due = LastTimeEvery.next(r)?.toString() ?: return@mapNotNull null
                     if (due <= iso) "${r.title} (última: ${Format.date(r.date!!)})" else null
                 }.take(6)
                 SummarySection.SHOPPING -> d.shopping.count { !it.done }.let { n ->

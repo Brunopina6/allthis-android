@@ -101,8 +101,9 @@ object LastTimes {
 
     fun badge(r: Rec, today: LocalDate): Badge {
         val last = Days.parse(r.date) ?: return Badge("Nunca registrado", Tone.INFO)
-        val every = r.everyDays ?: return Badge(since(last, today), Tone.INFO)
-        val left = today.daysUntil(last.plus(every, DateTimeUnit.DAY))
+        val next = LastTimeEvery.next(r) ?: return Badge(since(last, today), Tone.INFO)
+        val every = LastTimeEvery.approxDays(r) ?: 1
+        val left = today.daysUntil(next)
         return when {
             left < 0 -> Badge("Ya toca (${-left} d de retraso)", Tone.BAD)
             left == 0 -> Badge("Ya toca hoy", Tone.WARN)
@@ -265,12 +266,22 @@ internal object RecordReminders {
                 "routine" -> {
                     val t = RoutineDays.time(r) ?: return@forEach
                     if (r.done) return@forEach
+                    var first = true
                     for (i in 0..2) {
                         val day = now.date.plus(i, DateTimeUnit.DAY)
                         if (!RoutineDays.isDue(r, day) || day.toString() in r.history) continue
                         val steps = RoutineDays.steps(r)
                         val text = "Toca: ${r.title}" + if (steps > 0) " ($steps paso${if (steps == 1) "" else "s"})" else ""
-                        out += "routine.${r.id}" to PlannedReminder("${p}rec.${r.id}.routine.$day", "Rutina", body("agenda.routines", text), LocalDateTime(day, t))
+                        val at = LocalDateTime(day, t)
+                        out += "routine.${r.id}" to PlannedReminder("${p}rec.${r.id}.routine.$day", "Rutina", body("agenda.routines", text), at)
+                        // Insistencia (como Android): solo la próxima vez que toca, como mucho 6 veces y nunca en las horas de descanso.
+                        val every = RoutineSteps.nagMinutes(r)
+                        if (first && every != null) for (k in 1..RoutineSteps.NAG_MAX) {
+                            val n = HourMin.plusMinutes(at, every * k)
+                            if (d.quietOn && Quiet.contains(n.time, d.quietFrom, d.quietTo)) continue
+                            out += "routine.${r.id}" to PlannedReminder("${p}rec.${r.id}.routine.$day.n$k", "Rutina sin hacer", body("agenda.routines", text), n)
+                        }
+                        first = false
                     }
                 }
                 "errand" -> {
@@ -280,6 +291,8 @@ internal object RecordReminders {
                 }
             }
         }
+        // Itinerario (si se pide), citas médicas con su hora y citas de las mascotas.
+        out += ListReminders.plan(d, now, body)
         // Ciclo: solo si se activa; el texto dice de qué es solo si se pide (como en Android).
         if (d.cycleReminder) {
             val f = Cycle.forecast(d.records.filter { it.kind == "period" }, now.date)

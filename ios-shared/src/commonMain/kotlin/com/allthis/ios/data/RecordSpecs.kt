@@ -45,15 +45,19 @@ object RecordSpecs {
         "routine", "Rutinas", "Añadir rutina",
         listOf(t(), f(Field.STATUS, "Tipo", "Mañana", "Noche", "Trabajo", "Limpieza", "Estudio", "Deporte", "Otra"),
             ex(RoutineDays.DAYS, "Qué días", ExtraType.CHOICE, RoutineDays.options), ex(RoutineDays.TIME, "Hora del aviso (HH:MM, opcional)", hint = "Con hora, te aviso los días que toca si no la has hecho."),
+            ex(RoutineSteps.NAG, "Si no la haces, insistir", ExtraType.CHOICE, RoutineSteps.nagOptions, hint = "Insiste como mucho 6 veces y nunca en tus horas de descanso. Al marcarla hecha, deja de insistir."),
             f(Field.NOTE, "Pasos (uno por línea)", multiline = true)),
         action = "Hecha hoy",
         badge = { r, today ->
             val streak = RoutineDays.streak(r, today)
             val s = if (streak > 1) " · racha de $streak" else ""
+            val steps = RoutineSteps.steps(r).size
+            val marked = RoutineSteps.done(r, today).size
             when {
                 !RoutineDays.isDue(r, today) -> Badge("Hoy no toca$s", Tone.INFO)
                 r.history.contains(today.toString()) -> Badge("Hecha hoy$s", Tone.GOOD)
-                else -> Badge("Pendiente hoy" + (RoutineDays.time(r)?.let { " · ${HourMin.text(it)}" } ?: "") + s, Tone.WARN)
+                else -> Badge("Pendiente hoy" + (RoutineDays.time(r)?.let { " · ${HourMin.text(it)}" } ?: "") +
+                    (if (marked > 0) " · $marked de $steps pasos" else "") + s, Tone.WARN)
             }
         },
         subtitle = { r -> join(r.status, r.x(RoutineDays.DAYS).takeIf { it.isNotBlank() && it != RoutineDays.options.first() }.orEmpty(),
@@ -75,16 +79,21 @@ object RecordSpecs {
     )
     val lastTime = KindSpec(
         "lasttime", "Última vez", "Añadir actividad",
-        listOf(t("Actividad"), f(Field.DATE, "Última vez"), f(Field.EVERY_DAYS, "Repetir cada (días, opcional)"), f(Field.NOTE, "Nota", multiline = true)),
+        listOf(t("Actividad"), f(Field.DATE, "Última vez"), f(Field.EVERY_DAYS, "Repetir cada (número, opcional)"),
+            ex(LastTimeEvery.UNIT, "En", ExtraType.CHOICE, LastTimeEvery.units, hint = "Por ejemplo, 3 y «Meses» es cada 3 meses."), f(Field.NOTE, "Nota", multiline = true)),
         action = "Hecho hoy",
         badge = { r, today -> LastTimes.badge(r, today) },
         subtitle = { r ->
             val today = Format.today()
-            r.date?.let { "Última: ${Format.date(it)} (${LastTimes.since(Days.parse(it), today).lowercase()})" + (r.everyDays?.let { d -> " · cada $d días" } ?: "") +
+            r.date?.let { "Última: ${Format.date(it)} (${LastTimes.since(Days.parse(it), today).lowercase()})" + (LastTimeEvery.label(r)?.let { l -> " · $l" } ?: "") +
                 (LastTimes.averageDays(r)?.let { a -> " · media: cada $a días" } ?: "") } ?: "Sin hacer todavía"
         },
-        sortKey = { r, _ -> Days.plus(r.date, r.everyDays) ?: r.date ?: "0000" },
-        reminder = { r, today -> everyReminder(r, today, "Ya toca") },
+        sortKey = { r, _ -> LastTimeEvery.next(r)?.toString() ?: r.date ?: "0000" },
+        reminder = { r, today ->
+            // Lo atrasado se avisa hoy; lo que nunca se hizo y tiene periodo, también hoy.
+            val next = LastTimeEvery.next(r)?.toString() ?: if (r.date == null && r.everyDays != null) today.toString() else null
+            next?.let { maxOf(it, today.toString()) to "Ya toca: ${r.title}" }
+        },
     )
     val habits = KindSpec(
         "habit", "Hábitos", "Añadir hábito",
@@ -271,11 +280,12 @@ object RecordSpecs {
     // ---------------- Hogar ----------------
     val inventory = KindSpec(
         "inventory", "Inventario", "Añadir objeto",
-        listOf(t("Objeto"), f(Field.PLACE, "Estancia"), f(Field.AMOUNT, "Precio (€)"), f(Field.END_DATE, "Fin de garantía"), f(Field.DATE, "Último mantenimiento"),
+        listOf(t("Objeto"), f(Field.PLACE, "Estancia"), ex(InventoryFields.BRAND, "Marca"), ex(InventoryFields.MODEL, "Modelo"), ex(InventoryFields.SERIAL, "Número de serie"),
+            ex(InventoryFields.SHOP, "Tienda"), f(Field.AMOUNT, "Precio (€)"), f(Field.END_DATE, "Fin de garantía"), f(Field.DATE, "Último mantenimiento"),
             f(Field.EVERY_DAYS, "Mantenimiento cada (días)"), f(Field.NOTE, "Reparaciones y notas", multiline = true)),
         action = "Mantenimiento hecho",
         badge = { r, today -> everyBadge(r, today, "Al día", "Mantenimiento").takeIf { r.everyDays != null } ?: Days.dueBadge(r.endDate, today, "Garantía", 30) },
-        subtitle = { r -> join(r.place, money(r.amountCents)) },
+        subtitle = { r -> join(r.place, InventoryFields.line(r), money(r.amountCents)) },
         sortKey = { r, _ -> r.place.lowercase() + r.title.lowercase() },
         reminder = { r, today -> everyReminder(r, today, "Mantenimiento") },
     )
@@ -296,8 +306,9 @@ object RecordSpecs {
     val supplies = KindSpec(
         "supply", "Suministros", "Añadir lectura",
         listOf(f(Field.STATUS, "Suministro", "Luz", "Gas", "Agua"), f(Field.DATE, "Día de la lectura"), f(Field.NUMBER, "Lectura del contador"),
+            ex(MeterChange.KEY, "Contador cambiado", ExtraType.CHOICE, MeterChange.options, hint = "Marca «Sí» si te han cambiado el contador: esta lectura empieza de cero y el tramo anterior no cuenta para la previsión."),
             FieldSpec(Field.TITLE, "Compañía"), f(Field.TARGET, "Precio por unidad (€/kWh o €/m³)"), f(Field.AMOUNT, "Cuota fija al mes (€)")),
-        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.number?.let { "lectura ${num(it)}" }.orEmpty(), r.title) },
+        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.number?.let { "lectura ${num(it)}" }.orEmpty(), if (MeterChange.changed(r)) "contador cambiado" else "", r.title) },
         sortKey = { r, _ -> r.status + invert(r.date ?: "") },
         summary = { l, _ ->
             l.groupBy { it.status.ifBlank { "Luz" } }.mapNotNull { (type, rs) ->
@@ -306,7 +317,8 @@ object RecordSpecs {
                 val a = s[s.size - 2]; val b = s.last()
                 val used = b.number!! - a.number!!
                 val days = Days.since(a.date, Days.parse(b.date)!!) ?: 0
-                if (used < 0) return@mapNotNull "$type: la última lectura es menor (¿contador cambiado?)"
+                if (MeterChange.changed(b)) return@mapNotNull "$type: contador cambiado el ${Format.date(b.date!!)}; con la próxima lectura se calcula el consumo"
+                if (used < 0) return@mapNotNull "$type: la última lectura es menor que la anterior. Revisa el número o, si te han cambiado el contador, marca «Contador cambiado»"
                 val price = b.target ?: a.target
                 val perDay = if (days > 0) used / days else 0.0
                 "$type: ${num((used * 10).toLong() / 10.0)} en $days días" + (price?.let { " · ${Format.money((used * it * 100).toLong())}" } ?: "") +
@@ -412,8 +424,8 @@ object RecordSpecs {
         "pet", "Mascotas", "Añadir mascota",
         listOf(t("Nombre"), f(Field.STATUS, "Animal", "Perro", "Gato", "Pájaro", "Pez", "Conejo", "Otro"), f(Field.DATE, "Nacimiento"), f(Field.END_DATE, "Próxima vacuna o cita"),
             f(Field.PERSON, "Veterinario"), f(Field.NOTE, "Chip, alergias, comida…", multiline = true)),
-        badge = { r, today -> Days.dueBadge(r.endDate, today, "Vacuna", 7) },
-        subtitle = { r -> join(r.status, age(r)) },
+        badge = { r, today -> PetEvents.badge(r, today) },
+        subtitle = { r -> join(r.status, age(r), PetEvents.pending(r).size.takeIf { it > 0 }?.let { "$it cita${if (it == 1) "" else "s"} pendiente${if (it == 1) "" else "s"}" }.orEmpty()) },
         reminder = { r, _ -> r.endDate?.let { it to "Vacuna o cita de ${r.title}" } },
     )
     val contacts = KindSpec(
@@ -450,11 +462,16 @@ object RecordSpecs {
     }
     val appointments = KindSpec(
         "appointment", "Citas", "Añadir cita",
-        listOf(t("Motivo"), f(Field.DATE, "Día"), f(Field.PLACE, "Centro y hora"), f(Field.PERSON, "Médico"), f(Field.NOTE, "Notas e historial", multiline = true)),
-        badge = { r, today -> Days.until(r.date, today)?.let { n -> if (n < 0) Badge("Pasada", Tone.INFO) else Badge(Days.inDays(n), if (n <= 2) Tone.WARN else Tone.INFO) } },
-        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.place, r.person) },
-        sortKey = { r, _ -> r.date ?: "9999" },
-        reminder = { r, _ -> Days.plus(r.date, -1)?.let { it to "Mañana: cita de ${r.title}" } },
+        listOf(t("Motivo"), f(Field.DATE, "Día"), ex(Appointments.TIME, "Hora (HH:MM)", hint = "Con hora, el aviso llega con la antelación que elijas."),
+            ex(Appointments.REMIND, "Aviso", ExtraType.CHOICE, Appointments.remindOptions), f(Field.PLACE, "Centro"), f(Field.PERSON, "Médico"),
+            f(Field.NOTE, "Notas e historial", multiline = true)),
+        badge = { r, today ->
+            val t = Appointments.time(r)?.let { " a las ${HourMin.text(it)}" }.orEmpty()
+            Days.until(r.date, today)?.let { n -> if (n < 0) Badge("Pasada", Tone.INFO) else Badge(Days.inDays(n).replaceFirstChar { it.uppercase() } + t, if (n <= 2) Tone.WARN else Tone.INFO) }
+        },
+        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), Appointments.time(r)?.let { HourMin.text(it) }.orEmpty(), r.place, r.person) },
+        sortKey = { r, _ -> (r.date ?: "9999") + r.x(Appointments.TIME) },
+        // El aviso, con su hora y antelación, va en [ListReminders] (con Salud protegida no dice de qué es).
     )
     val emergency = KindSpec(
         "emergency", "Ficha", "Añadir dato",
@@ -470,12 +487,24 @@ object RecordSpecs {
         sortKey = { r, _ -> invert(r.date ?: "") },
         summary = { l, today -> Cycle.summary(l, today) },
     )
+    val cycleDays = KindSpec(
+        "cycleday", "Días", "Anotar un día",
+        listOf(f(Field.DATE, "Día"), FieldSpec(Field.STATUS, "Sangrado", CycleDays.flows),
+            ex(CycleDays.SYMPTOMS, "Síntomas", ExtraType.MULTI, CycleDays.symptoms), ex(CycleDays.MOOD, "Ánimo", ExtraType.CHOICE, CycleDays.moods),
+            f(Field.NOTE, "Nota", multiline = true)),
+        subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.status.takeIf { it != CycleDays.flows.first() }.orEmpty(),
+            CycleDays.symptomsOf(r).joinToString(", ").lowercase(), r.x(CycleDays.MOOD).takeIf { it.isNotBlank() && it != CycleDays.moods.first() }?.lowercase().orEmpty()) },
+        sortKey = { r, _ -> invert(r.date ?: "") },
+        summary = { l, today -> CycleDays.summary(l, today) },
+    )
 
     // ---------------- Viajes ----------------
     val trips = KindSpec(
         "trip", "Viajes", "Añadir viaje",
         listOf(t("Destino"), f(Field.DATE, "Ida"), f(Field.END_DATE, "Vuelta"), f(Field.AMOUNT, "Presupuesto (€)"), f(Field.PLACE, "Alojamiento y transporte", multiline = true),
-            f(Field.NOTE, "Qué llevar e itinerario (uno por línea)", multiline = true)),
+            f(Field.NOTE, "Reservas y notas", multiline = true),
+            ex(TripPlan.REMIND, "Aviso antes de cada parada del itinerario", ExtraType.CHOICE, TripPlan.remindOptions,
+                hint = "Opcional. Solo las paradas con día y hora de las próximas 2 semanas (como mucho 6 por viaje). El equipaje y el itinerario se rellenan al abrir el viaje guardado.")),
         badge = { r, today ->
             val s = Days.until(r.date, today); val e = Days.until(r.endDate, today)
             when {
@@ -488,7 +517,8 @@ object RecordSpecs {
         subtitle = { r ->
             val days = Days.since(r.date, Days.parse(r.endDate) ?: Days.parse(r.date) ?: LocalDate(2000, 1, 1))?.plus(1)
             join(listOfNotNull(r.date, r.endDate).joinToString(" – ") { Format.date(it) }, days?.takeIf { r.endDate != null }?.let { "$it días" }.orEmpty(),
-                if (r.amountCents != null && days != null && days > 0 && r.endDate != null) "${Format.money(r.amountCents / days)}/día" else "")
+                if (r.amountCents != null && days != null && days > 0 && r.endDate != null) "${Format.money(r.amountCents / days)}/día" else "",
+                TripPlan.packText(r), TripPlan.stops(r).size.takeIf { it > 0 }?.let { "$it parada${if (it == 1) "" else "s"}" }.orEmpty())
         },
         sortKey = { r, _ -> r.date ?: "9999" },
         reminder = { r, _ -> Days.plus(r.date, -1)?.let { it to "Mañana empieza el viaje a ${r.title}" } },
@@ -531,12 +561,12 @@ object RecordSpecs {
         NodeSpec("shopping.prices", "Precios y deseos", listOf(wishes), "Lista de deseos con precio objetivo."),
         NodeSpec("family.people", "Personas y acontecimientos", listOf(people), "Cumpleaños, aniversarios, cole y citas con cuenta atrás."),
         NodeSpec("family.gifts", "Regalos y relaciones", listOf(gifts), "Ideas de regalo por persona y último contacto."),
-        NodeSpec("family.pets", "Mascotas", listOf(pets), "Fichas, vacunas y veterinario."),
+        NodeSpec("family.pets", "Mascotas", listOf(pets), "Fichas y citas: veterinario, vacunas y desparasitación, con aviso."),
         NodeSpec("family.contacts", "Contactos", listOf(contacts), "Teléfonos y correos importantes."),
         NodeSpec("health.main", "Medicación, citas e historial", listOf(meds, appointments), "Medicación con marca diaria y citas médicas con aviso."),
         NodeSpec("health.emergency", "Ficha de emergencia", listOf(emergency), "Contactos, grupo sanguíneo, alergias y medicación."),
-        NodeSpec("health.cycle", "Ciclo menstrual", listOf(cycle), "Apunta el primer día y AllThis calcula el siguiente."),
-        NodeSpec("travel.trips", "Viajes", listOf(trips), "Viajes con fechas, presupuesto por día, alojamiento y qué llevar."),
+        NodeSpec("health.cycle", "Ciclo menstrual", listOf(cycle, cycleDays), "Apunta el primer día y AllThis calcula el siguiente. En «Días», el sangrado, los síntomas y el ánimo de cada día."),
+        NodeSpec("travel.trips", "Viajes", listOf(trips), "Viajes con fechas, presupuesto por día, alojamiento, equipaje con casillas e itinerario por día y hora."),
     )
 
     val byNode: Map<String, NodeSpec> = nodes.associateBy { it.nodeId }

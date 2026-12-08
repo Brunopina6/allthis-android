@@ -86,7 +86,7 @@ fun RecordsScreen(
     val today = Format.today()
     val mine = records.filter { it.kind == spec.kind }
     val shown = mine
-        .filter { r -> query.isBlank() || listOf(r.title, r.person, r.place, r.note, r.status, r.tags.joinToString(" ")).any { it.contains(query, ignoreCase = true) } }
+        .filter { r -> query.isBlank() || listOf(r.title, r.person, r.place, r.note, r.status, r.tags.joinToString(" "), com.allthis.ios.data.RecordText.searchable(r)).any { it.contains(query, ignoreCase = true) } }
         .sortedWith(compareBy<Rec>({ it.done }, { spec.sortKey(it, today) }))
     val st = nodeStyle(node.nodeId)
     Column(Modifier.fillMaxSize()) {
@@ -146,6 +146,7 @@ private fun RecordCard(spec: KindSpec, r: Rec, today: kotlinx.datetime.LocalDate
 }
 
 /** Crear o editar un registro: los campos de su tipo. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun RecordEditScreen(
     spec: KindSpec,
@@ -242,6 +243,17 @@ fun RecordEditScreen(
                             }
                             ExtraType.NUMBER -> AllThisTextField(v, { set(it.filter { c -> c.isDigit() }) }, fs.label, etag, number = true)
                             ExtraType.TEXT -> AllThisTextField(v, { set(it) }, fs.label, etag)
+                            ExtraType.MULTI -> {
+                                Text(fs.label, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                                val chosen = v.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                                androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    fs.options.forEachIndexed { i, o ->
+                                        val on = o in chosen
+                                        SubtleButton((if (on) "✓ " else "") + o, { set((if (on) chosen - o else chosen + o).let { c -> fs.options.filter { it in c } }.joinToString(", ")) },
+                                            Modifier.testTag("multi-${fs.key}-$i"), color = if (on) ThemeState.current.accent else AllThisColors.InkMuted)
+                                    }
+                                }
+                            }
                         }
                         fs.hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
                     }

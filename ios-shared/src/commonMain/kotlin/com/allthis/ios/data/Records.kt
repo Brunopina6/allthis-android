@@ -48,7 +48,7 @@ data class RecEntry(val date: String, val cents: Long? = null, val number: Doubl
 enum class Field { TITLE, PERSON, PLACE, STATUS, NOTE, TAGS, AMOUNT, DATE, END_DATE, EVERY_DAYS, NUMBER, TARGET, UNIT, EXTRA }
 
 /** Cómo se escribe un campo [Field.EXTRA] (se guarda como texto en [Rec.extra] con la clave [FieldSpec.key]). */
-enum class ExtraType { TEXT, DATE, NUMBER, CHOICE }
+enum class ExtraType { TEXT, DATE, NUMBER, CHOICE, /** Varias opciones a la vez, separadas por comas. */ MULTI }
 
 data class FieldSpec(
     val field: Field,

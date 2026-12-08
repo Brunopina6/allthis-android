@@ -130,17 +130,19 @@ object Supplies {
         records.filter { it.kind == "supply" }.groupBy { it.status.ifBlank { "Luz" } }.mapNotNull { (type, rs) ->
             val s = rs.filter { it.number != null && it.date != null }.sortedBy { it.date }
             if (s.size < 2) return@mapNotNull null
-            // Desde la primera lectura válida tras el último cambio de contador (lectura menor que la anterior).
-            val startIdx = (1 until s.size).lastOrNull { s[it].number!! < s[it - 1].number!! } ?: 0
-            val seg = s.drop(startIdx)
-            if (seg.size < 2) return@mapNotNull null
-            val days = Days.since(seg.first().date, Days.parse(seg.last().date)!!) ?: 0
+            // Como `Supplies.periods` de Android: tramos entre lecturas seguidas. Se salta el tramo que acaba en una lectura con
+            // «contador cambiado» (no se sabe lo que marcó el viejo al final), los de 0 días y los que bajan sin esa marca.
+            val periods = s.zipWithNext().mapNotNull { (a, b) ->
+                val days = Days.since(a.date, Days.parse(b.date)!!) ?: 0
+                val used = b.number!! - a.number!!
+                if (MeterChange.changed(b) || days <= 0 || used < 0) null else used to days
+            }
+            val days = periods.sumOf { it.second }
             if (days <= 0) return@mapNotNull null
-            val used = seg.last().number!! - seg.first().number!!
-            val perDay = used / days
+            val perDay = periods.sumOf { it.first } / days
             val monthly = perDay * 30
-            val price = seg.last().target ?: seg.mapNotNull { it.target }.lastOrNull()
-            val fixed = seg.last().amountCents ?: seg.mapNotNull { it.amountCents }.lastOrNull() ?: 0
-            Forecast(type, perDay, monthly, price?.let { kotlin.math.round(monthly * it * 100).toLong() + fixed }, seg.last().date!!, seg.size)
+            val price = s.last().target ?: s.mapNotNull { it.target }.lastOrNull()
+            val fixed = s.last().amountCents ?: s.mapNotNull { it.amountCents }.lastOrNull() ?: 0
+            Forecast(type, perDay, monthly, price?.let { kotlin.math.round(monthly * it * 100).toLong() + fixed }, s.last().date!!, s.size)
         }
 }

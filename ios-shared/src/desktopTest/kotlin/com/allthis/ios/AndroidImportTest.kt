@@ -13,6 +13,15 @@ import com.allthis.ios.data.Device
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Zip
+import com.allthis.ios.data.Appointments
+import com.allthis.ios.data.CycleDays
+import com.allthis.ios.data.InventoryFields
+import com.allthis.ios.data.LastTimeEvery
+import com.allthis.ios.data.MeterChange
+import com.allthis.ios.data.PackItem
+import com.allthis.ios.data.PetEvents
+import com.allthis.ios.data.RoutineSteps
+import com.allthis.ios.data.TripPlan
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -201,6 +210,52 @@ class AndroidImportTest {
     private fun obj(vararg p: Pair<String, Any?>) = JsonObject(p.associate { it.first to js(it.second) })
     private fun table(name: String, cols: List<String>, vararg rows: List<Any?>) =
         obj("name" to name, "columns" to JsonArray(cols.map(::js)), "rows" to JsonArray(rows.map { JsonArray(it.map(::js)) }))
+
+    /** Equipaje, itinerario, citas de mascotas, lecturas con contador cambiado, inventario, citas médicas, periodos y días del ciclo. */
+    @Test fun listasYCamposPropiosDeAndroid() {
+        val dec20 = 1_797_724_800_000L
+        val life = listOf("id", "kind", "parentId", "title", "person", "place", "status", "note", "tags", "amountCents", "direction", "date", "endDate", "everyDays", "target", "progress", "unit", "done", "doneAt", "isDemo", "createdAt")
+        fun lr(id: Int, kind: String, parent: Int?, title: String, place: String = "", status: String = "", date: String? = null, progress: Long? = null, unit: String = "", done: Int = 0) =
+            listOf(id, kind, parent, title, "", place, status, "", "", null, "", date, null, null, null, progress, unit, done, null, 0, 1)
+        val tables = JsonArray(listOf(
+            table("life_records", life,
+                lr(1, "TRIP", null, "Lisboa", date = "2026-12-20"),
+                lr(2, "PACK_ITEM", 1, "Cargador", done = 1), lr(3, "PACK_ITEM", 1, "Pasaporte"),
+                lr(4, "ITINERARY", 1, "Alfama", place = "Lisboa", date = "2026-12-21", unit = "17:00"),
+                lr(5, "PET", null, "Luna", status = "Perro"),
+                lr(6, "PET_EVENT", 5, "Rabia", status = "VACCINE", date = "2026-12-28"), lr(7, "PET_EVENT", 5, "Revisión", status = "VET", date = "2026-11-01", done = 1),
+                lr(8, "SUPPLY", null, "Luz", status = "POWER"),
+                lr(9, "SUPPLY_READING", 8, "", date = "2026-11-01", progress = 1_000_000), lr(10, "SUPPLY_READING", 8, "", status = "METER_CHANGED", date = "2026-12-01", progress = 5_000)),
+            table("home_items", listOf("id", "name", "room", "brand", "model", "serialNumber", "store", "note", "archived", "createdAt"), listOf(1, "Lavadora", "Cocina", "Bosch", "Serie 4", "WAN123", "", "Ruido", 0, 1)),
+            table("health_appointments", listOf("id", "title", "professional", "place", "at", "remindMinutesBefore", "note", "createdAt"), listOf(1, "Oculista", "Dra. Gil", "Clínica", dec20 + 10 * 3_600_000, 60, "", 1)),
+            table("last_time_items", listOf("id", "title", "category", "every", "lastDone", "note", "archived", "isDemo", "createdAt"), listOf(1, "Revisar caldera", "", "1:YEARS", "2026-02-01", "", 0, 0, 1)),
+            table("routines", listOf("id", "name", "kind", "persistMinutes", "active", "isDemo", "createdAt"), listOf(1, "Noche", "NIGHT", 15, 1, 0, 1)),
+            table("cycle_days", listOf("id", "date", "flow", "symptoms", "mood", "note", "isDemo", "createdAt"),
+                listOf(1, "2026-11-03", "MEDIUM", "CRAMPS,TIRED", "SENSITIVE", "", 0, 1), listOf(2, "2026-11-04", "LIGHT", "", "", "", 0, 1)),
+        ))
+        val data = obj("tables" to tables).toString().encodeToByteArray()
+        val manifest = obj("format" to 2, "app" to "AllThis", "appVersion" to "14.2.0").toString().encodeToByteArray()
+        val d = AndroidImport.read(secureStream(zipOf(listOf("data.json" to data, "prefs.json" to "{}".encodeToByteArray(), "manifest.json" to manifest)), "k", 1000, 300), "k").data
+        val trip = d.records.single { it.kind == "trip" }
+        assertEquals(listOf(PackItem("Cargador", true), PackItem("Pasaporte")), TripPlan.pack(trip))
+        assertEquals(listOf(Triple("2026-12-21", "17:00", "Alfama")), TripPlan.stops(trip).map { Triple(it.date, it.time, it.title) })
+        val pet = PetEvents.list(d.records.single { it.kind == "pet" })
+        assertEquals(listOf("Vacuna" to false, "Veterinario" to true), pet.sortedByDescending { it.date }.map { it.kind to it.done })
+        val readings = d.records.filter { it.kind == "supply" }.sortedBy { it.date }
+        assertEquals(listOf(false, true), readings.map { MeterChange.changed(it) })
+        val inv = d.records.single { it.kind == "inventory" }
+        assertEquals(listOf("Bosch", "Serie 4", "WAN123"), listOf(InventoryFields.BRAND, InventoryFields.MODEL, InventoryFields.SERIAL).map { inv.extra[it] })
+        assertEquals("Ruido", inv.note)
+        val appt = d.records.single { it.kind == "appointment" }
+        assertEquals("Clínica", appt.place)
+        assertEquals("1 hora antes", appt.extra[Appointments.REMIND])
+        assertTrue(Regex("\\d{2}:\\d{2}").matches(appt.extra[Appointments.TIME].orEmpty()))
+        val lt = d.records.single { it.kind == "lasttime" }
+        assertEquals(1 to "Años", lt.everyDays to lt.extra[LastTimeEvery.UNIT])
+        assertEquals("Cada 15 min", d.records.single { it.kind == "routine" }.extra[RoutineSteps.NAG])
+        val day = d.records.single { it.kind == "cycleday" }
+        assertEquals(Triple("2026-11-03", "Dolor abdominal, Cansancio", "Sensible"), Triple(day.date, day.extra[CycleDays.SYMPTOMS], day.extra[CycleDays.MOOD]))
+    }
 
     private fun androidBackup(password: String): ByteArray {
         val day = 86_400_000L
