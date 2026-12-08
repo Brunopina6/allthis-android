@@ -207,6 +207,20 @@ fun HomeScreen(
                 }
             }
         }
+        // Recordatorio de copia al abrir la app si toca (iOS no deja hacer la copia automática con la app cerrada, como Android).
+        if (com.allthis.ios.data.BackupReminder.due(data, com.allthis.ios.data.Store.now())) item(key = "copia") {
+            AllThisCard(Modifier.fillMaxWidth().testTag("inicio-copia"), onClick = { go(Screen.Settings) }) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconBadge(AllThisIcons.Lock, AllThisColors.SageContainer, AllThisColors.SageDeep, size = 40.dp)
+                    Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                        Text("Toca hacer una copia", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                        Text(com.allthis.ios.data.BackupReminder.status(data, com.allthis.ios.data.Store.now()) + " Toca para hacerla en Ajustes.",
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Icon(AllThisIcons.Arrow, null, tint = AllThisColors.SageDark)
+                }
+            }
+        }
         item(key = "personalizar") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SubtleButton("Personalizar inicio", { go(Screen.CustomizeHome) }, Modifier.testTag("inicio-personalizar"), icon = AllThisIcons.Tune)

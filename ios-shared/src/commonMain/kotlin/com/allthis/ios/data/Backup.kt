@@ -1,0 +1,276 @@
+package com.allthis.ios.data
+
+import kotlinx.datetime.DateTimeUnit
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.plus
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.StructureKind
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonObject
+
+/**
+ * Copias de seguridad del iPhone (revisión de copias y seguridad, 8-dic).
+ *
+ * - [BackupPassword]: las mismas reglas que la contraseña de recuperación de Android (`PasswordPolicy`, 10 caracteres como mínimo).
+ * - [IPhoneBackup]: copia completa cifrada `.allthis`. Por fuera es el mismo formato `ALLTHIS1` que Android (PBKDF2-HMAC-SHA256 con
+ *   600 000 iteraciones y AES-256-GCM en trozos de 64 KB, [SecureStreamWriter]); por dentro un ZIP con `iphone.json` (los datos, sin la
+ *   bóveda), `files/…` (notas de voz, escaneos, documentos y fotos) e `iphone-manifest.json` (SHA-256 y tamaño de cada entrada, que se
+ *   comprueban todos antes de tocar nada). Ver docs/IOS_BACKUP_REVIEW.md.
+ * - [BackupMerge]: al restaurar, lo que no junta [Store.mergeIn] (ajustes y demás listas) se añade sin pisar lo que ya hay.
+ * - [BackupReminder]: el equivalente posible a la copia automática de Android (iOS no deja hacer copias con la app cerrada).
+ */
+object BackupPassword {
+    internal const val MIN_LENGTH = 10
+    private val COMMON = setOf("1234567890", "contraseña", "contrasena1", "password12", "qwertyuiop", "allthis123", "0123456789", "1111111111")
+
+    /** null si vale; si no, el motivo (como `PasswordPolicy.problem` de Android). */
+    fun problem(password: String, confirm: String? = null): String? = when {
+        password.length < MIN_LENGTH -> "Usa al menos $MIN_LENGTH caracteres."
+        password.isBlank() -> "La contraseña no puede estar vacía."
+        password.toSet().size < 4 -> "Es demasiado repetitiva."
+        password.lowercase() in COMMON -> "Es demasiado común."
+        confirm != null && confirm != password -> "Las contraseñas no coinciden."
+        else -> null
+    }
+}
+
+/** ZIP sin comprimir (método 0), lo justo para la copia del iPhone; lo lee [Zip]. Nombres en UTF-8. */
+internal object ZipWriter {
+    private val CRC = IntArray(256) { n -> var c = n; repeat(8) { c = if (c and 1 != 0) (c ushr 1) xor 0xEDB88320.toInt() else c ushr 1 }; c }
+
+    fun crc32(b: ByteArray): Int { var c = -1; for (x in b) c = CRC[(c xor x.toInt()) and 0xff] xor (c ushr 8); return c.inv() }
+
+    fun write(entries: List<Pair<String, ByteArray>>): ByteArray {
+        val names = entries.map { it.first.encodeToByteArray() }
+        val size = entries.indices.sumOf { 30L + names[it].size + entries[it].second.size + 46 + names[it].size } + 22
+        require(size < Int.MAX_VALUE) { "Copia demasiado grande." }
+        val out = ByteArray(size.toInt())
+        var o = 0
+        fun le16(v: Int) { out[o++] = v.toByte(); out[o++] = (v ushr 8).toByte() }
+        fun le32(v: Int) { le16(v and 0xffff); le16(v ushr 16) }
+        val offsets = IntArray(entries.size); val crcs = IntArray(entries.size)
+        entries.forEachIndexed { i, (_, data) ->
+            offsets[i] = o; crcs[i] = crc32(data)
+            le32(0x04034b50); le16(20); le16(0x0800); le16(0); le16(0); le16(0x21)
+            le32(crcs[i]); le32(data.size); le32(data.size); le16(names[i].size); le16(0)
+            names[i].copyInto(out, o); o += names[i].size
+            data.copyInto(out, o); o += data.size
+        }
+        val central = o
+        entries.forEachIndexed { i, (_, data) ->
+            le32(0x02014b50); le16(20); le16(20); le16(0x0800); le16(0); le16(0); le16(0x21)
+            le32(crcs[i]); le32(data.size); le32(data.size); le16(names[i].size); le16(0); le16(0); le16(0); le16(0); le32(0); le32(offsets[i])
+            names[i].copyInto(out, o); o += names[i].size
+        }
+        val centralSize = o - central
+        le32(0x06054b50); le16(0); le16(0); le16(entries.size); le16(entries.size); le32(centralSize); le32(central); le16(0)
+        return out
+    }
+}
+
+object IPhoneBackup {
+    internal const val DATA = "iphone.json"
+    internal const val MANIFEST = "iphone-manifest.json"
+    internal const val FORMAT = 1
+    /** Archivos que caben en una copia (la copia se prepara en memoria): lo que pase se dice y se comparte aparte. */
+    internal const val MAX_FILES_BYTES = 150L * 1024 * 1024
+    internal const val ITERATIONS = 600_000
+
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    @Serializable
+    internal data class Entry(val path: String, val sha256: String, val size: Long)
+
+    @Serializable
+    internal data class Manifest(
+        val app: String = "AllThis", val platform: String = "iphone", val format: Int = FORMAT, val createdAt: Long = 0,
+        val entries: List<Entry> = emptyList(), val skipped: Int = 0, val skippedBytes: Long = 0,
+    )
+
+    /** [tooBig]: no caben en el límite; [missing]: anotados en los datos pero el archivo ya no está en el iPhone. */
+    class Built(val zip: ByteArray, val files: Int, val tooBig: Int, val tooBigBytes: Long, val missing: Int)
+
+    class Encrypted(val bytes: ByteArray, val name: String, val built: Built) {
+        val message: String get() = buildString {
+            append("Copia cifrada lista")
+            append(if (built.files == 0) " (sin archivos)." else ": incluye ${built.files} archivo${if (built.files == 1) "" else "s"}.")
+            append(" Guárdala fuera del iPhone (iCloud Drive, ordenador…) y no olvides la contraseña: sin ella nadie puede abrirla, tampoco AllThis.")
+            if (built.tooBig > 0) append(" ${built.tooBig} archivo${if (built.tooBig == 1) " no cabe" else "s no caben"} (${built.tooBigBytes / (1024 * 1024)} MB; límite ${MAX_FILES_BYTES / (1024 * 1024)} MB): compártelos aparte desde Documentos.")
+            if (built.missing > 0) append(" ${built.missing} archivo${if (built.missing == 1) " ya no estaba" else "s ya no estaban"} en el iPhone.")
+        }
+    }
+
+    /** Datos de la copia: todo [AppData] menos la bóveda (tiene su propia copia con contraseña). */
+    fun dataJson(d: AppData): String = json.encodeToString(AppData.serializer(), d.copy(vault = emptyList(), vaultCheck = ""))
+
+    /** Archivos de la app a los que apuntan los datos (rutas relativas a la carpeta de la app). Las descargas de File Finder no: se vuelven a bajar. */
+    fun filePaths(d: AppData): List<String> =
+        (d.files.map { it.path } + d.docs.filterNot(Docs::isLink).map { it.path } + d.events.map { it.photo } + d.avatarPath)
+            .filter { it.isNotBlank() }.distinct()
+
+    /** Ruta relativa sin «..», sin barra inicial ni invertida: lo único que se guarda y se restaura. */
+    fun safePath(p: String) = p.isNotBlank() && !p.startsWith("/") && '\\' !in p && ':' !in p && p.split('/').none { it.isEmpty() || it == "." || it == ".." }
+
+    fun build(d: AppData, now: Long, readFile: (String) -> ByteArray?, maxFilesBytes: Long = MAX_FILES_BYTES): Built {
+        val data = dataJson(d).encodeToByteArray()
+        val files = ArrayList<Pair<String, ByteArray>>()
+        var total = 0L; var tooBig = 0; var tooBigBytes = 0L; var missing = 0
+        for (p in filePaths(d)) {
+            val b = if (safePath(p)) runCatching { readFile(p) }.getOrNull() else null
+            when {
+                b == null -> missing++
+                total + b.size > maxFilesBytes -> { tooBig++; tooBigBytes += b.size }
+                else -> { files += ("files/$p" to b); total += b.size }
+            }
+        }
+        val content = listOf(DATA to data) + files
+        val manifest = Manifest(createdAt = now, entries = content.map { (n, b) -> Entry(n, Docs.sha256(b), b.size.toLong()) },
+            skipped = tooBig + missing, skippedBytes = tooBigBytes)
+        val zip = ZipWriter.write(content + (MANIFEST to json.encodeToString(Manifest.serializer(), manifest).encodeToByteArray()))
+        return Built(zip, files.size, tooBig, tooBigBytes, missing)
+    }
+
+    /** Copia completa cifrada con [password] (comprueba antes la contraseña con [BackupPassword]). */
+    fun encrypt(d: AppData, password: String, now: Long, readFile: (String) -> ByteArray?, iterations: Int = ITERATIONS,
+                maxFilesBytes: Long = MAX_FILES_BYTES, random: (Int) -> ByteArray = SecureBytes::next): Encrypted {
+        BackupPassword.problem(password)?.let { throw IllegalArgumentException(it) }
+        val built = build(d, now, readFile, maxFilesBytes)
+        return Encrypted(SecureStreamWriter.encrypt(built.zip, password, random, iterations), GoogleDrive.backupName(now), built)
+    }
+
+    fun isIPhoneZip(zip: ByteArray) = runCatching { Zip.entries(zip).any { it.name == MANIFEST } }.getOrDefault(false)
+
+    /** Lee y comprueba TODA la copia (índice, tamaños y SHA-256) antes de devolver nada; si algo no cuadra, no se restaura nada. */
+    fun read(zip: ByteArray): OpenedBackup.IPhone {
+        fun damaged(): Nothing = throw AndroidImportException("La copia está dañada o incompleta. No se ha cambiado nada.")
+        val entries = Zip.entries(zip)
+        val man = entries.firstOrNull { it.name == MANIFEST } ?: damaged()
+        val m = runCatching { json.decodeFromString(Manifest.serializer(), Zip.read(zip, man).decodeToString()) }.getOrNull()
+            ?.takeIf { it.app == "AllThis" && it.platform == "iphone" } ?: damaged()
+        if (m.format > FORMAT) throw AndroidImportException("La copia es de una versión más nueva de AllThis para iPhone. Actualiza la app.")
+        val byName = entries.associateBy { it.name }
+        val listed = m.entries.map { it.path }.toSet()
+        if (entries.any { it.name != MANIFEST && it.name !in listed }) damaged()
+        var data: String? = null
+        val files = LinkedHashMap<String, ByteArray>()
+        for (e in m.entries) {
+            val b = Zip.read(zip, byName[e.path] ?: damaged())
+            if (b.size.toLong() != e.size || Docs.sha256(b) != e.sha256) damaged()
+            val rel = e.path.removePrefix("files/")
+            when {
+                e.path == DATA -> data = b.decodeToString()
+                e.path.startsWith("files/") && safePath(rel) -> files[rel] = b
+                else -> damaged()
+            }
+        }
+        return OpenedBackup.IPhone(data ?: damaged(), files, m.createdAt, m.skipped)
+    }
+}
+
+/**
+ * Al restaurar una copia del iPhone, lo que no junta [Store.mergeIn] se añade sin pisar nada:
+ * - ajustes (números, interruptores, textos, objetos): se toma el de la copia solo si aquí sigue como viene de fábrica;
+ * - listas: se añaden los elementos que faltan (por `id` si lo tienen; si no, los que no están ya);
+ * - mapas: se añaden las claves que faltan (lo de aquí gana).
+ * Trabaja sobre el JSON de [AppData]: un campo nuevo que mañana se añada a [AppData] se restaura solo, sin tocar este código.
+ */
+internal object BackupMerge {
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /** Los junta [Store.mergeIn] con sus propias reglas (y, en el caso de archivos y documentos, ya filtrados). */
+    val typed = setOf(
+        "notes", "tasks", "movements", "events", "shopping", "records", "clock", "playlists", "qr", "places", "calendar", "timers", "files",
+        "docs", "finderFavs", "splitGroups", "jobs", "workShifts", "maintenance", "merchantRules", "shopFavs", "shopHistory", "mobilityFavs",
+        "heldMovements", "shiftTypes", "userCategories", "prices",
+    )
+    /** Nunca se restauran: la versión del formato y la bóveda (va en su propia copia). */
+    val never = setOf("version", "vault", "vaultCheck")
+
+    class Result(val data: AppData, val items: Int, val settings: Int)
+
+    fun fill(local: AppData, backup: AppData): Result {
+        val def = json.encodeToJsonElement(AppData.serializer(), AppData()).jsonObject
+        val mine = json.encodeToJsonElement(AppData.serializer(), local).jsonObject
+        val theirs = json.encodeToJsonElement(AppData.serializer(), backup).jsonObject
+        val desc = AppData.serializer().descriptor
+        val out = LinkedHashMap(mine)
+        var items = 0; var settings = 0
+        for (i in 0 until desc.elementsCount) {
+            val name = desc.getElementName(i)
+            if (name in typed || name in never) continue
+            val b = theirs[name] ?: continue
+            val m = mine[name]
+            if (b == def[name] || b == m) continue
+            if (m == null || m == def[name]) {
+                out[name] = b
+                if (b is JsonArray) items += b.count { it is JsonObject } else settings++
+                continue
+            }
+            when {
+                m is JsonArray && b is JsonArray -> {
+                    val have = m.map(::key).toSet()
+                    val extra = b.filter { key(it) !in have }
+                    if (extra.isNotEmpty()) { out[name] = JsonArray(m + extra); items += extra.count { it is JsonObject } }
+                }
+                m is JsonObject && b is JsonObject && desc.getElementDescriptor(i).kind == StructureKind.MAP -> {
+                    val extra = b.filterKeys { it !in m }
+                    if (extra.isNotEmpty()) { out[name] = JsonObject(m + extra); settings++ }
+                }
+                else -> Unit // Lo de aquí ya se cambió: se queda.
+            }
+        }
+        return Result(json.decodeFromJsonElement(AppData.serializer(), JsonObject(out)), items, settings)
+    }
+
+    private fun key(e: JsonElement): String = ((e as? JsonObject)?.get("id") as? JsonPrimitive)?.content?.let { "id:$it" } ?: e.toString()
+}
+
+/**
+ * Lo posible en iOS frente a la copia automática de Android (WorkManager cada N días con la app cerrada): recordar hacerla.
+ * Aviso en el Inicio al abrir la app si toca y, con los avisos activados, una notificación el día que toca.
+ */
+object BackupReminder {
+    private const val DAY = 24L * 3600 * 1000
+    val choices = listOf(0, 7, 14, 30)
+    fun label(days: Int) = if (days <= 0) "Nunca" else "Cada $days días"
+
+    /** Hay algo que merece una copia (sin contar ajustes). */
+    fun hasData(d: AppData) = listOf(d.notes, d.tasks, d.movements, d.events, d.shopping, d.records, d.calendar, d.docs, d.files, d.jobs, d.clock).any { it.isNotEmpty() }
+
+    fun daysSince(d: AppData, now: Long): Int? = if (d.backupLastAt <= 0) null else ((now - d.backupLastAt).coerceAtLeast(0) / DAY).toInt()
+
+    fun due(d: AppData, now: Long): Boolean =
+        d.backupRemindDays > 0 && hasData(d) && (d.backupLastAt <= 0 || now - d.backupLastAt >= d.backupRemindDays * DAY)
+
+    fun status(d: AppData, now: Long): String = when (val n = daysSince(d, now)) {
+        null -> "Todavía no has hecho ninguna copia en este iPhone."
+        else -> "Última copia: ${Format.date(Format.dayOf(d.backupLastAt))}" + when (n) { 0 -> " (hoy)."; 1 -> " (ayer)."; else -> " (hace $n días)." }
+    }
+
+    /** Notificación del día que toca (a la hora de los avisos); si ya pasó, la de mañana. Solo tras la primera copia. */
+    fun planned(d: AppData, now: LocalDateTime): PlannedReminder? {
+        if (!d.remindersOn || d.backupRemindDays <= 0 || d.backupLastAt <= 0) return null
+        val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
+        val dueDay = Time.local(d.backupLastAt + d.backupRemindDays * DAY).date
+        var at = LocalDateTime(dueDay, time)
+        if (at <= now) at = LocalDateTime(now.date.plus(1, DateTimeUnit.DAY), time)
+        return PlannedReminder("${ReminderPlan.PREFIX}backup", "Copia de seguridad", "Toca hacer una copia de AllThis. Ajustes › Copia de seguridad.", at)
+    }
+}
+
+/** «12 notas, 30 tareas…» de una copia del iPhone, para verlo antes de añadir nada. */
+object BackupSummary {
+    fun of(d: AppData, files: Int = 0): String {
+        val parts = listOf(
+            d.notes.size to "notas", d.tasks.size to "tareas", d.movements.size to "movimientos", d.events.size to "cuentas atrás",
+            d.calendar.size to "citas", d.records.size to "registros", d.docs.size to "documentos", d.shopping.size to "de la compra",
+            d.jobs.size + d.workShifts.size + d.clock.size to "de trabajo", files to "archivos",
+        ).filter { it.first > 0 }.joinToString(", ") { "${it.first} ${it.second}" }
+        return parts.ifBlank { "solo ajustes" }
+    }
+}

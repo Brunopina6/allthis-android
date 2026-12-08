@@ -95,8 +95,11 @@ class RemindersBackupTest {
         rule.onNodeWithText("18:00").performClick()
         rule.waitForIdle()
         assertEquals(18, Notifier.scheduled.single().at.hour)
-        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("exportar"))
-        rule.onNodeWithTag("exportar").performClick()
+        // Desde la revisión de copias (8-dic) «Exportar copia» va cifrada; la copia en JSON sin cifrar pide confirmarlo.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("exportar-json"))
+        rule.onNodeWithTag("exportar-json").performClick()
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("exportar-json-si"))
+        rule.onNodeWithTag("exportar-json-si").performClick()
         assertTrue(BackupFiles.lastShared!!.second.contains("Dentista"))
     }
 
@@ -112,12 +115,16 @@ class RemindersBackupTest {
     }
 
     @Test fun importarDesdeAjustes() {
-        BackupFiles.toPick = """{"notes":[{"id":"n1","title":"Importada","body":"","createdAt":1,"updatedAt":1}]}"""
+        // Desde la revisión de copias (8-dic) se elige cualquier archivo (.allthis o JSON) y se confirma tras ver qué trae.
+        BackupFiles.bytesToPick = """{"notes":[{"id":"n1","title":"Importada","body":"","createdAt":1,"updatedAt":1}]}""".encodeToByteArray()
         val store = Store()
         rule.setContent { AllThisIosApp(store, Screen.Settings) }
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("importar"))
         rule.onNodeWithTag("importar").performClick()
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("importar-confirmar"))
+        rule.onNodeWithTag("importar-confirmar").performClick()
         rule.waitForIdle()
+        BackupFiles.bytesToPick = null
         assertEquals("Importada", store.data.value.notes.single().title)
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("mensaje-ajustes"))
         rule.onNodeWithText("Importado: 1 elemento nuevo. No se ha borrado nada.").assertExists()

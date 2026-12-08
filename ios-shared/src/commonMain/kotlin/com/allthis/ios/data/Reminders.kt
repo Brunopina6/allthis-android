@@ -82,7 +82,9 @@ object ReminderPlan {
             }
         }
         if (!d.remindersOn) return done()
-        val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
+        // Recordatorio de copia (lo posible en iOS frente a la copia automática de Android).
+        BackupReminder.planned(d, now)?.let { timed += "backup" to it }
+        val time =LocalTime(d.reminderHour.coerceIn(0, 23), 0)
         d.tasks.filter { !it.done && it.remind }.forEach { t ->
             val at = Tasks.reminderAt(t, d.reminderHour) ?: return@forEach
             val group = "task.${t.id}"

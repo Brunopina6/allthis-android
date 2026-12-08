@@ -48,7 +48,8 @@ object AndroidImport {
     fun open(bytes: ByteArray, password: String): OpenedBackup {
         val plain = SecureStreamReader.decrypt(bytes, password)
         return when {
-            plain.size >= 2 && plain[0] == 0x50.toByte() && plain[1] == 0x4B.toByte() -> OpenedBackup.Android(readZip(plain) { "android/$it" })
+            plain.size >= 2 && plain[0] == 0x50.toByte() && plain[1] == 0x4B.toByte() ->
+                if (IPhoneBackup.isIPhoneZip(plain)) IPhoneBackup.read(plain) else OpenedBackup.Android(readZip(plain) { "android/$it" })
             plain.isNotEmpty() && plain[0] == '{'.code.toByte() -> OpenedBackup.IPhone(plain.decodeToString())
             else -> throw AndroidImportException("La copia no tiene un formato conocido.")
         }

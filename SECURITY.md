@@ -105,6 +105,13 @@ Estrategia de migración prevista (segura, sin pérdida):
 ## App de iPhone (rama `ios`)
 
 - **Datos solo en el iPhone.** Se guardan en un JSON propio dentro de la app. Los campos nuevos siempre llevan valor por defecto y nada se borra al actualizar.
+- **Copia de seguridad** (revisión del 8-dic, docs/IOS_BACKUP_REVIEW.md):
+  - «Exportar copia cifrada» y la de Google Drive: formato `ALLTHIS1` de Android (PBKDF2-HMAC-SHA256 con 600 000 iteraciones y AES-256-GCM por trozos de 64 KB). Contraseña con las reglas de Android (10 caracteres, no repetitiva ni común) y repetida. Dentro, datos y archivos con un índice SHA-256 que se comprueba entero antes de restaurar.
+  - La exportación sin cifrar (JSON) solo sale tras un aviso explícito. Con el bloqueo de la app o secciones protegidas, cualquier exportación pide antes Face ID o el código.
+  - Restaurar nunca borra ni sobrescribe: añade lo que falta, toma los ajustes solo si aquí siguen de fábrica y guarda el estado anterior para «Deshacer la última restauración» (con confirmación). Rutas de archivos de la copia validadas (sin `..` ni rutas absolutas).
+  - La bóveda nunca va en la copia general ni en Drive. La contraseña de la copia no se guarda ni se registra.
+  - Límite iOS: sin copias automáticas con la app cerrada; hay recordatorio en el Inicio y por notificación.
+  - Pendiente: los tokens de Drive están en un archivo protegido de la app; pasarán al Llavero cuando Drive tenga su ID de cliente.
 - **Bóveda:**
   - Cifrado AES-GCM con la clave en el Llavero, solo en este dispositivo.
   - Al sacar un elemento, solo se borra de la bóveda tras comprobar su SHA-256 en Documentos.

@@ -185,26 +185,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                 }
             }
             item { Section("Copia de seguridad") }
-            item {
-                AllThisCard(Modifier.fillMaxWidth()) {
-                    Text(
-                        "Guarda todo en un archivo (en Archivos, iCloud Drive, correo…) y recupéralo aquí cuando quieras. " +
-                            "Al importar solo se añade lo que falta: nunca se borra nada. " +
-                            "La bóveda no va en esta copia: tiene la suya, cifrada con contraseña, en Documentos › Bóveda.",
-                        style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    PrimaryButton("Exportar copia", {
-                        message = try {
-                            BackupFiles.share("AllThis-iPhone-${Format.today()}.json", store.exportJson()); null
-                        } catch (e: Exception) { "No se pudo preparar la copia. Comprueba el espacio libre." }
-                    }, Modifier.fillMaxWidth().testTag("exportar"), icon = AllThisIcons.Share)
-                    Spacer(Modifier.height(8.dp))
-                    SubtleButton("Importar copia", {
-                        BackupFiles.pick { text -> if (text != null) message = store.importJson(text) }
-                    }, modifier = Modifier.fillMaxWidth().testTag("importar"))
-                }
-            }
+            item { BackupCard(data, store) { message = it } }
             message?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-ajustes")) { Text(m, color = AllThisColors.Ink) } } }
             item { DriveCard(store) { message = it } }
             item { AndroidImportCard(store) { message = it } }

@@ -394,19 +394,81 @@ class Store(private val fileName: String = FILE) {
      * Importa una copia sin borrar nada: añade solo lo que aún no está (por identificador).
      * Devuelve el mensaje para la persona.
      */
-    fun importJson(text: String): String {
+    fun importJson(text: String): String = restoreIPhone(text)
+
+    /**
+     * Restaura una copia del iPhone (JSON suelto o la completa de [IPhoneBackup], ya comprobada) sin borrar nada:
+     * 1) guarda sus archivos que aún no estén aquí (nunca sobrescribe uno que ya exista);
+     * 2) solo anota los archivos, documentos, fotos y descargas cuyo archivo está ya en este iPhone;
+     * 3) añade lo que falta con [mergeIn] y [BackupMerge] (ajustes solo si aquí siguen como vienen de fábrica);
+     * 4) si algo cambió, guarda cómo estaba todo antes para «Deshacer la última restauración».
+     * La bóveda nunca va en la copia general. Devuelve el mensaje para la persona.
+     */
+    fun restoreIPhone(text: String, files: Map<String, ByteArray> = emptyMap()): String {
         val other = try { json.decodeFromString(AppData.serializer(), text) } catch (e: Exception) { return "Ese archivo no es una copia de AllThis para iPhone. No se ha cambiado nada." }
-        // La copia JSON del iPhone no lleva los archivos (se comparten uno a uno): solo se añaden los datos.
-        // Los documentos solo se añaden si su archivo sigue en este iPhone.
-        val added = mergeIn(other.copy(files = emptyList(), docs = other.docs.filter { Docs.isLink(it) || runCatching { FileIo.exists(it.path) }.getOrDefault(false) }))
-        return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."
+        val before = _data.value
+        val snapshot = json.encodeToString(AppData.serializer(), before)
+        val available = HashSet<String>()
+        var lost = 0
+        for ((path, bytes) in files) {
+            if (!IPhoneBackup.safePath(path)) { lost++; continue }
+            val ok = runCatching { FileIo.exists(path) || Device.writeBytes(path, bytes) }.getOrDefault(false)
+            if (ok) available += path else lost++
+        }
+        fun here(p: String) = p in available || IPhoneBackup.safePath(p) && runCatching { FileIo.exists(p) }.getOrDefault(false)
+        val filtered = other.copy(
+            vault = emptyList(), vaultCheck = "",
+            files = other.files.filter { here(it.path) },
+            docs = other.docs.filter { Docs.isLink(it) || here(it.path) },
+            events = other.events.map { e -> if (e.photo.isBlank() || here(e.photo)) e else e.copy(photo = "") },
+            avatarPath = other.avatarPath.takeIf { it.isBlank() || here(it) }.orEmpty(),
+            finderDownloads = other.finderDownloads.filter { here(it.path) },
+        )
+        val added = mergeIn(filtered)
+        val rest = BackupMerge.fill(_data.value, filtered)
+        if (rest.data != _data.value) update { rest.data }
+        val items = added + rest.items
+        val undo = _data.value != before && runCatching { LocalFiles.write(undoFile, snapshot) }.isSuccess
+        val head = when {
+            items == 0 && rest.settings == 0 -> "La copia no tenía nada nuevo: ya estaba todo."
+            items == 0 -> "Importado${if (rest.settings == 1) "" else "s"} ${rest.settings} ajuste${if (rest.settings == 1) "" else "s"} que aquí seguía${if (rest.settings == 1) "" else "n"} como de fábrica. No se ha borrado nada."
+            else -> "Importado: $items elemento${if (items == 1) "" else "s"} nuevo${if (items == 1) "" else "s"}. No se ha borrado nada." +
+                if (rest.settings > 0) " También ${rest.settings} ajuste${if (rest.settings == 1) "" else "s"} que aquí seguía${if (rest.settings == 1) "" else "n"} como de fábrica." else ""
+        }
+        return head + (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
+            (if (_data.value != before && !undo) " (No se pudo guardar el estado anterior para deshacer.)" else "")
     }
+
+    /** Estado de antes de la última restauración (para deshacerla). */
+    private val undoFile get() = "$fileName.antes-de-restaurar"
+
+    fun canUndoRestore(): Boolean = runCatching { !LocalFiles.read(undoFile).isNullOrBlank() }.getOrDefault(false)
+
+    /**
+     * Vuelve a los datos de justo antes de la última restauración (lo de Android «Deshacer la última restauración»). Lo cambiado
+     * después de restaurar también se pierde: la pantalla lo pide confirmar. La bóveda se queda como está. Los archivos guardados
+     * al restaurar no se borran.
+     */
+    fun undoRestore(): String {
+        val text = runCatching { LocalFiles.read(undoFile) }.getOrNull()
+        if (text.isNullOrBlank()) return "No hay ninguna restauración que deshacer."
+        val old = runCatching { json.decodeFromString(AppData.serializer(), text) }.getOrNull() ?: return "No se pudo leer el estado anterior. No se ha cambiado nada."
+        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck) }
+        runCatching { LocalFiles.write(undoFile, "") }
+        return "Restauración deshecha: has vuelto a los datos de antes."
+    }
+
+    /** Anota que se acaba de preparar una copia (para el recordatorio). */
+    fun markBackup(at: Long = now()) = update { it.copy(backupLastAt = at) }
+    fun setBackupRemindDays(days: Int) = update { it.copy(backupRemindDays = days.coerceIn(0, 365)) }
 
     /**
      * Añade los datos de una copia de Android ya leída ([AndroidImport.read]): primero guarda sus archivos en la carpeta de la app y
      * solo anota los que se han guardado bien. Importarla otra vez no duplica nada.
      */
     fun importAndroid(r: AndroidImport.Result): String {
+        val before = _data.value
+        val snapshot = json.encodeToString(AppData.serializer(), before)
         val bytes = r.files.toMap()
         val saved = r.data.files.filter { f -> bytes[f.path]?.let { Device.writeBytes(f.path, it) } == true }
         // Fotos de las cuentas atrás: solo se anotan las que se han guardado (sin foto si no se pudo; la cuenta atrás se trae igual).
@@ -422,6 +484,8 @@ class Store(private val fileName: String = FILE) {
         // Ajustes de Android: solo los que aquí siguen como vienen de fábrica.
         var prefs = 0
         r.prefs?.let { p -> if (AndroidPrefs.apply(data.value, p).second > 0) update { d -> AndroidPrefs.apply(d, p).also { prefs = it.second }.first } }
+        // Como al restaurar una copia del iPhone: se puede deshacer.
+        if (_data.value != before) runCatching { LocalFiles.write(undoFile, snapshot) }
         val head = if (added == 0) "Ya estaba todo: la copia de Android no tenía nada nuevo." else "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada."
         return head + (if (prefs > 0) " También $prefs ajuste${if (prefs == 1) "" else "s"} de Android (los que aquí no habías cambiado)." else "") +
             (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +

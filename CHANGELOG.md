@@ -4,6 +4,28 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android, garaje y la revisión función a función de agenda, finanzas, trabajo, documentos, herramientas y garaje. 587 pruebas en Windows pasan (con las revisiones de Agenda, Finanzas y Trabajo, Documentos, Herramientas y Garaje). **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Copias y seguridad: revisión función a función frente a Android
+
+Copias de seguridad, Google Drive y seguridad comparados con Android (`core-backup`, `core-cloud`, `core-security`). Detalle
+y límites en docs/IOS_BACKUP_REVIEW.md. 641 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y
+simulador. **Sin probar en el iPhone real.**
+
+- **Copia cifrada:** «Exportar copia» ya no sale en JSON sin cifrar. «Exportar copia cifrada» usa el formato `ALLTHIS1` de
+  Android (PBKDF2-HMAC-SHA256 con 600 000 iteraciones y AES-256-GCM) con contraseña de 10 caracteres o más, repetida, y lleva
+  también los archivos (notas de voz, escaneos, documentos y fotos, hasta 150 MB) con un índice SHA-256 que se comprueba
+  entero antes de restaurar. El JSON sin cifrar queda como opción explícita tras un aviso.
+- **Restaurar no pierde nada:** antes solo volvían las listas principales; ahora vuelve **cada campo** de los datos (tema,
+  avisos, resúmenes, bloqueo y secciones protegidas, garaje, trayectos con Movimiento, Device Tools, CyberLab, File Finder,
+  Asistente, inicio personalizado…) y los archivos. Nunca borra ni sobrescribe: lo cambiado en el iPhone gana y los ajustes
+  solo se toman si siguen de fábrica. Las copias antiguas (JSON y Drive de antes, `.allthis` de Android) se siguen
+  restaurando. Nuevo «Deshacer la última restauración», con confirmación.
+- **Seguridad:** con el bloqueo de la app o secciones protegidas, exportar pide Face ID o el código. La subida a Drive usa la
+  copia completa y las reglas de contraseña de Android. La bóveda sigue fuera de la copia general.
+- **Recordatorio de copia** (lo posible en iOS frente a la copia automática de Android): «Recordarme hacer copia» cada 7, 14 o
+  30 días o nunca; tarjeta «Toca hacer una copia» en el Inicio y notificación con los avisos activados.
+- Datos: solo dos campos nuevos con valor por defecto (`backupLastAt`, `backupRemindDays`). Prueba de ida y vuelta que rellena
+  cada campo de `AppData` y falla si mañana se añade uno que la copia pierda.
+
 ## Sin publicar (rama ios) – Compras: revisión función a función frente a Android
 
 Lista de la compra, pedidos y garantías e historial de precios comparados con Android función a función. La tabla

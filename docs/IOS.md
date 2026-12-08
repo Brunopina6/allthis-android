@@ -124,7 +124,7 @@ También funciona con Sideloadly. No se debe usar el mismo Apple ID con Sideload
 
 - El repositorio es público desde el 7-dic, por petición de la propietaria, para que GitHub compile macOS gratis. La IPA no se sube a releases.
 - Cámara, micrófono, escáner, Face ID y avisos por lugar **no se pueden probar en Windows ni en el simulador**. Hay que probarlos en el iPhone real.
-- La copia en Google Drive necesita un ID de cliente OAuth de tipo iOS del proyecto de Google Cloud de AllThis (mismo proyecto que Android, para ver sus copias). Mientras no esté, la tarjeta lo dice y se puede usar «Exportar copia».
+- La copia en Google Drive necesita un ID de cliente OAuth de tipo iOS del proyecto de Google Cloud de AllThis (mismo proyecto que Android, para ver sus copias). Mientras no esté, la tarjeta lo dice y se puede usar «Exportar copia cifrada».
 - El traductor necesita iOS 18 o posterior; la primera vez iOS pide descargar los idiomas.
 - La IA local (MLX) no se ha probado aún en el iPhone real: falta ver que MLX carga dentro de LiveContainer, la velocidad y la memoria. Desde esta versión la app pide iOS 17 o posterior.
 - Al firmar un PDF, la página firmada pierde enlaces y anotaciones propias (el texto se conserva); las demás páginas no cambian.

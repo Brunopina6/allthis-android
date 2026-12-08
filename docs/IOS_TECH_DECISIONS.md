@@ -34,7 +34,7 @@ Registro breve de por qué la versión de iPhone está hecha como está. Cada en
 | Procesos o servicios permanentes | iOS suspende las apps | Avisos programados con UserNotifications y comprobaciones al abrir |
 | Trayectos que empiezan y acaban solos con el Bluetooth del coche | No hay eventos de Bluetooth del sistema ni ejecución continua en segundo plano | Tramos en coche de Movimiento (Core Motion, últimos 7 días) propuestos al abrir «Resumen de trayectos», ver «Trayectos con Movimiento» |
 | Bloquear capturas de pantalla dentro de AllThis (ventana segura) | iOS no tiene equivalente a `FLAG_SECURE`: no deja impedir capturas ni grabaciones | «Ocultar en el selector de apps»: desenfoque al dejar de estar activa (`PrivacyCover`, iosMain) |
-| Copia automática diaria o semanal en una carpeta elegida | iOS no deja escribir en una carpeta externa con la app cerrada ni de forma periódica | «Exportar copia» a Archivos o iCloud Drive y copia en Google Drive (cuando tenga el ID de cliente OAuth) |
+| Copia automática diaria o semanal en una carpeta elegida | iOS no deja escribir en una carpeta externa con la app cerrada ni de forma periódica | «Exportar copia cifrada» (con archivos, formato `ALLTHIS1`) a Archivos o iCloud Drive, recordatorio de copia en el Inicio y por notificación (docs/IOS_BACKUP_REVIEW.md) y copia en Google Drive (cuando tenga el ID de cliente OAuth) |
 | «Ocultar contenido en pantalla bloqueada» de AllThis | Lo controla iOS para todas las apps | Ajustes del iPhone › Notificaciones › Mostrar previsualizaciones; las secciones protegidas nunca enseñan el texto |
 
 ## Trayectos con Movimiento (nodo garage.trips)

@@ -125,8 +125,11 @@ object GoogleDrive {
     fun toDelete(files: List<DriveFile>): List<DriveFile> = files.filter { IPHONE_NAME.matches(it.name) }.sortedByDescending { it.name }.drop(KEEP)
 }
 
-/** Copia descifrada: o de Android (ZIP con data.json) o del iPhone (JSON de [AppData]). */
+/**
+ * Copia descifrada: o de Android (ZIP con data.json) o del iPhone: JSON de [AppData] (copias antiguas y las de Drive de antes) o
+ * ZIP con `iphone.json` y sus archivos ([IPhoneBackup]). [files]: ruta relativa → bytes, ya comprobados con su SHA-256.
+ */
 sealed interface OpenedBackup {
     class Android(val result: AndroidImport.Result) : OpenedBackup
-    class IPhone(val json: String) : OpenedBackup
+    class IPhone(val json: String, val files: Map<String, ByteArray> = emptyMap(), val createdAt: Long = 0, val skipped: Int = 0) : OpenedBackup
 }

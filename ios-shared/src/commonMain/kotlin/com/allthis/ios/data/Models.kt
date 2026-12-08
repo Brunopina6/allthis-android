@@ -271,6 +271,11 @@ data class AppData(
     // ── Revisión de Documentos y archivos (8-dic) ──
     /** Búsquedas recientes del buscador universal (solo en este iPhone; se borran desde el propio buscador). */
     val searchHistory: List<String> = emptyList(),
+    // ── Revisión de copias y seguridad (8-dic) ──
+    /** Cuándo se preparó la última copia (cifrada, sin cifrar o subida a Drive), en ms; 0 = ninguna en este iPhone. */
+    val backupLastAt: Long = 0,
+    /** Recordar hacer copia cada tantos días (aviso en el Inicio y, con los avisos activados, notificación); 0 = nunca. */
+    val backupRemindDays: Int = 7,
 )
 
 @kotlinx.serialization.Serializable

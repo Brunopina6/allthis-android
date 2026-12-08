@@ -27,8 +27,9 @@ import com.allthis.ios.data.AndroidImportException
 import com.allthis.ios.data.DriveSync
 import com.allthis.ios.data.GoogleDrive
 import com.allthis.ios.data.OpenedBackup
-import com.allthis.ios.data.SecureBytes
-import com.allthis.ios.data.SecureStreamWriter
+import com.allthis.ios.data.BackupPassword
+import com.allthis.ios.data.FileIo
+import com.allthis.ios.data.IPhoneBackup
 import com.allthis.ios.data.Store
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -43,6 +44,7 @@ fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync() }, onMessa
     var connected by remember { mutableStateOf(drive.connected) }
     var busy by remember { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
+    var confirm by remember { mutableStateOf("") }
     var files by remember { mutableStateOf<List<GoogleDrive.DriveFile>?>(null) }
     var chosen by remember { mutableStateOf<GoogleDrive.DriveFile?>(null) }
     var opened by remember { mutableStateOf<OpenedBackup?>(null) }
@@ -82,7 +84,7 @@ fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync() }, onMessa
                 val what = when (o) { is OpenedBackup.Android -> "Copia de Android: ${o.result.summary}."; is OpenedBackup.IPhone -> "Copia del iPhone." }
                 Text(what, color = AllThisColors.Ink, modifier = Modifier.testTag("drive-resumen"))
                 PrimaryButton("Añadir a este iPhone", {
-                    onMessage(when (o) { is OpenedBackup.Android -> store.importAndroid(o.result); is OpenedBackup.IPhone -> store.importJson(o.json) })
+                    onMessage(when (o) { is OpenedBackup.Android -> store.importAndroid(o.result); is OpenedBackup.IPhone -> store.restoreIPhone(o.json, o.files) })
                     opened = null; chosen = null; password = ""
                 }, Modifier.fillMaxWidth().testTag("drive-confirmar"))
                 SubtleButton("Cancelar", { opened = null; chosen = null }, modifier = Modifier.fillMaxWidth())
@@ -107,15 +109,27 @@ fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync() }, onMessa
                 SubtleButton("Volver a la lista", { chosen = null }, modifier = Modifier.fillMaxWidth())
             }
             else -> {
+                // Al subir hay que repetir la contraseña: con una errata, la copia no la podría abrir nadie.
+                AllThisTextField(confirm, { confirm = it; error = null }, "Repite la contraseña (para subir)", Modifier.fillMaxWidth().testTag("drive-clave2"), password = true)
                 PrimaryButton(if (busy == "subir") "Subiendo…" else "Subir copia ahora", {
                     if (busy != null) return@PrimaryButton
-                    if (password.length < 8) { error = "La contraseña de recuperación tiene al menos 8 caracteres."; return@PrimaryButton }
-                    busy = "subir"
+                    // Las mismas reglas que la contraseña de recuperación de Android (10 caracteres como mínimo).
+                    BackupPassword.problem(password, confirm)?.let { error = it; return@PrimaryButton }
                     val pw = password
-                    val plain = store.exportJson().encodeToByteArray()
-                    scope.launch {
-                        val enc = withContext(Dispatchers.Default) { SecureStreamWriter.encrypt(plain, pw, SecureBytes::next) }
-                        drive.upload(enc) { err -> busy = null; onMessage(err ?: "Copia subida a Google Drive (cifrada). Se guardan las 5 más recientes del iPhone.") }
+                    guarded(store.data.value, "Subir la copia", onMessage) {
+                        busy = "subir"
+                        val snapshot = store.data.value
+                        val at = com.allthis.ios.data.Store.now()
+                        scope.launch {
+                            // Copia completa (datos y archivos, sin la bóveda), la misma que «Exportar copia cifrada».
+                            val enc = withContext(Dispatchers.Default) { runCatching { IPhoneBackup.encrypt(snapshot, pw, at, FileIo::readBytes) } }
+                            val e = enc.getOrNull() ?: run { busy = null; onMessage("No se pudo preparar la copia. Comprueba el espacio libre."); return@launch }
+                            drive.upload(e.bytes) { err ->
+                                busy = null
+                                if (err == null) { store.markBackup(at); confirm = "" }
+                                onMessage(err ?: "Copia subida a Google Drive (cifrada, con ${e.built.files} archivo${if (e.built.files == 1) "" else "s"}). Se guardan las 5 más recientes del iPhone.")
+                            }
+                        }
                     }
                 }, Modifier.fillMaxWidth().testTag("drive-subir"))
                 SubtleButton(if (busy == "lista") "Buscando…" else "Ver copias en Drive", {

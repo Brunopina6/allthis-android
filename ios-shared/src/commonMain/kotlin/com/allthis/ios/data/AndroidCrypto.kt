@@ -443,23 +443,32 @@ internal class Inflate(private val src: ByteArray, private var pos: Int, private
     }
 }
 
-/** Cifrar con el mismo formato `ALLTHIS1` (copias del iPhone que se suben a Google Drive). [random] da bytes aleatorios seguros. */
+/**
+ * Cifrar con el mismo formato `ALLTHIS1` (copias del iPhone: «Exportar copia cifrada» y las que se suben a Google Drive).
+ * [random] da bytes aleatorios seguros. El resultado se escribe en un único bloque de memoria, sin copias intermedias del total,
+ * para que una copia con archivos no necesite el triple de memoria.
+ */
 object SecureStreamWriter {
     private const val CHUNK = 64 * 1024
     fun encrypt(plain: ByteArray, password: String, random: (Int) -> ByteArray, iterations: Int = 600_000): ByteArray {
         val salt = random(16); val prefix = random(8)
         val header = "ALLTHIS1".encodeToByteArray() + byteArrayOf(1, 1) + be32(iterations) + salt + prefix
         val aes = Aes(Pbkdf2.sha256(password, salt, iterations))
-        val parts = if (plain.isEmpty()) listOf(ByteArray(0)) else (plain.indices step CHUNK).map { plain.copyOfRange(it, minOf(plain.size, it + CHUNK)) }
-        val out = ArrayList<ByteArray>()
-        out += header
-        parts.forEachIndexed { i, p ->
-            val last = i == parts.lastIndex
-            val ct = Gcm.encrypt(aes, prefix + be32(i), header + be32(i) + byteArrayOf(if (last) 1 else 0), p)
-            out += byteArrayOf(if (last) 1 else 0) + be32(ct.size) + ct
+        val chunks = if (plain.isEmpty()) 1 else (plain.size + CHUNK - 1) / CHUNK
+        // Cada trozo: marca (1) + longitud (4) + texto cifrado + etiqueta GCM (16).
+        val all = ByteArray(header.size + plain.size + chunks * (1 + 4 + 16))
+        header.copyInto(all)
+        var o = header.size
+        for (i in 0 until chunks) {
+            val last = i == chunks - 1
+            val from = i * CHUNK
+            val part = plain.copyOfRange(from, minOf(plain.size, from + CHUNK))
+            val ct = Gcm.encrypt(aes, prefix + be32(i), header + be32(i) + byteArrayOf(if (last) 1 else 0), part)
+            all[o] = if (last) 1 else 0
+            be32(ct.size).copyInto(all, o + 1)
+            ct.copyInto(all, o + 5)
+            o += 5 + ct.size
         }
-        val all = ByteArray(out.sumOf { it.size }); var o = 0
-        for (b in out) { b.copyInto(all, o); o += b.size }
         return all
     }
     private fun be32(v: Int) = byteArrayOf((v ushr 24).toByte(), (v ushr 16).toByte(), (v ushr 8).toByte(), v.toByte())
