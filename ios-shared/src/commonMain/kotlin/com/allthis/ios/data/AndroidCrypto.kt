@@ -92,19 +92,21 @@ internal object Pbkdf2 {
     }
 }
 
-/** AES-256, solo cifrado de bloques (GCM lo usa también para descifrar). */
+/** AES-256 (14 rondas) o AES-128 (10 rondas, el del emparejamiento de ADB), solo cifrado de bloques (GCM lo usa también para descifrar). */
 internal class Aes(key: ByteArray) {
-    private val rk = IntArray(60)
+    private val nk = key.size / 4
+    private val rounds = nk + 6
+    private val rk = IntArray(4 * (rounds + 1))
 
     init {
-        require(key.size == 32)
-        for (i in 0 until 8) rk[i] = Sha256.int(key, 4 * i)
+        require(key.size == 32 || key.size == 16)
+        for (i in 0 until nk) rk[i] = Sha256.int(key, 4 * i)
         var rcon = 1
-        for (i in 8 until 60) {
+        for (i in nk until rk.size) {
             var t = rk[i - 1]
-            if (i % 8 == 0) { t = subWord(t.rotateLeft(8)) xor (rcon shl 24); rcon = xt(rcon) }
-            else if (i % 8 == 4) t = subWord(t)
-            rk[i] = rk[i - 8] xor t
+            if (i % nk == 0) { t = subWord(t.rotateLeft(8)) xor (rcon shl 24); rcon = xt(rcon) }
+            else if (nk > 6 && i % nk == 4) t = subWord(t)
+            rk[i] = rk[i - nk] xor t
         }
     }
 
@@ -114,10 +116,10 @@ internal class Aes(key: ByteArray) {
         val s = IntArray(16) { input[it].toInt() and 0xff }
         val t = IntArray(16)
         addKey(s, 0)
-        for (round in 1..14) {
+        for (round in 1..rounds) {
             for (i in 0 until 16) s[i] = SBOX[s[i]]
             for (c in 0 until 4) for (r in 0 until 4) t[4 * c + r] = s[4 * ((c + r) % 4) + r]
-            if (round < 14) for (c in 0 until 4) {
+            if (round < rounds) for (c in 0 until 4) {
                 val a0 = t[4 * c]; val a1 = t[4 * c + 1]; val a2 = t[4 * c + 2]; val a3 = t[4 * c + 3]
                 s[4 * c] = xt(a0) xor xt(a1) xor a1 xor a2 xor a3
                 s[4 * c + 1] = a0 xor xt(a1) xor xt(a2) xor a2 xor a3

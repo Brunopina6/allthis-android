@@ -30,8 +30,14 @@ internal data class AppRow(val pkg: String, val versionCode: Long?, val user: Bo
 
 internal data class InvRow(val pkg: String, val enabled: Boolean, val c: Classification)
 
-/** Un TV encontrado por Bonjour. [tls] = solo anuncia «Depuración inalámbrica» con emparejamiento (no compatible). */
-internal data class Discovered(val name: String, val endpoint: LanEndpoint?, val tls: Boolean)
+/**
+ * Un equipo encontrado por Bonjour. [tls] = «Depuración inalámbrica» (`_adb-tls-connect._tcp`, puerto de conexión TLS);
+ * [pairing] = diálogo «Vincular con código» abierto en el TV (`_adb-tls-pairing._tcp`, puerto de vinculación).
+ */
+internal data class Discovered(val name: String, val endpoint: LanEndpoint?, val tls: Boolean, val pairing: Boolean = false)
+
+/** Diálogo de emparejamiento con código abierto para un equipo. */
+internal data class PairUi(val device: TvDevice, val running: Boolean = false, val error: String? = null)
 
 /** APK elegido en Archivos, comprobado en el iPhone antes de pedir confirmación. */
 internal class ApkChoice(val name: String, val bytes: ByteArray, val sha256: String)
@@ -63,6 +69,7 @@ internal data class DevState(
     val discovering: Boolean = false,
     val discovered: List<Discovered> = emptyList(),
     val discoverError: String? = null,
+    val pair: PairUi? = null,
     // Apps
     val apps: List<AppRow>? = null,
     val userPackages: Set<String> = emptySet(),
@@ -155,13 +162,14 @@ internal class DeviceToolsController(
     fun toggleDiscovery() {
         if (_state.value.discovering) { stopDiscovery(); return }
         _state.update { it.copy(discovering = true, discovered = emptyList(), discoverError = null) }
-        stopBrowse = NetProbe.browse(listOf("_adb._tcp", "_adb-tls-connect._tcp"), onFound = { svc ->
+        stopBrowse = NetProbe.browse(discoveryTypes, onFound = { svc ->
+            val pairing = svc.type.contains("pairing")
             val tls = svc.type.contains("tls")
             val host = svc.host ?: return@browse
             NetProbe.resolve(host) { ips, _ ->
-                val ep = ips.orEmpty().firstNotNullOfOrNull { ip -> LanAddress.fromDiscovered(ip, if (tls) LanAddress.defaultPort else (svc.port ?: LanAddress.defaultPort)) }
-                val item = Discovered(svc.name.take(60), ep, tls)
-                _state.update { st -> st.copy(discovered = (st.discovered.filterNot { it.name == item.name && it.tls == tls } + item).take(20)) }
+                val ep = ips.orEmpty().firstNotNullOfOrNull { ip -> LanAddress.fromDiscovered(ip, svc.port ?: LanAddress.defaultPort) }
+                val item = Discovered(svc.name.take(60), ep, tls, pairing)
+                _state.update { st -> st.copy(discovered = (st.discovered.filterNot { it.name == item.name && it.tls == tls && it.pairing == pairing } + item).take(20)) }
             }
         }, onError = { e -> _state.update { it.copy(discoverError = e, discovering = false) } })
         scope.launch { kotlinx.coroutines.delay(20_000); if (_state.value.discovering) stopDiscovery() }
@@ -185,13 +193,19 @@ internal class DeviceToolsController(
                 val pub = withContext(Dispatchers.Default) { AdbKeyStore.publicKey(d.id, create = true) }
                     ?: throw AdbUnavailableException("No se pudo crear la clave en el Llavero del iPhone")
                 _state.update { it.copy(fingerprint = AdbKeyFormat.fingerprint(pub)) }
-                val c = AdbClient.connect(ep.host, ep.port, KeychainSigner(d.id)) { _state.update { it.copy(link = LinkState.WaitingApproval) } }
+                // Si el TV responde STLS (Depuración inalámbrica), TLS 1.3 con el certificado de la clave de este equipo.
+                val upgrade = AdbTlsUpgrade { plain ->
+                    val identity = withContext(Dispatchers.Default) { AdbTlsIdentity.forDevice(d.id, clock() / 1000) }
+                        ?: throw AdbUnavailableException("No se pudo preparar el certificado en el Llavero del iPhone")
+                    AdbTls.upgrade(plain, identity, tlsTimeoutMs)
+                }
+                val c = AdbClient.connect(ep.host, ep.port, KeychainSigner(d.id), tlsUpgrade = upgrade) { _state.update { it.copy(link = LinkState.WaitingApproval) } }
                 client = c
                 val props = AdbParsers.getprop(c.shell(AdbCommands.getprop()).output)
                 val info = DeviceInfo.fromProps(props.ifEmpty { c.props })
                 store.update { data ->
                     data.copy(tvDevices = data.tvDevices.map {
-                        if (it.id == d.id) it.copy(manufacturer = info.manufacturer, model = info.model, androidVersion = info.androidVersion, lastConnected = clock(), authorized = true) else it
+                        if (it.id == d.id) it.copy(manufacturer = info.manufacturer, model = info.model, androidVersion = info.androidVersion, lastConnected = clock(), authorized = true, paired = it.paired || c.tls) else it
                     })
                 }
                 _state.update { it.copy(link = LinkState.Connected, info = info, linkMessage = null) }
@@ -205,6 +219,57 @@ internal class DeviceToolsController(
                 _state.update { it.copy(link = LinkState.Error, linkMessage = "No se pudo conectar") }
             }
         }
+    }
+
+    // ---------- Emparejamiento con código (Android 11+) ----------
+
+    fun openPair(d: TvDevice) = _state.update { it.copy(pair = PairUi(d)) }
+    fun closePair() { if (_state.value.pair?.running != true) _state.update { it.copy(pair = null) } }
+
+    /** Puerto de vinculación anunciado por Bonjour para la IP de [d] (si el diálogo del TV está abierto). */
+    fun discoveredPairPort(d: TvDevice): Int? = _state.value.discovered.firstOrNull { it.pairing && it.endpoint?.host == d.host }?.endpoint?.port
+
+    /**
+     * Empareja con el código de 6 cifras de «Vincular dispositivo con código de sincronización»: TLS 1.3 al puerto de
+     * vinculación, SPAKE2 con el código y envío de la clave pública de este equipo. El TV la guarda como autorizada.
+     * @return el problema de los datos o null si empezó.
+     */
+    fun pair(portText: String, code: String): String? {
+        val ui = _state.value.pair ?: return null
+        if (ui.running) return null
+        val d = ui.device
+        val port = portText.trim().toIntOrNull()?.takeIf { it in 1..65535 } ?: return "Escribe el puerto de vinculación que muestra el TV (p. ej. 37123)"
+        val clean = code.filter { !it.isWhitespace() }
+        if (!AdbPairing.validCode(clean)) return "El código son las 6 cifras que muestra el TV"
+        val ep = LanAddress.fromDiscovered(d.host, port) ?: return "La dirección guardada no es válida"
+        _state.update { it.copy(pair = ui.copy(running = true, error = null)) }
+        scope.launch {
+            var socket: AdbTlsSocket? = null
+            try {
+                val identity = withContext(Dispatchers.Default) { AdbTlsIdentity.forDevice(d.id, clock() / 1000) }
+                    ?: throw AdbUnavailableException("No se pudo preparar la clave y el certificado en el Llavero del iPhone")
+                val s = try { AdbTls.connect(ep.host, ep.port, identity, tlsTimeoutMs) } catch (e: AdbTimeoutException) {
+                    throw AdbUnavailableException("El TV no responde en ese puerto. Comprueba el puerto de vinculación y que el diálogo del código sigue abierto.")
+                }
+                socket = s
+                val exported = s.exportKeyingMaterial(AdbPairing.exportLabel, AdbPairing.exportLength)
+                    ?: throw AdbUnavailableException("Este sistema no puede derivar la clave TLS que exige el emparejamiento")
+                val line = withContext(Dispatchers.Default) { KeychainSigner(d.id).publicKeyLine() }
+                AdbPairing.pair(s, exported, clean, line)
+                store.update { data -> data.copy(tvDevices = data.tvDevices.map { if (it.id == d.id) it.copy(paired = true) else it }) }
+                _state.update { it.copy(pair = null) }
+                say("Emparejado con ${d.alias}. Para conectar usa la IP y el puerto de la pantalla «Depuración inalámbrica» (no el de vinculación).")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: AdbUnavailableException) {
+                _state.update { it.copy(pair = it.pair?.copy(running = false, error = e.message)) }
+            } catch (e: Exception) {
+                _state.update { it.copy(pair = it.pair?.copy(running = false, error = "No se pudo emparejar")) }
+            } finally {
+                socket?.close()
+            }
+        }
+        return null
     }
 
     fun disconnect() {
@@ -422,5 +487,8 @@ internal class DeviceToolsController(
         /** Solo para diagnosticar las pruebas: el último controlador creado (no guarda datos del usuario). */
         internal var lastCreated: DeviceToolsController? = null
         const val maxTransfer = 300 * 1024 * 1024
+        const val tlsTimeoutMs = 10_000
+        /** Tipos Bonjour de ADB (también en NSBonjourServices de project.yml). */
+        val discoveryTypes = listOf("_adb._tcp", "_adb-tls-connect._tcp", "_adb-tls-pairing._tcp")
     }
 }

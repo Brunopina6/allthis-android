@@ -74,7 +74,10 @@ internal class Sha512Stream : StreamDigest {
         h[0] += a; h[1] += b; h[2] += c; h[3] += d; h[4] += e; h[5] += f; h[6] += g; h[7] += hh
     }
 
-    override fun hex(): String {
+    override fun hex(): String = FileHasher.hex(digest())
+
+    /** Resumen de 64 bytes. Termina la huella: después ya no se puede seguir alimentando. */
+    fun digest(): ByteArray {
         val bits = (total + used) * 8
         val pad = ByteArray(if (used < 112) 128 - used else 256 - used)
         pad[0] = 0x80.toByte()
@@ -84,7 +87,7 @@ internal class Sha512Stream : StreamDigest {
         for (off in tail.indices step 128) compress(tail, off)
         val out = ByteArray(64)
         for (i in 0 until 8) for (k in 0 until 8) out[8 * i + k] = (h[i] ushr (56 - 8 * k)).toByte()
-        return FileHasher.hex(out)
+        return out
     }
 
     private companion object {

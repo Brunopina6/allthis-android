@@ -76,7 +76,9 @@ internal object AdbWire {
  * - Shell con el protocolo v2 (salida y código de salida) si el TV lo anuncia; si no, `shell:` con marcador final.
  * - Solo ejecuta [ShellCommand] de la lista blanca: no hay forma de enviar texto libre.
  */
-internal class AdbClient private constructor(private val socket: AdbSocket) : AdbExecutor {
+internal class AdbClient private constructor(private var socket: AdbSocket) : AdbExecutor {
+    /** true si la conexión va cifrada con TLS (Depuración inalámbrica de Android 11+). */
+    var tls: Boolean = false; private set
     var banner: String = ""; private set
     var features: Set<String> = emptySet(); private set
     var peerMaxData: Int = 4096; private set
@@ -95,14 +97,20 @@ internal class AdbClient private constructor(private val socket: AdbSocket) : Ad
         const val maxExec = 64 * 1024 * 1024
         private const val exitMarker = "__ALLTHIS_FIN__"
         const val unauthorized = "El TV no ha autorizado a AllThis. Acepta «¿Permitir la depuración?» en la pantalla del TV y vuelve a conectar."
+        const val stlsVersion = 0x01000000
+        const val noTls = "El equipo pide la conexión cifrada (TLS) de «Depuración inalámbrica». Empareja antes el iPhone con el código de 6 cifras del TV, o usa la depuración por red clásica (puerto 5555)."
+        const val tlsRejected = "El TV no reconoce al iPhone en la conexión cifrada. Vuelve a emparejarlo con «Vincular dispositivo con código de sincronización» en Depuración inalámbrica."
 
-        /** Conecta y se autentica. [onWaitingApproval] avisa de que el TV muestra su diálogo «¿Permitir la depuración?». */
-        suspend fun connect(host: String, port: Int, signer: AdbSigner, authWait: Long = authWaitMs, onWaitingApproval: () -> Unit = {}): AdbClient {
+        /**
+         * Conecta y se autentica. [onWaitingApproval] avisa de que el TV muestra su diálogo «¿Permitir la depuración?».
+         * Con [tlsUpgrade], si el equipo responde STLS (Depuración inalámbrica), se pasa a TLS 1.3 con el certificado.
+         */
+        suspend fun connect(host: String, port: Int, signer: AdbSigner, authWait: Long = authWaitMs, tlsUpgrade: AdbTlsUpgrade? = null, onWaitingApproval: () -> Unit = {}): AdbClient {
             val socket = try { AdbNet.connect(host, port, connectTimeoutMs) } catch (e: AdbTimeoutException) {
                 throw AdbUnavailableException("El equipo no responde. Comprueba que está encendido, en tu misma Wi-Fi y con la depuración por red activada.")
             }
             val c = AdbClient(socket)
-            try { c.handshake(signer, authWait, onWaitingApproval) } catch (e: Throwable) { c.close(); throw e }
+            try { c.handshake(signer, authWait, tlsUpgrade, onWaitingApproval) } catch (e: Throwable) { c.close(); throw e }
             return c
         }
     }
@@ -119,13 +127,16 @@ internal class AdbClient private constructor(private val socket: AdbSocket) : Ad
         return AdbMessage(h.command, h.arg0, h.arg1, data)
     }
 
-    private suspend fun handshake(signer: AdbSigner, authWait: Long, onWaitingApproval: () -> Unit) {
+    private suspend fun handshake(signer: AdbSigner, authWait: Long, tlsUpgrade: AdbTlsUpgrade?, onWaitingApproval: () -> Unit) {
         send(AdbMessage(AdbWire.cmdCnxn, AdbWire.version, AdbWire.maxData, "host::features=shell_v2,cmd\u0000".encodeToByteArray()))
         var signed = false
         var sentKey = false
         while (true) {
             val m = try { receive(if (sentKey) authWait else stepTimeoutMs) } catch (e: AdbTimeoutException) {
-                throw AdbUnavailableException(if (sentKey) unauthorized else "El equipo no contesta como ADB. ¿Está activada la depuración por red (puerto 5555)?")
+                throw AdbUnavailableException(if (sentKey) unauthorized else if (tls) tlsRejected else "El equipo no contesta como ADB. ¿Está activada la depuración por red (puerto 5555)?")
+            } catch (e: AdbUnavailableException) {
+                // Con TLS 1.3 el cliente no se entera de que el TV rechazó el certificado hasta que este corta.
+                throw if (tls) AdbUnavailableException(tlsRejected) else e
             }
             when (m.command) {
                 AdbWire.cmdCnxn -> {
@@ -135,7 +146,8 @@ internal class AdbClient private constructor(private val socket: AdbSocket) : Ad
                     return
                 }
                 AdbWire.cmdAuth -> {
-                    if (m.arg0 != AdbWire.authToken) continue
+                    // En TLS, adb ignora los AUTH (la autorización ya fue el certificado).
+                    if (tls || m.arg0 != AdbWire.authToken) continue
                     when {
                         !signed -> {
                             val sig = signer.sign(m.data) ?: throw AdbUnavailableException("No se pudo usar la clave del Llavero")
@@ -150,7 +162,16 @@ internal class AdbClient private constructor(private val socket: AdbSocket) : Ad
                         else -> throw AdbUnavailableException(unauthorized)
                     }
                 }
-                AdbWire.cmdStls -> throw AdbUnavailableException("El equipo pide una conexión cifrada (TLS) de «Depuración inalámbrica». AllThis usa la depuración por red clásica (puerto 5555).")
+                AdbWire.cmdStls -> {
+                    // Android 11+: el TV responde STLS; contestamos STLS y negociamos TLS 1.3 con nuestro certificado.
+                    // Después el TV manda CNXN ya cifrado, sin AUTH: la autorización es que reconozca la clave emparejada.
+                    if (tlsUpgrade == null || tls) throw AdbUnavailableException(noTls)
+                    send(AdbMessage(AdbWire.cmdStls, stlsVersion, 0))
+                    socket = try { tlsUpgrade.upgrade(socket) } catch (e: AdbTimeoutException) {
+                        throw AdbUnavailableException("El TV no completó la conexión cifrada")
+                    }
+                    tls = true
+                }
                 else -> Unit
             }
         }

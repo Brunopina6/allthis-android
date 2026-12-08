@@ -15,6 +15,8 @@ internal expect object AdbKeyStore {
     fun publicKey(id: String, create: Boolean): RsaPublic?
     /** Firma PKCS#1 v1.5 del token de 20 bytes de adbd tratado como resumen SHA-1 (lo que comprueba `RSA_verify`). */
     fun sign(id: String, token: ByteArray): ByteArray?
+    /** Firma RSA PKCS#1 v1.5 con SHA-256 de [data] (para el certificado TLS autofirmado). */
+    fun signSha256(id: String, data: ByteArray): ByteArray?
     /** Revoca: borra la clave del Llavero. Después de esto ese TV ya no reconoce al iPhone. */
     fun delete(id: String): Boolean
 }

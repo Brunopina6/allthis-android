@@ -36,7 +36,7 @@ internal actual object AdbNet {
     }
 }
 
-private class JvmAdbSocket(private val s: Socket) : AdbSocket {
+internal open class JvmAdbSocket(val s: Socket) : AdbSocket {
     @Volatile private var closed = false
 
     override suspend fun readFully(n: Int, timeoutMs: Long): ByteArray = withContext(Dispatchers.IO) {
@@ -82,6 +82,11 @@ internal actual object AdbKeyStore {
         val kp = keys[id] ?: return null
         // Igual que kSecKeyAlgorithmRSASignatureDigestPKCS1v15SHA1: DigestInfo de SHA-1 con el token como resumen.
         return Signature.getInstance("NONEwithRSA").run { initSign(kp.private); update(sha1DigestInfo + token); sign() }
+    }
+
+    actual fun signSha256(id: String, data: ByteArray): ByteArray? {
+        val kp = keys[id] ?: return null
+        return Signature.getInstance("SHA256withRSA").run { initSign(kp.private); update(data); sign() }
     }
 
     actual fun delete(id: String): Boolean = keys.remove(id) != null

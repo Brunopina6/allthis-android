@@ -55,6 +55,7 @@ import platform.Security.kSecAttrLabel
 import platform.Security.kSecClass
 import platform.Security.kSecClassKey
 import platform.Security.kSecKeyAlgorithmRSASignatureDigestPKCS1v15SHA1
+import platform.Security.kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256
 import platform.Security.kSecPrivateKeyAttrs
 import platform.Security.kSecReturnRef
 import platform.posix.AF_UNSPEC
@@ -145,7 +146,7 @@ internal actual object AdbNet {
 }
 
 @OptIn(ExperimentalForeignApi::class)
-private class PosixAdbSocket(private val fd: Int) : AdbSocket {
+internal class PosixAdbSocket(val fd: Int) : AdbSocket {
     @Volatile private var closed = false
 
     private fun wait(events: Int): Int = memScoped {
@@ -270,7 +271,20 @@ internal actual object AdbKeyStore {
         } finally { CFRelease(input); CFRelease(priv) }
     }
 
-    actual fun delete(id: String): Boolean = withTag(id) { t ->
-        dict(listOf(kSecClass to kSecClassKey, kSecAttrApplicationTag to t)) { q -> SecItemDelete(q) == errSecSuccess }
+    actual fun signSha256(id: String, data: ByteArray): ByteArray? {
+        val priv = find(id) ?: return null
+        val input = CFBridgingRetain(data.toNSData())
+        try {
+            val sig = SecKeyCreateSignature(priv, kSecKeyAlgorithmRSASignatureMessagePKCS1v15SHA256, input?.reinterpret(), null) ?: return null
+            return (CFBridgingRelease(sig) as? NSData)?.toByteArray()
+        } finally { CFRelease(input); CFRelease(priv) }
+    }
+
+    actual fun delete(id: String): Boolean {
+        // Con la clave se va también el certificado TLS (si lo hubo): sin clave la identidad ya no sirve.
+        KeychainIdentity.deleteCertificate(id)
+        return withTag(id) { t ->
+            dict(listOf(kSecClass to kSecClassKey, kSecAttrApplicationTag to t)) { q -> SecItemDelete(q) == errSecSuccess }
+        }
     }
 }
