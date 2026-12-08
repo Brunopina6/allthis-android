@@ -24,6 +24,7 @@ import com.allthis.ios.data.AndroidImportException
 import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.SecureStreamReader
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.saveVaultDocs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -39,9 +40,26 @@ fun AndroidImportCard(store: Store, onMessage: (String) -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var preview by remember { mutableStateOf<AndroidImport.Result?>(null) }
+    // Documentos de la bóveda de Android: solo en memoria hasta que se cifran en la bóveda del iPhone (nunca se guardan en claro).
+    var pendingVault by remember { mutableStateOf<List<com.allthis.ios.data.AndroidVaultDoc>>(emptyList()) }
+    var vaultMsg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
 
     AllThisCard(Modifier.fillMaxWidth().testTag("traer-android")) {
+        if (pendingVault.isNotEmpty()) {
+            Text("${pendingVault.size} documento${if (pendingVault.size == 1) "" else "s"} de la bóveda de Android esperan a cifrarse aquí.", color = AllThisColors.Ink)
+            PrimaryButton("Guardar en la bóveda", {
+                com.allthis.ios.data.Vault.unlock(store) { e ->
+                    if (e != null) { vaultMsg = e; return@unlock }
+                    vaultMsg = AndroidImport.saveVaultDocs(store, pendingVault)
+                    pendingVault = emptyList()
+                    com.allthis.ios.data.Vault.lock()
+                }
+            }, Modifier.fillMaxWidth().testTag("android-boveda"))
+            SubtleButton("Ahora no (vuelve a importar la copia cuando quieras)", { pendingVault = emptyList() }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(10.dp))
+        }
+        vaultMsg?.let { Text(it, color = AllThisColors.InkSoft, modifier = Modifier.testTag("android-boveda-mensaje")) }
         Text("Traer los datos de Android", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
         Text(
             "En el Android: Ajustes › Copia de seguridad › «Exportar copia…» y guárdala en Google Drive o Archivos. " +
@@ -56,6 +74,7 @@ fun AndroidImportCard(store: Store, onMessage: (String) -> Unit) {
                 Spacer(Modifier.height(8.dp))
                 PrimaryButton("Añadir a este iPhone", {
                     onMessage(store.importAndroid(r))
+                    pendingVault = r.vaultDocs; vaultMsg = null
                     preview = null; bytes = null; password = ""
                 }, Modifier.fillMaxWidth().testTag("confirmar-android"))
                 SubtleButton("Cancelar", { preview = null; bytes = null; password = "" }, modifier = Modifier.fillMaxWidth())

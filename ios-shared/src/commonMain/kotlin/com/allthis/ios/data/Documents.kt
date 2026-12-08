@@ -42,9 +42,16 @@ data class DocItem(
     val recId: String? = null,
     val createdAt: Long = 0,
     val updatedAt: Long = 0,
+    // ── Revisión de Documentos (8-dic), como el `Document` de Android ──
+    /** Enlace guardado (documento sin archivo, el `DocumentKind.LINK` de Android): entonces [path] va vacío. */
+    val url: String = "",
+    /** «Sin aviso» de Android: tiene caducidad, pero no avisa para renovarlo. */
+    val noReminder: Boolean = false,
+    /** Llegó a la bandeja (en Android, archivos compartidos desde otras apps) y aún no se ha organizado. */
+    val inInbox: Boolean = false,
 )
 
-object DocSource { const val FILE = "archivo"; const val PHOTO = "foto"; const val SCAN = "escaneo"; const val APP = "allthis" }
+object DocSource { const val FILE = "archivo"; const val PHOTO = "foto"; const val SCAN = "escaneo"; const val APP = "allthis"; const val LINK = "enlace" }
 object OcrState { const val PENDING = ""; const val RUNNING = "leyendo"; const val DONE = "hecho"; const val EMPTY = "sin texto"; const val FAILED = "error" }
 
 /** Leer y elegir archivos de cualquier tipo, y verlos con la vista previa de iOS. */
@@ -72,7 +79,49 @@ expect object Ocr {
 }
 
 object Docs {
-    val categories = listOf("Identidad", "Coche", "Casa", "Salud", "Trabajo", "Banco", "Seguros", "Estudios", "Facturas", "Otros")
+    /** Las del iPhone y, detrás, las de Android que faltaban (Contratos, Nóminas, Tickets, Garantías, Fotos y Enlaces). «Otros», al final. */
+    val categories = listOf("Identidad", "Coche", "Casa", "Salud", "Trabajo", "Banco", "Seguros", "Estudios", "Facturas",
+        "Contratos", "Nóminas", "Tickets", "Garantías", "Fotos", "Enlaces", "Otros")
+
+    /** Categoría de Android (`DocumentCategory`) → la del iPhone. Las que no se conocen, «Otros» (como `DocumentCategory.of`). */
+    fun fromAndroid(key: String?): String = mapOf(
+        "IDENTITY" to "Identidad", "ID" to "Identidad", "VEHICLE" to "Coche", "CAR" to "Coche", "HOME" to "Casa", "HEALTH" to "Salud",
+        "WORK" to "Trabajo", "BANK" to "Banco", "FINANCE" to "Banco", "INSURANCE" to "Seguros", "CONTRACTS" to "Contratos",
+        "PAYROLL" to "Nóminas", "INVOICES" to "Facturas", "TICKETS" to "Tickets", "WARRANTIES" to "Garantías", "PHOTOS" to "Fotos",
+        "LINKS" to "Enlaces",
+    )[key?.trim()?.uppercase()] ?: "Otros"
+
+    /** Días de aviso que ofrece Android («Sin aviso» aparte, con [DocItem.noReminder]). */
+    val remindChoices = listOf(7, 15, 30, 60, 90)
+
+    /** Dirección normalizada como `DocumentsViewModel.saveLink` de Android: sin esquema se le pone https://. null si no parece una dirección. */
+    fun normalizeUrl(raw: String): String? {
+        val t = raw.trim()
+        if (t.isEmpty() || !t.contains('.') || t.any { it.isWhitespace() }) return null
+        val u = if (!t.contains("://")) "https://$t" else t
+        val scheme = u.substringBefore("://").lowercase()
+        return if (scheme == "http" || scheme == "https") u else null
+    }
+
+    /** Título por defecto de un enlace (como `createLink` de Android: sin esquema y como mucho 60 caracteres). */
+    fun linkTitle(url: String): String = url.removePrefix("https://").removePrefix("http://").take(60)
+
+    /** ¿Es un enlace guardado (sin archivo)? */
+    fun isLink(d: DocItem) = d.url.isNotBlank() && d.path.isBlank()
+
+    /** «Caducan pronto» de Android: 60 días o menos, o ya caducado. */
+    fun expiringSoon(d: DocItem, today: kotlinx.datetime.LocalDate): Boolean = (Days.until(d.expires, today) ?: Int.MAX_VALUE) <= 60
+
+    /** Texto de la caducidad como la pastilla de Android: «Caducado», «Caduca hoy», «Caduca en N días» (≤ 60) o «Caduca el …». */
+    fun expiryText(expires: String?, today: kotlinx.datetime.LocalDate): String? {
+        val days = Days.until(expires, today) ?: return null
+        return when {
+            days < 0 -> "Caducado"
+            days == 0 -> "Caduca hoy"
+            days <= 60 -> "Caduca en $days ${if (days == 1) "día" else "días"}"
+            else -> "Caduca el " + Format.date(expires!!)
+        }
+    }
     val ocrLanguages = listOf("es-ES", "en-US")
     private val visionCodes = mapOf("es" to "es-ES", "en" to "en-US", "fr" to "fr-FR", "de" to "de-DE", "it" to "it-IT", "pt" to "pt-BR",
         "zh-Hans" to "zh-Hans", "zh-Hant" to "zh-Hant", "ja" to "ja-JP", "ko" to "ko-KR", "ru" to "ru-RU", "uk" to "uk-UA")
@@ -117,7 +166,7 @@ object Docs {
     fun titleFrom(fileName: String): String = fileName.substringBeforeLast('.').replace('_', ' ').replace('-', ' ').replace(Regex("\\s+"), " ").trim().ifBlank { "Documento" }
 
     /** Día en que avisa para renovarlo, o null si no caduca. */
-    fun renewDay(d: DocItem): String? = d.expires?.let { Days.plus(it, -d.remindDays.coerceIn(0, 365)) }
+    fun renewDay(d: DocItem): String? = if (d.noReminder) null else d.expires?.let { Days.plus(it, -d.remindDays.coerceIn(0, 365)) }
 
     fun badge(d: DocItem, today: kotlinx.datetime.LocalDate): Badge? = Days.dueBadge(d.expires, today, "Caduca", d.remindDays.coerceAtLeast(7))
 
@@ -184,6 +233,24 @@ fun Store.setDocOcr(id: String, text: String, state: String) = update { a -> a.c
 
 /** Borra la copia de AllThis (el original de Archivos o Fotos sigue donde estaba). */
 fun Store.deleteDoc(id: String) {
-    data.value.docs.firstOrNull { it.id == id }?.let { d -> if (data.value.docs.none { it.id != id && it.path == d.path }) runCatching { Device.delete(d.path) } }
+    // Un enlace no tiene archivo; y si «Escanear a PDF» (o una copia de Android) usa el mismo archivo, tampoco se borra.
+    data.value.docs.firstOrNull { it.id == id }?.let { d ->
+        if (d.path.isNotBlank() && data.value.docs.none { it.id != id && it.path == d.path } && data.value.files.none { it.path == d.path }) runCatching { Device.delete(d.path) }
+    }
     update { a -> a.copy(docs = a.docs.filterNot { it.id == id }) }
 }
+
+/**
+ * Guarda un enlace en Documentos (el «Enlace» de Android: `createLink`). Sin título, la dirección sin esquema. Si ya hay un
+ * documento con la misma dirección, no se repite: devuelve ese. null si la dirección no vale (solo http y https).
+ */
+fun Store.saveLinkDoc(rawUrl: String, title: String = "", category: String = "Enlaces", note: String = "", inInbox: Boolean = false): String? {
+    val url = Docs.normalizeUrl(rawUrl) ?: return null
+    data.value.docs.firstOrNull { it.url.equals(url, ignoreCase = true) }?.let { return it.id }
+    val now = Store.now()
+    return addDoc(DocItem("", title.trim().ifBlank { Docs.linkTitle(url) }, "", "", source = DocSource.LINK, category = category,
+        note = note.trim(), ocrState = OcrState.EMPTY, url = url, inInbox = inInbox, createdAt = now, updatedAt = now))
+}
+
+/** «Listo» de Android: el documento deja de estar en la bandeja. */
+fun Store.setDocInbox(id: String, inInbox: Boolean) = update { a -> a.copy(docs = a.docs.map { if (it.id == id) it.copy(inInbox = inInbox, updatedAt = Store.now()) else it }) }

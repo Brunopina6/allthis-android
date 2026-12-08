@@ -59,6 +59,11 @@ import com.allthis.ios.data.Vault
 import com.allthis.ios.data.deleteDoc
 import com.allthis.ios.data.saveDoc
 import com.allthis.ios.data.toggleDocFav
+import com.allthis.ios.data.BackupFiles
+import com.allthis.ios.data.Clipboard
+import com.allthis.ios.data.Links
+import com.allthis.ios.data.saveLinkDoc
+import com.allthis.ios.data.setDocInbox
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.LaunchedEffect
@@ -79,6 +84,10 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
     var q by remember { mutableStateOf("") }
     var fromApp by remember { mutableStateOf(false) }
     var attachTo by remember { mutableStateOf<String?>(null) }
+    // «Enlace» de Android: guardar una dirección como documento.
+    var addLink by remember { mutableStateOf(false) }
+    var linkUrl by remember { mutableStateOf("") }
+    var linkTitle by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     // El resultado de una importación llega por un flujo, como los datos del Store: la pantalla lo recoge en su hilo aunque el bucle termine en otro.
     val imported = remember { MutableStateFlow<ImportDone?>(null) }
@@ -141,9 +150,10 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
         when (filter) {
             "Todos" -> true
             "Favoritos" -> d.favorite
-            "Caducan" -> (Days.until(d.expires, today) ?: Int.MAX_VALUE) <= 60
+            "Caducan" -> Docs.expiringSoon(d, today)
+            "Bandeja" -> d.inInbox
             else -> d.category == filter
-        } && (q.isBlank() || TextNorm.matches(listOf(d.title, d.fileName, d.category, d.tags.joinToString(" "), d.reference, d.note, d.ocr).joinToString(" "), q))
+        } && (q.isBlank() || TextNorm.matches(listOf(d.title, d.fileName, d.category, d.tags.joinToString(" "), d.reference, d.note, d.ocr, d.url).joinToString(" "), q))
     }.sortedWith(compareByDescending<DocItem> { it.favorite }.thenByDescending { it.updatedAt })
 
     Column(Modifier.fillMaxSize()) {
@@ -173,13 +183,39 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
                         }, Modifier.testTag("doc-escanear"), icon = AllThisIcons.Scan)
                         SubtleButton("De AllThis", { fromApp = true }, Modifier.testTag("doc-de-allthis"), icon = AllThisIcons.Files)
                     }
-                    SubtleButton("Ficha sin archivo", { go(Screen.RecordEdit("document", null)) }, Modifier.testTag("doc-ficha"), icon = AllThisIcons.Add)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        SubtleButton("Enlace", { addLink = !addLink }, Modifier.testTag("doc-enlace"), icon = AllThisIcons.Link)
+                        SubtleButton("Ficha sin archivo", { go(Screen.RecordEdit("document", null)) }, Modifier.testTag("doc-ficha"), icon = AllThisIcons.Add)
+                    }
+                    if (addLink) {
+                        val normalized = Docs.normalizeUrl(linkUrl)
+                        AllThisTextField(linkUrl, { linkUrl = it.take(2000) }, "Dirección (https://…)", Modifier.fillMaxWidth().testTag("enlace-direccion"), leading = AllThisIcons.Link,
+                            isError = linkUrl.isNotBlank() && normalized == null)
+                        Spacer(Modifier.height(6.dp))
+                        AllThisTextField(linkTitle, { linkTitle = it.take(200) }, "Nombre (opcional)", Modifier.fillMaxWidth().testTag("enlace-nombre"))
+                        Row {
+                            PrimaryButton("Guardar enlace", {
+                                val id = store.saveLinkDoc(linkUrl, linkTitle)
+                                if (id != null) { addLink = false; linkUrl = ""; linkTitle = ""; open = id } else msg = "Esa dirección no vale: tiene que ser http o https."
+                            }, Modifier.testTag("enlace-guardar"), enabled = normalized != null)
+                            SubtleButton("Cancelar", { addLink = false; linkUrl = ""; linkTitle = "" })
+                        }
+                    }
                 }
             }
             msg?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-documentos")) { Text(m, color = AllThisColors.Ink) } } }
             if (data.docs.isNotEmpty()) {
                 item { AllThisTextField(q, { q = it }, "Buscar en documentos (también su texto)", Modifier.fillMaxWidth().testTag("buscar-documentos"), leading = AllThisIcons.Search) }
-                item { ChoiceChips(listOf("Todos", "Favoritos", "Caducan") + cats, filter, { it }, { filter = it }) }
+                // Con cuántos hay, como Android («Todos (12)», «Caducan pronto (2)»).
+                val expiring = data.docs.count { Docs.expiringSoon(it, today) }
+                val inbox = data.docs.count { it.inInbox }
+                val filters = listOf("Todos", "Favoritos") + (if (expiring > 0 || filter == "Caducan") listOf("Caducan") else emptyList()) +
+                    (if (inbox > 0 || filter == "Bandeja") listOf("Bandeja") else emptyList()) + cats
+                item {
+                    ChoiceChips(filters, filter, { when (it) {
+                        "Todos" -> "Todos (${data.docs.size})"; "Caducan" -> "Caducan pronto ($expiring)"; "Bandeja" -> "En la bandeja ($inbox)"; else -> it
+                    } }, { filter = it })
+                }
             }
             items(shown, key = { it.id }) { d -> DocRow(d, today, { open = d.id }, { store.toggleDocFav(d.id) }) }
             if (data.docs.isNotEmpty() && shown.isEmpty()) item { Text("Ningún documento con ese filtro.", color = AllThisColors.InkSoft) }
@@ -212,12 +248,14 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
 private fun DocRow(d: DocItem, today: kotlinx.datetime.LocalDate, onOpen: () -> Unit, onFav: () -> Unit) {
     AllThisCard(Modifier.fillMaxWidth().testTag("documento"), onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            FileTypeBadge(d.mime)
+            FileTypeBadge(d.mime, Docs.isLink(d))
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(d.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(listOfNotNull(d.category, d.reference.ifBlank { null }, formatBytes(d.size), d.tags.takeIf { it.isNotEmpty() }?.joinToString(", ") { "#$it" }).joinToString(" · "),
+                Text(listOfNotNull(d.category, d.reference.ifBlank { null }, if (Docs.isLink(d)) Docs.linkTitle(d.url) else formatBytes(d.size),
+                    d.createdAt.takeIf { it > 0 }?.let { Format.date(Format.dayOf(it)) }, d.tags.takeIf { it.isNotEmpty() }?.joinToString(", ") { "#$it" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Docs.badge(d, today)?.let { Spacer(Modifier.height(4.dp)); BadgePill(it) }
+                if (d.inInbox) Text("En la bandeja", style = MaterialTheme.typography.labelSmall, color = AllThisColors.SageDark, modifier = Modifier.testTag("doc-en-bandeja"))
             }
             IconButton(onFav) { Icon(if (d.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (d.favorite) "Quitar de favoritos" else "Marcar favorito", tint = AllThisColors.SageDark) }
         }
@@ -232,31 +270,48 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
     var reference by remember(d.id) { mutableStateOf(d.reference) }
     var expires by remember(d.id) { mutableStateOf(d.expires) }
     var remind by remember(d.id) { mutableStateOf(d.remindDays) }
+    var noReminder by remember(d.id) { mutableStateOf(d.noReminder) }
     var note by remember(d.id) { mutableStateOf(d.note) }
     var msg by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf(false) }
+    var confirmUrl by remember { mutableStateOf(false) }
     var showText by remember { mutableStateOf(false) }
     val vaultOpen by Vault.unlocked.collectAsState()
-    val changed = title != d.title || category != d.category || tags != d.tags.joinToString(", ") || reference != d.reference || expires != d.expires || remind != d.remindDays || note != d.note
+    val isLink = Docs.isLink(d)
+    val changed = title != d.title || category != d.category || tags != d.tags.joinToString(", ") || reference != d.reference || expires != d.expires ||
+        remind != d.remindDays || noReminder != d.noReminder || note != d.note
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(d.title, onBack) {
             IconButton({ store.toggleDocFav(d.id) }) { Icon(if (d.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (d.favorite) "Quitar de favoritos" else "Marcar favorito", tint = AllThisColors.SageDark) }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Llegó a la bandeja (archivo compartido en Android): revisar nombre y categoría y marcarlo como organizado.
+            if (d.inInbox) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("doc-bandeja")) {
+                    Text("Está en tu bandeja. Revisa el nombre y la categoría y márcalo como organizado.", color = AllThisColors.Ink)
+                    SubtleButton("Listo", { store.setDocInbox(d.id, false); msg = "Organizado." }, Modifier.testTag("doc-listo"), icon = AllThisIcons.Check)
+                }
+            }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        FileTypeBadge(d.mime)
+                        FileTypeBadge(d.mime, isLink)
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                            Text(d.fileName, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text("${formatBytes(d.size)} · ${d.source} · ${Format.date(Format.dayOf(d.createdAt))}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            if (isLink) Text(d.url, color = AllThisColors.Ink, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("doc-url"))
+                            else Text(d.fileName, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Text((if (isLink) "Enlace" else "${formatBytes(d.size)} · ${d.source}") + " · ${Format.date(Format.dayOf(d.createdAt))}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                         }
                     }
-                    Row {
+                    if (isLink) Row {
+                        // Como Android: un enlace solo se abre después de confirmarlo.
+                        SubtleButton("Abrir enlace", { confirmUrl = true }, Modifier.testTag("abrir-enlace"), icon = AllThisIcons.OpenExternal)
+                        SubtleButton("Compartir", { BackupFiles.shareText(listOf(d.title, d.url).filter { it.isNotBlank() }.distinct().joinToString("\n")) }, Modifier.testTag("compartir-documento"), icon = AllThisIcons.Share)
+                    } else Row {
                         SubtleButton("Ver", { if (FileIo.exists(d.path)) FileIo.preview(d.path) else msg = "No se encuentra el archivo en este iPhone." }, Modifier.testTag("ver-documento"), icon = AllThisIcons.Visibility)
                         SubtleButton("Compartir", { Device.share(d.path) }, Modifier.testTag("compartir-documento"), icon = AllThisIcons.Share)
                     }
+                    if (!isLink) Text("«Compartir» también sirve para guardarlo en Archivos o abrirlo con otra app.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }
             item {
@@ -272,22 +327,25 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                     Spacer(Modifier.height(8.dp))
                     DateField("Caduca", expires, { expires = it }, Modifier.testTag("doc-caduca"), allowClear = true)
                     if (expires != null) {
+                        Docs.expiryText(expires, Format.today())?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDark, modifier = Modifier.testTag("doc-caducidad")) }
                         Spacer(Modifier.height(6.dp))
                         Text("Avisar para renovarlo", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
-                        ChoiceChips(listOf(7, 15, 30, 60, 90), remind, { "$it días antes" }, { remind = it })
+                        // 0 = «Sin aviso» (como Android); se guarda aparte para no perder los días elegidos.
+                        ChoiceChips(listOf(0) + Docs.remindChoices, if (noReminder) 0 else remind, { if (it == 0) "Sin aviso" else "$it días antes" },
+                            { if (it == 0) noReminder = true else { noReminder = false; remind = it } })
                     }
                     Spacer(Modifier.height(8.dp))
                     AllThisTextField(note, { note = it }, "Nota", Modifier.testTag("doc-nota"), singleLine = false, minLines = 2)
                     Spacer(Modifier.height(10.dp))
                     PrimaryButton("Guardar cambios", {
                         store.saveDoc(d.copy(title = title, category = category, tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct(),
-                            reference = reference.trim(), expires = expires, remindDays = remind, note = note))
-                        msg = if (expires != null) "Guardado. Te avisará ${remind} días antes de que caduque (si los avisos están activados en Ajustes)." else "Guardado."
+                            reference = reference.trim(), expires = expires, remindDays = remind, noReminder = noReminder, note = note))
+                        msg = if (expires != null && !noReminder) "Guardado. Te avisará ${remind} días antes de que caduque (si los avisos están activados en Ajustes)." else "Guardado."
                     }, Modifier.fillMaxWidth().testTag("guardar-documento"), enabled = changed && title.isNotBlank())
                 }
             }
             msg?.let { m -> item { Text(m, color = AllThisColors.InkSoft, modifier = Modifier.testTag("mensaje-documento")) } }
-            item {
+            if (!isLink) item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Texto del documento", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                     val state = when (d.ocrState) {
@@ -301,14 +359,16 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                     Row {
                         if (Docs.canOcr(d.mime) && d.ocrState != OcrState.RUNNING) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", { Docs.runOcr(store, d.id) { e -> if (e != null) msg = e } }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
                         if (d.ocr.isNotBlank()) SubtleButton(if (showText) "Ocultar" else "Ver texto", { showText = !showText }, Modifier.testTag("ver-texto"))
+                        if (d.ocr.isNotBlank()) SubtleButton("Copiar texto", { Clipboard.copy(d.ocr); msg = "Texto copiado." }, Modifier.testTag("copiar-texto"), icon = AllThisIcons.Copy)
                     }
                     if (showText) SelectionContainer { Text(d.ocr, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("texto-ocr")) }
+                    if (d.ocrState == OcrState.DONE) Text("Lectura automática en el iPhone: puede contener errores.", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
                 }
             }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Más privado", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                    Text("En la bóveda se guarda cifrado, solo se abre con Face ID o el código y no sale en el buscador ni en los avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Text("En la bóveda se guarda cifrado con su categoría, caducidad y notas, solo se abre con Face ID o el código y no sale en el buscador. Si caduca, el aviso solo dice «Renovar un documento de la bóveda».", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     SubtleButton("Mover a la bóveda", {
                         fun move() { val e = Vault.moveDoc(store, d); if (e == null) { Vault.lock(); onBack() } else msg = e }
                         if (vaultOpen) move() else Vault.unlock(store) { e -> if (e == null) move() else msg = e }
@@ -318,7 +378,16 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
             item { SubtleButton("Borrar de AllThis", { confirm = true }, Modifier.testTag("borrar-documento"), color = AllThisColors.Danger, icon = AllThisIcons.Delete) }
         }
     }
-    if (confirm) ConfirmDelete("¿Borrar «${d.title}» de AllThis? Se borra la copia guardada aquí; el original (en Archivos, Fotos…) no se toca.", { confirm = false; store.deleteDoc(d.id); onBack() }, { confirm = false })
+    if (confirm) ConfirmDelete(if (isLink) "¿Borrar el enlace «${d.title}» de AllThis?" else "¿Borrar «${d.title}» de AllThis? Se borra la copia guardada aquí; el original (en Archivos, Fotos…) no se toca.",
+        { confirm = false; store.deleteDoc(d.id); onBack() }, { confirm = false })
+    if (confirmUrl) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmUrl = false },
+        containerColor = AllThisColors.Surface,
+        title = { Text("¿Abrir este enlace?", color = AllThisColors.Ink) },
+        text = { Text(d.url, color = AllThisColors.Ink, fontWeight = FontWeight.Medium) },
+        confirmButton = { androidx.compose.material3.TextButton({ confirmUrl = false; Links.open(d.url) }, Modifier.testTag("confirmar-abrir-enlace")) { Text("Abrir", color = AllThisColors.Ink) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmUrl = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
 }
 
 /** Lo que deja una importación de documentos: el aviso, el documento que abrir y cuándo (para que dos resultados iguales cuenten como dos). */

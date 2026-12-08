@@ -131,10 +131,15 @@ object ReminderPlan {
                 }
             }
         }
-        // Documentos que caducan: aviso para renovarlos (la bóveda nunca avisa).
+        // Documentos que caducan: aviso para renovarlos (los de la bóveda, solo con el texto neutro de abajo).
         d.docs.forEach { doc ->
             val day = Docs.renewDay(doc)?.let(::parse) ?: return@forEach
             timed += "doc.${doc.id}" to PlannedReminder("${PREFIX}doc.${doc.id}", "Renovar documento", body("files.documents", "«${doc.title}» caduca el ${Format.date(doc.expires!!)}"), LocalDateTime(day, time))
+        }
+        // Documentos de la bóveda con caducidad: aviso neutro, como Android («Renovar un documento de la bóveda»), sin título ni fecha.
+        d.vault.forEach { v ->
+            val day = v.remindOn?.let(::parse) ?: return@forEach
+            timed += "vault.${v.id}" to PlannedReminder("${PREFIX}vault.${v.id}", "Renovar documento", "Renovar un documento de la bóveda", LocalDateTime(day, time))
         }
         val linked = d.docs.mapNotNull { it.recId }.toSet()
         d.records.forEach { r ->

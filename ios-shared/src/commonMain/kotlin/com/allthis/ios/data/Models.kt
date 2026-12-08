@@ -262,6 +262,9 @@ data class AppData(
     val userCategories: List<UserCategory> = emptyList(),
     /** Turnos tipo (Mañana, Tarde, Noche…) para rellenar el calendario laboral con un toque. */
     val shiftTypes: List<ShiftType> = emptyList(),
+    // ── Revisión de Documentos y archivos (8-dic) ──
+    /** Búsquedas recientes del buscador universal (solo en este iPhone; se borran desde el propio buscador). */
+    val searchHistory: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

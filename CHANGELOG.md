@@ -4,6 +4,41 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 513 pruebas en Windows pasan (con la revisión de Agenda, Finanzas y Trabajo). **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Documentos: revisión función a función frente a Android
+
+Documentos, bóveda, escáner, capturas, grabadora, buscador y bandeja «Vaciar mi mente» comparados con Android función a
+función. La tabla completa, con los límites, está en docs/IOS_DOCUMENTS_REVIEW.md.
+- **Documentos:**
+  - documentos enlace (se normaliza `https://` y se confirma antes de abrir);
+  - «Sin aviso» en la caducidad y el texto «Caduca en N días» como en Android;
+  - las 16 categorías de Android;
+  - filtros con recuento y «En la bandeja»;
+  - «Copiar texto» del OCR;
+  - borrar un documento ya no borra un archivo que use otro.
+- **Bóveda:**
+  - al mover un documento se guardan, cifrados, categoría, etiquetas, referencia, nota, caducidad, aviso, OCR y enlace, y
+    vuelven al sacarlo;
+  - caducidad y aviso dentro de la bóveda: el aviso dice «Renovar un documento de la bóveda» y solo el día va en claro.
+- **Bandeja:**
+  - «Separar en asuntos»;
+  - «Archivar» y «Volver a pendientes»;
+  - «Guardar el enlace en Documentos»;
+  - marca de lo dictado;
+  - tarjeta «Archivos recibidos».
+- **Grabadora:** recuento, «Copiar texto», «Compartir texto» y «Volver a transcribir».
+- **Buscador:** búsquedas recientes y aviso de secciones protegidas, que se abren con Face ID.
+- **Copia de Android:**
+  - ahora trae los documentos con archivo o enlace a Documentos, sus categorías y toda la bandeja (procesados y
+    archivados incluidos);
+  - **la bóveda de Android ya no se guarda sin cifrar**: «Guardar en la bóveda» la cifra en la del iPhone, y si no se
+    elige no se guarda.
+- **Límites:**
+  - recibir archivos de otras apps necesita una Share Extension;
+  - para buscar por voz se usa el dictado del teclado;
+  - Android no mete las notas de voz en su copia.
+- 18 pruebas nuevas (`DocumentosRevisionTest`).
+- **Sin probar en el iPhone real.**
+
 ## Sin publicar (rama ios) – Agenda: revisión función a función frente a Android
 
 Calendario, tareas y recordatorios, cuentas atrás, notas y diario comparados con Android función a función. La tabla completa, con los límites de iOS, está en docs/IOS_AGENDA_REVIEW.md.

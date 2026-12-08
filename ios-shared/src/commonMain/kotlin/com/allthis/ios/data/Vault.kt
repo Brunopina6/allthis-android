@@ -21,11 +21,25 @@ data class VaultItem(
     /** Archivo cifrado (relativo a la carpeta de la app), o null si es una nota. */
     val path: String? = null,
     val at: Long = 0,
+    /**
+     * Día (AAAA-MM-DD) del aviso para renovar un documento de la bóveda, como el recordatorio neutro de Android («Renovar un
+     * documento de la bóveda»): solo el día del aviso; el título, la categoría y la caducidad siguen cifrados en [meta].
+     */
+    val remindOn: String? = null,
 )
 
-/** Lo que se ve de un elemento de la bóveda una vez abierta. */
+/**
+ * Lo que se ve de un elemento de la bóveda una vez abierta. Desde la revisión de Documentos (8-dic) también guarda, cifrado, lo que
+ * tenía el documento en Documentos (categoría, etiquetas, referencia, nota, caducidad, texto leído y enlace), como la bóveda de
+ * Android, que cifra el documento entero; así, al moverlo a la bóveda o sacarlo, no se pierde nada. Los elementos antiguos se leen
+ * igual (todo vacío).
+ */
 @Serializable
-data class VaultMeta(val kind: String, val title: String, val body: String = "", val fileName: String = "", val mime: String = "", val size: Long = 0) {
+data class VaultMeta(
+    val kind: String, val title: String, val body: String = "", val fileName: String = "", val mime: String = "", val size: Long = 0,
+    val category: String = "", val tags: List<String> = emptyList(), val reference: String = "", val note: String = "",
+    val expires: String? = null, val remindDays: Int = 30, val noReminder: Boolean = false, val ocr: String = "", val url: String = "",
+) {
     companion object { const val NOTE = "nota"; const val FILE = "archivo" }
 }
 
@@ -136,27 +150,59 @@ object Vault {
 
     fun saveNote(store: Store, id: String?, title: String, body: String): String {
         val itemId = id ?: newId()
-        val m = VaultMeta(VaultMeta.NOTE, title.trim().ifBlank { "Nota" }, body)
-        val item = VaultItem(itemId, sealMeta(itemId, m), at = Store.now())
+        // Al editar se conserva lo demás (categoría, caducidad, enlace… de un documento movido a la bóveda).
+        val old = id?.let { i -> store.data.value.vault.firstOrNull { it.id == i } }
+        val m = (old?.let(::meta) ?: VaultMeta(VaultMeta.NOTE, "")).copy(kind = VaultMeta.NOTE, title = title.trim().ifBlank { "Nota" }, body = body)
+        val item = VaultItem(itemId, sealMeta(itemId, m), at = Store.now(), remindOn = old?.remindOn)
         store.update { d -> d.copy(vault = if (d.vault.any { it.id == itemId }) d.vault.map { if (it.id == itemId) item.copy(path = it.path) else it } else listOf(item) + d.vault) }
         return itemId
     }
 
     /** Cifra el archivo y lo guarda en la carpeta de la bóveda. null si no se pudo escribir. */
-    fun addFile(store: Store, bytes: ByteArray, fileName: String, id: String? = null, at: Long = Store.now()): String? =
-        prepareFile(bytes, fileName, id, at)?.let { commitFile(store, it) }
+    fun addFile(store: Store, bytes: ByteArray, fileName: String, id: String? = null, at: Long = Store.now(),
+                info: (VaultMeta) -> VaultMeta = { it }, remindOn: String? = null): String? =
+        prepareFile(bytes, fileName, id, at, info, remindOn)?.let { commitFile(store, it) }
 
     /** Archivo ya cifrado y escrito, pendiente de anotar en los datos. */
     class Prepared internal constructor(internal val item: VaultItem)
 
-    /** Cifra y escribe el archivo (se puede hacer fuera del hilo principal). null si no se pudo escribir. */
-    fun prepareFile(bytes: ByteArray, fileName: String, id: String? = null, at: Long = Store.now()): Prepared? {
+    /**
+     * Cifra y escribe el archivo (se puede hacer fuera del hilo principal). null si no se pudo escribir. [info] completa lo que se
+     * guarda cifrado (título, categoría, caducidad…) y [remindOn] es el día del aviso neutro para renovarlo.
+     */
+    fun prepareFile(bytes: ByteArray, fileName: String, id: String? = null, at: Long = Store.now(),
+                    info: (VaultMeta) -> VaultMeta = { it }, remindOn: String? = null): Prepared? {
         val itemId = id ?: newId()
         val name = Docs.safeName(fileName)
         val path = "$DIR/$itemId.bin"
         if (!Device.writeBytes(path, VaultCrypto.seal(k(), bytes, "file:$itemId"))) return null
-        val m = VaultMeta(VaultMeta.FILE, Docs.titleFrom(name), fileName = name, mime = Docs.mime(name), size = bytes.size.toLong())
-        return Prepared(VaultItem(itemId, sealMeta(itemId, m), path, at))
+        val m = info(VaultMeta(VaultMeta.FILE, Docs.titleFrom(name), fileName = name, mime = Docs.mime(name), size = bytes.size.toLong()))
+        return Prepared(VaultItem(itemId, sealMeta(itemId, m), path, at, remindOn))
+    }
+
+    /** Nota cifrada con todos sus datos (documento sin archivo: enlace o ficha de Android). */
+    fun addNote(store: Store, m: VaultMeta, id: String? = null, at: Long = Store.now(), remindOn: String? = null): String {
+        val itemId = id ?: newId()
+        val item = VaultItem(itemId, sealMeta(itemId, m.copy(kind = VaultMeta.NOTE)), at = at, remindOn = remindOn)
+        store.update { d -> d.copy(vault = listOf(item) + d.vault.filterNot { it.id == itemId }) }
+        return itemId
+    }
+
+    /** Lo de un documento de Documentos que va cifrado con él a la bóveda. */
+    private fun docInfo(doc: DocItem): (VaultMeta) -> VaultMeta = { m ->
+        m.copy(title = doc.title.ifBlank { m.title }, category = doc.category, tags = doc.tags, reference = doc.reference, note = doc.note,
+            expires = doc.expires, remindDays = doc.remindDays, noReminder = doc.noReminder, ocr = doc.ocr, url = doc.url)
+    }
+
+    /** Día del aviso para renovar un elemento con estos datos (null si no caduca o no avisa). */
+    fun remindDay(m: VaultMeta): String? = if (m.noReminder) null else m.expires?.let { Days.plus(it, -m.remindDays.coerceIn(0, 365)) }
+
+    /** Cambia la caducidad de un elemento (cifrada) y su día de aviso. */
+    fun setExpiry(store: Store, item: VaultItem, expires: String?, remindDays: Int, noReminder: Boolean) {
+        val m = meta(item) ?: return
+        val nm = m.copy(expires = expires, remindDays = remindDays, noReminder = noReminder)
+        val updated = item.copy(meta = sealMeta(item.id, nm), remindOn = remindDay(nm))
+        store.update { d -> d.copy(vault = d.vault.map { if (it.id == item.id) updated else it }) }
     }
 
     /** Anota en los datos un archivo preparado con [prepareFile] (en el hilo principal). */
@@ -186,9 +232,15 @@ object Vault {
     /** Pasa un documento a la bóveda: se cifra su copia y se borra la copia sin cifrar de AllThis (el original de Archivos no se toca). */
     fun moveDoc(store: Store, doc: DocItem): String? {
         if (key == null) return "Abre primero la bóveda."
-        val bytes = FileIo.readBytes(doc.path) ?: return "No se pudo leer el documento."
-        val id = addFile(store, bytes, doc.fileName) ?: return "No se pudo guardar en la bóveda. Comprueba el espacio libre."
-        store.data.value.vault.firstOrNull { it.id == id }?.let { rename(store, it, doc.title) }
+        // Como en Android, va todo: título, categoría, etiquetas, referencia, nota, caducidad, texto leído y enlace (cifrados).
+        val info = docInfo(doc)
+        if (Docs.isLink(doc)) {
+            addNote(store, info(VaultMeta(VaultMeta.NOTE, doc.title, body = listOf(doc.url, doc.note).filter { it.isNotBlank() }.joinToString("\n"))),
+                remindOn = Docs.renewDay(doc))
+        } else {
+            val bytes = FileIo.readBytes(doc.path) ?: return "No se pudo leer el documento."
+            addFile(store, bytes, doc.fileName, info = info, remindOn = Docs.renewDay(doc)) ?: return "No se pudo guardar en la bóveda. Comprueba el espacio libre."
+        }
         store.deleteDoc(doc.id)
         return null
     }
@@ -205,6 +257,16 @@ object Vault {
         if (key == null) return OutResult(null, "Abre primero la bóveda.")
         val item = store.data.value.vault.firstOrNull { it.id == itemId } ?: return OutResult(null, "Ese elemento ya no está en la bóveda.")
         val m = meta(item) ?: return OutResult(null, "Este elemento no se puede abrir con la clave actual. Sigue en la bóveda.")
+        fun restore(doc: DocItem) = doc.copy(title = m.title.ifBlank { doc.title }, category = m.category.ifBlank { doc.category }, tags = m.tags.ifEmpty { doc.tags },
+            reference = m.reference.ifBlank { doc.reference }, note = m.note.ifBlank { doc.note }, expires = m.expires ?: doc.expires,
+            remindDays = if (m.expires != null) m.remindDays else doc.remindDays, noReminder = m.noReminder)
+        // Un enlace que se movió a la bóveda vuelve a ser un enlace (no un .txt).
+        if (m.kind == VaultMeta.NOTE && m.url.isNotBlank()) {
+            val id = store.saveLinkDoc(m.url, m.title) ?: return OutResult(null, "La dirección guardada no es válida. Sigue en la bóveda.")
+            store.data.value.docs.firstOrNull { it.id == id }?.let { store.saveDoc(restore(it)) }
+            delete(store, item.id)
+            return OutResult(id, "«${m.title}» está ahora en Documentos, sin cifrar. Se ha quitado de la bóveda.")
+        }
         val isNote = m.kind == VaultMeta.NOTE
         val bytes = if (isNote) m.body.ifBlank { m.title }.encodeToByteArray()
         else withContext(Dispatchers.Default) { fileBytes(item) } ?: return OutResult(null, "El archivo falta o se ha modificado: no se puede descifrar. Sigue en la bóveda.")
@@ -222,8 +284,10 @@ object Vault {
             return OutResult(null, "No se pudo comprobar la copia en Documentos. Sigue en la bóveda; no se ha borrado nada.")
         }
         if (added) {
-            store.saveDoc(doc.copy(title = m.title.ifBlank { doc.title }))
+            store.saveDoc(restore(doc))
             if (isNote) store.setDocOcr(doc.id, m.body, if (m.body.isBlank()) OcrState.EMPTY else OcrState.DONE)
+            // El texto ya leído vuelve con él (no hace falta leerlo otra vez).
+            else if (m.ocr.isNotBlank()) store.setDocOcr(doc.id, m.ocr, OcrState.DONE)
         }
         delete(store, item.id)
         return OutResult(doc.id,
@@ -272,11 +336,12 @@ object Vault {
             if (e.data != null) {
                 val b = VaultCrypto.unb64(e.data)
                 if (old != null) store.update { d -> d.copy(vault = d.vault.filterNot { it.id == e.id }) }
-                val id = b?.let { addFile(store, it, e.meta.fileName.ifBlank { e.meta.title }, e.id, e.at) }
+                val id = b?.let { addFile(store, it, e.meta.fileName.ifBlank { e.meta.title }, e.id, e.at,
+                    info = { m -> e.meta.copy(kind = m.kind, fileName = m.fileName, mime = m.mime, size = m.size) }, remindOn = remindDay(e.meta)) }
                 if (id == null) { failed++; if (old != null) store.update { d -> d.copy(vault = d.vault + old) }; continue }
                 store.data.value.vault.firstOrNull { it.id == id }?.let { rename(store, it, e.meta.title) }
             } else {
-                val item = VaultItem(e.id, sealMeta(e.id, e.meta), at = e.at)
+                val item = VaultItem(e.id, sealMeta(e.id, e.meta), at = e.at, remindOn = remindDay(e.meta))
                 store.update { d -> d.copy(vault = d.vault.filterNot { it.id == e.id } + item) }
             }
             added++

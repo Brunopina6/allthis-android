@@ -2,7 +2,7 @@
 
 Actualizada el 8-dic-2026 en la rama `ios`.
 
-Las pruebas son de `:ios-shared:desktopTest`: 482 en verde en esta rama (con los ajustes de Android, 8-dic). Pulsan las pantallas reales con dobles de lo nativo.
+Las pruebas son de `:ios-shared:desktopTest`: 531 en verde (con la revisión de Documentos); antes 482 en verde en esta rama (con los ajustes de Android, 8-dic). Pulsan las pantallas reales con dobles de lo nativo.
 
 «Compila iOS» quiere decir que compila con `compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`, y en GitHub Actions con la IPA y el simulador. **Nada de esta tabla se ha probado todavía en el iPhone real** salvo lo que ya estaba en la 0.5.
 
@@ -27,9 +27,9 @@ Las pruebas son de `:ios-shared:desktopTest`: 482 en verde en esta rama (con los
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
 | mind.notes | Notas, fijadas y favoritas; color, carpeta, etiquetas, filtros y búsqueda sin tildes | Hecho (8-dic: las favoritas no estaban; ahora sí, con color, carpeta, etiquetas, filtros Todas/Favoritas/carpetas y búsqueda sin tildes; las notas traídas antes de Android recuperan su carpeta y etiquetas) | `ui/Notes.kt`, `data/AgendaReview.kt` (`NotesLogic`); `IosFlowTest`, `AgendaRevisionTest` | — |
-| mind.inbox | Bandeja, dictado, recibir lo compartido, convertir | Hecho | `ui/Inbox.kt`, `data/IncomingLinks.kt` (`allthis://capturar?texto=`); `CapturaTest`, `CapturaFlowTest` | Sin probar en el iPhone: que LiveContainer reenvíe el enlace `allthis://` |
+| mind.inbox | Bandeja, dictado, recibir lo compartido, convertir, separar en asuntos, archivar, guardar el enlace en Documentos, archivos recibidos | Hecho (8-dic: «Separar en asuntos», «Archivar»/«Volver a pendientes», «Guardar el enlace en Documentos», marca de dictado y tarjeta «Archivos recibidos»; la copia de Android trae también lo procesado y lo archivado) | `ui/Inbox.kt`, `data/IncomingLinks.kt` (`allthis://capturar?texto=`), `data/DocsReview.kt` (`InboxExtra`); `CapturaTest`, `CapturaFlowTest`, `DocumentosRevisionTest` | Sin probar en el iPhone: que LiveContainer reenvíe el enlace `allthis://`. Archivos compartidos desde otras apps: necesitan una Share Extension |
 | mind.journal | Entradas por día, línea temporal, «hace 1, 2 y 5 años», etiquetas | Hecho (8-dic: etiquetas en el editor y en la línea temporal, importadas de Android) | `ui/Journal.kt`; `AgendaFlowTest`, `AgendaRevisionTest` | — |
-| mind.recorder | Notas de voz, renombrar, compartir, transcripción | Hecho (0.5) | `MediaTest` | — |
+| mind.recorder | Notas de voz, renombrar, compartir, transcripción, copiar y volver a transcribir | Hecho (0.5; 8-dic: recuento, «Copiar texto», «Compartir texto» y «Volver a transcribir») | `MediaTest`, `DocumentosRevisionTest` | Barra de progreso al reproducir. Las notas de voz de Android no van en su copia |
 | mind.screenshots | OCR de capturas, convertir en tarea, nota, enlace, gasto o documento | Hecho (Límite iOS: sin vigilar el carrete) | `ui/Screenshots.kt`, `data/Screenshots.kt`: una o varias capturas de Fotos (sin ubicación), OCR con Vision, propuesta con reglas locales y guardado solo al confirmar; la imagen va a Documentos si se elige; `CapturasBloqueoTest` | iOS no deja detectar capturas nuevas en segundo plano: se eligen a mano (la pantalla lo dice). Sin probar en el iPhone: selector de varias fotos y OCR reales |
 
 ## Archivos
@@ -37,8 +37,9 @@ Las pruebas son de `:ios-shared:desktopTest`: 482 en verde en esta rama (con los
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
 | files.documents | Importar, categorías, caducidades, OCR, bóveda cifrada | Hecho | `ui/Documents.kt`, `data/Vault.kt` (AES-256-GCM, clave en el Llavero); `DocsVaultTest`, `GarajeViajesTest` (sacar de la bóveda a Documentos, con confirmación y comprobando la huella antes de borrar) | Probar el Llavero dentro de LiveContainer |
+| files.documents (revisión 8-dic) | Enlaces, «Sin aviso», 16 categorías, texto de caducidad, filtros con recuento, copiar el OCR; bóveda con todos los datos del documento y su caducidad | Hecho (revisado función a función el 8-dic): documento enlace con confirmación al abrir, «Sin aviso», las 16 categorías de Android, «Copiar texto», filtro «En la bandeja»; la bóveda guarda cifrados categoría, etiquetas, referencia, nota, caducidad, OCR y enlace, con aviso «Renovar un documento de la bóveda» (solo el día en claro); la copia de Android trae documentos, enlaces y bandeja completa, y su bóveda solo se guarda cifrada en la del iPhone | `data/DocsReview.kt`, `data/Documents.kt`, `data/Vault.kt`, `data/AndroidImport.kt`; `DocumentosRevisionTest`; detalle en docs/IOS_DOCUMENTS_REVIEW.md | Recibir archivos de otras apps necesita una Share Extension (otro objetivo y firma). Sin probar en el iPhone real |
 | files.scanner | Escáner de documentos | Hecho con VisionKit | `MediaTest` | — |
-| Búsqueda universal | Sin tildes, meses, fechas, aproximada, OCR | Hecho, excluye la bóveda | `ui/Search.kt`; `DocsVaultTest` | — |
+| Búsqueda universal | Sin tildes, meses, fechas, aproximada, OCR; historial; aviso de secciones protegidas | Hecho, excluye la bóveda (8-dic: búsquedas recientes y tarjeta «Hay secciones protegidas» que se abre con Face ID) | `ui/Search.kt`, `SearchHistory`; `DocsVaultTest`, `DocumentosRevisionTest` | Buscar por voz: dictado del teclado de iOS |
 
 ## Finanzas y Trabajo
 

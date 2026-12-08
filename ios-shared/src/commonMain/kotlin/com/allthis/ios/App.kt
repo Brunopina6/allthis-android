@@ -414,7 +414,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
-                        Screen.Search -> com.allthis.ios.ui.SearchScreen(visible, go, back)
+                        Screen.Search -> com.allthis.ios.ui.SearchScreen(visible, go, back, store, lockedNodes)
                         Screen.Screenshots -> com.allthis.ios.ui.ScreenshotsScreen(data, store, back)
                         Screen.QrRead -> com.allthis.ios.ui.QrReadScreen(data, store, back)
                         Screen.Recorder -> com.allthis.ios.ui.RecorderScreen(data, store, back)

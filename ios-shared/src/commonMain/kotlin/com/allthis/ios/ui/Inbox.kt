@@ -58,6 +58,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import com.allthis.ios.data.captureInbox
 import com.allthis.ios.data.inboxSuggestion
 import com.allthis.ios.data.inboxTo
+import com.allthis.ios.data.InboxExtra
+import com.allthis.ios.data.captureInboxParts
+import com.allthis.ios.data.inboxToDocLink
+import com.allthis.ios.data.setDocInbox
+import com.allthis.ios.data.setInboxArchived
+import androidx.compose.ui.Alignment
 
 /** Dictado para la bandeja: graba con la grabadora de AllThis y transcribe en el iPhone. El audio queda en la Grabadora. */
 @Composable
@@ -96,16 +102,40 @@ internal fun DictateButton(store: Store, tag: String, onText: (String) -> Unit, 
 fun InboxCaptureCard(store: Store, go: (Screen) -> Unit) {
     var text by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
+    // «Separar en asuntos» de Android (activado por defecto): cada línea, viñeta o «;» es un apunte distinto.
+    var split by remember { mutableStateOf(true) }
+    var dictated by remember { mutableStateOf(false) }
+    val count = com.allthis.ios.data.InboxExtra.parts(text, split).size
     AllThisCard(Modifier.fillMaxWidth().testTag("bandeja-captura")) {
         AllThisTextField(text, { text = it.take(IncomingLinks.MAX_TEXT) }, "¿Qué tienes en la cabeza?", Modifier.fillMaxWidth().testTag("bandeja-texto"), singleLine = false, minLines = 2)
+        com.allthis.core.designsystem.component.SwitchRow("Separar en asuntos", split, { split = it }, Modifier.testTag("bandeja-separar"),
+            subtitle = "Cada línea o viñeta será un elemento distinto")
+        Text(when (count) { 0 -> "Nada que guardar todavía"; 1 -> "Se guardará 1 asunto"; else -> "Se guardarán $count asuntos" },
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("bandeja-cuantos"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             SubtleButton("Apuntar", {
-                if (text.isNotBlank()) { store.captureInbox(text); text = ""; msg = "Apuntado en la bandeja." }
+                if (text.isNotBlank()) {
+                    val n = store.captureInboxParts(text, split, dictated).size
+                    text = ""; dictated = false
+                    msg = if (n == 1) "Apuntado en la bandeja." else "$n asuntos apuntados en la bandeja."
+                }
             }, Modifier.testTag("bandeja-apuntar"), icon = AllThisIcons.Add)
-            DictateButton(store, "bandeja-dictar", { t -> text = (text.trim() + " " + t).trim(); msg = "Revisa el texto dictado y pulsa «Apuntar»." }) { msg = it }
+            DictateButton(store, "bandeja-dictar", { t -> text = (text.trim() + " " + t).trim(); dictated = true; msg = "Revisa el texto dictado y pulsa «Apuntar»." }) { msg = it }
             SubtleButton("Desde Atajos ›", { go(Screen.Shortcuts) }, Modifier.testTag("bandeja-atajos"), icon = AllThisIcons.Link)
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("bandeja-mensaje")) }
+    }
+    // «Archivos recibidos» de Android: documentos que llegaron a la bandeja (de la copia de Android) y aún no se han organizado.
+    val pendingDocs = store.data.collectAsState().value.docs.filter { it.inInbox }
+    if (pendingDocs.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("bandeja-archivos")) {
+        Text("Archivos recibidos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+        pendingDocs.forEach { d ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(listOf(d.title, d.category).joinToString(" · "), color = AllThisColors.Ink, modifier = Modifier.weight(1f), maxLines = 2)
+                SubtleButton("Abrir", { go(Screen.Documents(d.id)) })
+                SubtleButton("Listo", { store.setDocInbox(d.id, false) }, Modifier.testTag("bandeja-archivo-listo"), icon = AllThisIcons.Check)
+            }
+        }
     }
 }
 
@@ -132,6 +162,15 @@ fun InboxConvertCard(r: Rec, store: Store) {
         PrimaryButton("Convertir en ${target.label.lowercase()}", { msg = store.inboxTo(r.id, target, title, date, time) },
             Modifier.fillMaxWidth().padding(top = 8.dp).testTag("convertir"),
             enabled = title.isNotBlank() && (target != InboxTarget.EVENT || date != null) && (target != InboxTarget.LINK || suggestion.url != null))
+        // Como Android: el enlace también se puede guardar en Documentos (categoría Enlaces).
+        if (suggestion.url != null) SubtleButton("Guardar el enlace en Documentos", { msg = store.inboxToDocLink(r.id, title) },
+            Modifier.testTag("convertir-enlace-documentos"), icon = AllThisIcons.Link)
+        // Archivar (no cuenta como pendiente y nunca se borra) o devolverlo a pendientes.
+        if (InboxExtra.archived(r) || r.done) SubtleButton("Volver a pendientes", { store.setInboxArchived(r.id, false); msg = "Vuelve a estar pendiente." },
+            Modifier.testTag("bandeja-restaurar"), icon = AllThisIcons.Restore)
+        else SubtleButton("Archivar", { store.setInboxArchived(r.id, true); msg = "Archivado: lo tienes al final de la bandeja; nunca se borra solo." },
+            Modifier.testTag("bandeja-archivar"), icon = AllThisIcons.Archive)
+        if (r.extra[InboxExtra.VIA] == InboxExtra.VOICE) Hint("Apuntado dictando.")
         msg?.let { Text(it, color = AllThisColors.SageDeep, modifier = Modifier.testTag("convertir-mensaje")) }
     }
 }

@@ -30,6 +30,12 @@ object AndroidImport {
         /** Ajustes de la app de Android (`prefs.json`), si la copia los trae; se aplican con [AndroidPrefs.apply]. */
         var prefs: JsonObject? = null
 
+        /**
+         * Documentos de la bóveda de Android (llegan descifrados dentro de la copia, que va cifrada entera). No se guardan en los
+         * datos: solo se añaden a la bóveda del iPhone, cifrados, con [AndroidImport.saveVaultDocs] y la bóveda abierta.
+         */
+        var vaultDocs: List<AndroidVaultDoc> = emptyList()
+
         /** «12 notas, 30 tareas…» para mostrar antes de añadir nada. */
         val summary: String get() = counts.filterValues { it > 0 }.entries.joinToString(", ") { "${it.value} ${it.key}" }.ifBlank { "nada" }
     }
@@ -103,6 +109,8 @@ object AndroidImport {
         val userCats = mutableListOf<UserCategory>()
         val shiftTypes = mutableListOf<ShiftType>()
         val prices = mutableListOf<PricePoint>()
+        val docs = mutableListOf<DocItem>()
+        val vaultDocs = mutableListOf<AndroidVaultDoc>()
         val counts = linkedMapOf<String, Int>()
         fun rows(table: String) = t[table].orEmpty()
         fun count(label: String, n: Int) { if (n > 0) counts[label] = (counts[label] ?: 0) + n }
@@ -229,9 +237,10 @@ object AndroidImport {
                 AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, records = records,
                     clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places,
                     splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules,
-                    heldMovements = held, userCategories = userCats.distinctBy { it.name.lowercase() }, shiftTypes = shiftTypes, prices = prices),
+                    heldMovements = held, userCategories = userCats.distinctBy { it.name.lowercase() }, shiftTypes = shiftTypes, prices = prices,
+                    docs = docs),
                 files.second + photoBytes, counts, appVersion,
-            )
+            ).also { it.vaultDocs = vaultDocs.toList() }
         }
 
         // ---- life_records (registros personales de Android) ----
@@ -674,22 +683,96 @@ object AndroidImport {
             count("medicamentos", meds.size); count("citas médicas", apps.size); count("informes de salud", hist.size)
         }
 
-        // ---- Documentos (la ficha; el archivo va en storedFiles) ----
+        // ---- Documentos ----
+        /** Archivos de la copia (`stored_files`), leídos una sola vez: id → ruta nueva, bytes, tipo y nombre. */
+        val fileInfo: Map<Long, AndroidFile> by lazy {
+            rows("stored_files").mapNotNull { r ->
+                val rel = r.s("relativePath")
+                val data = fileBytes(rel) ?: return@mapNotNull null
+                val mime = r.s("mimeType")
+                val name = r.s("originalName").ifBlank { rel.substringAfterLast('/') }
+                val ext = name.substringAfterLast('.', "").lowercase().ifBlank { if (mime == "application/pdf") "pdf" else if (mime.startsWith("image/")) "jpg" else "bin" }
+                r.id to AndroidFile(newPath("${r.id}.$ext"), data, mime, name, rel, r.l("createdAt") ?: 0)
+            }.toMap()
+        }
+
+        /** Documentos de la bóveda de Android: nunca van a las fichas, a Documentos ni a los archivos (saldrían en el buscador). */
+        val vaultRows: List<Row> by lazy { rows("documents").filter { it.b("vault") } }
+        val vaultFileIds: Set<Long> by lazy { vaultRows.mapNotNull { it.l("fileId") }.toSet() }
+
+        /**
+         * La ficha (como antes) y, si tiene archivo o enlace, el documento con todo lo de Android: categoría, etiquetas,
+         * favorito, caducidad y aviso («Sin aviso» incluido), descripción, texto leído, bandeja y tipo (escaneo, archivo o enlace).
+         * Los de la bóveda se apartan en [vaultDocs] para cifrarlos con la clave del iPhone.
+         */
         fun documents() {
-            val docs = rows("documents").map { r ->
+            val plain = rows("documents").filterNot { it.b("vault") }
+            val recs = plain.map { r ->
                 rec("documents", r.id, "document", r.s("title"), {
-                    copy(status = mapOf("IDENTITY" to "Identidad", "ID" to "Identidad", "VEHICLE" to "Coche", "CAR" to "Coche", "HOME" to "Casa", "HEALTH" to "Salud", "WORK" to "Trabajo", "BANK" to "Banco", "FINANCE" to "Banco", "INSURANCE" to "Seguros")[r.s("category")] ?: "Otros",
+                    copy(status = Docs.fromAndroid(r.s("category")),
                         endDate = r.l("expiresAt")?.let(::day), tags = tags(r.s("tags")),
                         note = listOf(r.s("description"), r.s("linkUrl"), r.l("fileId")?.let { "Archivo en «Escanear a PDF»" }.orEmpty()).filter { it.isNotBlank() }.joinToString("\n"))
                 }, r.l("createdAt") ?: 0)
             }
-            records += docs
-            count("documentos", docs.size)
+            records += recs
+            count("documentos", recs.size)
+            for (r in plain) {
+                val base = androidDoc(r) ?: continue
+                val f = r.l("fileId")?.let { fileInfo[it] }
+                val url = r.so("linkUrl")?.let(Docs::normalizeUrl)
+                docs += when {
+                    f != null -> base.copy(fileName = Docs.safeName(f.name), path = f.path, mime = f.mime.ifBlank { Docs.mime(f.name) }, size = f.bytes.size.toLong(),
+                        sha256 = Docs.sha256(f.bytes), url = url.orEmpty(),
+                        ocrState = when {
+                            base.ocr.isNotBlank() -> OcrState.DONE
+                            r.s("ocrState") in setOf("DONE", "UNSUPPORTED") || !Docs.canOcr(f.mime.ifBlank { Docs.mime(f.name) }) -> OcrState.EMPTY
+                            else -> OcrState.PENDING
+                        })
+                    url != null -> base.copy(url = url, source = DocSource.LINK, ocrState = OcrState.EMPTY)
+                    else -> continue
+                }
+            }
+            for (r in vaultRows) {
+                val base = androidDoc(r) ?: continue
+                val f = r.l("fileId")?.let { fileInfo[it] }
+                val m = VaultMeta(if (f != null) VaultMeta.FILE else VaultMeta.NOTE, base.title,
+                    body = if (f == null) listOf(r.s("linkUrl"), base.note).filter { it.isNotBlank() }.joinToString("\n") else "",
+                    fileName = f?.let { Docs.safeName(it.name) }.orEmpty(), mime = f?.mime.orEmpty(), size = f?.bytes?.size?.toLong() ?: 0,
+                    category = base.category, tags = base.tags, note = base.note, expires = base.expires, remindDays = base.remindDays,
+                    noReminder = base.noReminder, ocr = base.ocr, url = r.so("linkUrl")?.let(Docs::normalizeUrl).orEmpty())
+                vaultDocs += AndroidVaultDoc("a-documents-${r.id}", m, f?.bytes, r.l("createdAt") ?: 0)
+            }
+            count("documentos de la bóveda", vaultDocs.size)
         }
 
+        /** Lo común de un documento de Android (sin archivo todavía). */
+        fun androidDoc(r: Row): DocItem? {
+            val expires = r.l("expiresAt")?.let(::day)
+            val remind = r.l("remindDaysBefore")?.toInt()
+            return DocItem(
+                id = "a-documents-${r.id}", title = r.s("title").ifBlank { "Documento" }, fileName = "", path = "",
+                source = if (r.s("kind") == "SCAN") DocSource.SCAN else DocSource.FILE, category = Docs.fromAndroid(r.s("category")),
+                tags = tags(r.s("tags")), favorite = r.b("favorite"), expires = expires, remindDays = (remind ?: 30).coerceIn(0, 365),
+                noReminder = expires != null && remind == null && r.has("remindDaysBefore"), note = r.s("description"), ocr = r.s("ocrText").let(Docs::cleanOcr),
+                recId = "a-documents-${r.id}", inInbox = r.b("inInbox"), createdAt = r.l("createdAt") ?: 0, updatedAt = r.l("updatedAt") ?: r.l("createdAt") ?: 0,
+            )
+        }
+
+        /**
+         * Bandeja «Vaciar mi mente»: también lo archivado y lo ya organizado (antes no se traía). Organizado → procesado (con a qué
+         * se convirtió); archivado → archivado; lo dictado conserva su marca de voz.
+         */
         fun inbox() {
-            val items = rows("inbox_items").filter { it.s("status") !in setOf("DONE", "ORGANIZED", "ARCHIVED", "DISCARDED") }.map { r ->
-                rec("inbox_items", r.id, "inbox", r.s("text").lineSequence().first(), { copy(note = r.s("text").lines().drop(1).joinToString("\n").trim()) }, r.l("createdAt") ?: 0)
+            val items = rows("inbox_items").map { r ->
+                val status = r.s("status")
+                val organized = status in setOf("DONE", "ORGANIZED")
+                val made = mapOf("TASK" to "Tarea", "NOTE" to "Nota", "DOCUMENT" to "Enlace")[r.s("organizedType")]
+                rec("inbox_items", r.id, "inbox", r.s("text").lineSequence().first(), {
+                    copy(note = (r.s("text").lines().drop(1).joinToString("\n").trim() + if (organized && made != null) "\n→ $made" else "").trim(),
+                        done = organized, doneAt = if (organized) (r.l("updatedAt") ?: r.l("createdAt"))?.let(::day) else null,
+                        extra = listOfNotNull(if (status in setOf("ARCHIVED", "DISCARDED")) InboxExtra.ARCHIVED to "1" else null,
+                            if (r.s("kind") == "VOICE") InboxExtra.VIA to InboxExtra.VOICE else null).toMap())
+                }, r.l("createdAt") ?: 0)
             }
             records += items
             count("ideas de la bandeja", items.size)
@@ -726,18 +809,15 @@ object AndroidImport {
 
         /** Archivos guardados en Android: PDF y escaneos, imágenes y audio. */
         fun storedFiles(): Pair<List<StoredFile>, List<Pair<String, ByteArray>>> {
-            val docTitle = rows("documents").filter { it.l("fileId") != null }.associate { it.l("fileId") to it.s("title") }
+            val docTitle = rows("documents").filter { it.l("fileId") != null && !it.b("vault") }.associate { it.l("fileId") to it.s("title") }
             val list = mutableListOf<StoredFile>(); val bytes = mutableListOf<Pair<String, ByteArray>>()
-            for (r in rows("stored_files")) {
-                val rel = r.s("relativePath")
-                val data = fileBytes(rel) ?: continue
-                val mime = r.s("mimeType")
-                val name = r.s("originalName").ifBlank { rel.substringAfterLast('/') }
-                val ext = name.substringAfterLast('.', "").lowercase().ifBlank { if (mime == "application/pdf") "pdf" else if (mime.startsWith("image/")) "jpg" else "bin" }
-                val kind = when { mime == "application/pdf" || ext == "pdf" -> FileKind.PDF; mime.startsWith("audio/") -> FileKind.VOICE; mime.startsWith("image/") -> FileKind.IMAGE; else -> FileKind.OTHER }
-                val path = newPath("${r.id}.$ext")
-                list += StoredFile("a-stored_files-${r.id}", kind, docTitle[r.id] ?: name.substringBeforeLast('.'), path, r.l("createdAt") ?: 0)
-                bytes += path to data
+            for ((id, f) in fileInfo) {
+                // Los archivos de la bóveda de Android no se guardan sin cifrar: van en [vaultDocs].
+                if (id in vaultFileIds || f.rel.startsWith("vault/")) continue
+                val ext = f.path.substringAfterLast('.')
+                val kind = when { f.mime == "application/pdf" || ext == "pdf" -> FileKind.PDF; f.mime.startsWith("audio/") -> FileKind.VOICE; f.mime.startsWith("image/") -> FileKind.IMAGE; else -> FileKind.OTHER }
+                list += StoredFile("a-stored_files-$id", kind, docTitle[id] ?: f.name.substringBeforeLast('.'), f.path, f.createdAt)
+                bytes += f.path to f.bytes
             }
             return list to bytes
         }

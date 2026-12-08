@@ -317,7 +317,11 @@ class Store(private val fileName: String = FILE) {
     fun addFile(f: StoredFile): String { val id = f.id.ifBlank { newId() }; update { d -> d.copy(files = listOf(f.copy(id = id)) + d.files) }; return id }
     fun renameFile(id: String, name: String) = update { d -> d.copy(files = d.files.map { if (it.id == id && name.isNotBlank()) it.copy(name = name.trim()) else it }) }
     fun setFileText(id: String, text: String) = update { d -> d.copy(files = d.files.map { if (it.id == id) it.copy(text = text) else it }) }
-    fun deleteFile(id: String) { data.value.files.firstOrNull { it.id == id }?.let { runCatching { Device.delete(it.path) } }; update { d -> d.copy(files = d.files.filterNot { it.id == id }) } }
+    fun deleteFile(id: String) {
+        // Si un documento (traído de Android) usa el mismo archivo, el archivo se queda: solo se quita de esta lista.
+        data.value.files.firstOrNull { it.id == id }?.let { f -> if (data.value.docs.none { it.path == f.path } && data.value.files.none { it.id != id && it.path == f.path }) runCatching { Device.delete(f.path) } }
+        update { d -> d.copy(files = d.files.filterNot { it.id == id }) }
+    }
     fun newFileName(prefix: String, ext: String) = "$prefix/${newId()}.$ext"
 
     // Lugares y bloqueo
@@ -351,7 +355,7 @@ class Store(private val fileName: String = FILE) {
         val other = try { json.decodeFromString(AppData.serializer(), text) } catch (e: Exception) { return "Ese archivo no es una copia de AllThis para iPhone. No se ha cambiado nada." }
         // La copia JSON del iPhone no lleva los archivos (se comparten uno a uno): solo se añaden los datos.
         // Los documentos solo se añaden si su archivo sigue en este iPhone.
-        val added = mergeIn(other.copy(files = emptyList(), docs = other.docs.filter { runCatching { FileIo.exists(it.path) }.getOrDefault(false) }))
+        val added = mergeIn(other.copy(files = emptyList(), docs = other.docs.filter { Docs.isLink(it) || runCatching { FileIo.exists(it.path) }.getOrDefault(false) }))
         return if (added == 0) "La copia no tenía nada nuevo: ya estaba todo." else "Importado: $added elemento${if (added == 1) "" else "s"} nuevo${if (added == 1) "" else "s"}. No se ha borrado nada."
     }
 
@@ -365,14 +369,18 @@ class Store(private val fileName: String = FILE) {
         // Fotos de las cuentas atrás: solo se anotan las que se han guardado (sin foto si no se pudo; la cuenta atrás se trae igual).
         val events = r.data.events.map { e -> if (e.photo.isBlank() || bytes[e.photo]?.let { Device.writeBytes(e.photo, it) } == true) e else e.copy(photo = "") }
         val lost = r.data.files.size - saved.size + events.count { it.photo.isBlank() } - r.data.events.count { it.photo.isBlank() }
-        val added = mergeIn(r.data.copy(files = saved, events = events))
+        // Documentos con archivo: solo si su archivo se ha guardado (los enlaces no tienen archivo).
+        val savedPaths = saved.map { it.path }.toSet()
+        val docs = r.data.docs.filter { Docs.isLink(it) || it.path in savedPaths }
+        val added = mergeIn(r.data.copy(files = saved, events = events, docs = docs))
         if (data.value.weeklyHours == 40.0 && r.data.weeklyHours != 40.0) update { it.copy(weeklyHours = r.data.weeklyHours) }
         // Ajustes de Android: solo los que aquí siguen como vienen de fábrica.
         var prefs = 0
         r.prefs?.let { p -> if (AndroidPrefs.apply(data.value, p).second > 0) update { d -> AndroidPrefs.apply(d, p).also { prefs = it.second }.first } }
         val head = if (added == 0) "Ya estaba todo: la copia de Android no tenía nada nuevo." else "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada."
         return head + (if (prefs > 0) " También $prefs ajuste${if (prefs == 1) "" else "s"} de Android (los que aquí no habías cambiado)." else "") +
-            if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else ""
+            (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
+            (if (r.vaultDocs.isNotEmpty()) " La copia trae ${r.vaultDocs.size} documento${if (r.vaultDocs.size == 1) "" else "s"} de la bóveda: no se han guardado sin cifrar; pulsa «Guardar en la bóveda» para cifrarlos aquí." else "")
     }
 
     /** Añade lo que no esté ya (por identificador). Nunca borra ni cambia lo que hay. Devuelve cuántos elementos se añadieron. */

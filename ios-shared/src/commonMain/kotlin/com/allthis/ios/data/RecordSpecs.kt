@@ -142,9 +142,10 @@ object RecordSpecs {
         "inbox", "Bandeja", "Apuntar algo",
         listOf(t("Lo que tienes en la cabeza"), f(Field.NOTE, "Detalles", multiline = true)),
         doneLabel = "Procesado",
-        badge = { r, _ -> if (r.done) Badge("Procesado", Tone.GOOD) else null },
-        sortKey = { r, _ -> (if (r.done) "1" else "0") + invert(r.createdAt.toString().padStart(15, '0')) },
-        summary = { l, _ -> "${l.count { !it.done }} sin procesar" },
+        // Como las pestañas de Android: pendientes primero, luego procesados y al final lo archivado (que no cuenta como pendiente).
+        badge = { r, _ -> when { r.done -> Badge("Procesado", Tone.GOOD); InboxExtra.archived(r) -> Badge("Archivado", Tone.INFO); else -> null } },
+        sortKey = { r, _ -> (when { InboxExtra.archived(r) && !r.done -> "2"; r.done -> "1"; else -> "0" }) + invert(r.createdAt.toString().padStart(15, '0')) },
+        summary = { l, _ -> "${l.count(InboxExtra::pending)} sin procesar" + l.count { InboxExtra.archived(it) && !it.done }.let { if (it > 0) " · $it archivado${if (it == 1) "" else "s"}" else "" } },
     )
 
     // ---------------- Archivos ----------------

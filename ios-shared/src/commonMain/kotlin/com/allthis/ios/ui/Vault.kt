@@ -48,6 +48,8 @@ import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Device
 import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.Docs
+import com.allthis.core.designsystem.component.ChoiceChips
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Vault
 import com.allthis.ios.data.VaultItem
@@ -176,8 +178,18 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         if (m?.kind == VaultMeta.FILE) FileTypeBadge(m.mime) else FileTypeBadge("text/plain")
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Text(m?.title ?: "No se puede abrir", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(if (m?.kind == VaultMeta.FILE) formatBytes(m.size) else "Nota", Format.date(Format.dayOf(item.at))).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            Text(listOfNotNull(if (m?.kind == VaultMeta.FILE) formatBytes(m.size) else if (m?.url?.isNotBlank() == true) "Enlace" else "Nota",
+                                m?.category?.ifBlank { null }, Format.date(Format.dayOf(item.at))).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            // Caducidad del documento (cifrada con él), como la pastilla de Android.
+                            Docs.expiryText(m?.expires, Format.today())?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = AllThisColors.SageDark, modifier = Modifier.testTag("boveda-caducidad")) }
                         }
+                    }
+                    if (file?.id == item.id && m != null) {
+                        listOfNotNull(m.reference.ifBlank { null }?.let { "Referencia: $it" }, m.tags.takeIf { it.isNotEmpty() }?.joinToString(", ") { "#$it" }, m.note.ifBlank { null })
+                            .forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink) }
+                        DateField("Caduca", m.expires, { Vault.setExpiry(store, item, it, m.remindDays, m.noReminder) }, Modifier.testTag("boveda-caduca"), allowClear = true)
+                        if (m.expires != null) ChoiceChips(listOf(0) + Docs.remindChoices, if (m.noReminder) 0 else m.remindDays, { if (it == 0) "Sin aviso" else "$it días antes" },
+                            { Vault.setExpiry(store, item, m.expires, if (it == 0) m.remindDays else it, it == 0) })
                     }
                     fun withPlain(use: (ByteArray) -> Unit) = scope.launch {
                         val b = withContext(Dispatchers.Default) { Vault.fileBytes(item) }

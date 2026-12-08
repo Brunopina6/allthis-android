@@ -36,6 +36,14 @@ import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.DataSearch
 import com.allthis.ios.data.FileKind
+import com.allthis.ios.data.Biometrics
+import com.allthis.ios.data.NodeLock
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.clearSearchHistory
+import com.allthis.ios.data.rememberSearch
+import com.allthis.core.designsystem.component.SubtleButton
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.FlowRow
 
 /** Lo último buscado: al volver de un resultado sigue ahí (el Inicio lo vacía al abrir el buscador). */
 object SearchMemory {
@@ -63,12 +71,13 @@ internal fun searchTarget(h: DataSearch.Hit): Screen? = when (h.kind) {
  * Sin tildes ni mayúsculas, con meses y fechas y perdonando alguna letra. La bóveda no entra.
  */
 @Composable
-fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit) {
+fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store: Store? = null, locked: Set<String> = emptySet()) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { if (SearchMemory.query.isEmpty()) runCatching { focus.requestFocus() } }
     val q = SearchMemory.query
     val group = SearchMemory.group
     val hits = remember(data, q, group) { if (q.isBlank()) emptyList() else DataSearch.search(data, q, max = 100, group = group.takeIf { it != "Todo" }, requireAll = true) }
+    var lockMsg by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Buscar", onBack, icon = AllThisIcons.Search)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -77,13 +86,39 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit) {
                     leading = AllThisIcons.Search, placeholder = "«nómina julio», «seguro coche», «15/7»…")
             }
             item { ChoiceChips(listOf("Todo") + DataSearch.groups, group, { it }, { SearchMemory.group = it }) }
-            if (q.isBlank()) item {
-                EmptyState(AllThisIcons.Search, "Busca en todo", "Notas, tareas, eventos, finanzas, fichas, compra, QR, archivos y documentos (también el texto leído con OCR). La bóveda no sale aquí.")
+            // Como Android: si hay secciones protegidas y cerradas no se buscan en ellas (sin decir si habría resultados); se pueden abrir aquí.
+            if (locked.isNotEmpty()) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("buscar-protegidas"), onClick = {
+                    Biometrics.authenticate("Buscar también en las secciones protegidas") { ok ->
+                        if (ok) { locked.forEach(NodeLock::unlock); lockMsg = null } else lockMsg = "No se han abierto."
+                    }
+                }) {
+                    Text("Hay secciones protegidas", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    Text(lockMsg ?: "No se busca en ellas hasta que las abras. Toca para usar Face ID o el código.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                }
+            }
+            if (q.isBlank()) {
+                // Búsquedas recientes (solo en este iPhone), como Android; se borran aquí mismo.
+                val history = store?.let { data.searchHistory }.orEmpty()
+                if (history.isNotEmpty()) item {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("busquedas-recientes")) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Búsquedas recientes", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+                            SubtleButton("Borrar", { store?.clearSearchHistory() }, Modifier.testTag("borrar-historial"))
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            history.forEach { h -> Pill(h, Modifier.clickable { SearchMemory.query = h }.testTag("reciente"), icon = AllThisIcons.History) }
+                        }
+                    }
+                }
+                item {
+                    EmptyState(AllThisIcons.Search, "Busca en todo", "Notas, tareas, eventos, finanzas, fichas, compra, QR, archivos y documentos (también el texto leído con OCR). La bóveda no sale aquí. Para buscar por voz, usa el micrófono del teclado.")
+                }
             } else if (hits.isEmpty()) item {
                 Text("Sin resultados para «$q»${if (group != "Todo") " en $group" else ""}.", color = AllThisColors.InkSoft, modifier = Modifier.testTag("sin-resultados"))
             } else item { Text("${hits.size} resultado${if (hits.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("num-resultados")) }
             itemsIndexed(hits, key = { i, h -> h.kind + h.id + i }) { _, h ->
-                AllThisCard(Modifier.fillMaxWidth().testTag("resultado"), onClick = { searchTarget(h)?.let(go) }) {
+                AllThisCard(Modifier.fillMaxWidth().testTag("resultado"), onClick = { store?.rememberSearch(q); searchTarget(h)?.let(go) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(h.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)

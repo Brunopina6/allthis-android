@@ -40,6 +40,8 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.BackupFiles
+import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.Device
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Format
@@ -87,6 +89,7 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var playing by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
+    var copied by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(path) { while (path != null) { now = Store.now(); level = Device.recordingLevel(); delay(100) } }
     fun stop() {
         val p = path ?: return
@@ -121,6 +124,7 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             msg?.let { item { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("mensaje-grabadora")) } }
             val voices = data.files.filter { it.kind == FileKind.VOICE }
             if (voices.isEmpty() && path == null) item { EmptyState(AllThisIcons.Search, "Sin notas de voz", "Pulsa «Grabar» para guardar una idea, una lista o un recordatorio.") }
+            if (voices.isNotEmpty()) item { Text("Tus notas de voz (${voices.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.testTag("num-notas-voz")) }
             items(voices, key = { it.id }) { f ->
                 FileRow(f, store) {
                     Row {
@@ -133,7 +137,21 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             Device.transcribe(f.path) { t, err -> busy = null; if (t != null) store.setFileText(f.id, t) else msg = err }
                         }, Modifier.testTag("transcribir"))
                     }
-                    if (f.text.isNotBlank()) Text("«${f.text}»", color = AllThisColors.Ink, modifier = Modifier.testTag("transcripcion"))
+                    if (f.text.isNotBlank()) {
+                        Text("«${f.text}»", color = AllThisColors.Ink, modifier = Modifier.testTag("transcripcion"))
+                        // Como Android: copiar o compartir el texto y volver a transcribir.
+                        Row {
+                            SubtleButton("Copiar texto", { Clipboard.copy(f.text); msg = null; copied = f.id }, Modifier.testTag("copiar-transcripcion"), icon = AllThisIcons.Copy)
+                            SubtleButton("Compartir texto", { BackupFiles.shareText(f.text) }, Modifier.testTag("compartir-transcripcion"), icon = AllThisIcons.Share)
+                        }
+                        SubtleButton(if (busy == f.id) "Transcribiendo…" else "Volver a transcribir", {
+                            if (busy == null) {
+                                busy = f.id
+                                Device.transcribe(f.path) { t, err -> busy = null; if (t != null) store.setFileText(f.id, t) else msg = err }
+                            }
+                        }, Modifier.testTag("retranscribir"))
+                        if (copied == f.id) Text("Texto copiado.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
                 }
             }
         }
