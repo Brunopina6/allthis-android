@@ -16,6 +16,7 @@ import com.allthis.ios.data.ChargerFilter
 import com.allthis.ios.data.MobilityFavs
 import com.allthis.ios.data.setChargerFilter
 import com.allthis.ios.data.setFuelOnlyFavs
+import com.allthis.ios.data.setFuelPrefs
 import com.allthis.ios.data.onlyFavs
 import com.allthis.ios.data.toggleMobilityFav
 import androidx.compose.foundation.layout.PaddingValues
@@ -79,9 +80,9 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
     val onlyFavs = data.fuelOnlyFavs
     var snap by remember { mutableStateOf(MobilityCache.fuel.takeIf { Store.now() - MobilityCache.fuelAt < 30 * 60_000 }) }
     var status by remember { mutableStateOf(if (snap == null) "Descargando precios oficiales del Ministerio…" else "") }
-    var product by remember { mutableStateOf(FuelProduct.G95E5) }
+    val product = FuelProduct.entries.firstOrNull { it.name == data.fuelProduct } ?: FuelProduct.G95E5
     var center by remember { mutableStateOf(MobilityCache.here) }
-    var radius by remember { mutableStateOf(10) }
+    val radius = data.fuelRadiusKm
     var text by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(Fuel.Sort.PRICE) }
     var locMsg by remember { mutableStateOf<String?>(null) }
@@ -105,7 +106,7 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Gasolineras", onBack, icon = nodeStyle("garage.fuel").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { ChoiceChips(FuelProduct.entries.toList(), product, { it.label }, { product = it }) }
+            item { ChoiceChips(FuelProduct.entries.toList(), product, { it.label }, { store.setFuelPrefs(product = it) }, Modifier.testTag("carburante")) }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     PrimaryButton(if (center == null || picked) "Cerca de mí" else "Actualizar ubicación", {
@@ -123,7 +124,7 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 }
             }
             item { AllThisTextField(text, { text = it }, "O busca municipio, código postal o marca", Modifier.fillMaxWidth().testTag("buscar-gasolinera"), leading = AllThisIcons.Search) }
-            if (center != null && text.isBlank()) item { ChoiceChips(listOf(5, 10, 25, 50), radius, { "$it km" }, { radius = it }) }
+            if (center != null && text.isBlank()) item { ChoiceChips(listOf(5, 10, 25, 50), radius, { "$it km" }, { store.setFuelPrefs(radiusKm = it) }, Modifier.testTag("radio-gasolineras")) }
             item { ChoiceChips(Fuel.Sort.entries.toList(), sort, { it.label }, { sort = it }) }
             item(key = "solo-favoritas") {
                 SwitchRow("Solo mis favoritas", onlyFavs, { store.setFuelOnlyFavs(it) }, Modifier.testTag("solo-favoritas"),

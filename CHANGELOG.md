@@ -40,7 +40,8 @@ Revisión campo a campo de los ajustes de Android (`feature-settings`, `Preferen
 - Gasolineras: interruptor «Solo mis favoritas», como en Android. Enseña las favoritas estén donde estén, con el precio del producto elegido, sin necesidad de ubicación, y se recuerda entre sesiones (`AppData.fuelOnlyFavs`).
 - Recarga eléctrica: el radio (2, 5, 10 o 25 km) se guarda con los filtros. Nuevo «Ordenar por precio por kWh»: primero los puntos que publican tarifa, del más barato al más caro, y el resto detrás por distancia. El precio se lee como en Android («0,49 EUR/kWh» → «0,490 €/kWh»).
 - «Quitar filtros» conserva el radio y el orden, y estos no cuentan como filtros activos.
-- Pruebas: 3 nuevas en `RecargaFiltrosTest`.
+- Gasolineras: el carburante y el radio se recuerdan entre sesiones, como en Android.
+- Pruebas: 4 nuevas en `RecargaFiltrosTest`.
 
 ## Sin publicar (rama ios) – Device Tools: emparejamiento con código y TLS de la «Depuración inalámbrica»
 Para TV y TV Box con Android 11 o posterior que solo tienen «Depuración inalámbrica». Detalle y fuentes en docs/IOS_TECH_DECISIONS.md («Depuración inalámbrica en el iPhone»).

@@ -390,4 +390,21 @@ class RecargaFiltrosTest {
         rule.onAllNodesWithTag("favorita-gasolinera").assertCountEquals(0)
         assertTrue(Store().data.value.fuelOnlyFavs)
     }
+
+    @Test fun gasolinerasRecuerdanCarburanteYRadio() {
+        val store = Store()
+        Net.fake = { if (it == Fuel.URL) fuelJson else null }
+        Location.fake = vitoria
+        rule.setContent { AllThisIosApp(store, Screen.Fuel) }
+        rule.waitForIdle()
+        rule.onNodeWithText("Diésel").performClick()
+        rule.onNodeWithTag("cerca").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("25 km").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("25 km").performClick()
+        rule.waitForIdle()
+        assertEquals("DIESEL", store.data.value.fuelProduct); assertEquals(25, store.data.value.fuelRadiusKm)
+        // Se recuerdan entre sesiones; una copia antigua sin estos campos sigue con 95 y 10 km.
+        assertEquals("DIESEL", Store().data.value.fuelProduct)
+        assertEquals(AppData().fuelProduct, "G95E5"); assertEquals(10, AppData().fuelRadiusKm)
+    }
 }

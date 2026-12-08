@@ -135,7 +135,7 @@ Android no tiene ajustes de formato de fecha o moneda, inicio de semana, secció
 | Google Drive: copias que se conservan | Pendiente | Drive está inactivo hasta tener el ID de cliente OAuth de iOS |
 | IA: consentimiento, modelo, descargar solo con Wi-Fi | Parcial | Se confirma antes de descargar y se avisa del tamaño; para no gastar datos, iOS tiene Ajustes › AllThis (o LiveContainer) › Datos móviles |
 | Detección de gastos por avisos del banco | **Límite iOS** | Ninguna app puede leer las notificaciones de otras (ver Finanzas) |
-| Gasolineras: carburante y radio (`MobilityPrefs`) | Parcial | La recarga guarda radio y filtros; las gasolineras aún no recuerdan el carburante |
+| Gasolineras: carburante y radio (`MobilityPrefs`) | Hecho (8-dic) | La recarga guarda radio y filtros; las gasolineras recuerdan el carburante y el radio (`AppData.fuelProduct`, `fuelRadiusKm`; `RecargaFiltrosTest.gasolinerasRecuerdanCarburanteYRadio`) |
 | Primer arranque (`onboardingDone`), `themeMode`, `homePreview`, `homePalette` | No aplica | Restos de versiones anteriores de Android, sustituidos por los temas |
 
 **Copia de Android:** si la copia `.allthis` trae `prefs.json`, se aplican nombre, tema y tono, apariencia, posponer, tarjetas, módulos, chinchetas, orden, modo sencillo, historial de QR y horas de descanso, solo si en el iPhone siguen como vienen de fábrica. No se activan solos los que necesitan permiso de avisos (resumen, ciclo) ni los de seguridad (Android tampoco los guarda en la copia).

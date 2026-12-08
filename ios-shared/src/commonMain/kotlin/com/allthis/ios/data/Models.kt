@@ -187,6 +187,9 @@ data class AppData(
     val mobilityFavs: List<MobilityFav> = emptyList(),
     /** Gasolineras: enseñar solo las favoritas, estén donde estén (el «Solo mis favoritas» de Android); se recuerda. */
     val fuelOnlyFavs: Boolean = false,
+    /** Gasolineras: carburante elegido (nombre de [FuelProduct]) y radio en km; se recuerdan como en Android. */
+    val fuelProduct: String = "G95E5",
+    val fuelRadiusKm: Int = 10,
     // ── Salud: ciclo ──
     /** Aviso el día antes de la próxima regla estimada (apagado por defecto, como en Android). */
     val cycleReminder: Boolean = false,

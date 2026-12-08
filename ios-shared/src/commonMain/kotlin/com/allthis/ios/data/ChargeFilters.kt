@@ -150,3 +150,8 @@ fun Store.setFuelOnlyFavs(on: Boolean) = update { it.copy(fuelOnlyFavs = on) }
 /** Gasolineras favoritas del listado descargado, con su precio, ordenadas igual que la búsqueda (sin radio ni texto). */
 fun Fuel.onlyFavs(all: List<FuelStation>, favIds: Set<String>, product: FuelProduct, center: LatLon?, sort: Fuel.Sort, at: kotlinx.datetime.LocalDateTime?) =
     search(all.filter { it.id in favIds }, product, center, Double.MAX_VALUE, "", sort, at)
+
+/** Guarda el carburante y el radio de las gasolineras (lo que no se pasa se queda como está). */
+fun Store.setFuelPrefs(product: FuelProduct? = null, radiusKm: Int? = null) = update { d ->
+    d.copy(fuelProduct = product?.name ?: d.fuelProduct, fuelRadiusKm = radiusKm ?: d.fuelRadiusKm)
+}
