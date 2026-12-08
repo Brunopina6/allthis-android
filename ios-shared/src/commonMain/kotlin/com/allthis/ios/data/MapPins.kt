@@ -61,15 +61,16 @@ object MapPins {
 
     /**
      * Puntos de recarga: la potencia máxima junto al pin y, en la tarjeta, operador, conectores, precio y distancia a [from].
-     * Morado si es rápido (50 kW o más), turquesa si no.
+     * Morado si es rápido (50 kW o más), turquesa si no. Los de [favs] (ids) dicen «★ Favorito» en la tarjeta.
      */
-    fun chargers(list: List<Charger>, from: LatLon? = null): List<MapPin> = list.mapNotNull { c ->
+    fun chargers(list: List<Charger>, from: LatLon? = null, favs: Set<String> = emptySet()): List<MapPin> = list.mapNotNull { c ->
         if (!c.position.valid) return@mapNotNull null
         val kw = c.maxKw
         MapPin(
             id = c.id, position = c.position, title = c.title,
             label = kw?.let { "${Calc.show(it, 0)} kW" }.orEmpty(),
             subtitle = listOfNotNull(
+                if (c.id in favs) "★ Favorito" else null,
                 c.operator.takeIf { it.isNotBlank() && it != c.title },
                 c.connectors.joinToString(", ") { (n, k) -> n + (k?.let { " ${Calc.show(it, 1)} kW" } ?: "") }.ifBlank { null },
                 c.priceText.ifBlank { null } ?: when (c.fee) { false -> "Gratis"; true -> "De pago"; null -> null },

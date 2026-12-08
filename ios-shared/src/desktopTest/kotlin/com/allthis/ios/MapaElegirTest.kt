@@ -201,9 +201,12 @@ class MapaElegirTest {
         enTarjeta("Iberdrola · CCS 150 kW"); enTarjeta("0,49 EUR/kWh")
         rule.onNodeWithTag("como-llegar").assertTextContains("Cómo llegar").performClick()
         assertEquals("https://maps.apple.com/?daddr=42.85,-2.67&q=Iberdrola%20Centro", Links.opened)
-        // Solo rápidos: el de 7,4 kW desaparece del mapa.
-        rule.onNode(hasScrollAction()).performScrollToNode(hasText("Solo rápidos (50 kW o más)"))
-        rule.onNodeWithText("Solo rápidos (50 kW o más)").performClick()
+        // Potencia mínima 50 kW (filtros): el de 7,4 kW desaparece del mapa.
+        desplaza("filtros")
+        rule.onNodeWithTag("filtros").performClick()
+        rule.waitForIdle()
+        rule.onNode(hasScrollAction()).performScrollToNode(hasText("≥ 50 kW"))
+        rule.onNodeWithText("≥ 50 kW").performClick()
         rule.waitForIdle()
         assertEquals(listOf("node/101", MapPins.originId), MapDesktop.lastPins.map { it.id })
         // En la lista, el mismo punto.

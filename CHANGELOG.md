@@ -1,5 +1,22 @@
 # Changelog
 
+## Sin publicar (rama ios) – Filtros y favoritos en la recarga eléctrica (iPhone)
+- **Filtros de la recarga como en Android** (botón «Filtros»):
+  - Conector: los que hay en los datos (Tipo 2, CCS, CHAdeMO, Schuko…). «Tipo 2» incluye «Tipo 2 (cable)».
+  - Potencia mínima (cualquiera, 7, 22, 50, 100 o 150 kW). Sustituye al antiguo «Solo rápidos».
+  - Solo gratis (los que OpenStreetMap marca como gratuitos) y ocultar acceso restringido (privados o solo para clientes).
+  - Se aplican igual a la lista y al mapa. Un resumen de una línea dice qué está activo y cuántos puntos quedan («2 de 4 puntos»). «Quitar filtros» vuelve a enseñarlo todo.
+  - Se recuerdan entre sesiones.
+- **Favoritos** (estrella en cada fila), en la recarga y también en gasolineras, como en Android:
+  - Sección «Favoritos» (recarga) y «Favoritas» (gasolineras) arriba de la lista, con la distancia si hay ubicación. En gasolineras sale también el precio del producto elegido.
+  - Los favoritos no dependen de los filtros: quitar o poner filtros no borra ninguno. Tocar uno abre Mapas; su estrella lo quita.
+  - Al importar una copia se unen sin duplicar.
+- En el mapa de la recarga, la tarjeta de un favorito dice «★ Favorito».
+- Lógica pura en `data/ChargeFilters.kt` (`ChargerFilter`, `ChargeFilters`, `MobilityFav`, `MobilityFavs`).
+- **Campos nuevos en los datos** (con valor por defecto; los datos antiguos se leen igual): `chargerFilter` y `mobilityFavs`.
+- 339 pruebas en Windows pasan (11 nuevas en `RecargaFiltrosTest`; `MapaElegirTest` usa ahora la potencia mínima) y compila para iPhone. `DeviceToolsTest.flujoDePantalla` falló una vez por tiempo con el PC cargado y pasó al repetir. **Sin probar en el iPhone real.**
+- Diferencias con Android: en gasolineras no está el interruptor «Solo mis favoritas» (las favoritas salen arriba). En la recarga no está el orden por precio por kWh.
+
 ## Sin publicar (rama ios) – Mapa en la recarga y elegir un punto en el mapa (iPhone)
 - **Recarga eléctrica con mapa**: «Lista / Mapa» como en gasolineras.
   - Pines con la potencia máxima: morado si es rápido (50 kW o más), turquesa si no.

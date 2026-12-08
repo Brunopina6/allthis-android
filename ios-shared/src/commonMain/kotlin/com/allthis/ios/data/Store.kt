@@ -368,6 +368,7 @@ class Store(private val fileName: String = FILE) {
                 merchantRules = d.merchantRules + other.merchantRules.filter { r -> d.merchantRules.none { it.key == r.key } },
                 shopFavs = d.shopFavs + other.shopFavs.filter { it !in d.shopFavs },
                 shopHistory = d.shopHistory + other.shopHistory.filter { h -> d.shopHistory.none { it.name == h.name } },
+                mobilityFavs = MobilityFavs.merge(d.mobilityFavs, other.mobilityFavs),
             )
         }
         return added

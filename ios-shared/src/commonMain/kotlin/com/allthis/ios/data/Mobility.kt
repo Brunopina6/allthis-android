@@ -209,9 +209,8 @@ object Chargers {
     }.getOrNull()
 
     /** Lo que se enseña: solo rápidos (50 kW o más) si se pide, y del más cercano a [from] al más lejano. */
-    fun visible(list: List<Charger>, fastOnly: Boolean, from: LatLon?): List<Charger> = list
-        .filter { !fastOnly || (it.maxKw ?: 0.0) >= MapPins.fastKw }
-        .sortedBy { if (from != null) Geo.distanceMeters(from, it.position) else 0.0 }
+    fun visible(list: List<Charger>, fastOnly: Boolean, from: LatLon?): List<Charger> =
+        ChargeFilters.apply(list, ChargerFilter(minKw = if (fastOnly) MapPins.fastKw.toInt() else 0), from)
 
     fun powerKw(s: String?): Double? {
         if (s.isNullOrBlank()) return null

@@ -170,6 +170,11 @@ data class AppData(
     // ── Seguridad: bloqueo por nodo ──
     /** Nodos protegidos con Face ID o el código ([NodeLock]): piden autenticación al abrirlos y no se ven en el buscador ni en el resumen. */
     val lockedNodes: List<String> = emptyList(),
+    // ── Garaje: recarga eléctrica y gasolineras ──
+    /** Filtros de la recarga (conector, potencia mínima, solo gratis, ocultar acceso restringido); se recuerdan entre sesiones. */
+    val chargerFilter: ChargerFilter = ChargerFilter(),
+    /** Puntos de recarga y gasolineras favoritos ([MobilityFavs]); quitar filtros no los toca. */
+    val mobilityFavs: List<MobilityFav> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
