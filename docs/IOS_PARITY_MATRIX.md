@@ -55,8 +55,8 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
 | garage.vehicles | Ficha, ITV, seguro, avisos por etapas, mantenimiento, consumo | Hecho | `data/Garage.kt`, `ui/Garage.kt`, `ui/GarageCharts.kt` (gráficas de L/100 km y gasto mensual con Canvas); `GarajeViajesTest` | — |
-| garage.fuel, garage.charge, garage.calculator | Precios oficiales, OSM, trayecto | Hecho (0.5) | `MobilityTest` | Mapa propio con MapKit (hoy se abre Mapas) |
-| garage.parking | Guardar al desconectar el Bluetooth del coche | **Límite iOS**: ninguna app puede detectar en segundo plano que se desconecta el Bluetooth del coche | «Aparcar aquí» y «Cómo volver» (hecho). Hecho: enlace `allthis://aparcar` para la automatización de Atajos «al desconectar CarPlay o Bluetooth» (guarda solo si hay ubicación, enseña la confirmación con «Deshacer»); `GarajeViajesTest` | Probar la automatización en el iPhone real (y dentro de LiveContainer) |
+| garage.fuel, garage.charge, garage.calculator | Precios oficiales, OSM, trayecto, mapa de gasolineras | Hecho (0.5). Hecho: mapa propio con MapKit en gasolineras («Lista / Mapa»: pines con precio y color por tercios, tarjeta del pin con «Cómo llegar» que abre Mapas) | `data/MapPins.kt`, `ui/Maps.kt`, `MapIos.kt` (MKMapView en `UIKitView`); `MobilityTest`, `MapasTest` | Mapa en recarga eléctrica; elegir el punto de búsqueda tocando el mapa (como Android); probar el mapa en el iPhone real |
+| garage.parking | Guardar al desconectar el Bluetooth del coche | **Límite iOS**: ninguna app puede detectar en segundo plano que se desconecta el Bluetooth del coche | «Aparcar aquí» y «Cómo volver» (hecho). Hecho: mapa propio (MapKit) con el aparcamiento sin recoger y tarjeta con «Cómo volver»; `MapasTest`. Hecho: enlace `allthis://aparcar` para la automatización de Atajos «al desconectar CarPlay o Bluetooth» (guarda solo si hay ubicación, enseña la confirmación con «Deshacer»); `GarajeViajesTest` | Probar la automatización en el iPhone real (y dentro de LiveContainer) |
 | garage.trips | Inicio y fin por Bluetooth, trayectos a mano, resumen, CSV | Parcial: trayectos a mano; resumen del mes (laborales y personales, coste por km, por vehículo) y CSV hechos | `data/Trips.kt`, `ui/GarageCharts.kt`; `GarajeViajesTest` | **Límite iOS**: inicio y fin automáticos por Bluetooth |
 
 ## Hogar, compras, familia, salud y viajes
@@ -90,7 +90,7 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 
 | Nodo | Funciones de Android | iPhone | Cómo / prueba | Siguiente |
 |---|---|---|---|---|
-| auto.places | Domicilio, aviso al salir con compra, recordatorios por lugar | Hecho (0.5) | `PlacesLockTest` | — |
+| auto.places | Domicilio, aviso al salir con compra, recordatorios por lugar | Hecho (0.5). Hecho: mapa propio (MapKit) con los lugares y el círculo de su radio; tarjeta con «Cómo llegar» | `PlacesLockTest`, `MapasTest` | Elegir el sitio en el mapa (hoy, solo «el sitio donde estoy»); probar el mapa en el iPhone real |
 | auto.notifications, auto.rules | Historial de avisos, reglas | Planeado (también en Android) | — | — |
 | mail.* | Gmail, Outlook, iCloud, clasificar, limpiar | Planeado (también en Android) | — | Necesita el cliente OAuth de iOS (Google) |
 | ai.assistant | Organizar, preguntar, resumen del día, modelos descargables | Parcial: sin modelo local | Reglas, búsqueda, «Mi día» y servidor propio opcional (Ollama) | Evaluar llama.cpp/MLX en el iPhone 13 (6 GB) |

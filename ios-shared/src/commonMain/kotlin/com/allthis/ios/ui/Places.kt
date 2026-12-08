@@ -75,6 +75,7 @@ fun PlacesScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
             msg?.let { item { Text(it, color = AllThisColors.InkSoft, modifier = Modifier.testTag("mensaje-lugares")) } }
+            if (data.places.isNotEmpty()) item(key = "mapa-lugares") { PlacesMap(data.places) }
             if (data.places.isEmpty()) item { EmptyState(AllThisIcons.Search, "Sin lugares", "Por ejemplo: «Casa» con aviso al salir si queda algo en la lista de la compra.") }
             items(data.places, key = { it.id }) { p ->
                 AllThisCard(Modifier.fillMaxWidth().testTag("lugar"), onClick = { editing = p }) {

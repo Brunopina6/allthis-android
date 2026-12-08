@@ -47,7 +47,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../ios-shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
-        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared", "-framework", "AVFoundation", "-framework", "AVFAudio", "-framework", "CoreLocation", "-framework", "Speech", "-framework", "VisionKit", "-framework", "PDFKit", "-framework", "PhotosUI", "-framework", "CoreImage", "-framework", "UserNotifications", "-framework", "UniformTypeIdentifiers", "-framework", "LocalAuthentication", "-framework", "NaturalLanguage", "-framework", "Security", "-framework", "CFNetwork", "-framework", "Vision", "-framework", "EventKit", "-weak_framework", "Translation"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared", "-framework", "AVFoundation", "-framework", "AVFAudio", "-framework", "CoreLocation", "-framework", "MapKit", "-framework", "Speech", "-framework", "VisionKit", "-framework", "PDFKit", "-framework", "PhotosUI", "-framework", "CoreImage", "-framework", "UserNotifications", "-framework", "UniformTypeIdentifiers", "-framework", "LocalAuthentication", "-framework", "NaturalLanguage", "-framework", "Security", "-framework", "CFNetwork", "-framework", "Vision", "-framework", "EventKit", "-weak_framework", "Translation"]
     preBuildScripts:
       - name: Compilar la parte Kotlin
         basedOnDependencyAnalysis: false

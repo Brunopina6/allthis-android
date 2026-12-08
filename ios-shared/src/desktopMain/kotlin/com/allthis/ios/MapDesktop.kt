@@ -1,0 +1,33 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.data.LatLon
+import com.allthis.ios.data.MapFrame
+import com.allthis.ios.data.MapPin
+
+/** Doble del mapa para las pruebas en el ordenador: no hay MapKit, así que se listan los pines (cada uno con su testTag). */
+internal object MapDesktop {
+    /** Último encuadre pedido, para comprobarlo en las pruebas. */
+    var lastFrame: MapFrame? = null
+}
+
+@Composable
+actual fun AllThisMap(pins: List<MapPin>, frame: MapFrame?, selected: String?, onPinTap: (String) -> Unit, modifier: Modifier, me: LatLon?) {
+    MapDesktop.lastFrame = frame
+    Column(Modifier.testTag("mapa")) {
+        Text("Mapa (${pins.size} puntos)", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        pins.forEach { p ->
+            val text = listOf(p.title, p.label).filter { it.isNotBlank() }.joinToString(" · ") + if (p.id == selected) " (elegido)" else ""
+            Text(text, color = AllThisColors.Ink, modifier = Modifier.testTag("pin-${p.id}").clickable { onPinTap(p.id) }.padding(vertical = 4.dp))
+        }
+    }
+}

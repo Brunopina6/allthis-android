@@ -216,6 +216,7 @@ Leyenda: ✅ implementado y probado automáticamente · 🟡 implementado, verif
 | iPhone: resumen diario y botones en los avisos | 🟡 | Resumen de la mañana y de la noche con hora y apartados configurables (sin datos de salud), documentos que caducan en el resumen y «Posponer 10 min / 1 h / Hecho» en el aviso de una tarea. 285 pruebas en Windows pasan; compila para iPhone. **Sin probar en el iPhone real** (botones del aviso con la app cerrada) |
 
 | AllThis para iPhone, garaje y bóveda (tras la 0.7) | 🟡 | Resumen mensual de trayectos con coste por km y CSV, gráficas de consumo y gasto, enlace `allthis://aparcar` para Atajos y sacar de la bóveda a Documentos. 289 pruebas en Windows: pasan (una ejecución completa limpia; `DeviceToolsTest.flujoDePantalla` falla a veces por tiempo); compila para iPhone. Sin probar en el iPhone real |
+| iPhone: mapa propio con MapKit | 🟡 | `AllThisMap` (`expect`/`actual`: MKMapView en `UIKitView`; doble con lista de pines en el ordenador) en gasolineras (precio y color por tercios), aparcamiento sin recoger («Cómo volver») y lugares (con su radio); tarjeta del pin con «Cómo llegar» a Mapas. 307 pruebas en Windows pasan (7 nuevas en `MapasTest`); compila para iPhone. **Sin probar en el iPhone real** |
 
 ## iOS — ampliación en validación
 - Cuentas atrás, agenda por fecha y compra manual: código y pruebas añadidos, pendientes de ejecutar; no equivalen aún a los módulos completos de Android.

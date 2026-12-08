@@ -1,5 +1,15 @@
 # Changelog
 
+## Sin publicar (rama ios) – Mapa propio con MapKit (iPhone)
+- **Mapa dentro de AllThis** con MapKit (gratis en el propio iPhone, sin claves ni servicios de pago), como el mapa de Android:
+  - **Gasolineras**: «Lista / Mapa». Pines con el precio y color por tercios como la lista (verde barata, amarillo media, rojo cara) y tu posición.
+  - **Aparcamiento**: el coche sin recoger en el mapa, encima de la lista; la tarjeta del pin lleva «Cómo volver» (ruta a pie en Mapas).
+  - **Lugares**: todos los lugares con el círculo de su radio de aviso.
+  - Al tocar un pin sale una tarjeta con sus datos y «Cómo llegar», que abre Mapas de Apple para la ruta.
+- El encuadre incluye todos los pines (y sus círculos); la lógica (pines, encuadre, color) está en `data/MapPins.kt`. `iosApp/project.yml` enlaza MapKit.
+- Sin campos nuevos en los datos.
+- 307 pruebas en Windows (7 nuevas en `MapasTest`): pasan; compila para iPhone. **Sin probar en el iPhone real.**
+
 ## Sin publicar (rama ios) – Resumen diario y botones en los avisos (iPhone)
 - **Resumen de la mañana y de la noche**, cada uno a la hora que elijas:
   - Apartados que se activan y desactivan: tareas de hoy, próximos acontecimientos, rutinas, gestiones, «ya toca», compra, documentos que caducan, hecho hoy, gastos de hoy y mañana.

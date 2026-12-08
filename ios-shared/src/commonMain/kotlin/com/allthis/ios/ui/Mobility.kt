@@ -44,6 +44,7 @@ import com.allthis.ios.data.Geo
 import com.allthis.ios.data.LatLon
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.Location
+import com.allthis.ios.data.MapPins
 import com.allthis.ios.data.Net
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Tone
@@ -65,6 +66,7 @@ fun FuelScreen(onBack: () -> Unit) {
     var text by remember { mutableStateOf("") }
     var sort by remember { mutableStateOf(Fuel.Sort.PRICE) }
     var locMsg by remember { mutableStateOf<String?>(null) }
+    var showMap by remember { mutableStateOf(false) }
     fun download() {
         status = "Descargando precios oficiales del Ministerio…"
         Net.get(Fuel.URL) { t1 ->
@@ -115,7 +117,12 @@ fun FuelScreen(onBack: () -> Unit) {
                             Text("Más barata ${Fuel.price(prices.min())} · media ${Fuel.price(prices.average().toLong())} · más cara ${Fuel.price(prices.max())}", color = AllThisColors.Ink)
                         }
                     }
-                    items(results, key = { it.station.id }) { r ->
+                    item { ChoiceChips(listOf(false, true), showMap, { if (it) "Mapa" else "Lista" }, { showMap = it }, Modifier.testTag("lista-o-mapa")) }
+                    if (showMap) item {
+                        MapPanel(MapPins.fuel(results), { p -> Geo.mapsUrl(p.position, p.title) }, Modifier.fillMaxWidth(), me = center,
+                            hint = "Verde: las más baratas · amarillo: precio medio · rojo: las más caras. Toca un pin para ver la gasolinera.")
+                    }
+                    if (!showMap) items(results, key = { it.station.id }) { r ->
                         val lvl = Fuel.level(prices, r.price)
                         AllThisCard(Modifier.fillMaxWidth().testTag("gasolinera"), onClick = { Links.open(Geo.mapsUrl(r.station.position, r.station.name)) }) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -129,7 +136,7 @@ fun FuelScreen(onBack: () -> Unit) {
                             }
                         }
                     }
-                    item { Text("Toca una gasolinera para ir con Mapas.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+                    if (!showMap) item { Text("Toca una gasolinera para ir con Mapas.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
                 }
             }
         }

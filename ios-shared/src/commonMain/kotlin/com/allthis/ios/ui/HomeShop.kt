@@ -142,6 +142,7 @@ fun RecHeader(kind: String, data: AppData, store: Store) {
         "pantry", "recipe" -> CookCard(data, store)
         "meal" -> MenuCard(data, store)
         "supply" -> SupplyCard(data)
+        "parking" -> ParkingMap(data)
         else -> {}
     }
 }
