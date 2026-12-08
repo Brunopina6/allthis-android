@@ -80,6 +80,14 @@ data class Movement(
     val merchant: String = "",
     /** Dato de ejemplo ([Demo]). */
     val isDemo: Boolean = false,
+    /** Tipo ([MoveKind]): vacío = gasto o ingreso según [income]; «refund» = devolución (resta del gasto); «transfer» = entre cuentas propias. */
+    val kind: String = "",
+    /** Estado ([MoveKind]): vacío = confirmado; «pending», «review»; «cancelled» y «duplicate» no cuentan. */
+    val status: String = "",
+    /** Moneda si no es el euro (USD, GBP…), como venía de Android. */
+    val currency: String = "",
+    /** Últimos 4 dígitos de la tarjeta, si el aviso del banco los traía. */
+    val card: String = "",
 )
 
 /** Todo lo que guarda la app de iPhone. Se amplía añadiendo campos con valor por defecto (nunca se pierde lo anterior). */
@@ -247,6 +255,13 @@ data class AppData(
     val lockAfterSeconds: Int = 0,
     /** Tapar el contenido en el selector de apps de iOS (y mientras están el Centro de control o el de notificaciones). */
     val hideInSwitcher: Boolean = false,
+    // ── Revisión de Finanzas y Trabajo (8-dic) ──
+    /** Movimientos de Android que no cuentan (transferencias propias, anulados y posibles duplicados): se guardan para revisarlos. */
+    val heldMovements: List<Movement> = emptyList(),
+    /** Categorías creadas por la persona (o que venían de Android). */
+    val userCategories: List<UserCategory> = emptyList(),
+    /** Turnos tipo (Mañana, Tarde, Noche…) para rellenar el calendario laboral con un toque. */
+    val shiftTypes: List<ShiftType> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

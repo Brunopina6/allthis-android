@@ -156,7 +156,7 @@ class IosFlowTest {
         assertEquals("Nómina", store.data.value.movements.last().category)
         rule.onNodeWithText("Balance: 987,50 €").assertExists()
         // Borrar con confirmación.
-        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText("Nómina"))
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasContentDescription("Borrar movimiento"))
         rule.onAllNodesWithContentDescription("Borrar movimiento")[0].performClick()
         rule.onNodeWithText("Borrar").performClick()
         rule.waitForIdle()

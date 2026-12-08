@@ -69,6 +69,9 @@ data class PayslipDraft(
     val deductionsCents: Long?,
     val isExtra: Boolean = false,
     val docId: String? = null,
+    /** Desglose leído de la nómina (salario base y horas extra), como Android. */
+    val baseCents: Long? = null,
+    val overtimeCents: Long? = null,
 )
 
 /** Guarda la nómina como registro «payslip» (neto en el importe y bruto en euros, como las de Android) con el archivo enlazado. */
@@ -88,6 +91,8 @@ fun Store.savePayslip(p: PayslipDraft): String {
         p.socialSecurityCents?.let { put("ss", it.toString()) }
         p.deductionsCents?.let { put("deductions", it.toString()) }
         p.grossCents?.let { put("gross", it.toString()) }
+        p.baseCents?.let { put("base", it.toString()) }
+        p.overtimeCents?.let { put("overtime", it.toString()) }
         if (p.isExtra) put("extraPay", "1")
         p.docId?.let { put("doc", it) }
     }

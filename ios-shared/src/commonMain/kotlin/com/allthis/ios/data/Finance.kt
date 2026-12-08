@@ -50,37 +50,52 @@ object FinStats {
         return ms.filter { it.date.startsWith(prefix) }
     }
 
-    /** Importe por categoría, de mayor a menor. */
+    /** Importe por categoría, de mayor a menor (los ingresos sin las devoluciones, que restan del gasto, como en Android). */
     fun byCategory(ms: List<Movement>, income: Boolean): List<Pair<String, Long>> =
-        ms.filter { it.income == income }.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.cents } }.sortedByDescending { it.second }
+        ms.filter { it.income == income && MoveKind.counts(it) && it.kind != MoveKind.REFUND }.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.cents } }.sortedByDescending { it.second }
+
+    /** Gasto (neto de devoluciones) e ingresos de un periodo. */
+    fun sums(ms: List<Movement>): Pair<Long, Long> {
+        val c = ms.filter { MoveKind.counts(it) }
+        val out = c.filter { !it.income }.sumOf { it.cents } - c.filter { it.income && it.kind == MoveKind.REFUND }.sumOf { it.cents }
+        return out.coerceAtLeast(0) to c.filter { it.income && it.kind != MoveKind.REFUND }.sumOf { it.cents }
+    }
 
     /** Gastos e ingresos de cada mes del año (12 valores). */
-    fun monthly(ms: List<Movement>, year: Int): List<Pair<Long, Long>> = (1..12).map { m ->
-        val l = inPeriod(ms, year, m)
-        l.filter { !it.income }.sumOf { it.cents } to l.filter { it.income }.sumOf { it.cents }
-    }
+    fun monthly(ms: List<Movement>, year: Int): List<Pair<Long, Long>> = (1..12).map { m -> sums(inPeriod(ms, year, m)) }
 
     /** Porcentaje entero (redondeado) de [part] sobre [whole]. */
     fun percent(part: Long, whole: Long): Int = if (whole <= 0) 0 else ((part * 100 + whole / 2) / whole).toInt()
 }
 
-data class BudgetState(val category: String, val limitCents: Long, val spentCents: Long) {
+data class BudgetState(val category: String, val limitCents: Long, val spentCents: Long, val thresholds: List<Int> = Budgets.levels) {
     val percent: Int get() = FinStats.percent(spentCents, limitCents)
-    /** Mayor umbral alcanzado (50, 80 o 100), o 0. */
-    val level: Int get() = Budgets.levels.filter { percent >= it }.maxOrNull() ?: 0
+    /** Mayor umbral alcanzado (50, 80 y 100, o los que ponga la persona), o 0. */
+    val level: Int get() = thresholds.filter { percent >= it }.maxOrNull() ?: 0
     val leftCents: Long get() = limitCents - spentCents
 }
 
 object Budgets {
     val levels = listOf(50, 80, 100)
+    /** Presupuesto de todo el gasto del mes (el «Todo el gasto» de Android). */
+    const val ALL = "Todo el gasto"
 
-    /** Presupuestos (registros «budget») frente a lo gastado en el mes. */
+    /**
+     * Presupuestos (registros «budget») frente a lo gastado en el mes: gastos de la categoría menos sus devoluciones (nunca
+     * negativo), sin transferencias, anulados ni duplicados, como `Budgets.status` de Android.
+     */
     fun states(records: List<Rec>, ms: List<Movement>, year: Int, month: Int): List<BudgetState> {
-        val spent = FinStats.inPeriod(ms, year, month).filter { !it.income }.groupBy { it.category }.mapValues { (_, l) -> l.sumOf { it.cents } }
+        val l = FinStats.inPeriod(ms, year, month).filter { MoveKind.counts(it) }
+        fun spent(cat: String): Long {
+            val mine = if (cat == ALL) l else l.filter { it.category == cat }
+            return (mine.filter { !it.income }.sumOf { it.cents } - mine.filter { it.income && it.kind == MoveKind.REFUND }.sumOf { it.cents }).coerceAtLeast(0)
+        }
         return records.filter { it.kind == "budget" && (it.amountCents ?: 0) > 0 }
-            .map { BudgetState(it.title, it.amountCents!!, spent[it.title] ?: 0) }
+            .map { BudgetState(it.title, it.amountCents!!, spent(it.title), BudgetThresholds.of(it)) }
             .sortedByDescending { it.percent }
     }
+
+    private fun name(c: String) = if (c == ALL) "todo el gasto" else c
 
     /** Avisos nuevos que hay que dar (cada umbral una sola vez por categoría y mes). */
     fun newAlerts(d: AppData, year: Int, month: Int, now: Long): List<BudgetAlert> {
@@ -91,14 +106,14 @@ object Budgets {
             if (lvl == 0) return@mapNotNull null
             val key = "${s.category}|$ym|$lvl"
             // Si ya se avisó de un nivel mayor este mes, no se avisa del menor.
-            if (key in given || levels.filter { it > lvl }.any { "${s.category}|$ym|$it" in given }) null
+            if (key in given || s.thresholds.filter { it > lvl }.any { "${s.category}|$ym|$it" in given }) null
             else BudgetAlert(key, s.category, lvl, now + 3_000)
         }
     }
 
     fun text(a: BudgetAlert): String = when {
-        a.level >= 100 -> "Has superado el presupuesto de ${a.category}"
-        else -> "Llevas el ${a.level} % del presupuesto de ${a.category}"
+        a.level >= 100 -> "Has superado el presupuesto de ${name(a.category)}"
+        else -> "Llevas el ${a.level} % del presupuesto de ${name(a.category)}"
     }
 }
 
@@ -152,12 +167,15 @@ object Subs {
 
 data class LoanRow(val n: Int, val date: LocalDate, val payment: Long, val interest: Long, val principal: Long, val balance: Long, val extra: Long = 0)
 
-data class LoanTable(val rows: List<LoanRow>, val payment: Long) {
+data class LoanTable(val rows: List<LoanRow>, val payment: Long, val fees: Long = 0, val extraPaid: Long = rows.sumOf { it.extra }) {
     val totalInterest: Long get() = rows.sumOf { it.interest }
-    val totalPaid: Long get() = rows.sumOf { it.payment + it.extra }
+    /** Cuotas + amortizaciones anticipadas + comisiones (Android `totalPaid`). */
+    val totalPaid: Long get() = rows.sumOf { it.payment } + extraPaid + fees
     fun next(today: LocalDate): LoanRow? = rows.firstOrNull { it.date >= today }
-    /** Capital pendiente después de la última cuota pasada. */
-    fun pending(today: LocalDate, principal: Long): Long = rows.lastOrNull { it.date < today }?.balance ?: principal
+    /** Capital pendiente tras la última cuota vencida hasta hoy (incluida), como `outstanding` de Android. */
+    fun pending(today: LocalDate, principal: Long): Long = rows.lastOrNull { it.date <= today }?.balance ?: principal
+    fun paidRows(today: LocalDate): Int = rows.count { it.date <= today }
+    val endDate: LocalDate? get() = rows.lastOrNull()?.date
 }
 
 /**
@@ -184,33 +202,15 @@ object LoanCalc {
     }
 
     /** [extras]: amortizaciones anticipadas (fecha, céntimos); reducen plazo manteniendo la cuota. */
-    fun table(principal: Long, ratePpm: Long, months: Int, first: LocalDate, extras: List<Pair<LocalDate, Long>> = emptyList()): LoanTable {
-        val pay = payment(principal, ratePpm, months)
-        val ex = extras.sortedBy { it.first }.toMutableList()
-        val rows = mutableListOf<LoanRow>()
-        var balance = principal
-        var n = 0
-        while (balance > 0 && n < months && n < 1200) {
-            val date = first.plus(n, DateTimeUnit.MONTH)
-            var extra = 0L
-            while (ex.isNotEmpty() && ex.first().first <= date) { val e = ex.removeAt(0); val a = e.second.coerceIn(0, balance); balance -= a; extra += a }
-            if (balance <= 0) { if (extra > 0) rows += LoanRow(n + 1, date, 0, 0, 0, 0, extra); break }
-            val interest = interest(balance, ratePpm)
-            var princ = (pay - interest).coerceAtLeast(0)
-            if (n == months - 1 || princ > balance) princ = balance
-            balance -= princ
-            n++
-            rows += LoanRow(n, date, interest + princ, interest, princ, balance, extra)
-        }
-        return LoanTable(rows, pay)
-    }
+    fun table(principal: Long, ratePpm: Long, months: Int, first: LocalDate, extras: List<Pair<LocalDate, Long>> = emptyList()): LoanTable =
+        LoanMath.schedule(principal, ratePpm, months, first, extras.map { LoanMath.Event(it.first, LoanMath.Kind.EXTRA, it.second) })
 
+    /** Cuadro del registro con sus apuntes: amortizaciones (reducir plazo o cuota), cambios de tipo, comisiones y capital del banco. */
     fun of(r: Rec): LoanTable? {
         val p = r.amountCents ?: return null
         val months = r.target?.toInt()?.takeIf { it > 0 } ?: return null
         val first = Days.parse(r.date) ?: return null
-        val extras = r.entries.filter { it.cents != null }.mapNotNull { e -> Days.parse(e.date)?.let { it to e.cents!! } }
-        return table(p, ppm(r.number ?: 0.0), months, first, extras)
+        return LoanMath.schedule(p, ppm(r.number ?: 0.0), months, first, LoanEvents.of(r))
     }
 }
 
@@ -446,6 +446,13 @@ object Merchant {
 
     /** «COMPRA TARJ. MERCADONA S.A. 2345 BILBAO» → «mercadona bilbao». */
     fun key(raw: String): String = Norm.words(raw).filter { it !in noise && !it.any(Char::isDigit) && it.length > 1 }.take(2).joinToString(" ")
+
+    private val statsNoise = setOf("sl", "sa", "slu", "sau", "sll", "scoop", "s", "l", "u", "cb", "www", "com", "es", "tpv", "pos", "compra", "pago",
+        "en", "de", "del", "la", "el", "y", "spain", "espana", "esp", "eur", "visa", "mastercard")
+
+    /** Clave para agrupar por comercio en las estadísticas (`Merchants.key` de Android: hasta 4 palabras). */
+    fun statsKey(raw: String): String = Norm.words(raw.replace("*", " ").replace(".", ""))
+        .filter { it !in statsNoise && !it.all(Char::isDigit) && it.length > 1 }.take(4).joinToString(" ")
 
     /** Nombre legible: sin mayúsculas gritonas ni números de terminal. */
     fun display(raw: String): String {

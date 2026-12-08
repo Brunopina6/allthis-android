@@ -49,6 +49,21 @@ Calendario, tareas y recordatorios, cuentas atrás, notas y diario comparados co
   - el aviso por lugar se repite en cada entrada.
 - 497 pruebas en Windows pasan: 14 nuevas en `AgendaRevisionTest`. `AndroidImportTest.leeLaCopiaYColocaCadaCosa` comprueba ahora que las etiquetas y las notas de la tarea van a su campo. Compila para iPhone y simulador.
 - **Sin probar en el iPhone real:** aviso urgente, aviso por ubicación de una tarea y foto de la cuenta atrás.
+## Sin publicar (rama ios) – Finanzas y Trabajo revisados función a función
+
+Revisión de `feature-finance`, `core-finance`, `core-bank` y `feature-work` frente al iPhone. Tabla completa en docs/IOS_FINANCE_REVIEW.md.
+- **Movimientos:** devoluciones (restan del gasto), estados «Pendiente» y «Por revisar» con filtro, categorías propias, la regla del comercio se aprende al cambiar la categoría. Duplicados, anulados y transferencias propias de Android van a «No cuentan» («Es distinto: que cuente» o «Borrar», con confirmación); no suman en totales, gráficos ni presupuestos.
+- **Estadísticas:** totales, categorías y comercios como `FinanceStats`; resumen «X % más/menos que a estas alturas del mes pasado» y previsión anual (ESTIMACIÓN).
+- **Presupuestos:** global («Todo el gasto») y umbrales propios; los de Android llegan con la copia.
+- **Suscripciones:** coste anual exacto, pagado desde el alta con el precio de cada cobro, prueba gratis, categoría del cobro y aviso el día o 2 días antes del próximo cobro real.
+- **Préstamos:** amortizaciones que reducen plazo o cuota, cambios de tipo, comisiones, capital comunicado por el banco y simulación, con el mismo algoritmo que `LoanMath` de Android; progreso, cuotas pagadas y tipo de interés.
+- **Tiques:** cesta más económica (solo productos con precio en todas las tiendas).
+- **Trabajo:** turnos tipo (también de lunes a viernes de un toque), horas extra con tipo, cobro o descanso, liquidadas y precio propio; resumen del mes y del año; ausencias con motivo, justificante y protegidas con Face ID; pagas extra; desglose de la nómina (la de OCR guarda ya base y horas extra) con aviso si bruto − deducciones no da el neto.
+- **Copia de Android:** ya no se pierden suscripciones canceladas, préstamos cerrados, eventos del préstamo, presupuesto global, umbrales, tiques con líneas, categorías propias, duplicados, turnos tipo, pagas extra, datos de horas extra y ausencias ni el desglose de las nóminas. Importar dos veces no duplica.
+- Datos: solo campos nuevos con valor por defecto (`Movement.kind/status/currency/card`, `AppData.heldMovements/userCategories/shiftTypes`, `Job.extraPayMonths`, campos de `WorkShift`) y claves nuevas en `Rec.extra`. Lo antiguo se lee igual; no se borra nada.
+- Límite: leer los avisos del banco es imposible en iOS (alternativas: CSV y `allthis://gasto` desde Atajos).
+- 499 pruebas en Windows pasan (16 nuevas: 14 en `FinanzasTrabajoRevisionTest`, con los casos de `CalculationsTest` y `OcrParsersTest` de Android, y 2 en `FinanzasTrabajoFlowTest`; 2 pruebas antiguas de Finanzas ahora se desplazan hasta el movimiento porque la pantalla es más larga). Compila para iPhone y simulador (`compileKotlinIosArm64`, `compileKotlinIosSimulatorArm64`).
+- **Sin probar en el iPhone real.**
 
 ## Sin publicar (rama ios) – Ajustes de Android en el iPhone
 

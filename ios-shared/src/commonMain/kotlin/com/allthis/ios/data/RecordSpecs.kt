@@ -178,25 +178,39 @@ object RecordSpecs {
     )
     val subscriptions = KindSpec(
         "subscription", "Suscripciones", "Añadir suscripción",
-        listOf(t("Servicio"), f(Field.AMOUNT, "Precio (€)"), f(Field.STATUS, "Cada", "Mes", "Año", "Semana", "Trimestre"), f(Field.DATE, "Próximo cobro"), f(Field.NOTE, "Nota", multiline = true)),
+        listOf(t("Servicio"), f(Field.AMOUNT, "Precio (€)"), f(Field.STATUS, "Cada", "Mes", "Año", "Semana", "Trimestre"), f(Field.DATE, "Próximo cobro"),
+            ex(SubMath.CATEGORY, "Categoría del cobro", ExtraType.CHOICE, Categories.expense, hint = "Sin elegir: «Suscripciones»."),
+            ex(SubMath.SINCE, "Alta (desde)", ExtraType.DATE, hint = "Para calcular lo pagado desde el principio."),
+            ex(SubMath.TRIAL, "Fin de la prueba gratis", ExtraType.DATE), ex(SubMath.REMIND, "Aviso", ExtraType.CHOICE, SubMath.remindOptions),
+            f(Field.NOTE, "Nota", multiline = true)),
         doneLabel = "Dada de baja",
-        badge = { r, today -> if (r.done) Badge("De baja", Tone.INFO) else Days.dueBadge(Subs.next(r, today)?.toString() ?: r.date, today, "Cobro", 3) },
-        subtitle = { r -> join(money(r.amountCents), r.status.ifBlank { "Mes" }.let { "al $it".lowercase() }) },
+        badge = { r, today ->
+            val trial = Days.parse(r.extra[SubMath.TRIAL])?.takeIf { it >= today }
+            when {
+                r.done -> Badge("De baja", Tone.INFO)
+                trial != null -> Days.dueBadge(trial.toString(), today, "Fin de la prueba", 3) ?: Badge("En prueba", Tone.INFO)
+                else -> Days.dueBadge(Subs.next(r, today)?.toString() ?: r.date, today, "Cobro", 3)
+            }
+        },
+        subtitle = { r -> join(money(r.amountCents), r.status.ifBlank { "Mes" }.let { "al $it".lowercase() }, "${Format.money(SubMath.yearly(r))} al año") },
         summary = { l, _ ->
             val monthly = l.filter { !it.done }.sumOf { Subs.monthly(it) }
-            "Unos ${Format.money(monthly)} al mes · ${Format.money(monthly * 12)} al año"
+            "Unos ${Format.money(monthly)} al mes · ${Format.money(l.filter { !it.done }.sumOf { SubMath.yearly(it) })} al año"
         },
-        reminder = { r, _ -> if (!r.done && r.date != null) r.date to "Cobro de ${r.title}" else null },
+        // Cobro (o fin de la prueba) el mismo día o 2 días antes, como el «Avisar antes» de Android.
+        reminder = { r, today -> SubMath.reminder(r, today) },
     )
     val budgets = KindSpec(
         "budget", "Presupuestos", "Añadir presupuesto",
-        listOf(FieldSpec(Field.TITLE, "Categoría", Categories.expense, required = true), f(Field.AMOUNT, "Límite al mes (€)")),
-        subtitle = { r -> "Límite ${money(r.amountCents)} al mes · aviso al 50, 80 y 100 %" },
+        listOf(FieldSpec(Field.TITLE, "Categoría", listOf(Budgets.ALL) + Categories.expense, required = true), f(Field.AMOUNT, "Límite al mes (€)"),
+            ex(BudgetThresholds.KEY, "Avisar al (%)", hint = "Porcentajes separados por comas; vacío = 50, 80 y 100.")),
+        subtitle = { r -> "Límite ${money(r.amountCents)} al mes · aviso al ${BudgetThresholds.of(r).joinToString(", ")} %" },
     )
     val loans = KindSpec(
         "loan", "Préstamos e hipotecas", "Añadir préstamo o hipoteca",
         listOf(t("Nombre"), f(Field.STATUS, "Tipo", "Préstamo", "Hipoteca"), f(Field.PERSON, "Banco o entidad"), f(Field.AMOUNT, "Capital prestado (€)"),
-            f(Field.NUMBER, "Interés anual TIN (%)"), f(Field.TARGET, "Plazo (meses)"), f(Field.DATE, "Primera cuota"), f(Field.NOTE, "Nota", multiline = true)),
+            f(Field.NUMBER, "Interés anual TIN (%)"), ex(LoanEvents.RATE_TYPE, "Tipo de interés", ExtraType.CHOICE, LoanEvents.rateTypes),
+            f(Field.TARGET, "Plazo (meses)"), f(Field.DATE, "Primera cuota"), f(Field.NOTE, "Nota", multiline = true)),
         doneLabel = "Cancelado",
         badge = { r, today ->
             val t = LoanCalc.of(r)
@@ -228,7 +242,8 @@ object RecordSpecs {
     val payslips = KindSpec(
         "payslip", "Nóminas", "Añadir nómina",
         listOf(t("Mes"), f(Field.AMOUNT, "Neto (€)"), f(Field.TARGET, "Bruto (€)"), f(Field.DATE, "Fecha de cobro"), f(Field.NOTE, "Nota", multiline = true)),
-        subtitle = { r -> join(money(r.amountCents), r.target?.let { "bruto ${num(it)} €" }.orEmpty()) },
+        subtitle = { r -> join(money(r.amountCents), r.target?.let { "bruto ${num(it)} €" }.orEmpty(), if (r.extra["extraPay"] == "1") "paga extra" else "",
+            if (WorkMore.payslipMismatch(r) != null) "bruto − deducciones no cuadra con el neto" else "") },
         sortKey = { r, _ -> invert(r.date ?: "") },
     )
 

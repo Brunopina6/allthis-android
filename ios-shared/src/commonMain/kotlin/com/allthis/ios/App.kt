@@ -44,6 +44,13 @@ import com.allthis.core.designsystem.theme.AppThemes
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.addRefund
+import com.allthis.ios.data.addUserCategory
+import com.allthis.ios.data.deleteHeldMovement
+import com.allthis.ios.data.expenseCategories
+import com.allthis.ios.data.incomeCategories
+import com.allthis.ios.data.keepHeldMovement
+import com.allthis.ios.data.learnCategory
 import com.allthis.ios.data.Notifier
 import com.allthis.ios.data.Biometrics
 import com.allthis.ios.ui.LockScreen
@@ -365,6 +372,11 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) },
                                 "Tique a gasto (foto o PDF)" to { go(Screen.Receipt) }, "Gasto al pagar (Atajos)" to { go(Screen.Shortcuts) }),
                             onUpdate = store::updateMovement,
+                            expenseCats = data.expenseCategories(), incomeCats = data.incomeCategories(),
+                            onAddRefund = { c, cat, n, d -> store.addRefund(c, cat, n, d) },
+                            onNewCategory = { n, inc -> store.addUserCategory(n, inc) },
+                            onLearn = { mer, cat -> store.learnCategory(mer, cat) },
+                            held = data.heldMovements, onKeepHeld = { store.keepHeldMovement(it) }, onDeleteHeld = { store.deleteHeldMovement(it) },
                             monthCards = { y, m ->
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     com.allthis.ios.ui.BudgetCards(data, y, m) { go(Screen.Records("finance.subscriptions", 1)) }

@@ -1,0 +1,171 @@
+# Revisión de Finanzas y Trabajo: Android → iPhone
+
+Hecha el 8-dic-2026 en la rama `ios`. Compara, función a función, lo que hace Android en Finanzas y Trabajo
+(`feature-finance`, `core-finance` —`Analytics.kt`, `LoanMath.kt`, `Receipts.kt`, `Work.kt`, `Money.kt`, `Categories.kt`,
+`Currency.kt`—, `core-bank` —`BankNotifications.kt`, `BankNotificationService.kt`—, `feature-work` y las tablas `fin_*` y
+`work_*` de `core-data`/`core-database`) con el iPhone (`ios-shared/src/commonMain/kotlin/com/allthis/ios/`).
+
+Lógica nueva en `data/FinanceReview.kt` (finanzas) y `data/WorkReview.kt` (trabajo); cambios en `data/Finance.kt`,
+`data/Work.kt`, `data/Models.kt`, `data/RecordSpecs.kt`, `data/Receipts.kt`, `data/CaptureStore.kt`, `data/StoreMore.kt`,
+`data/Store.kt` (`mergeIn`), `data/NodeLock.kt` y `data/AndroidImport.kt`; pantallas en `ui/Screens.kt` (Finanzas),
+`ui/FinanceMore.kt` (estadísticas, suscripción y préstamo), `ui/Receipt.kt` (cesta) y `ui/Work.kt`. Pruebas en
+`FinanzasTrabajoRevisionTest.kt` (los mismos casos y resultados que `CalculationsTest` y `OcrParsersTest` de
+`core-finance`, más la copia de Android) y `FinanzasTrabajoFlowTest.kt` (pulsando en la pantalla).
+
+**Leyenda:** ✅ igual que Android · 🆕 añadido en esta revisión · 🟡 parcial (se dice qué falta) · ➖ no aplica o límite de iOS.
+
+**Cómo se guardan los datos nuevos.** Importes siempre en céntimos (`Long`). Nada cambia de clave ni de significado y los
+datos antiguos se leen igual (vacío = lo de siempre):
+- `Movement`: `kind` («refund», «transfer»), `status` («pending», «review», «cancelled», «duplicate»), `currency`, `card`.
+- `AppData`: `heldMovements` (lo que llega de Android y no cuenta), `userCategories`, `shiftTypes`.
+- `Job.extraPayMonths`; `WorkShift`: `typeId`, `overtime`, `comp` («time» = descanso), `settled`, `rateCents`, `reason`,
+  `proof`, `docId`, `sensitive`.
+- `Rec.extra`: presupuestos `thresholds`; suscripciones `trial`, `since`, `category`, `remind`; préstamos `rateType`;
+  nóminas `base`, `complements`, `overtime` (además de `gross`, `irpf`, `ss`, `deductions`, `company`, `extraPay`, `doc`,
+  que ya existían). Los eventos del préstamo van en `Rec.entries` con su tipo en la nota.
+
+## Finanzas: movimientos
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Gasto e ingreso con importe, categoría, nota y fecha | `FinanceScreen` | ✅ |
+| Tipo **Devolución** (resta del gasto, no es ingreso) | Chip «Devolución», `Store.addRefund`, `kind = refund` | 🆕 |
+| Tipo **Transferencia** entre cuentas propias (no cuenta) | Llega de Android a «No cuentan»; no se crea a mano | 🟡 (en Android solo la crean los avisos del banco) |
+| Estados Confirmado / Pendiente / Por revisar | `status`; etiqueta en la fila y en la edición; filtro «Por revisar (N)»; guardar a mano confirma | 🆕 |
+| Anulado y Posible duplicado (no cuentan) | `heldMovements`, tarjeta «No cuentan» con «Es distinto: que cuente» (`keepAsDistinct`) y «Borrar» con confirmación | 🆕 |
+| Comercio, moneda y últimos 4 de la tarjeta | Se importan y se ven en la fila («Tarjeta ···1234», moneda si no es EUR) | 🆕 (no se editan a mano) |
+| Editar un movimiento | Tocar la fila | ✅ |
+| Categorías de serie | `Categories.expense` / `income` (nombres del iPhone) | ✅ |
+| Categoría nueva («Nueva» en el selector) | «+ Nueva categoría» en el formulario, `userCategories` (no duplica sin distinguir mayúsculas) | 🆕 |
+| Aprender la categoría del comercio al cambiarla (`Classifier.learn`) | Al editar con comercio, `learnCategory` crea la regla | 🆕 |
+| Reglas por comercio | `merchantRules` (ya existía) | ✅ |
+| Filtros de la lista | «Todos / Gastos / Ingresos / Por revisar» | 🆕 |
+| Totales del mes sin transferencias, anulados ni duplicados y con devoluciones restadas | `FinMath.totals` en la cabecera (balance) | 🆕 (antes se sumaba todo) |
+
+## Finanzas: estadísticas y gráficos
+
+| Android (`FinanceStats`) | iPhone | Estado |
+|---|---|---|
+| `totals` (gasto, devoluciones, neto, ingresos, ahorro) | `FinMath.totals`, `PeriodTotals` | 🆕 mismos resultados (prueba portada) |
+| `byCategory` (sin devoluciones, transferencias…) | `FinMath.byCategory` y `FinStats.byCategory` corregido | 🆕 |
+| `byMerchant` (8 comercios, clave de 4 palabras) | `FinMath.byMerchant`, `Merchant.statsKey`; tarjeta «Dónde más gastas» | 🆕 |
+| `monthly` | `FinStats.monthly` (barras del año) y `FinMath.monthly` | ✅ (ahora con gasto neto) |
+| `summary` («18 % menos en gasolineras…») | `FinMath.summary`, tarjeta «Cómo vas» | 🆕 (prueba portada) |
+| `annualForecast` (media de 90 días, mínimo 30) | `FinMath.annualForecast`, marcada como ESTIMACIÓN | 🆕 |
+| `daily` (gasto por día del mes) | — | 🟡 no hay gráfico diario; las barras son por mes |
+| Donut por categoría y barras | `Donut`, `Bars` | ✅ |
+
+## Finanzas: presupuestos
+
+| Android (`Budgets`) | iPhone | Estado |
+|---|---|---|
+| Presupuesto por categoría con límite mensual | Registro «budget» | ✅ |
+| Presupuesto global (sin categoría) | Categoría «Todo el gasto» (`Budgets.ALL`) | 🆕 |
+| Umbrales propios (50, 75, 90, 100 por defecto en Android) | Campo «Avisar al (%)» (`thresholds`); sin rellenar, 50, 80 y 100 como siempre en el iPhone; los de Android llegan con la copia | 🆕 |
+| Gasto con devoluciones restadas y sin transferencias, anulados ni duplicados | `Budgets.states` | 🆕 (prueba portada: 180 €, 72 %, nivel 50) |
+| Aviso de cada umbral una vez al mes (`BudgetNotifier`) | `Budgets.newAlerts` + avisos locales | ✅ |
+| Presupuestos inactivos | No se importan (como antes) | ➖ |
+
+## Finanzas: suscripciones
+
+| Android (`SubscriptionMath`) | iPhone | Estado |
+|---|---|---|
+| Precio, periodo (semana, mes, trimestre, año), próximo cobro | Registro «subscription» | ✅ |
+| Historial de precios (`fin_subscription_prices`) | `Subs.PRICE` en `entries` | ✅ |
+| Equivalente mensual | `Subs.monthly` | ✅ |
+| Equivalente anual (semana × 52, no × 4,33 × 12) | `SubMath.yearly` | 🆕 (prueba portada: 155,88 €) |
+| Pagado desde el alta con el precio de cada cobro | `SubMath.accumulated`, campo «Alta (desde)» | 🆕 (pruebas portadas: 56 € y 48 €) |
+| Prueba gratis (`trialEnds`) | Campo «Fin de la prueba gratis»; insignia y aviso del fin de la prueba | 🆕 |
+| Categoría del cobro | Campo «Categoría del cobro» (por defecto «Suscripciones»), usada al apuntar el cobro | 🆕 |
+| Avisar antes (`remindDaysBefore`) | «El día del cobro / 2 días antes / Sin aviso»; aviso del próximo cobro real (antes, de la fecha guardada) | 🆕 (iOS solo admite esas tres; otro número de días llega como «2 días antes») |
+| Estados En pausa y Cancelada | Cancelada = «Dada de baja» (antes no se importaban); En pausa llega con una nota | 🆕 / 🟡 (no hay estado «En pausa» propio) |
+| Sugerir suscripciones por cargos que se repiten (`RecurringDetector`) | `SubDetect` (ya existía) | ✅ |
+| Apuntar el cobro en Finanzas | `registerSubCharge` | ✅ |
+
+## Finanzas: préstamos e hipotecas
+
+| Android (`LoanMath`) | iPhone | Estado |
+|---|---|---|
+| Cuota (sistema francés) e intereses con redondeo a la mitad par | `LoanCalc.payment`, `LoanCalc.interest` | ✅ (prueba portada: 711,32 €, primer interés 375 €) |
+| Cuadro con amortizaciones que **reducen plazo** | `LoanMath.schedule` (mismo algoritmo que Android) | ✅ |
+| Amortizaciones que **reducen cuota** | Tipo «Amortizar (cuota)» | 🆕 |
+| Cambio de tipo (variable o mixto) desde una fecha | Tipo «Cambio de tipo» con el nuevo % | 🆕 (antes solo iba en la nota) |
+| Comisiones | Tipo «Comisión»; suman al total pagado | 🆕 |
+| Capital pendiente que comunica el banco (manda sobre la estimación) | Tipo «Capital del banco» | 🆕 |
+| Simular una amortización (intereses y cuotas que se ahorran, cuota nueva) | Línea «Simulación» al escribir importe y día (no guarda nada) | 🆕 (pruebas portadas) |
+| Progreso, cuotas pagadas N de M, fecha de fin, pendiente hasta hoy incluido | Tarjeta del cuadro | 🆕 |
+| Tipo de interés Fijo / Variable / Mixto | Campo «Tipo de interés» (`rateType`) | 🆕 |
+| Comisión de apertura | Se importa a la nota | 🟡 (no suma en el cuadro, como en Android) |
+| Préstamos cerrados | Se importan como «Cancelado» (antes se perdían) | 🆕 |
+
+## Finanzas: tiques y precios
+
+| Android (`ReceiptParser`, `PriceComparator`) | iPhone | Estado |
+|---|---|---|
+| Leer el tique (OCR) y revisar comercio, fecha, total y líneas | `ui/Receipt.kt` con Vision | ✅ |
+| Precio por kg/l, clave del producto | `PriceMath` | ✅ |
+| Último precio por tienda con su fecha | `PriceHistory.latestByStore` | ✅ |
+| Cesta más económica (solo productos con precio en todas las tiendas, mínimo 3) | `PriceHistory.cheapestBasket`, en «Precios de tus tiques» | 🆕 (prueba portada) |
+| Tiques y líneas de la copia de Android (`fin_receipts`, `fin_receipt_items`) | Pasan al historial de precios enlazados a su movimiento | 🆕 (antes se perdían) |
+
+## Finanzas: banco, divisas y exportación
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Leer los avisos de las apps del banco (`BankNotificationService`, `NotificationListenerService`) | — | ➖ **Límite de iOS**: ninguna app puede leer las notificaciones de otras. Alternativas ya hechas: extracto CSV del banco y `allthis://gasto?importe=…&comercio=…` para la automatización «Transacción» de Wallet en Atajos |
+| Elegir qué apps de banco se leen, deduplicar avisos repetidos | — | ➖ (depende de lo anterior); los posibles duplicados que vienen de Android se revisan en «No cuentan» |
+| Importar extracto CSV | `CsvImportScreen` | ✅ |
+| Tipos de cambio del BCE | Herramienta de divisas (`data/Tools.kt`) | ✅ |
+| Movimientos en otra moneda | Se importa y se muestra la moneda; el importe no se convierte | 🟡 (igual que Android: guarda el importe tal cual) |
+| Gastos compartidos y dinero prestado | `SplitScreen`, registros «debt» | ✅ |
+
+## Trabajo
+
+| Android (`WorkMath`, `feature-work`) | iPhone | Estado |
+|---|---|---|
+| Varios empleos, horas a la semana, tarifas (normal, extra, nocturna, festiva) | `Job`, `JobForm` | ✅ |
+| Meses de las pagas extra y «próximas pagas extra» | Campo «Meses de las pagas extra», línea en «Horas extra y ausencias» (`WorkMore.nextExtraPays`) | 🆕 (prueba portada) |
+| Turnos tipo (nombre, entrada, salida, pausa, color) | Tarjeta «Turnos tipo» (`shiftTypes`); elegirlo al apuntar el día | 🆕 |
+| Poner un turno a varios días | «Poner «X» de lunes a viernes de esta semana» (`applyShiftType`, cambia el día en vez de duplicar) | 🆕 |
+| Calendario laboral: trabajo, libre, vacaciones, festivo, festivo trabajado, ausencia | `MonthGrid`, `WorkCalc.kinds` (festivo trabajado = trabajo con tarifa festiva) | ✅ |
+| Turnos de noche que pasan de día | `WorkCalc.minutes` | ✅ |
+| Horas extra con tipo (ordinaria, nocturna, festiva) | Marca «Son horas extra» y tipo de hora | 🆕 (antes solo como tarifa «Extra») |
+| Compensación: se cobran o con descanso | «Se cobran / Se compensan con descanso»; las de descanso no suman al importe | 🆕 |
+| Liquidadas (cobradas o descanso disfrutado) | «Ya cobradas / Descanso ya disfrutado» | 🆕 |
+| Precio propio de un apunte (`rateCentsOverride`) | «Precio por hora solo de este apunte» | 🆕 |
+| Resumen de horas extra: total, por tipo, importe estimado, pendiente de cobro y de descanso | `WorkMore.overtime`, tarjeta «Horas extra y ausencias» (mes y año) | 🆕 (pruebas portadas: 69 €, 33 € pendientes, 60 min de descanso) |
+| Sin tarifa no se estima nada | Igual | ✅ |
+| Ausencias con motivo (enfermedad, baja médica, cita médica, permisos, asuntos propios, otro) | Chips de motivo y «Otro motivo» | 🆕 |
+| Justificante (no requiere, pendiente, entregado, aceptado, rechazado) y documento enlazado | Chips de justificante; aviso «N ausencias con el justificante pendiente»; el documento llega de Android (`docId`) | 🆕 / 🟡 (enlazar un documento nuevo a mano no está; se adjunta desde Documentos) |
+| Ausencias protegidas (las de salud siempre) | `sensitive`: en la lista sale «Ausencia protegida» sin nota; verla o editarla pide Face ID o el código | 🆕 |
+| Días de ausencia por motivo en un periodo | `WorkMore.absenceDays` (las protegidas, juntas) | 🆕 (prueba portada) |
+| Informe del mes y estimación con tarifas | `ReportCard`, `WorkCalc.report` (ahora sin las horas que se compensan con descanso y con el precio propio) | ✅ |
+| Vacaciones usadas del año | `WorkCalc.vacationUsed` | ✅ |
+| Exportar CSV del mes | `WorkCalc.csv` | ✅ |
+| Fichajes al calendario | `importClock` | ✅ |
+| Nómina con OCR (base, horas extra, bruto, IRPF, SS, deducciones, neto, paga extra) | `ui/Payslip.kt`; ahora guarda también base y horas extra | 🆕 (antes se leían pero no se guardaban) |
+| Desglose de la nómina y aviso si bruto − deducciones ≠ neto | En el informe del mes (`nomina-desglose`, `payslipMismatch`) y en la lista de nóminas | 🆕 |
+| Totales de nóminas del año | «Nóminas de AAAA: neto … · bruto …» | 🆕 |
+| Complementos en el OCR | El lector del iPhone no los separa (vienen de Android) | 🟡 |
+| Horas nocturnas automáticas (partir un turno por la noche) | — | 🟡 Android tampoco las parte; se elige la tarifa «Nocturna» |
+
+## Copia de Android (`AndroidImport`)
+
+Antes se perdían: suscripciones canceladas, préstamos cerrados, el presupuesto global, los umbrales, los cambios de tipo,
+comisiones y capital del banco (iban a la nota), los tiques con líneas, las categorías propias, los duplicados y anulados
+(se borraban del recuento sin guardarse), los turnos tipo, las pagas extra, la compensación y liquidación de las horas
+extra, el motivo, justificante y protección de las ausencias y el desglose de las nóminas. Ahora todo llega a su sitio
+(prueba `copiaDeAndroidSinPerderFinanzasNiTrabajo`), sin cambiar lo que ya se importaba (las pruebas antiguas siguen
+igual) e importar dos veces no duplica nada (`mergeIn` ahora también une `heldMovements`, `shiftTypes`, `userCategories` y
+`prices`).
+
+## Límites y lo que queda
+
+- **Avisos del banco:** límite de iOS (ver arriba). No se simula.
+- **Transferencias a mano, estado «En pausa» de una suscripción, gráfico diario, complementos en el OCR del iPhone y
+  enlazar a mano un justificante a una ausencia:** quedan como mejoras; lo que llega de Android se conserva.
+- **Notas cifradas de Android:** las notas protegidas de un movimiento llegan descifradas dentro de la copia (que va cifrada
+  entera); en el iPhone se protegen con el bloqueo de sección de Finanzas (Face ID), que ahora también oculta «No cuentan» y
+  los turnos tipo.
+- **Sin probar en el iPhone real:** todo lo de esta revisión (en especial Face ID al ver una ausencia protegida y los avisos
+  de suscripciones con «2 días antes»).

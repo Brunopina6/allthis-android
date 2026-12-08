@@ -52,6 +52,10 @@ import com.allthis.ios.data.Store
 import com.allthis.ios.data.WorkCalc
 import com.allthis.ios.data.WorkRate
 import com.allthis.ios.data.WorkShift
+import com.allthis.ios.data.WorkMore
+import com.allthis.ios.data.applyShiftType
+import com.allthis.ios.data.deleteShiftType
+import com.allthis.ios.data.saveShiftType
 import com.allthis.ios.data.deleteShift
 import com.allthis.ios.data.importClock
 import com.allthis.ios.data.saveJob
@@ -105,8 +109,10 @@ fun WorkScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> 
                         MonthGrid(year, month, selected, data.workShifts.filter { it.jobId == job.id }) { selected = it }
                     }
                 }
-                item { DayPanel(job, data.workShifts, selected, store) }
+                item { DayPanel(job, data.workShifts, selected, store, data.shiftTypes) }
                 item { ReportCard(data, job, year, month) }
+                item { OvertimeCard(data, job, year, month) }
+                item { ShiftTypesCard(data, job, store) }
                 item {
                     AllThisCard(Modifier.fillMaxWidth()) {
                         val pendingClock = WorkCalc.fromClock(data.clock, data.workShifts, job.id, year, month) { "" }.size
@@ -136,12 +142,14 @@ private fun JobForm(job: Job?, store: Store, onSaved: (String) -> Unit) {
     var vac by remember(job?.id) { mutableStateOf(job?.vacationDays?.toString().orEmpty()) }
     var rates by remember(job?.id) { mutableStateOf((job?.rates ?: WorkCalc.defaultRates).map { it.name to (it.cents?.let { c -> Format.money(c).removeSuffix(" €") } ?: "") }) }
     var newRate by remember(job?.id) { mutableStateOf("") }
+    var extraPays by remember(job?.id) { mutableStateOf(job?.extraPayMonths?.joinToString(", ").orEmpty()) }
     AllThisCard(Modifier.fillMaxWidth().testTag("empleo")) {
         Text(if (job == null) "Tu empleo" else "Editar empleo", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         AllThisTextField(name, { name = it }, "Empresa o puesto", Modifier.fillMaxWidth().testTag("empleo-nombre"))
         AllThisTextField(weekly, { weekly = it }, "Horas a la semana", Modifier.fillMaxWidth(), number = true)
         AllThisTextField(base, { base = it }, "Sueldo bruto fijo al mes (€, opcional)", Modifier.fillMaxWidth(), number = true)
         AllThisTextField(vac, { vac = it }, "Días de vacaciones al año (opcional)", Modifier.fillMaxWidth(), number = true)
+        AllThisTextField(extraPays, { extraPays = it }, "Meses de las pagas extra (p. ej. 6, 12)", Modifier.fillMaxWidth().testTag("pagas-extra-meses"))
         Text("Tarifas por hora (€). Pon solo las que conozcas: sin tarifa no se estima nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
         rates.forEachIndexed { i, (n, v) ->
             AllThisTextField(v, { t -> rates = rates.toMutableList().also { it[i] = n to t } }, "Tarifa $n (€/h)", Modifier.fillMaxWidth().testTag("tarifa-$n"), number = true,
@@ -154,7 +162,7 @@ private fun JobForm(job: Job?, store: Store, onSaved: (String) -> Unit) {
         PrimaryButton("Guardar empleo", {
             val id = store.saveJob((job ?: Job("", "")).copy(
                 name = name.trim(), weeklyHours = parseNum(weekly) ?: 40.0, baseMonthlyCents = Format.parseMoney(base), vacationDays = vac.trim().toIntOrNull(),
-                rates = rates.map { (n, v) -> WorkRate(n, Format.parseMoney(v)) },
+                rates = rates.map { (n, v) -> WorkRate(n, Format.parseMoney(v)) }, extraPayMonths = WorkMore.parseMonths(extraPays),
             ))
             onSaved(id)
         }, Modifier.fillMaxWidth().testTag("empleo-guardar"), enabled = name.isNotBlank())
@@ -203,14 +211,19 @@ private fun MonthGrid(year: Int, month: Int, selected: String, shifts: List<Work
 }
 
 private fun shiftText(s: WorkShift): String = when {
-    s.kind != WorkCalc.WORK -> s.kind + (s.endDate?.takeIf { it != s.date }?.let { " hasta el ${Format.date(it)}" } ?: "")
+    s.kind != WorkCalc.WORK -> s.kind + (s.endDate?.takeIf { it != s.date }?.let { " hasta el ${Format.date(it)}" } ?: "") +
+        (if (s.kind in WorkMore.absenceKinds && (s.reason.isNotBlank() || s.sensitive)) " · ${WorkMore.reasonLabel(s)}" else "") +
+        (s.proof.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+    WorkMore.isOvertime(s) -> "Horas extra ${WorkMore.overtimeKind(s).lowercase()} · ${WorkCalc.hours(WorkCalc.minutes(s))}" +
+        (if (s.comp == "time") " · descanso" else "") + (if (s.settled) (if (s.comp == "time") " disfrutado" else " · cobradas") else "") +
+        (s.rateCents?.let { " · ${Format.money(it)}/h" } ?: "")
     s.start != null && s.end != null -> "${WorkCalc.clock(s.start)}–${WorkCalc.clock(s.end)}" + (if (s.end < s.start) " (+1 día)" else "") +
         (if (s.breakMin > 0) " · pausa ${s.breakMin} min" else "") + " · ${WorkCalc.hours(WorkCalc.minutes(s))} · ${s.rate}"
     else -> "${WorkCalc.hours(WorkCalc.minutes(s))} · ${s.rate}"
 }
 
 @Composable
-private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store) {
+private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, shiftTypes: List<com.allthis.ios.data.ShiftType> = emptyList()) {
     val d = LocalDate.parse(day)
     val here = all.filter { it.jobId == job.id && WorkCalc.daysIn(it, d.year, d.month.ordinal + 1).contains(d) }
     var editing by remember(day, job.id) { mutableStateOf<WorkShift?>(null) }
@@ -222,26 +235,59 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store) 
     var rate by remember(day, job.id) { mutableStateOf(job.rates.firstOrNull()?.name ?: "Normal") }
     var until by remember(day, job.id) { mutableStateOf<String?>(null) }
     var note by remember(day, job.id) { mutableStateOf("") }
+    // Horas extra (Android `WorkOvertime`) y ausencias (motivo, justificante, protegida).
+    var overtime by remember(day, job.id) { mutableStateOf(false) }
+    var timeOff by remember(day, job.id) { mutableStateOf(false) }
+    var settled by remember(day, job.id) { mutableStateOf(false) }
+    var ownRate by remember(day, job.id) { mutableStateOf("") }
+    var reason by remember(day, job.id) { mutableStateOf("") }
+    var proof by remember(day, job.id) { mutableStateOf("") }
+    var sensitive by remember(day, job.id) { mutableStateOf(false) }
+    var typeId by remember(day, job.id) { mutableStateOf("") }
+    var revealed by remember(day, job.id) { mutableStateOf(false) }
+    val types = shiftTypes.filter { it.jobId == job.id }
     val a = WorkCalc.parseTime(start); val b = WorkCalc.parseTime(end)
     val loose = parseNum(hours)
-    val valid = kind != WorkCalc.WORK || (a != null && b != null && a != b) || (start.isBlank() && end.isBlank() && loose != null && loose > 0)
-    fun clear() { editing = null; start = ""; end = ""; brk = ""; hours = ""; note = ""; until = null; kind = WorkCalc.WORK }
+    val ownCents = Format.parseMoney(ownRate)
+    val valid = (kind != WorkCalc.WORK || (a != null && b != null && a != b) || (start.isBlank() && end.isBlank() && loose != null && loose > 0)) && (ownRate.isBlank() || ownCents != null)
+    fun clear() {
+        editing = null; start = ""; end = ""; brk = ""; hours = ""; note = ""; until = null; kind = WorkCalc.WORK
+        overtime = false; timeOff = false; settled = false; ownRate = ""; reason = ""; proof = ""; sensitive = false; typeId = ""
+    }
+    fun load(s: WorkShift) {
+        editing = s; kind = s.kind; start = s.start?.let(WorkCalc::clock).orEmpty(); end = s.end?.let(WorkCalc::clock).orEmpty()
+        brk = if (s.breakMin > 0) s.breakMin.toString() else ""; hours = s.minutes?.let { (it / 60.0).toString().replace('.', ',') }.orEmpty()
+        rate = s.rate; until = s.endDate; note = s.note
+        overtime = s.overtime; timeOff = s.comp == "time"; settled = s.settled; ownRate = s.rateCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
+        reason = s.reason; proof = s.proof; sensitive = s.sensitive; typeId = s.typeId
+    }
     AllThisCard(Modifier.fillMaxWidth().testTag("dia-trabajo")) {
         Text(Format.longDate(d), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         here.forEach { s ->
+            val hidden = s.sensitive && !revealed
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(10.dp).clip(CircleShape).background(kindColor(s.kind)))
-                Text(shiftText(s) + if (s.note.isNotBlank()) " · ${s.note}" else "", color = AllThisColors.Ink, modifier = Modifier.weight(1f).padding(start = 8.dp).pressable {
-                    editing = s; kind = s.kind; start = s.start?.let(WorkCalc::clock).orEmpty(); end = s.end?.let(WorkCalc::clock).orEmpty()
-                    brk = if (s.breakMin > 0) s.breakMin.toString() else ""; hours = s.minutes?.let { (it / 60.0).toString().replace('.', ',') }.orEmpty()
-                    rate = s.rate; until = s.endDate; note = s.note
-                })
+                // Ausencia protegida: ni el motivo ni la nota se ven (ni se editan) sin Face ID o el código.
+                Text(shiftText(if (hidden) s.copy(reason = "") else s.copy(sensitive = false)) + if (s.note.isNotBlank() && !hidden) " · ${s.note}" else "", color = AllThisColors.Ink,
+                    modifier = Modifier.weight(1f).padding(start = 8.dp).pressable {
+                        if (hidden) com.allthis.ios.data.Biometrics.authenticate("Ver la ausencia protegida") { ok -> if (ok) { revealed = true; load(s) } } else load(s)
+                    })
                 IconButton({ store.deleteShift(s.id) }) { Icon(AllThisIcons.Delete, "Borrar ${s.kind}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
         }
         if (here.isEmpty()) Text("Nada apuntado este día.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         Text(if (editing != null) "Editar" else "Apuntar", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
         ChoiceChips(WorkCalc.kinds, kind, { it }, { kind = it })
+        if (kind == WorkCalc.WORK && types.isNotEmpty() && !overtime) {
+            Text("Turno tipo", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            ChoiceChips(listOf("") + types.map { it.id }, typeId, { id -> types.firstOrNull { it.id == id }?.let { "${it.name} ${WorkCalc.clock(it.start)}–${WorkCalc.clock(it.end)}" } ?: "Ninguno" }, { id ->
+                typeId = id
+                types.firstOrNull { it.id == id }?.let { t -> start = WorkCalc.clock(t.start); end = WorkCalc.clock(t.end); brk = if (t.breakMin > 0) t.breakMin.toString() else ""; hours = "" }
+            })
+            types.firstOrNull { it.id == typeId }?.let { t ->
+                SubtleButton("Poner «${t.name}» de lunes a viernes de esta semana", { store.applyShiftType(job.id, WorkMore.weekdays(d), t, WorkCalc.WORK); clear() }, Modifier.testTag("turno-semana"))
+            }
+        }
         if (kind == WorkCalc.WORK) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AllThisTextField(start, { start = it }, "Entrada (hh:mm)", Modifier.weight(1f).testTag("turno-entrada"), isError = start.isNotBlank() && a == null)
@@ -254,16 +300,38 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store) 
             }
             Text("Tipo de hora", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             ChoiceChips(job.rates.map { it.name }.ifEmpty { listOf("Normal") }, rate, { it }, { rate = it })
-        } else DateField("Hasta (si son varios días)", until, { until = it }, allowClear = true)
+            ChoiceChips(listOf(false, true), overtime || rate == "Extra", { if (it) "Son horas extra" else "Jornada" }, { overtime = it; if (!it && rate == "Extra") rate = "Normal" }, Modifier.testTag("horas-extra"))
+            if (overtime || rate == "Extra") {
+                ChoiceChips(listOf(false, true), timeOff, { if (it) "Se compensan con descanso" else "Se cobran" }, { timeOff = it })
+                ChoiceChips(listOf(false, true), settled, { if (it) (if (timeOff) "Descanso ya disfrutado" else "Ya cobradas") else "Pendientes" }, { settled = it })
+                AllThisTextField(ownRate, { ownRate = it }, "Precio por hora solo de este apunte (€, opcional)", Modifier.fillMaxWidth(), number = true, isError = ownRate.isNotBlank() && ownCents == null)
+            }
+        } else {
+            DateField("Hasta (si son varios días)", until, { until = it }, allowClear = true)
+            if (kind in WorkMore.absenceKinds) {
+                Text("Motivo", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                ChoiceChips(listOf("") + WorkMore.reasons + listOfNotNull(reason.takeIf { it.isNotBlank() && it !in WorkMore.reasons }), reason, { it.ifBlank { "Sin motivo" } },
+                    { reason = it; if (it in WorkMore.sensitiveReasons) sensitive = true })
+                AllThisTextField(if (reason in WorkMore.reasons) "" else reason, { reason = it }, "Otro motivo", Modifier.fillMaxWidth())
+                Text("Justificante", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                ChoiceChips(listOf("") + WorkMore.proofs, proof, { it.ifBlank { "—" } }, { proof = it })
+                ChoiceChips(listOf(false, true), sensitive, { if (it) "Protegida (Face ID)" else "Visible" }, { sensitive = it })
+            }
+        }
         AllThisTextField(note, { note = it }, "Nota", Modifier.fillMaxWidth())
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             PrimaryButton(if (editing != null) "Guardar cambios" else "Apuntar", {
                 val work = kind == WorkCalc.WORK
                 val useTimes = work && a != null && b != null
+                val ot = work && (overtime || rate == "Extra")
+                val absence = kind in WorkMore.absenceKinds
                 store.saveShift(WorkShift(editing?.id ?: "", job.id, editing?.date ?: day, kind,
                     start = if (useTimes) a else null, end = if (useTimes) b else null, breakMin = if (useTimes) brk.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0 else 0,
                     minutes = if (work && !useTimes) loose?.let { (it * 60).toInt() } else null, rate = if (work) rate else "",
-                    endDate = if (!work) until?.takeIf { it > (editing?.date ?: day) } else null, note = note.trim(), source = editing?.source.orEmpty()))
+                    endDate = if (!work) until?.takeIf { it > (editing?.date ?: day) } else null, note = note.trim(), source = editing?.source.orEmpty(),
+                    typeId = if (work && !ot) typeId else "", overtime = ot && overtime, comp = if (ot && timeOff) "time" else "", settled = ot && settled,
+                    rateCents = if (ot) ownCents else null, reason = if (absence) reason.trim() else "", proof = if (absence) proof else "",
+                    docId = editing?.docId.orEmpty(), sensitive = absence && sensitive))
                 clear()
             }, Modifier.weight(1f).testTag("turno-guardar"), enabled = valid)
             if (editing != null) SubtleButton("Cancelar", { clear() })
@@ -301,6 +369,79 @@ private fun ReportCard(data: AppData, job: Job, year: Int, month: Int) {
             Text("Nómina oficial (${pay.title}): neto ${pay.amountCents?.let(Format::money) ?: "—"}" + (gross?.let { " · bruto ${Format.money(it)}" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.padding(top = 6.dp))
             if (gross != null && r.estimateCents != null) Text("Diferencia con la estimación (bruto): ${Format.money(gross - r.estimateCents)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            // Desglose de la nómina (devengos y deducciones) y aviso si bruto − deducciones no da el neto, como Android.
+            val parts = WorkMore.payslipParts.mapNotNull { (k, label) -> pay.extra[k]?.toLongOrNull()?.let { "$label ${Format.money(it)}" } }
+            if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("nomina-desglose"))
+            WorkMore.payslipMismatch(pay)?.let { Text("Ojo: bruto − deducciones = ${Format.money(it)}, pero el neto es ${Format.money(pay.amountCents ?: 0)}. Revisa los datos.",
+                style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger) }
         }
+        // Nóminas del año: suma de neto y bruto de las apuntadas.
+        val ofYear = data.records.filter { it.kind == "payslip" && it.date?.startsWith("$year-") == true }
+        if (ofYear.isNotEmpty()) Text("Nóminas de $year (${ofYear.size}): neto ${Format.money(ofYear.sumOf { it.amountCents ?: 0 })}" +
+            ofYear.mapNotNull { WorkMore.payslipGross(it) }.takeIf { it.isNotEmpty() }?.let { " · bruto ${Format.money(it.sum())}" }.orEmpty(),
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+    }
+}
+
+/** Horas extra (mes y año, pendientes de cobro o de descanso), ausencias del año y próximas pagas extra, como `WorkMath` de Android. */
+@Composable
+private fun OvertimeCard(data: AppData, job: Job, year: Int, month: Int) {
+    val mine = data.workShifts.filter { it.jobId == job.id }
+    val prefix = "$year-${month.toString().padStart(2, '0')}"
+    val m = WorkMore.overtime(job, mine.filter { it.date.startsWith(prefix) })
+    val y = WorkMore.overtime(job, WorkMore.ofYear(mine, job.id, year))
+    val absences = WorkMore.absenceDays(mine, job.id, LocalDate(year, 1, 1), LocalDate(year, 12, 31))
+    val pendingProofs = WorkMore.pendingProofs(mine, job.id)
+    val pays = WorkMore.nextExtraPays(Format.today(), job.extraPayMonths)
+    AllThisCard(Modifier.fillMaxWidth().testTag("horas-extra-resumen")) {
+        Text("Horas extra y ausencias", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        if (y.totalMinutes == 0) Text("Sin horas extra en $year. Márcalas al apuntar el día («Son horas extra»).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        else {
+            Text("Este mes: ${WorkCalc.hours(m.totalMinutes)}" + (m.estimatedCents?.let { " · ${Format.money(it)}" } ?: "") + " · En $year: ${WorkCalc.hours(y.totalMinutes)}" +
+                (y.estimatedCents?.let { " · ${Format.money(it)}" } ?: ""), color = AllThisColors.Ink, modifier = Modifier.testTag("extra-total"))
+            Text(y.byKind.entries.joinToString(" · ") { "${it.key}: ${WorkCalc.hours(it.value)}" }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            if (y.pendingPayMinutes > 0) Text("Pendientes de cobrar: ${WorkCalc.hours(y.pendingPayMinutes)}" + (y.pendingPayCents?.let { " (${Format.money(it)})" } ?: " (falta alguna tarifa)"),
+                style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
+            if (y.timeOffMinutes > 0) Text("A compensar con descanso: ${WorkCalc.hours(y.timeOffMinutes)} · por disfrutar ${WorkCalc.hours(y.pendingTimeOffMinutes)}",
+                style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
+            if (y.estimatedCents == null) Text("Falta la tarifa de alguna hora extra: no se estima el importe.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        }
+        if (absences.isNotEmpty()) Text("Ausencias en $year: " + absences.entries.joinToString(" · ") { "${it.key}: ${it.value} d" }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+        if (pendingProofs > 0) Text("$pendingProofs ausencia${if (pendingProofs == 1) "" else "s"} con el justificante pendiente.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
+        if (pays.isNotEmpty()) Text("Próximas pagas extra: " + pays.joinToString(" y ") { (yy, mm) -> Format.month(yy, mm).lowercase() }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
+            modifier = Modifier.padding(top = 6.dp).testTag("pagas-extra"))
+    }
+}
+
+/** Turnos tipo del empleo (nombre, horario y pausa) para apuntarlos de un toque. */
+@Composable
+private fun ShiftTypesCard(data: AppData, job: Job, store: Store) {
+    val types = data.shiftTypes.filter { it.jobId == job.id }
+    var name by remember(job.id) { mutableStateOf("") }
+    var start by remember(job.id) { mutableStateOf("") }
+    var end by remember(job.id) { mutableStateOf("") }
+    var brk by remember(job.id) { mutableStateOf("") }
+    val a = WorkCalc.parseTime(start); val b = WorkCalc.parseTime(end)
+    AllThisCard(Modifier.fillMaxWidth().testTag("turnos-tipo")) {
+        Text("Turnos tipo", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        types.forEach { t ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("${t.name} · ${WorkCalc.clock(t.start)}–${WorkCalc.clock(t.end)}" + (if (t.breakMin > 0) " · pausa ${t.breakMin} min" else ""), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                IconButton({ store.deleteShiftType(t.id) }) { Icon(AllThisIcons.Delete, "Borrar turno ${t.name}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+            }
+        }
+        if (types.isEmpty()) Text("Crea «Mañana», «Noche»… y elígelos al apuntar el día.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        AllThisTextField(name, { name = it }, "Nombre del turno", Modifier.fillMaxWidth().testTag("turno-tipo-nombre"))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AllThisTextField(start, { start = it }, "Entrada", Modifier.weight(1f).testTag("turno-tipo-entrada"), isError = start.isNotBlank() && a == null)
+            AllThisTextField(end, { end = it }, "Salida", Modifier.weight(1f).testTag("turno-tipo-salida"), isError = end.isNotBlank() && b == null)
+            AllThisTextField(brk, { brk = it }, "Pausa", Modifier.weight(1f), number = true)
+        }
+        SubtleButton("Guardar turno tipo", {
+            if (name.isNotBlank() && a != null && b != null && a != b) {
+                store.saveShiftType(com.allthis.ios.data.ShiftType("", job.id, name.trim().take(30), a, b, brk.trim().toIntOrNull()?.coerceAtLeast(0) ?: 0))
+                name = ""; start = ""; end = ""; brk = ""
+            }
+        }, Modifier.testTag("turno-tipo-guardar"))
     }
 }
