@@ -46,6 +46,8 @@ object CleanThis {
         val lower = r.lowercase()
         val first = lower.substringBefore('/')
         val name = lower.substringAfterLast('/')
+        // El modelo de IA local se borra desde el Asistente (así se libera antes de la memoria).
+        if (area == DiskArea.CACHES && first == LocalAiModel.FOLDER) return "Modelo de IA: bórralo desde el Asistente"
         if (area != DiskArea.DOCS) return null
         return when {
             name == Store.FILE || name.startsWith(Store.FILE + ".") -> "Datos de AllThis"
@@ -77,7 +79,7 @@ object CleanThis {
      * Todos los archivos de AllThis (sin la papelera ni las descargas en curso). [inUse]: rutas relativas a Documentos que
      * usa alguna sección (notas de voz, escaneos, PDF…): se muestran pero se borran desde su sección.
      */
-    fun scan(inUse: Set<String> = emptySet(), skip: Set<String> = DownloadQueue.activePaths()): List<CleanItem> = DiskArea.entries.flatMap { area ->
+    fun scan(inUse: Set<String> = emptySet(), skip: Set<String> = DownloadQueue.activePaths() + LocalAiModel.activePaths()): List<CleanItem> = DiskArea.entries.flatMap { area ->
         val root = area.root().trimEnd('/')
         AppDisk.list(root).mapNotNull { e ->
             if (e.path in skip) return@mapNotNull null

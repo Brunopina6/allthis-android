@@ -15,7 +15,8 @@ concurrency:
 
 jobs:
   ipa:
-    runs-on: macos-15
+    # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +43,7 @@ jobs:
           cd iosApp
           xcodebuild -project AllThis.xcodeproj -scheme AllThis -configuration Release \
             -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
+            -skipMacroValidation -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       - name: Empaquetar el IPA
         run: |
@@ -60,7 +62,8 @@ jobs:
 
   # Prueba de uso en un iPhone simulado: notas, tareas, finanzas, tema, gesto de volver y datos tras reabrir.
   simulador:
-    runs-on: macos-15
+    # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
+    runs-on: macos-26
     timeout-minutes: 50
     steps:
       - uses: actions/checkout@v4
@@ -90,7 +93,8 @@ jobs:
         run: |
           cd iosApp
           if ! xcodebuild test -project AllThis.xcodeproj -scheme AllThis -destination "id=${{ steps.sim.outputs.udid }}" \
-               -derivedDataPath build -resultBundlePath Resultados.xcresult CODE_SIGNING_ALLOWED=NO > xcodebuild.log 2>&1; then
+               -derivedDataPath build -resultBundlePath Resultados.xcresult -skipMacroValidation -skipPackagePluginValidation \
+               CODE_SIGNING_ALLOWED=NO >xcodebuild.log 2>&1; then
             grep -E "error|failed|No aparece|XCTAssert" xcodebuild.log | tail -40
             tail -60 xcodebuild.log
             exit 1

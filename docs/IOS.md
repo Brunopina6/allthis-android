@@ -53,7 +53,7 @@ Versión de prueba 0.6, en la rama `ios`. La app de Android no cambia: no depend
 | IPTV Analyzer: importar M3U (archivo o pegado), vista previa, credenciales ocultas, grupos, buscador y favoritos; comprobar hasta 30 canales y exportar sin credenciales | Hecho, sin leer listas desde una foto |
 | Bloqueo con Face ID o el código, al abrir y al volver a la app | Hecho |
 | Traductor con la traducción de Apple (iOS 18 o posterior), en el propio iPhone | Hecho (0.6). Los idiomas se descargan la primera vez que iOS lo pide |
-| Asistente: organizar un texto en tareas, notas y enlaces, y buscar en tus datos | Hecho (0.6), sin modelo de IA: el iPhone 13 no tiene Apple Intelligence y la pantalla lo dice |
+| Asistente: organizar un texto en tareas, notas y enlaces, buscar en tus datos y resumir el día | Hecho (0.6) con reglas. Con «IA en el iPhone» (modelo local Qwen3 0,6B con MLX, descarga verificada) también con IA, sin enviar nada a la nube; ver «IA en el iPhone» más abajo |
 | CyberLab: contraseñas y frases, inspector de URL y QR, huella SHA-256 y tipo real de archivos | Hecho (0.6). iOS no deja escanear la red ni los puertos ni inspeccionar apps |
 | **Traer los datos de Android** desde la copia cifrada `.allthis` | Hecho (0.6): Ajustes › Traer de Android, o restaurando una copia de Android desde Google Drive |
 | CleanDroid, avisos del banco y Device Tools | «No disponible en iPhone», con el motivo |
@@ -126,5 +126,19 @@ También funciona con Sideloadly. No se debe usar el mismo Apple ID con Sideload
 - Cámara, micrófono, escáner, Face ID y avisos por lugar **no se pueden probar en Windows ni en el simulador**. Hay que probarlos en el iPhone real.
 - La copia en Google Drive necesita un ID de cliente OAuth de tipo iOS del proyecto de Google Cloud de AllThis (mismo proyecto que Android, para ver sus copias). Mientras no esté, la tarjeta lo dice y se puede usar «Exportar copia».
 - El traductor necesita iOS 18 o posterior; la primera vez iOS pide descargar los idiomas.
+- La IA local (MLX) no se ha probado aún en el iPhone real: falta ver que MLX carga dentro de LiveContainer, la velocidad y la memoria. Desde esta versión la app pide iOS 17 o posterior.
 - Al firmar un PDF, la página firmada pierde enlaces y anotaciones propias (el texto se conserva); las demás páginas no cambian.
 - Los datos no se sincronizan con Android.
+
+## IA en el iPhone (Asistente)
+
+Equivale al motor de IA de Android, con MLX Swift en lugar de LiteRT-LM (detalle en `IOS_TECH_DECISIONS.md`).
+
+1. Abre **Asistente**. La tarjeta «IA en el iPhone» dice el modelo (Qwen3 0,6B en 4 bits), su tamaño (346,9 MB) y su licencia (Apache 2.0).
+2. Pulsa **Descargar el modelo** y confirma. Mejor con Wi-Fi. Se ve el progreso en MB, el porcentaje, la velocidad y lo que queda; «Cancelar» lo para.
+3. Cada archivo se comprueba con SHA-256 antes de guardarlo. Si algo falla, vuelve a pulsar «Descargar»: lo ya comprobado no se vuelve a bajar.
+4. Con el modelo descargado aparecen «Organizar con la IA del iPhone», «Responder con la IA del iPhone» (en Preguntar) y «Resumir con la IA del iPhone» (en Mi día). La primera vez tarda un poco más porque carga el modelo en memoria; «Detener» corta la respuesta.
+5. Lo que propone la IA solo se muestra: en Organizar se revisa y se guarda con «Guardar lo marcado»; las fechas las calcula la app. Sigue estando «Organizar solo con reglas».
+6. Al salir del Asistente se libera la memoria. «Borrar modelo» quita los 346,9 MB.
+
+El texto se procesa en el iPhone y no se envía a la nube; solo se descarga el modelo desde Hugging Face cuando tú lo pides. En el iPhone simulado y en el ordenador no hay motor: la tarjeta lo dice y el Asistente funciona con reglas, como antes.

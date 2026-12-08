@@ -7,12 +7,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -33,19 +37,31 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.Capture
 import com.allthis.ios.data.CaptureType
-import com.allthis.ios.data.Daily
+import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.DataSearch
+import com.allthis.ios.data.DaySummary
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.LlmPhase
+import com.allthis.ios.data.LlmPrompts
+import com.allthis.ios.data.LlmStatus
+import com.allthis.ios.data.LocalAiModel
 import com.allthis.ios.data.Organized
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Time
 import com.allthis.feature.dashboard.nodeStyle
-import kotlinx.datetime.DateTimeUnit
-import kotlinx.datetime.plus
+
+/** Lo que devolvió la IA local en una acción («Preguntar» o «Mi día»): solo se muestra. */
+private class AiAnswer(val action: String) {
+    var text by mutableStateOf("")
+    var error by mutableStateOf<String?>(null)
+    var done by mutableStateOf(false)
+}
 
 /**
- * Asistente del iPhone, sin modelo de IA (el iPhone 13 no tiene Apple Intelligence): organiza un texto en tareas, notas y enlaces
- * con reglas, busca en tus datos y resume el día. Nada sale del teléfono y siempre se confirma antes de guardar.
+ * Asistente del iPhone. Sin modelo (o sin motor) organiza un texto en tareas, notas y enlaces con reglas, busca en tus datos
+ * y resume el día. Con el modelo de «IA en el iPhone» descargado, Organizar, Preguntar y Mi día pueden usarlo; todo se
+ * procesa en el teléfono y lo que propone solo se guarda tras revisarlo y confirmarlo (el Asistente nunca actúa solo).
+ * Al salir de la pantalla se libera el modelo de la memoria.
  */
 @Composable
 fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
@@ -55,11 +71,62 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
     val keep = remember { mutableStateListOf<Boolean>() }
     var question by remember { mutableStateOf("") }
     var msg by remember { mutableStateOf<String?>(null) }
+    var partial by remember { mutableStateOf("") }
+    var answer by remember { mutableStateOf<AiAnswer?>(null) }
+    val st by LocalAiModel.status.collectAsState()
+
+    DisposableEffect(Unit) {
+        LocalAiModel.refresh()
+        onDispose { LocalAiModel.release() }
+    }
+
+    fun stopAi() { LocalAiModel.cancel(); partial = ""; answer?.let { if (!it.done) { it.done = true; it.error = "Detenido." } } }
+
+    fun organizeWithAi() {
+        items.clear(); keep.clear(); msg = null; partial = ""
+        val original = text
+        if (original.isBlank()) { msg = "Escribe algo primero."; return }
+        LocalAiModel.run(LlmPrompts.organizeSystem, LlmPrompts.organizePrompt(original), LlmPrompts.ORGANIZE_TOKENS, { partial = it }) { out, err ->
+            partial = ""
+            val now = Time.local(Store.now())
+            val result = if (out != null) LlmPrompts.parseOrganize(out, original, now) else Capture.organize(original, now)
+            result.forEach { items += it; keep += true }
+            msg = when {
+                err != null -> "La IA no pudo responder ($err). Lo he organizado con las reglas de siempre."
+                result.none { it.fromAi } -> "La respuesta de la IA no servía: lo he organizado con las reglas de siempre."
+                else -> "Propuesta de la IA del iPhone: revisa antes de guardar (las fechas las calcula la app)."
+            }
+        }
+    }
+
+    fun askAi(hits: List<DataSearch.Hit>) {
+        msg = null
+        val a = AiAnswer("preguntar")
+        answer = a
+        if (hits.isEmpty()) { a.text = LlmPrompts.NOTHING; a.done = true; return }
+        LocalAiModel.run(LlmPrompts.askSystem, LlmPrompts.askPrompt(question, LlmPrompts.facts(hits)), LlmPrompts.ASK_TOKENS, { a.text = it }) { out, err ->
+            a.done = true
+            if (out != null) a.text = out.ifBlank { LlmPrompts.NOT_FOUND } else a.error = err
+        }
+    }
+
+    fun summarizeDay(s: DaySummary) {
+        msg = null
+        val a = AiAnswer("dia")
+        answer = a
+        LocalAiModel.run(LlmPrompts.daySystem, LlmPrompts.dayPrompt(LlmPrompts.dayLines(s)), LlmPrompts.DAY_TOKENS, { a.text = it }) { out, err ->
+            a.done = true
+            if (out != null) a.text = out else a.error = err
+        }
+    }
+
+    val running = st.phase == LlmPhase.GENERATING || st.phase == LlmPhase.LOADING
 
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Asistente", onBack, icon = nodeStyle("ai.assistant").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { ChoiceChips(listOf("Organizar", "Preguntar", "Mi día", "Mi servidor"), tab, { it }, { tab = it; msg = null }) }
+            item { ChoiceChips(listOf("Organizar", "Preguntar", "Mi día", "Mi servidor"), tab, { it }, { tab = it; msg = null; answer = null; partial = "" }) }
+            if (tab != "Mi servidor") item { LocalAiCard(st) }
             when (tab) {
                 "Organizar" -> {
                     item {
@@ -67,21 +134,28 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             Modifier.fillMaxWidth().testTag("texto-organizar"), singleLine = false, minLines = 4,
                             supporting = "Una cosa por línea. Entiende «mañana», «el lunes», «12/05», «a las 18»…")
                     }
+                    if (st.ready) item {
+                        PrimaryButton(if (running) "La IA está trabajando…" else "Organizar con la IA del iPhone", { organizeWithAi() },
+                            Modifier.fillMaxWidth().testTag("organizar-ia"), enabled = !st.busy, icon = AllThisIcons.AI)
+                    }
                     item {
-                        PrimaryButton("Organizar", {
+                        val rules = {
                             items.clear(); keep.clear()
                             val now = Time.local(Store.now())
                             Capture.organize(text, now).forEach { items += it; keep += true }
-                            if (items.isEmpty()) msg = "Escribe algo primero."
-                        }, Modifier.fillMaxWidth().testTag("organizar"))
+                            msg = if (items.isEmpty()) "Escribe algo primero." else null
+                        }
+                        if (st.ready) SubtleButton("Organizar solo con reglas", rules, Modifier.testTag("organizar"))
+                        else PrimaryButton("Organizar", rules, Modifier.fillMaxWidth().testTag("organizar"))
                     }
+                    if (running) item { AiLiveCard(partial) { stopAi() } }
                     itemsIndexed(items) { i, it ->
                         AllThisCard(Modifier.fillMaxWidth().testTag("organizado-$i")) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Checkbox(keep.getOrElse(i) { true }, { v -> if (i < keep.size) keep[i] = v })
                                 Column(Modifier.weight(1f)) {
                                     Text(it.title, color = AllThisColors.Ink)
-                                    Text(listOfNotNull(it.type.label, it.due?.let { d -> Format.date(d.toString()) }, it.time?.let { t -> "${t.hour}:${t.minute.toString().padStart(2, '0')}" }, it.url).joinToString(" · "),
+                                    Text(listOfNotNull(it.type.label, it.due?.let { d -> Format.date(d.toString()) }, it.time?.let { t -> "${t.hour}:${t.minute.toString().padStart(2, '0')}" }, it.url, if (it.fromAi) "IA" else null).joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                                 }
                             }
@@ -106,9 +180,14 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 }
                 "Preguntar" -> {
                     item {
-                        AllThisTextField(question, { question = it }, "¿Qué buscas? (p. ej. «seguro del coche», «Ana»)", Modifier.fillMaxWidth().testTag("pregunta"), leading = AllThisIcons.Search)
+                        AllThisTextField(question, { question = it; answer = null }, "¿Qué buscas? (p. ej. «seguro del coche», «Ana»)", Modifier.fillMaxWidth().testTag("pregunta"), leading = AllThisIcons.Search)
                     }
                     val hits = DataSearch.search(data, question)
+                    if (st.ready && question.isNotBlank()) item {
+                        PrimaryButton(if (running) "La IA está trabajando…" else "Responder con la IA del iPhone", { askAi(hits) },
+                            Modifier.fillMaxWidth().testTag("preguntar-ia"), enabled = !st.busy, icon = AllThisIcons.AI)
+                    }
+                    answer?.takeIf { it.action == "preguntar" }?.let { a -> item { AiAnswerCard(a, running, "Con ${minOf(hits.size, LlmPrompts.MAX_FACTS)} resultados de tus datos (abajo).") { stopAi() } } }
                     if (question.isNotBlank() && hits.isEmpty()) item { Text("No he encontrado nada relacionado en tus datos.", color = AllThisColors.InkSoft) }
                     items(hits) { h ->
                         AllThisCard(Modifier.fillMaxWidth()) {
@@ -118,33 +197,71 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
                 "Mi día" -> {
-                    val s = com.allthis.ios.data.DaySummary.of(data)
-                    listOf(Triple("Hoy", s.today, s.todayLines), Triple("Mañana", s.tomorrow, s.tomorrowLines)).forEach { (name, day, lines) ->
-                        item {
-                            AllThisCard(Modifier.fillMaxWidth().testTag("dia-$name")) {
-                                Text("$name · ${Format.longDate(day)}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                                if (lines.isEmpty()) Text("Nada pendiente.", color = AllThisColors.InkSoft) else lines.forEach { Text("• $it", color = AllThisColors.Ink) }
-                            }
-                        }
+                    val s = DaySummary.of(data)
+                    if (st.ready) item {
+                        PrimaryButton(if (running) "La IA está trabajando…" else "Resumir con la IA del iPhone", { summarizeDay(s) },
+                            Modifier.fillMaxWidth().testTag("resumir-ia"), enabled = !st.busy, icon = AllThisIcons.AI)
                     }
-                    item {
-                        AllThisCard(Modifier.fillMaxWidth().testTag("gastos-mes")) {
-                            Text("Este mes", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                            Text("Gastos: ${Format.money(s.monthSpent)} (${s.monthCount} movimientos)", color = AllThisColors.Ink, modifier = Modifier.testTag("gastos-total"))
-                            Text("Ingresos: ${Format.money(s.monthIncome)}", color = AllThisColors.InkSoft)
-                        }
-                    }
-                    item { SubtleButton("Compartir resumen", { com.allthis.ios.data.BackupFiles.shareText(s.text()) }, Modifier.testTag("compartir-resumen"), icon = AllThisIcons.Share) }
+                    answer?.takeIf { it.action == "dia" }?.let { a -> item { AiAnswerCard(a, running, "Resumen de la lista de abajo, hecha por la app.") { stopAi() } } }
+                    dayCards(s)
                 }
                 else -> item { AiServerPanel(data, store) }
             }
             msg?.let { m -> item { Text(m, color = AllThisColors.Ink, modifier = Modifier.testTag("mensaje-asistente")) } }
             item {
                 Text(
-                    "Sin modelo de IA: el iPhone 13 no tiene Apple Intelligence y AllThis no envía tus datos fuera (salvo a tu propio servidor, si lo configuras en «Mi servidor» y lo envías tú). Organiza con reglas, busca en lo que tienes guardado y siempre te deja revisar antes de guardar.",
+                    if (st.ready) "IA local: el modelo trabaja en el iPhone y no envía tus datos a ningún sitio. Solo propone: nada se guarda sin que lo revises y lo confirmes. Puede equivocarse; las fechas las calcula la app."
+                    else "Sin modelo de IA descargado: el Asistente organiza con reglas, busca en lo que tienes guardado y siempre te deja revisar antes de guardar. AllThis no envía tus datos fuera (salvo a tu propio servidor, si lo configuras en «Mi servidor» y lo envías tú).",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
                 )
             }
         }
+    }
+}
+
+private fun LazyListScope.dayCards(s: DaySummary) {
+    listOf(Triple("Hoy", s.today, s.todayLines), Triple("Mañana", s.tomorrow, s.tomorrowLines)).forEach { (name, day, lines) ->
+        item {
+            AllThisCard(Modifier.fillMaxWidth().testTag("dia-$name")) {
+                Text("$name · ${Format.longDate(day)}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                if (lines.isEmpty()) Text("Nada pendiente.", color = AllThisColors.InkSoft) else lines.forEach { Text("• $it", color = AllThisColors.Ink) }
+            }
+        }
+    }
+    item {
+        AllThisCard(Modifier.fillMaxWidth().testTag("gastos-mes")) {
+            Text("Este mes", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+            Text("Gastos: ${Format.money(s.monthSpent)} (${s.monthCount} movimientos)", color = AllThisColors.Ink, modifier = Modifier.testTag("gastos-total"))
+            Text("Ingresos: ${Format.money(s.monthIncome)}", color = AllThisColors.InkSoft)
+        }
+    }
+    item { SubtleButton("Compartir resumen", { com.allthis.ios.data.BackupFiles.shareText(s.text()) }, Modifier.testTag("compartir-resumen"), icon = AllThisIcons.Share) }
+}
+
+/** Texto que va escribiendo la IA mientras organiza, con «Detener». */
+@Composable
+private fun AiLiveCard(partial: String, onStop: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("ia-escribiendo")) {
+        Text(if (partial.isEmpty()) "Preparando la IA del iPhone…" else "La IA del iPhone está escribiendo…", style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft)
+        if (partial.isNotEmpty()) Text(partial, color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall)
+        SubtleButton("Detener", onStop, Modifier.testTag("detener-ia"), icon = AllThisIcons.Close)
+    }
+}
+
+@Composable
+private fun AiAnswerCard(a: AiAnswer, running: Boolean, source: String, onStop: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("respuesta-ia")) {
+        Text("IA del iPhone (solo se muestra; no hace nada por su cuenta)", style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft)
+        when {
+            a.error != null -> Text(a.error!!, color = AllThisColors.Danger, modifier = Modifier.testTag("error-ia"))
+            !a.done && !running -> Text(a.text.ifEmpty { "Se interrumpió antes de terminar." }, color = AllThisColors.InkSoft, modifier = Modifier.testTag("texto-ia"))
+            a.text.isEmpty() && !a.done -> Text("Pensando…", color = AllThisColors.InkSoft)
+            else -> SelectionContainer { Text(a.text, color = AllThisColors.Ink, modifier = Modifier.testTag("texto-ia")) }
+        }
+        if (a.done && a.error == null) {
+            Text(source, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            SubtleButton("Copiar", { Clipboard.copy(a.text) }, icon = AllThisIcons.Copy)
+        }
+        if (!a.done && running) SubtleButton("Detener", onStop, Modifier.testTag("detener-ia"), icon = AllThisIcons.Close)
     }
 }

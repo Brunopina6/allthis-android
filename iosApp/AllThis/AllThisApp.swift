@@ -7,6 +7,11 @@ struct AllThisApp: App {
     init() {
         // La traducción de Apple solo existe en Swift: se le pasa a la parte Kotlin al arrancar.
         TranslatorBridge.shared.impl = AppleTranslator()
+        // IA local (MLX). En el iPhone simulado no hay GPU Metal compatible: sin motor, el Asistente usa reglas y lo dice.
+        // Solo se registra: el modelo no se carga hasta que la persona lo usa en el Asistente.
+        #if !targetEnvironment(simulator)
+        LocalLlmBridge.shared.engine = MlxLocalLlm()
+        #endif
         // Delegado y botones de los avisos («Posponer 10 min», «Posponer 1 h», «Hecho»): iOS lo pide antes de terminar
         // de abrir la app para entregar el botón pulsado aunque la app estuviera cerrada.
         NotifierIosKt.installNotificationActions()

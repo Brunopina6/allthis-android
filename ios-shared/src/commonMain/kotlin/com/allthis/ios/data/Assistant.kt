@@ -25,7 +25,8 @@ object TextNorm {
 
 enum class CaptureType(val label: String) { TASK("Tarea"), NOTE("Nota"), LINK("Enlace") }
 
-data class Organized(val type: CaptureType, val title: String, val due: LocalDate?, val time: LocalTime?, val url: String?, val source: String)
+/** Un asunto propuesto. [fromAi]: lo separó y tituló el modelo local (las fechas siempre las calculan las reglas). */
+data class Organized(val type: CaptureType, val title: String, val due: LocalDate?, val time: LocalTime?, val url: String?, val source: String, val fromAi: Boolean = false)
 
 object Capture {
     private val bullet = Regex("^\\s*(?:[-*•·–]|\\d+[.)]|\\[ ?\\])\\s*")

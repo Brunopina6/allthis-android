@@ -1,5 +1,24 @@
 # Changelog
 
+## Sin publicar (rama ios) – IA local en el iPhone (Asistente)
+- **«IA en el iPhone»** en el Asistente, como el motor de IA de Android (allí LiteRT-LM; aquí MLX Swift):
+  - Modelo **Qwen3 0,6B en 4 bits** de `mlx-community` (revisión fija, **346,9 MB**, licencia Apache 2.0).
+  - Se descarga solo cuando lo pides: el tamaño se ve antes, hay que confirmarlo y se recomienda Wi-Fi. Progreso en MB, %, velocidad y tiempo restante; «Cancelar».
+  - Cada archivo se comprueba con un **SHA-256 fijado en el código** antes de guardarlo. Si uno falla, no se guarda; al reintentar solo se baja lo que falta. Se comprueba antes que hay espacio.
+  - «Borrar modelo» (con confirmación) y «Liberar memoria». El modelo se libera al salir del Asistente y cuando iOS avisa de falta de memoria.
+- **Organizar, Preguntar y Mi día con la IA** cuando el modelo está descargado:
+  - Organizar: la IA separa y titula; las fechas y horas las calcula la app; se descarta lo que no está en tu texto. Se revisa y se guarda con «Guardar lo marcado». Sigue «Organizar solo con reglas».
+  - Preguntar: la IA redacta la respuesta solo con los resultados de la búsqueda en tus datos (sin la bóveda ni lo bloqueado).
+  - Mi día: la IA resume la lista de hoy y mañana que hace la app.
+  - La respuesta va apareciendo mientras se escribe y se puede detener. Solo se muestra: la IA no hace nada por su cuenta.
+- El texto se procesa en el iPhone; no se envía nada a la nube. Sin motor (ordenador o iPhone simulado) la tarjeta lo dice y todo funciona con reglas, como antes.
+- Código: `data/LocalLlm.kt` (puente `LocalLlmEngine`/`LocalLlmBridge`, catálogo, descarga y estado), `data/LlmPrompts.kt` (prompts, recorte y lectura de la respuesta), `ui/LocalAiCard.kt`, `ui/Assistant.kt` y `iosApp/AllThis/LocalLlmMlx.swift` (MLX).
+- **Paquetes Swift** (en `iosApp/project.yml`): `mlx-swift-lm` 3.33.0, `mlx-swift` 0.33.x y `swift-transformers` 1.4.0. Por eso la app pide ahora **iOS 17 o posterior** y la CI usa `macos-26` (Xcode 26).
+- CleanThis no deja seleccionar el modelo (se borra desde el Asistente).
+- Sin campos nuevos en `AppData`. `Organized` tiene el campo `fromAi` (con valor por defecto).
+- 369 pruebas en Windows pasan (13 nuevas en `LocalAiTest`, con un motor falso) y compila para iPhone. `DeviceToolsTest.flujoDePantalla` falló una vez por tiempo y pasó al repetir.
+- **Sin compilar el Swift ni probar en el iPhone real.** El Swift (MLX) solo se compila en la CI de macOS. Falta comprobar en el 13 Pro Max (LiveContainer) que MLX carga el modelo, la velocidad y la memoria.
+
 ## Sin publicar (rama ios) – Filtros y favoritos en la recarga eléctrica (iPhone)
 - **Filtros de la recarga como en Android** (botón «Filtros»):
   - Conector: los que hay en los datos (Tipo 2, CCS, CHAdeMO, Schuko…). «Tipo 2» incluye «Tipo 2 (cable)».
