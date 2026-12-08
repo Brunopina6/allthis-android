@@ -47,6 +47,9 @@ import platform.Foundation.NSData
 import platform.Network.NW_CONNECTION_DEFAULT_MESSAGE_CONTEXT
 import platform.Network.NW_PARAMETERS_DEFAULT_CONFIGURATION
 import platform.Network.nw_connection_cancel
+import platform.Network.nw_connection_copy_current_path
+import platform.Network.nw_endpoint_get_port
+import platform.Network.nw_path_copy_effective_local_endpoint
 import platform.Network.nw_connection_copy_protocol_metadata
 import platform.Network.nw_connection_create
 import platform.Network.nw_connection_receive
@@ -138,7 +141,9 @@ import kotlin.coroutines.resumeWithException
  * - Material de claves (RFC 8446 §7.5) con `sec_protocol_metadata_create_secret` sobre los metadatos TLS.
  * - Network.framework no sabe pasar a TLS una conexión TCP ya abierta (STARTTLS); tras el STLS de ADB se usa un
  *   relevo local: un socket de escucha en 127.0.0.1 al que se conecta un NWConnection con TLS, y un bucle que pasa los
- *   bytes cifrados entre ese socket y el del TV. El texto en claro solo existe dentro de la app.
+ *   bytes cifrados entre ese socket y el del TV. El texto en claro solo existe dentro de la app. El relevo acepta una
+ *   sola conexión y solo de 127.0.0.1, cierra la escucha al aceptarla y, con el NWConnection listo, comprueba que el
+ *   puerto de origen aceptado es el puerto local de ese NWConnection ([LoopbackRelayPolicy]).
  */
 @OptIn(ExperimentalForeignApi::class)
 internal actual object AdbTls {
@@ -159,6 +164,10 @@ internal actual object AdbTls {
         try {
             relay.start(tv.fd, timeoutMs)
             s.start(timeoutMs)
+            // La conexión que aceptó el relevo tiene que ser la nuestra (LoopbackRelayPolicy).
+            if (!LoopbackRelayPolicy.sameConnection(relay.acceptedPort, s.localPort())) {
+                throw AdbUnavailableException("La conexión cifrada local no es la esperada. Vuelve a conectar.")
+            }
         } catch (e: Throwable) {
             s.close(); throw e
         }
@@ -275,6 +284,13 @@ private class NwTlsSocket(private val conn: nw_connection_t, private val onClose
         if (ok == null) throw AdbTimeoutException("Sin respuesta")
     }
 
+    /** Puerto local del NWConnection (camino actual), o null si iOS no lo da. */
+    fun localPort(): Int? {
+        val path = nw_connection_copy_current_path(conn) ?: return null
+        val local = nw_path_copy_effective_local_endpoint(path) ?: return null
+        return nw_endpoint_get_port(local).toInt().takeIf { it > 0 }
+    }
+
     override fun exportKeyingMaterial(label: ByteArray, length: Int): ByteArray? {
         val meta = nw_connection_copy_protocol_metadata(conn, nw_protocol_copy_tls_definition()) ?: return null
         val sec = nw_tls_copy_sec_protocol_metadata(meta) ?: return null
@@ -333,12 +349,31 @@ private class LoopbackRelay private constructor(private val listenFd: Int, val p
         }
     }
 
+    /** Puerto de origen de la conexión aceptada (para compararlo con el del NWConnection). */
+    @Volatile var acceptedPort: Int? = null; private set
+    @Volatile private var listenClosed = false
+
+    private fun closeListen() { if (!listenClosed) { listenClosed = true; close(listenFd) } }
+
+    /** Acepta UNA conexión de 127.0.0.1 (las de otro origen se cierran sin leer) y cierra la escucha. */
     private fun acceptOne(timeoutMs: Int): Int? {
         var waited = 0
         while (!closed && waited < timeoutMs) {
             if (pollIn(listenFd, 250) > 0) {
-                val fd = accept(listenFd, null, null)
+                val (fd, ip, port) = memScoped {
+                    val peer = alloc<sockaddr_in>()
+                    val len = alloc<socklen_tVar>()
+                    len.value = sizeOf<sockaddr_in>().convert()
+                    val fd = accept(listenFd, peer.ptr.reinterpret(), len.ptr)
+                    val a = peer.sin_addr.s_addr.toLong()
+                    val ip = "${a and 0xFF}.${(a shr 8) and 0xFF}.${(a shr 16) and 0xFF}.${(a shr 24) and 0xFF}"
+                    val p = peer.sin_port.toInt()
+                    Triple(fd, ip, ((p and 0xFF) shl 8) or ((p shr 8) and 0xFF))
+                }
                 if (fd >= 0) {
+                    if (!LoopbackRelayPolicy.acceptPeer(ip, acceptedPort != null)) { close(fd); continue }
+                    acceptedPort = port
+                    closeListen() // un solo uso: nadie más puede conectarse
                     fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) or O_NONBLOCK)
                     memScoped {
                         val one = alloc<IntVar>(); one.value = 1
@@ -401,7 +436,7 @@ private class LoopbackRelay private constructor(private val listenFd: Int, val p
         closed = true
         scope.cancel()
         localFd.takeIf { it >= 0 }?.let { shutdown(it, SHUT_RDWR); close(it) }
-        close(listenFd)
+        closeListen()
     }
 }
 

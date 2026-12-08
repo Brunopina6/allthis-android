@@ -23,6 +23,7 @@ import com.allthis.ios.adb.AdbUnavailableException
 import com.allthis.ios.adb.Ed25519
 import com.allthis.ios.adb.Hkdf
 import com.allthis.ios.adb.KeychainSigner
+import com.allthis.ios.adb.LoopbackRelayPolicy
 import com.allthis.ios.adb.PairingAuth
 import com.allthis.ios.adb.PairingPacket
 import com.allthis.ios.adb.PeerInfo
@@ -360,6 +361,22 @@ class AdbPairingTest {
         // Sin capacidad TLS (cliente clásico): se explica qué hacer.
         val e2 = assertFailsWith<AdbUnavailableException> { AdbClient.connect("192.168.1.50", 41234, KeychainSigner("tv9")) }
         assertEquals(AdbClient.noTls, e2.message)
+    }
+
+    @Test fun relevoLocalSoloAceptaLaConexionPropia() {
+        // Solo 127.0.0.1 y solo la primera.
+        assertTrue(LoopbackRelayPolicy.acceptPeer("127.0.0.1", alreadyAccepted = false))
+        assertFalse(LoopbackRelayPolicy.acceptPeer("127.0.0.1", alreadyAccepted = true))
+        assertFalse(LoopbackRelayPolicy.acceptPeer("192.168.1.20", alreadyAccepted = false))
+        assertFalse(LoopbackRelayPolicy.acceptPeer("127.0.0.2", alreadyAccepted = false))
+        assertFalse(LoopbackRelayPolicy.acceptPeer(null, alreadyAccepted = false))
+        // El puerto de origen aceptado tiene que ser el local del NWConnection propio.
+        assertTrue(LoopbackRelayPolicy.sameConnection(52311, 52311))
+        assertFalse(LoopbackRelayPolicy.sameConnection(52311, 52312))
+        assertFalse(LoopbackRelayPolicy.sameConnection(null, 52311))
+        assertFalse(LoopbackRelayPolicy.sameConnection(0, null))
+        // Si iOS no da el puerto local, vale solo porque el saludo TLS ya se completó por esa conexión.
+        assertTrue(LoopbackRelayPolicy.sameConnection(52311, null))
     }
 
     // ---------- Pantalla ----------

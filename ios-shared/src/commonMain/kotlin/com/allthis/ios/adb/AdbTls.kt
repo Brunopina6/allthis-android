@@ -38,6 +38,31 @@ internal expect object AdbTls {
     suspend fun upgrade(plain: AdbSocket, identity: AdbTlsIdentity, timeoutMs: Int): AdbSocket
 }
 
+/**
+ * Reglas del relevo local del iPhone (Network.framework no hace STARTTLS; ver AdbTlsIos.kt), aparte para probarlas:
+ * - Solo se acepta una conexión, y solo desde 127.0.0.1; las demás se cierran sin leer nada. Tras aceptar, el
+ *   socket de escucha se cierra (un solo uso).
+ * - Cuando el NWConnection propio está listo, el puerto de origen aceptado tiene que ser el puerto local de ese
+ *   NWConnection. Si iOS no da ese puerto, solo vale porque el saludo TLS con nuestro certificado se completó por esa
+ *   conexión (otra conexión no lo habría completado: el NWConnection seguiría esperando y caducaría).
+ */
+internal object LoopbackRelayPolicy {
+    const val loopback = "127.0.0.1"
+
+    /** ¿Se acepta una conexión entrante de [peerIp]? (el relevo además solo acepta una). */
+    fun acceptPeer(peerIp: String?, alreadyAccepted: Boolean): Boolean = !alreadyAccepted && peerIp == loopback
+
+    /**
+     * ¿La conexión aceptada (puerto de origen [acceptedPort]) es la de nuestro NWConnection (puerto local
+     * [connectionLocalPort], null si iOS no lo da)? Solo se pregunta cuando el saludo TLS ya terminó bien.
+     */
+    fun sameConnection(acceptedPort: Int?, connectionLocalPort: Int?): Boolean = when {
+        acceptedPort == null || acceptedPort !in 1..65535 -> false
+        connectionLocalPort == null || connectionLocalPort == 0 -> true
+        else -> acceptedPort == connectionLocalPort
+    }
+}
+
 /** Paso a TLS que usa [AdbClient] cuando el equipo responde STLS. */
 internal fun interface AdbTlsUpgrade {
     suspend fun upgrade(plain: AdbSocket): AdbSocket
