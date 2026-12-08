@@ -39,6 +39,7 @@ import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Badge
 import com.allthis.ios.data.Channel
+import com.allthis.ios.data.IptvHistory
 import com.allthis.ios.data.IptvNorm
 import com.allthis.ios.data.IptvQuery
 import com.allthis.ios.data.IptvState
@@ -82,6 +83,7 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
     var checking by remember { mutableStateOf<Job?>(null) }
     var askCreds by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
+    var openChannel by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val groups = IptvQuery.groups(p.channels)
     val statusFilters = linkedMapOf("Cualquier estado" to null, "Responden" to IptvState.OK, "Sin permiso" to IptvState.AUTH, "No existen" to IptvState.MISSING,
@@ -141,7 +143,8 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
                 }
             }
             items(shown.take(500), key = { it.url + it.name }) { c ->
-                AllThisCard(Modifier.fillMaxWidth().testTag("canal")) {
+                val key = c.url + c.name
+                AllThisCard(Modifier.fillMaxWidth().testTag("canal"), onClick = { openChannel = if (openChannel == key) null else key }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(c.name, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -151,6 +154,12 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
                         }
                         if (c.lastState.isNotBlank()) BadgePill(Badge(IptvState.label(c.lastState), if (c.lastState == IptvState.OK) Tone.GOOD else Tone.BAD))
                         IconButton({ store.toggleChannelFav(p.id, c.url) }) { Icon(if (c.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (c.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = if (c.favorite) AllThisColors.Yellow else AllThisColors.InkMuted) }
+                    }
+                    if (openChannel == key) Column(Modifier.testTag("historial-canal")) {
+                        Text("HISTORIAL (últimas ${IptvHistory.max})", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
+                        val lines = IptvHistory.lines(c)
+                        if (lines.isEmpty()) Text(if (c.lastState.isNotBlank()) "Última: " + IptvState.label(c.lastState) else "Aún no se ha comprobado.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("historial-linea")) }
                     }
                 }
             }

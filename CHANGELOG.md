@@ -4,6 +4,17 @@
 
 Reúne los bloques de debajo hasta «App de iPhone 0.8»: emparejamiento de la «Depuración inalámbrica», revisión de registros, trayectos con Movimiento, accesos rápidos, ajustes de Android y garaje. 513 pruebas en Windows pasan (con la revisión de Agenda, Finanzas y Trabajo). **Nada probado aún en el iPhone real.**
 
+## Sin publicar (rama ios) – Herramientas: pendientes de la revisión frente a Android
+
+Lo que quedaba en amarillo en docs/IOS_TOOLS_REVIEW.md. 572 pruebas en Windows (`:ios-shared:desktopTest`): pasan; compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Device Tools · Monitor**: pestaña nueva con CPU (dos lecturas de `/proc/stat`), RAM, espacio de `/data`, temperatura (servicio térmico o `thermal_zone0`), batería y tiempo encendido, con los mismos lectores que Android. Se actualiza a mano o cada 5 s, y solo mientras la pestaña está abierta y conectada; solo órdenes de lectura (`DeviceMonitorTest`).
+- **PDF**: la lista para unir se reordena (subir y bajar) y se quitan PDF antes de unir; comprimir con tres calidades (150, 100 y 72 ppp) y, como Android, si no pesa menos que el original no se guarda; quitar la ubicación de hasta 30 fotos a la vez.
+- **CyberLab**: diagnóstico de conexión por pasos (hay red → el DNS resuelve → HTTPS con un dominio conocido) con el tiempo de cada uno, solo con peticiones normales; SHA-1 y MD5 además de SHA-256 y SHA-512, con aviso de que son débiles; las huellas de un archivo se calculan a trozos de 1 MB con progreso y se pueden cancelar; hasta 200 informes (si está lleno no se borra ninguno solo), el de URL ya se guarda y se exportan en Markdown con el formato de Android.
+- **IPTV**: historial de las 10 últimas comprobaciones de cada canal (se ve al tocarlo); los enlaces mal leídos por el OCR («hxxp», «h**p», «http//», «h t t p s : / /», «[.]», partidos en dos líneas) se corrigen como en Android, y lo dudoso no se toca.
+- **Asistente**: pruebas propias de que sin datos no se llama al modelo y de que las secciones protegidas no le llegan. Corregido: «Mi día» llamaba al modelo aunque no hubiera nada que resumir.
+- Datos: solo campos nuevos con valor por defecto (`Channel.history`, `CyberSaved.markdown`); los datos antiguos se leen igual.
+
 ## Sin publicar (rama ios) – Documentos: revisión función a función frente a Android
 
 Documentos, bóveda, escáner, capturas, grabadora, buscador y bandeja «Vaciar mi mente» comparados con Android función a

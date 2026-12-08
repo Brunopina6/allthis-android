@@ -141,6 +141,19 @@ object LlmPrompts {
         return out.takeWhile { used += it.length + 3; used <= MAX_INPUT }
     }
 
+    /**
+     * Instrucción de «Preguntar» o null si la búsqueda en tus datos no encontró nada: entonces no se llama al modelo,
+     * como Android (`askWithoutMatchingDataDoesNotCallTheModel`). [hits] salen de los datos visibles: sin las secciones
+     * protegidas aún bloqueadas, ni salud, ciclo, emergencia, aparcamiento o trayectos.
+     */
+    fun askOrNull(question: String, hits: List<DataSearch.Hit>): String? =
+        if (question.isBlank() || hits.isEmpty()) null else askPrompt(question, facts(hits))
+
+    /** ¿Hay algo que resumir en «Mi día»? Si no (nada hoy ni mañana y ningún gasto este mes), no se llama al modelo. */
+    fun hasDayData(s: DaySummary): Boolean = s.todayLines.isNotEmpty() || s.tomorrowLines.isNotEmpty() || s.monthCount > 0
+
+    internal const val NOTHING_TODAY = "No tienes nada para hoy ni para mañana, ni gastos este mes: no hay nada que resumir."
+
     fun dayPrompt(lines: List<String>): String = buildString {
         appendLine("Elementos del día:")
         lines.forEach { appendLine("- $it") }

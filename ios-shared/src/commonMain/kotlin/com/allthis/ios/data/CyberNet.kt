@@ -457,17 +457,40 @@ object Bonjour {
 
 /** Informe guardado en el iPhone (solo en local). El texto no lleva IP completas ni datos personales innecesarios. */
 @Serializable
-data class CyberSaved(val id: String, val at: Long, val kind: String, val target: String, val severity: String, val text: String)
+data class CyberSaved(
+    val id: String, val at: Long, val kind: String, val target: String, val severity: String, val text: String,
+    /** Informe en Markdown (desde esta versión; los guardados antes lo tienen vacío y se convierte [text]). */
+    val markdown: String = "",
+) {
+    /** Markdown para exportar: el guardado o, en informes antiguos, el texto plano dentro de un bloque. */
+    fun exportMarkdown(): String = markdown.ifBlank {
+        "# CyberLab · $kind\n\n```\n" + text.replace("```", "'''") + "\n```\n"
+    }
+}
 
 object CyberHistory {
-    internal const val MAX = 50
+    /** Como Android (`CyberStore.MAX_REPORTS`): hasta 200 y nunca se borran solos los antiguos. */
+    internal const val MAX = 200
 
-    fun add(store: Store, kind: String, target: String, findings: List<Finding>, notes: List<String> = emptyList()) {
+    /** @return false si ya hay [MAX] informes: no se guarda y no se borra ninguno por su cuenta. */
+    fun add(store: Store, kind: String, target: String, findings: List<Finding>, notes: List<String> = emptyList()): Boolean {
+        if (store.data.value.cyberReports.size >= MAX) return false
+        val now = Store.now()
         val max = findings.maxByOrNull { it.severity.rank }?.severity ?: Severity.INFO
         val text = CyberReport.plain(kind, target, findings, notes)
-        val item = CyberSaved(Store.now().toString(36) + kotlin.random.Random.nextInt(0, 1 shl 20).toString(36), Store.now(), kind, target, max.label, text)
-        store.update { d -> d.copy(cyberReports = (listOf(item) + d.cyberReports).take(MAX)) }
+        val md = CyberReport.markdown(kind, target, findings, notes, now)
+        val item = CyberSaved(now.toString(36) + kotlin.random.Random.nextInt(0, 1 shl 20).toString(36), now, kind, target, max.label, text, md)
+        var saved = false
+        store.update { d -> if (d.cyberReports.size >= MAX) d else { saved = true; d.copy(cyberReports = listOf(item) + d.cyberReports) } }
+        return saved
     }
+
+    /** Mensaje para la pantalla tras intentar guardar. */
+    fun savedMessage(ok: Boolean): String =
+        if (ok) "Informe guardado en este iPhone." else "Ya hay $MAX informes guardados. Borra alguno en «Informes» para guardar más."
+
+    /** Comparte el informe como archivo .md. */
+    fun exportMarkdown(r: CyberSaved) = BackupFiles.share(CyberReport.fileName(r.kind, r.at), r.exportMarkdown())
 
     fun delete(store: Store, id: String) = store.update { d -> d.copy(cyberReports = d.cyberReports.filterNot { it.id == id }) }
 }

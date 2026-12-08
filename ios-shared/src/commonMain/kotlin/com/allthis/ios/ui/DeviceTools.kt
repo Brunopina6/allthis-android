@@ -113,6 +113,7 @@ internal fun DeviceToolsScreen(store: Store, onBack: () -> Unit) {
                         DevTab.Apps -> appsTab(vm, s)
                         DevTab.Capture -> item("captura") { CaptureTab(vm, s) }
                         DevTab.Optimize -> optimizeTab(vm, s, active)
+                        DevTab.Monitor -> item("monitor") { MonitorTab(vm, s) }
                         DevTab.Console -> item("consola") { ConsoleTab(vm, s) }
                         DevTab.Files -> item("archivos") { FilesTab(vm, s) }
                     }
@@ -392,6 +393,60 @@ private fun LazyListScope.optimizeTab(vm: DeviceToolsController, s: DevState, d:
                 }
             }
         }
+    }
+}
+
+// ---------- Monitor ----------
+
+/** «38,5 °C» (una cifra decimal, coma española). */
+private fun celsius(v: Float): String {
+    val t = kotlin.math.round(v * 10).toInt()
+    val sign = if (t < 0) "−" else ""
+    val a = kotlin.math.abs(t)
+    return "$sign${a / 10},${a % 10} °C"
+}
+
+@Composable
+private fun Metric(label: String, value: String, tag: String) {
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Body(label, Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink, modifier = Modifier.testTag(tag))
+    }
+}
+
+@Composable
+private fun MonitorTab(vm: DeviceToolsController, s: DevState) {
+    val m = s.monitor
+    val na = "No disponible"
+    AllThisCard(Modifier.fillMaxWidth().testTag("devtools-monitor")) {
+        Title("Estado del equipo")
+        Metric("CPU", m?.cpuPercent?.let { "$it %" } ?: na, "monitor-cpu")
+        Metric("RAM", m?.mem?.let { "${(it.usedFraction * 100).toInt()} % usada de ${com.allthis.ios.data.SizeFormat.bytes(it.totalKb * 1024)}" } ?: na, "monitor-ram")
+        Metric("Almacenamiento (/data)", m?.disk?.let { "${com.allthis.ios.data.SizeFormat.bytes(it.availableKb * 1024)} libres de ${com.allthis.ios.data.SizeFormat.bytes(it.totalKb * 1024)}" } ?: na, "monitor-disco")
+        Metric("Temperatura", m?.tempC?.let(::celsius) ?: na, "monitor-temperatura")
+        Metric("Batería", when {
+            m == null -> na
+            m.noBattery -> "Sin batería (equipo enchufado)"
+            m.battery == null -> na
+            else -> listOfNotNull(
+                m.battery.percent?.let { "$it %" },
+                m.battery.tempC?.let(::celsius),
+                when { m.battery.charging -> "cargando"; m.battery.plugged -> "enchufado"; else -> null },
+            ).joinToString(" · ").ifBlank { na }
+        }, "monitor-bateria")
+        m?.uptime?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 4.dp).testTag("monitor-encendido")) }
+        Text("«No disponible» = el fabricante no deja leerlo por ADB.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
+            SubtleButton("Actualizar", { vm.refreshMonitor() }, Modifier.testTag("monitor-actualizar"), icon = AllThisIcons.Refresh)
+            SubtleButton(
+                if (s.monitorAuto) "Parar el refresco" else "Cada ${DeviceToolsController.monitorEveryMs / 1000} s",
+                { vm.setMonitorAuto(!s.monitorAuto) }, Modifier.testTag("monitor-auto"),
+            )
+        }
+        Text(
+            if (s.monitorAuto) "Se actualiza solo mientras esta pestaña está abierta." else "Solo mide cuando lo pides o con el refresco automático, y nunca con la pantalla cerrada.",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 4.dp),
+        )
     }
 }
 

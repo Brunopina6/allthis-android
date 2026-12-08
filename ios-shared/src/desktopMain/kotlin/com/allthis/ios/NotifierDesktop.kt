@@ -88,9 +88,14 @@ actual object Device {
     actual fun scanDocument(path: String, onResult: (Int?, String?) -> Unit) { if (scanPages != null) created += path; onResult(scanPages, null) }
     actual fun pickPdfs(multiple: Boolean, onPicked: (List<String>) -> Unit) = onPicked(if (multiple) pickedPdfs else pickedPdfs.take(1))
     actual fun pdfPageCount(absPath: String): Int = pageCounts[absPath] ?: 0
-    actual fun mergePdfs(absPaths: List<String>, outPath: String): Int? { created += outPath; return absPaths.sumOf { pageCounts[it] ?: 0 } }
+    /** Orden en que se unieron los últimos PDF. */
+    var lastMerged: List<String> = emptyList()
+    actual fun mergePdfs(absPaths: List<String>, outPath: String): Int? { created += outPath; lastMerged = absPaths; return absPaths.sumOf { pageCounts[it] ?: 0 } }
     actual fun extractPages(absPath: String, pages: List<Int>, outPath: String): Int? { created += outPath; return pages.size }
-    actual fun compressPdf(absPath: String, outPath: String): Long? { created += outPath; return 1000 }
+    /** Bytes que «pesa» el PDF comprimido en las pruebas y calidad pedida. */
+    var compressedSize = 1000L
+    var compressQuality: PdfQuality? = null
+    actual fun compressPdf(absPath: String, outPath: String, quality: PdfQuality): Long? { created += outPath; compressQuality = quality; return compressedSize }
     var signed: List<Pair<String, PdfSign.Placed?>> = emptyList()
     actual fun signPdf(absPath: String, pageIndex: Int, strokes: List<Stroke>, strokeWidth: Double, spot: SignSpot, size: SignSize, text: String?, outPath: String): String? {
         val placed = PdfSign.place(strokes, strokeWidth, 595.0, 842.0, spot, size, text != null) ?: return "Dibuja primero tu firma."
@@ -102,6 +107,8 @@ actual object Device {
     actual fun photosWithoutLocation(max: Int, onResult: (List<String>, String?) -> Unit) = onResult(photos.take(max), null)
     actual fun fileSize(path: String): Long? = 2048
     actual fun share(path: String) { shared = path }
+    var sharedMany: List<String> = emptyList()
+    actual fun shareMany(paths: List<String>) { sharedMany = paths }
     actual fun delete(path: String) { deleted += path }
     val written = mutableMapOf<String, ByteArray>()
     actual fun writeBytes(path: String, bytes: ByteArray): Boolean { written[path] = bytes; return true }

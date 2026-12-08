@@ -49,7 +49,7 @@ class CyberLabTest {
 
     @Before fun limpio() {
         System.setProperty("allthis.ios.dir", kotlin.io.path.createTempDirectory("allthis-ios-cyberlab").toFile().path)
-        BackupFiles.bytesToPick = null
+        com.allthis.ios.data.FileIo.picked = emptyList()
         BackupFiles.sharedText = null
         QrDevice.toScan = null
         Clipboard.text = null
@@ -280,7 +280,8 @@ class CyberLabTest {
 
         // Archivo (simulado): un «PDF» que en realidad es un ejecutable de Windows.
         val bytes = byteArrayOf(0x4D, 0x5A) + "contenido de prueba".encodeToByteArray()
-        BackupFiles.bytesToPick = bytes
+        // El archivo se lee a trozos desde su ruta (como lo da el selector de iOS).
+        com.allthis.ios.data.FileIo.picked = listOf(java.io.File.createTempFile("cyberlab", ".bin").apply { deleteOnExit(); writeBytes(bytes) }.path)
         scrollTo("pestanas")
         rule.onNodeWithText("Archivo").performClick()
         rule.onNodeWithTag("elegir-archivo").performClick()

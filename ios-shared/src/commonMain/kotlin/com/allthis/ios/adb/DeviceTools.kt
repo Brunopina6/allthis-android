@@ -19,7 +19,7 @@ import kotlinx.coroutines.withContext
 import kotlin.random.Random
 
 internal enum class DevTab(val label: String) {
-    Remote("Mando"), Apps("Apps"), Capture("Captura"), Optimize("Optimizar"), Console("Consola"), Files("Archivos"),
+    Remote("Mando"), Apps("Apps"), Capture("Captura"), Optimize("Optimizar"), Monitor("Monitor"), Console("Consola"), Files("Archivos"),
 }
 
 internal enum class LinkState(val label: String) {
@@ -80,6 +80,10 @@ internal data class DevState(
     val inventory: List<InvRow>? = null,
     val selected: Set<String> = emptySet(),
     val plan: DebloatPlan? = null,
+    // Monitor
+    val monitor: MonitorSnapshot? = null,
+    /** Refresco automático mientras la pestaña Monitor está abierta (nada sigue midiendo al salir). */
+    val monitorAuto: Boolean = false,
     // Consola
     val console: Pair<DiagCommand, String>? = null,
     // Archivos
@@ -118,9 +122,11 @@ internal class DeviceToolsController(
 
     fun setTab(t: DevTab) {
         _state.update { it.copy(tab = t) }
+        if (t != DevTab.Monitor) stopMonitorAuto()
         when (t) {
             DevTab.Apps -> if (_state.value.apps == null) loadApps()
             DevTab.Optimize -> if (_state.value.inventory == null) loadInventory()
+            DevTab.Monitor -> if (_state.value.monitor == null) refreshMonitor()
             else -> Unit
         }
     }
@@ -273,10 +279,11 @@ internal class DeviceToolsController(
     }
 
     fun disconnect() {
+        stopMonitorAuto()
         job?.cancel(); job = null
         ops.cancelChildren()
         client?.close(); client = null
-        _state.update { it.copy(link = LinkState.Disconnected, activeId = null, busy = null, linkMessage = null) }
+        _state.update { it.copy(link = LinkState.Disconnected, activeId = null, busy = null, linkMessage = null, monitor = null) }
     }
 
     /** Ejecuta algo con la conexión; si cae, lo dice y ofrece reconectar. */
@@ -301,7 +308,8 @@ internal class DeviceToolsController(
     /** Cancela la operación en curso y las que esperaban en la fila. */
     fun cancelBusy() {
         ops.cancelChildren()
-        _state.update { it.copy(busy = null) }
+        monitorLoop = null
+        _state.update { it.copy(busy = null, monitorAuto = false) }
         say("Cancelado")
     }
 
@@ -392,6 +400,54 @@ internal class DeviceToolsController(
         if (_state.value.inventory == null) return
         val disabled = runCatching { AdbParsers.packages(c.shell(DiagCommand.PmDisabled.command).output).map { it.name }.toSet() }.getOrNull() ?: return
         _state.update { st -> st.copy(inventory = st.inventory?.map { r -> r.copy(enabled = r.pkg !in disabled) }) }
+    }
+
+    // ---------- Monitor (solo lectura) ----------
+
+    private var monitorLoop: Job? = null
+
+    /** Mide una vez: dos lecturas de /proc/stat separadas [cpuGapMs] para el uso de CPU, RAM, /data, temperatura y batería. */
+    fun refreshMonitor(quiet: Boolean = false) = withAdb(if (quiet) null else "Midiendo") { c -> measure(c) }
+
+    private suspend fun measure(c: AdbClient) {
+        suspend fun out(cmd: ShellCommand): String? = try {
+            c.shell(cmd).takeIf { it.exitCode == 0 }?.output
+        } catch (e: CancellationException) { throw e } catch (e: AdbUnavailableException) { throw e } catch (e: Exception) { null }
+        val a = out(AdbCommands.cpuStat())?.let(MonitorParsers::cpuSample)
+        kotlinx.coroutines.delay(cpuGapMs)
+        val b = out(AdbCommands.cpuStat())?.let(MonitorParsers::cpuSample)
+        val cpu = if (a != null && b != null) MonitorParsers.cpuUsage(a, b) else null
+        val mem = out(AdbCommands.memInfo())?.let(MonitorParsers::memInfo)
+        val disk = out(AdbCommands.storage())?.let(MonitorParsers::df)
+        val temp = MonitorParsers.temperature(out(AdbCommands.thermalService()), out(AdbCommands.thermalZone0()))
+        val bat = out(AdbCommands.battery())
+        val up = out(AdbCommands.uptime())?.trim()?.take(120)
+        val snap = MonitorSnapshot(cpu, mem, disk, temp, bat?.let(MonitorParsers::battery), bat != null && MonitorParsers.batteryAbsent(bat), up, clock())
+        _state.update { it.copy(monitor = snap) }
+    }
+
+    /**
+     * Refresco automático cada [monitorEveryMs] solo mientras la pestaña Monitor está abierta y hay conexión.
+     * Se para al cambiar de pestaña, al desconectar y al cerrar la pantalla: no queda nada midiendo en segundo plano.
+     */
+    fun setMonitorAuto(on: Boolean) {
+        if (!on) return stopMonitorAuto()
+        if (!_state.value.connected || _state.value.tab != DevTab.Monitor) return
+        stopMonitorAuto()
+        _state.update { it.copy(monitorAuto = true) }
+        monitorLoop = scope.launch(ops + Dispatchers.Default) {
+            while (_state.value.monitorAuto && _state.value.connected && _state.value.tab == DevTab.Monitor) {
+                // Solo si no hay otra orden en la fila: los refrescos no se acumulan.
+                if (job?.isActive != true) refreshMonitor(quiet = true)
+                kotlinx.coroutines.delay(monitorEveryMs)
+            }
+            _state.update { it.copy(monitorAuto = false) }
+        }
+    }
+
+    fun stopMonitorAuto() {
+        monitorLoop?.cancel(); monitorLoop = null
+        if (_state.value.monitorAuto) _state.update { it.copy(monitorAuto = false) }
     }
 
     // ---------- Consola (solo lectura) ----------
@@ -488,6 +544,10 @@ internal class DeviceToolsController(
         internal var lastCreated: DeviceToolsController? = null
         const val maxTransfer = 300 * 1024 * 1024
         const val tlsTimeoutMs = 10_000
+        /** Espera entre las dos lecturas de /proc/stat (las pruebas la acortan). */
+        internal var cpuGapMs = 1_000L
+        /** Cada cuánto se refresca el Monitor en automático (las pruebas lo acortan). */
+        internal var monitorEveryMs = 5_000L
         /** Tipos Bonjour de ADB (también en NSBonjourServices de project.yml). */
         val discoveryTypes = listOf("_adb._tcp", "_adb-tls-connect._tcp", "_adb-tls-pairing._tcp")
     }

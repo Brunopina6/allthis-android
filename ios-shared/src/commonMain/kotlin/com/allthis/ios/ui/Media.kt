@@ -1,5 +1,6 @@
 package com.allthis.ios.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -25,6 +27,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -45,8 +48,12 @@ import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.Device
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Format
-import com.allthis.ios.data.GitHub
 import com.allthis.ios.data.PageRanges
+import com.allthis.ios.data.PdfCompress
+import com.allthis.ios.data.PdfMergeList
+import com.allthis.ios.data.PdfPick
+import com.allthis.ios.data.PdfQuality
+import com.allthis.ios.data.PhotoClean
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.StoredFile
 import com.allthis.ios.data.Time
@@ -192,26 +199,44 @@ fun PdfToolsScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var source by remember { mutableStateOf<String?>(null) }
     var sourcePages by remember { mutableStateOf(0) }
     var range by remember { mutableStateOf("") }
+    var mergeList by remember { mutableStateOf<List<PdfPick>>(emptyList()) }
+    var quality by remember { mutableStateOf(PdfQuality.Good) }
     fun saved(name: String, path: String, pages: Int?) {
         store.addFile(StoredFile("", FileKind.PDF, name, path, Store.now(), pages = pages))
         msg = "Hecho: «$name». Está abajo, listo para compartir."
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("PDF e imágenes", onBack, icon = nodeStyle("tools.pdf").icon)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.testTag("pdf-lista"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Unir varios PDF", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                    Text("Elige los PDF en el orden en que quieres unirlos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                    SubtleButton("Elegir PDF para unir", {
-                        Device.pickPdfs(true) { list ->
-                            when {
-                                list.isEmpty() -> {}
-                                list.size < 2 -> msg = "Elige al menos dos PDF."
-                                else -> { val p = store.newFileName("PDF", "pdf"); val n = Device.mergePdfs(list, p); if (n != null) saved("Unido ${Format.today()}", p, n) else msg = "No se pudieron unir (¿alguno está protegido?)." }
-                            }
+                    Text("Elige los PDF; antes de unir puedes cambiar el orden o quitar alguno.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    mergeList.forEachIndexed { i, f ->
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().testTag("unir-fila-$i")) {
+                            Text("${i + 1}. ${f.name} · ${f.pages} ${if (f.pages == 1) "página" else "páginas"}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink,
+                                modifier = Modifier.weight(1f).testTag("unir-nombre-$i"), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            if (i > 0) IconButton({ mergeList = PdfMergeList.moveUp(mergeList, i) }, Modifier.testTag("unir-subir-$i")) { Icon(AllThisIcons.ArrowUp, "Subir ${f.name}", tint = AllThisColors.InkSoft) }
+                            if (i < mergeList.lastIndex) IconButton({ mergeList = PdfMergeList.moveDown(mergeList, i) }, Modifier.testTag("unir-bajar-$i")) { Icon(androidx.compose.material.icons.Icons.Outlined.KeyboardArrowDown, "Bajar ${f.name}", tint = AllThisColors.InkSoft) }
+                            IconButton({ mergeList = PdfMergeList.remove(mergeList, i) }, Modifier.testTag("unir-quitar-$i")) { Icon(AllThisIcons.Close, "Quitar ${f.name}", tint = AllThisColors.InkSoft) }
                         }
-                    }, Modifier.testTag("unir-pdf"))
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        SubtleButton(if (mergeList.isEmpty()) "Elegir PDF para unir" else "Añadir más", {
+                            Device.pickPdfs(true) { list ->
+                                val before = mergeList.size
+                                mergeList = PdfMergeList.add(mergeList, list, Device::pdfPageCount)
+                                if (list.isNotEmpty() && mergeList.size - before < list.size && mergeList.size >= PdfMergeList.max) msg = "Como mucho ${PdfMergeList.max} PDF en una unión."
+                            }
+                        }, Modifier.testTag("unir-pdf"))
+                        if (mergeList.size >= 2) PrimaryButton("Unir ${mergeList.size} PDF", {
+                            val p = store.newFileName("PDF", "pdf")
+                            val n = Device.mergePdfs(mergeList.map { it.path }, p)
+                            if (n != null) { saved("Unido ${Format.today()}", p, n); mergeList = emptyList() } else msg = "No se pudieron unir (¿alguno está protegido?)."
+                        }, Modifier.testTag("unir-ahora"))
+                    }
+                    if (mergeList.size == 1) Text("Elige al menos dos PDF.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("unir-faltan"))
+                    if (mergeList.size >= 2) Text("Total: ${PdfMergeList.totalPages(mergeList)} páginas.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }
             item {
@@ -232,20 +257,39 @@ fun PdfToolsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             }, Modifier.testTag("sacar-paginas"))
                             SubtleButton("Comprimir", {
                                 val p = store.newFileName("PDF", "pdf")
-                                val size = Device.compressPdf(src, p)
-                                if (size != null) saved("Comprimido (${GitHub.size(size)})", p, sourcePages) else msg = "No se pudo comprimir."
+                                val before = Device.fileSize(src)
+                                val size = Device.compressPdf(src, p, quality)
+                                when {
+                                    size == null -> msg = "No se pudo comprimir."
+                                    // Como Android: si no pesa menos que el original, no se guarda nada.
+                                    !PdfCompress.worthKeeping(before, size) -> { Device.delete(p); msg = PdfCompress.notWorthMessage(before!!, size) }
+                                    else -> saved(PdfCompress.doneLabel(before, size), p, sourcePages)
+                                }
                             }, Modifier.testTag("comprimir"))
                         }
-                        Text("Comprimir convierte cada página en imagen: ideal para escaneos y fotos; el texto deja de poder seleccionarse.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                        androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            PdfQuality.entries.forEach { q ->
+                                com.allthis.core.designsystem.component.Pill(
+                                    if (q == quality) "✓ ${q.label}" else q.label,
+                                    Modifier.clip(androidx.compose.foundation.shape.RoundedCornerShape(50)).clickable { quality = q }.testTag("calidad-${q.name}"),
+                                )
+                            }
+                        }
+                        Text("Comprimir convierte cada página en imagen (${quality.dpi} ppp): ideal para escaneos y fotos; el texto deja de poder seleccionarse. Si no pesa menos que el original, no se guarda.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                     }
                 }
             }
             item { SignPdfCard(store) { msg = it } }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
-                    Text("Quitar la ubicación de una foto", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                    Text("Crea una copia sin GPS ni datos de la cámara para compartirla. La original no se toca.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                    SubtleButton("Elegir foto", { Device.photoWithoutLocation { p, err -> if (p != null) Device.share(p) else if (err != null) msg = err } }, Modifier.testTag("foto-sin-ubicacion"))
+                    Text("Quitar la ubicación de fotos", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    Text("Elige hasta ${PhotoClean.max} fotos: se crean copias sin GPS ni datos de la cámara y se abren juntas para compartirlas o guardarlas en Fotos. Las originales no se tocan.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    SubtleButton("Elegir fotos", {
+                        Device.photosWithoutLocation(PhotoClean.max) { paths, err ->
+                            if (paths.isNotEmpty()) Device.shareMany(paths)
+                            if (paths.isNotEmpty() || err != null) msg = PhotoClean.summary(paths.size, err)
+                        }
+                    }, Modifier.testTag("foto-sin-ubicacion"))
                 }
             }
             msg?.let { item { Text(it, color = AllThisColors.Ink, modifier = Modifier.testTag("mensaje-pdf")) } }

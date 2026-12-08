@@ -79,7 +79,8 @@ Además, la prueba importa una copia de Android con `qr_history` y `tool_timers`
 |---|---|
 | `QrItem` | `label`, `format` |
 | `TimerItem` | `kind` («timer» o «pomodoro»), `workMin`, `breakMin`, `longBreakMin`, `rounds`, `phase`, `round` |
-| `Channel` | `tvgId`, `tvgName`, `altNames`, `altLogos`, `lastState`, `lastAt`, `latencyMs` |
+| `Channel` | `tvgId`, `tvgName`, `altNames`, `altLogos`, `lastState`, `lastAt`, `latencyMs`, `history` (lista de `ChannelCheck`: fecha, estado y latencia, sin la URL; hasta 10) |
+| `CyberSaved` | `markdown` (vacío en los informes de antes, que se exportan con su texto) |
 | `Playlist` | `localNetwork`, `checkedAt` |
 | `AppData` | `ecbCache`, `ecbCacheAt`, `cleanHistory` (lista de `CleanRecord`: solo cifras, sin rutas) |
 
@@ -149,11 +150,11 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 
 | Android | iPhone | Estado |
 |---|---|---|
-| Unir varios PDF | `Device.mergePdfs`, en el orden en que se eligen. No se puede reordenar ni quitar uno de la lista antes de unir | 🟡 |
+| Unir varios PDF | `PdfMergeList`: se añaden sin repetir (hasta 30), se suben, se bajan o se quitan, y se unen con «Unir N PDF» | 🆕 |
 | Sacar páginas por rangos («1-3, 5, 8-») | `PageRanges.parse` | ✅ |
-| Comprimir (Android: calidades de 150 y 100 ppp; no guarda si pesa más) | Una sola calidad | 🟡 |
+| Comprimir (Android: calidades de 150 y 100 ppp; no guarda si pesa más) | `PdfQuality`: «Buena calidad» (150 ppp, JPEG 0,75), «Más ligero» (100 ppp, 0,6) y «Mínimo» (72 ppp, 0,45), con PDFKit. Si no pesa menos que el original, se borra y no se guarda | 🆕 |
 | Firma dibujada con página, posición, tamaño y fecha | `PdfSign`, `SignPdf.kt` (`PdfSignTest`) | ✅ |
-| Quitar la ubicación de fotos (Android: hasta 30 a la vez, guarda en la galería) | Una foto cada vez, y se comparte | 🟡 |
+| Quitar la ubicación de fotos (Android: hasta 30 a la vez, guarda en la galería) | Hasta 30 a la vez (`PhotoClean`); las copias se abren juntas en la hoja de compartir, desde donde se guardan en Fotos | 🆕 |
 | Guardar donde elija la persona | Va a los archivos de AllThis y se comparte desde ahí (lo normal en iOS) | ➖ |
 
 ## Traductor
@@ -172,11 +173,11 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Puertos comunes de un equipo propio: lista corta, de 4 en 4 | 33 puertos, la misma tabla que `PortAdvice`. Faltaban 25, 110, 143, 2323, 3306, 5432, 6379, 7547, 8009, 8883, 9000 y 27017 | 🆕 |
 | Hash de archivo, tipo real (bytes mágicos), TLS, contraseñas, URL y QR | Ya estaban (`CyberLabTest`, `ToolsParityTest`). El tamaño de archivo usa ahora `SizeFormat` | ✅ |
 | Lista de puertos libre («22, 80, 8000-8100», hasta 1024) | No: solo la lista corta, por la norma de no hacer barridos | ➖ |
-| Diagnóstico de conexión (red → DNS → HTTPS) | Sin hacer | 🟡 |
+| Diagnóstico de conexión (red → DNS → HTTPS) | `ConnectionDiagnosis` con el tiempo de cada paso; se para en el primer fallo y da un consejo. Solo una consulta DNS y una petición HEAD. Sin el paso de la puerta de enlace: iOS no la da a las apps | 🆕 |
 | Puertos cerrados o filtrados, aviso de fuera de la subred, lectura de banners | Sin hacer | 🟡 |
 | Certificado: firma débil, RSA corto, autofirmado | Sin hacer (falta leer los OID del X.509) | 🟡 |
-| SHA-1 y MD5; hash por bloques con progreso | Solo SHA-256 y SHA-512, cargando el archivo entero | 🟡 |
-| Informes: 200 guardados, Markdown y «Alcance» | 50, se pierden los más antiguos; el informe de URL no se guarda | 🟡 |
+| SHA-1 y MD5; hash por bloques con progreso | `MultiHash.file`: las cuatro huellas en una lectura, a trozos de 1 MB, con progreso y cancelable. SHA-1 y MD5 llevan un aviso de que son débiles y solo sirven para comparar | 🆕 |
+| Informes: 200 guardados, Markdown y «Alcance» | Hasta 200 (si está lleno no se guarda y no se borra ninguno solo). Exportar a `.md` con el formato de Android y el alcance. El informe de URL ya se puede guardar. Los informes antiguos se exportan con su texto | 🆕 |
 | ARP, barrido de la red, SSID, RSSI, puerta de enlace, DNS, ping ICMP e inspección de apps o APK | iOS no da estas API a las apps (el SSID necesita un permiso especial) | ➖ |
 
 ## IPTV
@@ -195,8 +196,8 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Exportar con credenciales solo si se pide, con aviso | `exportar-con-credenciales`, `confirmar-credenciales` | 🆕 |
 | Comprobar si responden, con latencia, de 4 en 4 y cancelable | Comprueba los 30 siguientes sin comprobar y guarda el estado y la latencia | 🆕 |
 | No conectar con la red local ni con el propio teléfono salvo «Es un equipo de mi red» | `IptvState.precheck`, `red-local` | 🆕 |
-| Historial de las 10 últimas comprobaciones por canal | Solo la última | 🟡 |
-| Corrección de enlaces del OCR («hxxp»…) | Sin portar | 🟡 |
+| Historial de las 10 últimas comprobaciones por canal | `IptvHistory` (`Channel.history`); se ve al tocar el canal. Un canal de antes conserva su última comprobación | 🆕 |
+| Corrección de enlaces del OCR («hxxp»…) | `IptvOcr.repair`, como `UrlExtractor.repair`, y además «h**p». Lo dudoso no se cambia | 🆕 |
 | Comprobar la IP real resuelta por DNS antes de conectar (SSRF) | Se decide por el nombre o la IP escrita. iOS no da la IP resuelta antes de abrir la conexión con URLSession | ➖ |
 | Abrir una lista desde otra app («Abrir con» o «Compartir») | Haría falta una extensión de compartir, y LiveContainer no ejecuta extensiones | ➖ |
 | Listas con http | Necesitan la excepción de ATS del contenedor. No se ha cambiado `project.yml` | ➖ |
@@ -240,13 +241,14 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Modelos descargables con SHA-256 fijado | Qwen3 0,6B, con MLX | ✅ |
 | Gemma 4 E2B | No cabe con holgura en un iPhone de 4 GB | ➖ |
 | Descargar solo con Wi-Fi | Sin hacer (sería `allowsCellularAccess = false`) | 🟡 |
-| Pruebas de Android: sin datos no se llama al modelo; módulos protegidos excluidos; palabras clave | Sin portar a una prueba propia | 🟡 |
+| Pruebas de Android: sin datos no se llama al modelo; módulos protegidos excluidos | `sinDatosNoSeLlamaAlModelo` y `lasSeccionesProtegidasNoLleganAlModelo`. Corregido: «Mi día» llamaba al modelo aunque no hubiera nada | 🆕 |
+| Prueba de Android de palabras clave | No se ha portado en esta tanda | 🟡 |
 
 ## Device Tools (solo diferencias)
 
 | Android | iPhone | Estado |
 |---|---|---|
-| Pestaña «Monitor» (CPU, RAM, almacenamiento de /data y temperatura) | No está. ADB funciona igual desde iOS: es un pendiente, no un límite | 🟡 |
+| Pestaña «Monitor» (CPU, RAM, almacenamiento de /data y temperatura) | Igual que Android y además batería y tiempo encendido. Se actualiza a mano o cada 5 s solo mientras la pestaña está abierta (`DeviceMonitorTest`) | 🆕 |
 | Resto (mando, apps, captura, consola, optimizar, archivos) | Ver `IOS_PARITY_MATRIX.md` | ✅ |
 
 `docs/IOS.md` sigue diciendo que Device Tools no está disponible en iPhone. No lo he cambiado porque está fuera de mi sección.
@@ -258,3 +260,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 - Comprobación de canales con «Es un equipo de mi red».
 - Caché sin conexión de monedas.
 - Historial de CleanThis con el espacio libre que da iOS.
+- Comprimir PDF con las tres calidades (PDFKit) y quitar la ubicación de varias fotos a la vez.
+- Diagnóstico de conexión con Wi-Fi, con datos y con VPN.
+- Huellas SHA-1 y MD5 de un archivo grande, con progreso y cancelar.
+- Pestaña «Monitor» de Device Tools con una TV o un móvil Android reales.

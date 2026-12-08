@@ -327,10 +327,10 @@ class Store(private val fileName: String = FILE) {
         d.copy(playlists = d.playlists.map { p -> if (p.id != playlistId) p else p.copy(channels = p.channels.map { if (it.url == url) it.copy(favorite = !it.favorite) else it }) })
     }
 
-    /** Guardar el resultado de una comprobación (Android guarda un historial; aquí la última, que basta para ordenar y filtrar). */
+    /** Guardar el resultado de una comprobación y apuntarlo en el historial del canal (las [IptvHistory.max] últimas, como Android). */
     fun setChannelCheck(playlistId: String, url: String, state: String, latencyMs: Long) = update { d ->
         val n = now()
-        d.copy(playlists = d.playlists.map { p -> if (p.id != playlistId) p else p.copy(checkedAt = n, channels = p.channels.map { if (it.url == url) it.copy(lastState = state, lastAt = n, latencyMs = latencyMs) else it }) })
+        d.copy(playlists = d.playlists.map { p -> if (p.id != playlistId) p else p.copy(checkedAt = n, channels = p.channels.map { if (it.url == url) IptvHistory.record(it, ChannelCheck(n, state, latencyMs)) else it }) })
     }
     fun setPlaylistLocal(playlistId: String, on: Boolean) = update { d -> d.copy(playlists = d.playlists.map { if (it.id == playlistId) it.copy(localNetwork = on) else it }) }
     fun renamePlaylist(playlistId: String, name: String) = update { d -> d.copy(playlists = d.playlists.map { if (it.id == playlistId && name.isNotBlank()) it.copy(name = name.trim()) else it }) }

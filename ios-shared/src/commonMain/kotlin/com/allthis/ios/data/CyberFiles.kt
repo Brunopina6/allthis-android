@@ -22,11 +22,11 @@ object FileHasher {
         return t.filter { !it.isWhitespace() && it != ':' && it != '-' }.lowercase()
     }
 
-    /** Compara la huella calculada con la que pega el usuario (en tiempo constante). */
+    /** Compara la huella calculada con la que pega el usuario (en tiempo constante): SHA-256, SHA-512, SHA-1 o MD5 de la misma longitud. */
     fun compare(actualHex: String, expected: String): HashMatch {
         val e = normalize(expected)
         val a = actualHex.lowercase()
-        if ((e.length != SHA256_HEX && e.length != SHA512_HEX) || !e.all { it in '0'..'9' || it in 'a'..'f' } || a.length != e.length) return HashMatch.INVALID
+        if (e.length !in setOf(SHA256_HEX, SHA512_HEX, 40, 32) || !e.all { it in '0'..'9' || it in 'a'..'f' } || a.length != e.length) return HashMatch.INVALID
         var diff = 0
         for (i in e.indices) diff = diff or (e[i].code xor a[i].code)
         return if (diff == 0) HashMatch.MATCH else HashMatch.MISMATCH

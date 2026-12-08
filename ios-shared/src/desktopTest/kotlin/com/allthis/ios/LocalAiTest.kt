@@ -8,6 +8,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.allthis.ios.data.AppDisk
+import com.allthis.ios.data.Biometrics
 import com.allthis.ios.data.CaptureType
 import com.allthis.ios.data.CleanThis
 import com.allthis.ios.data.DataSearch
@@ -26,6 +27,7 @@ import com.allthis.ios.data.LocalLlmBridge
 import com.allthis.ios.data.LocalLlmEngine
 import com.allthis.ios.data.SpeedMeter
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.setNodeLocked
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
@@ -355,6 +357,50 @@ class LocalAiTest {
         assertTrue(e.prompts.last().second.startsWith("Elementos del día:"))
         // La IA solo responde: no ha creado ni cambiado nada.
         assertEquals(1, store.data.value.tasks.size); assertEquals(1, store.data.value.notes.size)
+    }
+
+    // ---- Lo que nunca llega al modelo ----
+
+    @Test fun sinDatosNoSeLlamaAlModelo() {
+        assertNull(LlmPrompts.askOrNull("póliza", emptyList()))
+        assertNull(LlmPrompts.askOrNull("  ", listOf(DataSearch.Hit("Notas", "A", "b"))))
+        assertFalse(LlmPrompts.hasDayData(DaySummary(LocalDate(2026, 12, 7), emptyList(), emptyList(), 0, 0, 0)))
+        assertTrue(LlmPrompts.hasDayData(DaySummary(LocalDate(2026, 12, 7), emptyList(), emptyList(), 100, 0, 1)))
+        val e = install(FakeLlm { _, _ -> "Inventado" })
+        rule.setContent { AllThisIosApp(Store(), Screen.Assistant) }
+        rule.onNodeWithText("Preguntar").performClick()
+        rule.onNodeWithTag("pregunta").performTextInput("póliza")
+        rule.onNodeWithTag("preguntar-ia").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(LlmPrompts.NOTHING).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText("Mi día").performClick()
+        rule.onNodeWithTag("resumir-ia").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(LlmPrompts.NOTHING_TODAY).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(e.prompts.isEmpty(), "sin datos no se pregunta nada al modelo")
+        rule.onAllNodesWithText("Inventado").assertCountEqualsZero()
+    }
+
+    @Test fun lasSeccionesProtegidasNoLleganAlModelo() {
+        com.allthis.ios.data.NodeLock.lockAll()
+        Biometrics.available = "Face ID"
+        val e = install(FakeLlm { _, _ -> "Respuesta." })
+        val store = Store()
+        store.saveNote(null, "Póliza secreta", "Número 999-SECRETO")
+        store.addTask("Renovar la póliza", LocalDate(2026, 12, 7).toString())
+        store.setNodeLocked("mind.notes", true)
+        rule.setContent { AllThisIosApp(store, Screen.Assistant) }
+        rule.onNodeWithText("Preguntar").performClick()
+        rule.onNodeWithTag("pregunta").performTextInput("póliza")
+        rule.onNodeWithTag("preguntar-ia").performClick()
+        rule.waitUntil(10_000) { rule.onAllNodesWithText("Respuesta.").fetchSemanticsNodes().isNotEmpty() }
+        val asked = e.prompts.single().second
+        assertTrue(asked.contains("Renovar la póliza"), asked)
+        assertFalse(asked.contains("SECRETO") || asked.contains("Póliza secreta"), "una sección protegida y sin desbloquear no llega al modelo")
+        // Solo con lo protegido no hay nada que preguntar: no se llama al modelo.
+        store.update { d -> d.copy(tasks = emptyList()) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("preguntar-ia").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodesWithText(LlmPrompts.NOTHING).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, e.prompts.size)
     }
 
     private fun androidx.compose.ui.test.SemanticsNodeInteractionCollection.assertCountEqualsZero() =

@@ -88,6 +88,8 @@ class MediaTest {
         val store = Store()
         rule.setContent { AllThisIosApp(store, Screen.PdfTools) }
         rule.onNodeWithTag("unir-pdf").performClick()
+        // Desde que se puede reordenar y quitar antes de unir, unir es un segundo paso.
+        rule.onNodeWithTag("unir-ahora").performClick()
         rule.waitForIdle()
         assertEquals(5, Store().data.value.files.single().pages)
         rule.onNodeWithTag("elegir-pdf").performClick()

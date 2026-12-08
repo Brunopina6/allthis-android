@@ -103,8 +103,9 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
         msg = null
         val a = AiAnswer("preguntar")
         answer = a
-        if (hits.isEmpty()) { a.text = LlmPrompts.NOTHING; a.done = true; return }
-        LocalAiModel.run(LlmPrompts.askSystem, LlmPrompts.askPrompt(question, LlmPrompts.facts(hits)), LlmPrompts.ASK_TOKENS, { a.text = it }) { out, err ->
+        // Sin resultados en tus datos no se llama al modelo (no hay nada en lo que basar la respuesta).
+        val prompt = LlmPrompts.askOrNull(question, hits) ?: run { a.text = LlmPrompts.NOTHING; a.done = true; return }
+        LocalAiModel.run(LlmPrompts.askSystem, prompt, LlmPrompts.ASK_TOKENS, { a.text = it }) { out, err ->
             a.done = true
             if (out != null) a.text = out.ifBlank { LlmPrompts.NOT_FOUND } else a.error = err
         }
@@ -114,6 +115,8 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
         msg = null
         val a = AiAnswer("dia")
         answer = a
+        // Como Android (`summarize(emptyList())` = null): sin nada del día no se llama al modelo.
+        if (!LlmPrompts.hasDayData(s)) { a.text = LlmPrompts.NOTHING_TODAY; a.done = true; return }
         LocalAiModel.run(LlmPrompts.daySystem, LlmPrompts.dayPrompt(LlmPrompts.dayLines(s)), LlmPrompts.DAY_TOKENS, { a.text = it }) { out, err ->
             a.done = true
             if (out != null) a.text = out else a.error = err

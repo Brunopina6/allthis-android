@@ -303,15 +303,25 @@ actual object Device {
         return if (d.writeToURL(url(outPath))) null else "No se pudo guardar el PDF firmado."
     }
 
-    actual fun compressPdf(absPath: String, outPath: String): Long? {
+    actual fun compressPdf(absPath: String, outPath: String, quality: PdfQuality): Long? {
         val d = PDFDocument(uRL = NSURL.fileURLWithPath(absPath)) ?: return null
         val out = PDFDocument()
         for (i in 0 until d.pageCount.toInt()) {
             val page = d.pageAtIndex(i.toULong()) ?: continue
-            val (w, h) = page.boundsForBox(platform.PDFKit.kPDFDisplayBoxMediaBox).useContents { size.width to size.height }
-            val scale = (1400.0 / maxOf(w, h)).coerceAtMost(1.5)
-            val img = page.thumbnailOfSize(platform.CoreGraphics.CGSizeMake(w * scale, h * scale), forBox = platform.PDFKit.kPDFDisplayBoxMediaBox)
-            val jpg = UIImageJPEGRepresentation(img, 0.55) ?: continue
+            val (w, h) = page.boundsForBox(platform.PDFKit.kPDFDisplayBoxMediaBox).useContents { this.size.width to this.size.height }
+            // Píxeles = puntos × ppp / 72 (como Android), con un tope de lado para no agotar la memoria.
+            val scale = PdfQuality.scale(quality, w, h)
+            val thumb = page.thumbnailOfSize(platform.CoreGraphics.CGSizeMake(w * scale, h * scale), forBox = platform.PDFKit.kPDFDisplayBoxMediaBox)
+            // Si la miniatura sale a escala de pantalla (×2 o ×3), se redibuja a escala 1: así los píxeles son los de [quality].
+            val img = if (thumb.scale == 1.0) thumb else {
+                val (tw, th) = thumb.size.useContents { this.width to this.height }
+                platform.UIKit.UIGraphicsBeginImageContextWithOptions(platform.CoreGraphics.CGSizeMake(tw, th), true, 1.0)
+                thumb.drawInRect(CGRectMake(0.0, 0.0, tw, th))
+                val flat = platform.UIKit.UIGraphicsGetImageFromCurrentImageContext()
+                platform.UIKit.UIGraphicsEndImageContext()
+                flat ?: thumb
+            }
+            val jpg = UIImageJPEGRepresentation(img, quality.jpeg) ?: continue
             val small = UIImage(data = jpg)
             PDFPage(image = small)?.let { out.insertPage(it, atIndex = out.pageCount) }
         }
@@ -391,6 +401,12 @@ actual object Device {
     actual fun share(path: String) {
         val u = NSURL.fileURLWithPath(abs(path))
         BackupFiles.top()?.presentViewController(UIActivityViewController(activityItems = listOf(u), applicationActivities = null), animated = true, completion = null)
+    }
+
+    actual fun shareMany(paths: List<String>) {
+        if (paths.isEmpty()) return
+        val urls = paths.map { NSURL.fileURLWithPath(abs(it)) }
+        BackupFiles.top()?.presentViewController(UIActivityViewController(activityItems = urls, applicationActivities = null), animated = true, completion = null)
     }
 
     actual fun delete(path: String) { fm.removeItemAtPath(abs(path), error = null) }

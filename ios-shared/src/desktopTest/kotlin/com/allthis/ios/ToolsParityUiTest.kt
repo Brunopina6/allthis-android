@@ -139,7 +139,8 @@ class ToolsParityUiTest {
 
     @Test fun cyberLabSha512DeUnArchivo() {
         val bytes = "%PDF-1.7 contenido".encodeToByteArray()
-        BackupFiles.bytesToPick = bytes
+        // El archivo se lee a trozos desde su ruta (como lo da el selector de iOS).
+        com.allthis.ios.data.FileIo.picked = listOf(java.io.File.createTempFile("cyberlab", ".bin").apply { deleteOnExit(); writeBytes(bytes) }.path)
         rule.setContent { AllThisIosApp(Store(), Screen.CyberLab) }
         rule.onNodeWithText("Archivo").performClick()
         rule.onNodeWithTag("elegir-archivo").performClick()
@@ -148,7 +149,7 @@ class ToolsParityUiTest {
         scroll("cyberlab-lista", "huella-esperada")
         rule.onNodeWithTag("huella-esperada").performTextInput(Digests.sha512(bytes))
         assertTrue(textOf("comparacion").startsWith("Coincide (SHA-512)"))
-        BackupFiles.bytesToPick = null
+        com.allthis.ios.data.FileIo.picked = emptyList()
     }
 
     private val releases = """[{"tag_name":"v2.0","name":"v2.0","published_at":"2026-12-01T09:00:00Z","prerelease":false,"draft":false,"html_url":"x",

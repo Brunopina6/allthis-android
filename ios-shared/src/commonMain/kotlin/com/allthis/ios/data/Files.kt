@@ -40,8 +40,8 @@ expect object Device {
     fun mergePdfs(absPaths: List<String>, outPath: String): Int?
     /** Páginas desde 1. Devuelve cuántas tiene el nuevo PDF. */
     fun extractPages(absPath: String, pages: List<Int>, outPath: String): Int?
-    /** Rehace cada página como imagen comprimida. Devuelve los bytes del resultado. */
-    fun compressPdf(absPath: String, outPath: String): Long?
+    /** Rehace cada página como imagen comprimida con la calidad [quality]. Devuelve los bytes del resultado. */
+    fun compressPdf(absPath: String, outPath: String, quality: PdfQuality): Long?
     /** Pinta la firma en la página [pageIndex] (desde 0) y guarda un PDF nuevo; el original no cambia. Devuelve un error o null si fue bien. */
     fun signPdf(absPath: String, pageIndex: Int, strokes: List<Stroke>, strokeWidth: Double, spot: SignSpot, size: SignSize, text: String?, outPath: String): String?
     /** Elige una foto y la guarda sin ubicación ni datos de la cámara; devuelve la ruta absoluta del archivo limpio. */
@@ -52,6 +52,8 @@ expect object Device {
     fun fileSize(path: String): Long?
     /** Compartir (ruta relativa a documentos o absoluta). */
     fun share(path: String)
+    /** Comparte varios archivos a la vez (rutas absolutas); desde la hoja de iOS se pueden guardar en Fotos. */
+    fun shareMany(paths: List<String>)
     fun delete(path: String)
     /** Guarda bytes en [path] (relativo a la carpeta de la app), creando las carpetas. Escritura atómica y protegida por iOS. */
     fun writeBytes(path: String, bytes: ByteArray): Boolean

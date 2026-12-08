@@ -117,6 +117,15 @@ internal object AdbCommands {
     fun reboot() = cmd("reboot", "reboot")
     /** Se ejecuta por `exec:` (salida binaria), no por el shell. */
     fun screencap() = cmd("screencap", "screencap", "-p")
+
+    // Monitor (solo lectura, como en Android)
+    fun memInfo() = cmd("meminfo", "cat", "/proc/meminfo")
+    fun cpuStat() = cmd("cpu-stat", "cat", "/proc/stat")
+    fun storage() = cmd("df", "df", "-k", "/data")
+    fun thermalService() = cmd("thermal", "dumpsys", "thermalservice")
+    fun thermalZone0() = cmd("thermal-zone", "cat", "/sys/class/thermal/thermal_zone0/temp")
+    fun battery() = cmd("battery", "dumpsys", "battery")
+    fun uptime() = cmd("uptime", "uptime")
 }
 
 /** Consola de diagnóstico: SOLO estas órdenes de lectura. No hay shell libre. */

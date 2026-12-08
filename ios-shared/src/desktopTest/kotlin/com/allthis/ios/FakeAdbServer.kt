@@ -44,6 +44,12 @@ class FakeAdbServer(
     @Volatile var badChecksums = 0
     @Volatile var clientBanner: String? = null
     var png: ByteArray = ByteArray(0)
+    /** Lecturas de /proc/stat servidas (cada una avanza los contadores). */
+    @Volatile var cpuReads = 0
+    /** false = el TV no tiene `thermalservice` y se usa thermal_zone0. */
+    @Volatile var thermalHal = true
+    /** Salida de `dumpsys battery`; null = el equipo no la tiene (orden desconocida), como antes de añadir el Monitor. */
+    @Volatile var battery: String? = null
 
     val userApps = linkedSetOf("com.netflix.ninja", "org.videolan.vlc")
     val system = linkedMapOf(
@@ -287,6 +293,13 @@ class FakeAdbServer(
             a == listOf("uptime") -> " 10:00:00 up 3 days,  2:01,  0 users,  load average: 0.10, 0.20, 0.30\n" to 0
             a == listOf("df", "-h") -> "Filesystem Size Used Avail Use% Mounted on\n/dev/block/dm-5 25G 9.1G 16G 37% /data\n" to 0
             a == listOf("reboot") -> "" to 0
+            // Monitor: /proc/stat avanza 100 jiffies de CPU ocupada y 300 libres por lectura (25 % de uso).
+            a == listOf("cat", "/proc/stat") -> { val n = cpuReads++; "cpu  ${100 + n * 100} 0 0 ${700 + n * 300} 0 0 0 0 0 0\ncpu0 1 2 3 4\nintr 1 2\n" to 0 }
+            a == listOf("cat", "/proc/meminfo") -> "MemTotal:        2000000 kB\nMemFree:          100000 kB\nMemAvailable:     500000 kB\nCached:           300000 kB\n" to 0
+            a == listOf("df", "-k", "/data") -> "Filesystem     1K-blocks    Used Available Use% Mounted on\n/dev/block/dm-5  25000000 5000000  20000000  20% /data\n" to 0
+            a == listOf("dumpsys", "thermalservice") -> if (thermalHal) "IsStatusOverride: false\nCurrent temperatures from HAL:\n\tTemperature{mValue=38.5, mType=3, mName=battery, mStatus=0}\n\tTemperature{mValue=52.0, mType=0, mName=CPU, mStatus=0}\n" to 0 else "Can't find service: thermalservice\n" to 0
+            a == listOf("cat", "/sys/class/thermal/thermal_zone0/temp") -> "47000\n" to 0
+            a == listOf("dumpsys", "battery") && battery != null -> battery!! to 0
             else -> "/system/bin/sh: ${a.firstOrNull()}: not found\n" to 127
         }
     }
@@ -305,5 +318,7 @@ class FakeAdbServer(
         const val WRTE = 0x45545257
         const val AUTH = 0x48545541
         const val STLS = 0x534c5453
+        /** `dumpsys battery` de un TV Box sin batería. */
+        const val tvBoxBatteryText = "Current Battery Service state:\n  AC powered: true\n  USB powered: false\n  present: false\n  level: 0\n  scale: 100\n  temperature: 0\n"
     }
 }

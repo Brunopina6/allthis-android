@@ -41,7 +41,11 @@ import com.allthis.ios.data.CyberSaved
 import com.allthis.ios.data.Finding
 import com.allthis.ios.data.HostInput
 import com.allthis.ios.data.Latency
+import com.allthis.ios.data.ConnectionDiagnosis
+import com.allthis.ios.data.DiagStep
 import com.allthis.ios.data.LatencyStats
+import com.allthis.ios.data.PhoneDiagChecks
+import com.allthis.ios.data.StepState
 import com.allthis.ios.data.Net
 import com.allthis.ios.data.NetInterface
 import com.allthis.ios.data.NetPolicy
@@ -97,7 +101,7 @@ private fun FindingCard(f: Finding) {
 @Composable
 private fun SaveShare(store: Store?, kind: String, target: String, findings: List<Finding>, notes: List<String>, tag: String, onMsg: (String) -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (store != null) SubtleButton("Guardar informe", { CyberHistory.add(store, kind, target, findings, notes); onMsg("Informe guardado en este iPhone.") }, Modifier.testTag("guardar-$tag"), icon = AllThisIcons.History)
+        if (store != null) SubtleButton("Guardar informe", { onMsg(CyberHistory.savedMessage(CyberHistory.add(store, kind, target, findings, notes))) }, Modifier.testTag("guardar-$tag"), icon = AllThisIcons.History)
         SubtleButton("Compartir", { BackupFiles.shareText(CyberReport.plain(kind, target, findings, notes)) }, Modifier.testTag("compartir-$tag"), icon = AllThisIcons.Share)
     }
 }
@@ -110,6 +114,46 @@ private fun SaveShare(store: Store?, kind: String, target: String, findings: Lis
 fun CyberNetPanel(store: Store?, onMsg: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // ── Diagnóstico de conexión ──
+        var diagHost by remember { mutableStateOf("") }
+        var diag by remember { mutableStateOf<List<DiagStep>?>(null) }
+        var diagDone by remember { mutableStateOf<String?>(null) }
+        var diagJob by remember { mutableStateOf<Job?>(null) }
+        var diagMsg by remember { mutableStateOf<String?>(null) }
+        AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-diagnostico")) {
+            Title("Diagnóstico de conexión")
+            Note("Comprueba por pasos si hay red, si el DNS resuelve y si un dominio conocido responde por HTTPS, con el tiempo de cada paso. Solo hace una consulta DNS y una petición normal: no escanea nada.")
+            AllThisTextField(diagHost, { diagHost = it; diagMsg = null }, "Dominio (vacío = ${ConnectionDiagnosis.defaultHost})", Modifier.fillMaxWidth().testTag("diagnostico-host"))
+            if (diagJob == null) SubtleButton("Diagnosticar", {
+                val host = ConnectionDiagnosis.host(diagHost)
+                if (host == null) { diagMsg = "Escribe un nombre de dominio (p. ej. www.wikipedia.org), sin IP ni puerto."; return@SubtleButton }
+                diag = null; diagMsg = null
+                diagJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
+                    try {
+                        val steps = ConnectionDiagnosis.run(PhoneDiagChecks, host)
+                        diag = steps; diagDone = host
+                    } finally { diagJob = null }
+                }
+                diagJob?.start()
+            }, Modifier.testTag("diagnosticar"), icon = AllThisIcons.Wifi)
+            else SubtleButton("Cancelar", { diagJob?.cancel(); diagJob = null; diagMsg = "Cancelado." }, Modifier.testTag("cancelar-diagnostico"), color = AllThisColors.Danger)
+            diag?.forEachIndexed { i, st ->
+                val color = when (st.state) { StepState.OK -> AllThisColors.SageDark; StepState.FAIL -> AllThisColors.Danger; StepState.SKIPPED -> AllThisColors.InkMuted }
+                Column(Modifier.testTag("paso-$i")) {
+                    Text("${st.state.label} · ${st.name}", color = color, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("paso-$i-estado"))
+                    Note(st.detail + (st.ms?.let { " · $it ms" } ?: ""))
+                    if (st.advice.isNotBlank()) Note(st.advice)
+                }
+            }
+            val steps = diag
+            val host = diagDone
+            if (steps != null && host != null) {
+                Line(if (steps.all { it.state == StepState.OK }) "Todo correcto en ${ConnectionDiagnosis.totalMs(steps)} ms." else "Hay un problema: mira el primer paso que falla.", "diagnostico-resumen")
+                SaveShare(store, "Diagnóstico de conexión", "Este iPhone → $host", ConnectionDiagnosis.findings(steps), emptyList(), "diagnostico", onMsg)
+            }
+            diagMsg?.let { Note(it, "diagnostico-mensaje") }
+        }
+
         // ── Mi conexión ──
         var ifaces by remember { mutableStateOf<List<NetInterface>?>(null) }
         var publicIp by remember { mutableStateOf<String?>(null) }
@@ -301,6 +345,7 @@ fun CyberHistoryPanel(store: Store?, reports: List<CyberSaved>) {
     var open by remember { mutableStateOf<String?>(null) }
     var confirm by remember { mutableStateOf<CyberSaved?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (reports.isNotEmpty()) Note("${reports.size} de ${CyberHistory.MAX} informes guardados. Solo en este iPhone; «Markdown» exporta uno como archivo .md.", "informes-cuenta")
         if (store == null || reports.isEmpty()) EmptyState(AllThisIcons.History, "Sin informes", "Guarda un informe de red, de certificado o de puertos y aparecerá aquí. Solo se guarda en este iPhone.")
         reports.forEach { r ->
             AllThisCard(Modifier.fillMaxWidth().testTag("informe"), onClick = { open = if (open == r.id) null else r.id }) {
@@ -310,6 +355,7 @@ fun CyberHistoryPanel(store: Store?, reports: List<CyberSaved>) {
                     SelectionContainer { Text(r.text, color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace) }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SubtleButton("Compartir", { BackupFiles.shareText(r.text) }, icon = AllThisIcons.Share)
+                        SubtleButton("Markdown", { CyberHistory.exportMarkdown(r) }, Modifier.testTag("exportar-md"), icon = AllThisIcons.Share)
                         SubtleButton("Borrar", { confirm = r }, Modifier.testTag("borrar-informe"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
                     }
                 }

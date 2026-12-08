@@ -92,9 +92,34 @@ data class Channel(
     val altNames: List<String> = emptyList(), val altLogos: List<String> = emptyList(),
     /** Última comprobación ([IptvState]), cuándo y cuánto tardó (−1 = no se sabe). Vacío = sin comprobar. */
     val lastState: String = "", val lastAt: Long = 0, val latencyMs: Long = -1,
+    /** Las últimas [IptvHistory.max] comprobaciones de este canal, la más reciente al final (como `IptvChannel.history`). */
+    val history: List<ChannelCheck> = emptyList(),
 ) {
     /** Nunca la URL en claro en registros o textos (puede llevar usuario y contraseña). */
     override fun toString(): String = "Channel(name=$name, url=${IptvSecrets.mask(url)}, group=$group)"
+}
+
+/** Una comprobación de un canal: cuándo, el estado ([IptvState]) y lo que tardó (−1 = no se sabe). Sin la URL. */
+@Serializable
+data class ChannelCheck(val at: Long, val state: String, val latencyMs: Long = -1)
+
+/** Historial local de comprobaciones por canal, como Android (`IptvChannel.HISTORY` = 10). */
+object IptvHistory {
+    const val max = 10
+
+    /**
+     * Apunta una comprobación nueva y deja las [max] últimas. Si el canal venía de antes de haber historial pero ya tenía
+     * una comprobación ([Channel.lastState]), esa se conserva como la primera del historial.
+     */
+    fun record(c: Channel, check: ChannelCheck): Channel {
+        val seed = c.history.ifEmpty { if (c.lastState.isNotBlank()) listOf(ChannelCheck(c.lastAt, c.lastState, c.latencyMs)) else emptyList() }
+        return c.copy(lastState = check.state, lastAt = check.at, latencyMs = check.latencyMs, history = (seed + check).takeLast(max))
+    }
+
+    /** «8 dic 10:15 · Responde · 120 ms», la más reciente primero. */
+    fun lines(c: Channel): List<String> = c.history.reversed().map { h ->
+        formatMillis(h.at) + " · " + IptvState.label(h.state) + (h.latencyMs.takeIf { it >= 0 && h.state == IptvState.OK }?.let { " · $it ms" } ?: "")
+    }
 }
 
 @Serializable

@@ -52,6 +52,8 @@ import com.allthis.ios.data.Severity
 import com.allthis.ios.data.UrlInspector
 import com.allthis.ios.data.UrlReport
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
@@ -59,12 +61,21 @@ import kotlin.math.roundToInt
 private enum class CyberTab(val label: String) { PASSWORDS("Contraseñas"), URL("URL y QR"), FILE("Archivo"), NET("Red"), HISTORY("Informes") }
 
 /** Resultado del análisis de un archivo elegido (no se conoce su nombre: iOS no lo da aquí). */
-private data class FileResult(val size: Long, val kind: CyberFileKind, val sha256: String, val sha512: String = "")
+private data class FileResult(val size: Long, val kind: CyberFileKind, val sha256: String, val sha512: String = "", val sha1: String = "", val md5: String = "")
 
-/** Compara con la huella pegada: SHA-256 (64) o SHA-512 (128 caracteres). */
-private fun compareAny(r: FileResult, expected: String): Pair<String, HashMatch> =
-    if (FileHasher.normalize(expected).length == 128 && r.sha512.isNotEmpty()) "SHA-512" to FileHasher.compare(r.sha512, expected)
-    else "SHA-256" to FileHasher.compare(r.sha256, expected)
+/** Compara con la huella pegada según su longitud: SHA-512 (128), SHA-1 (40), MD5 (32) o SHA-256 (64 y el resto). */
+private fun compareAny(r: FileResult, expected: String): Pair<String, HashMatch> {
+    val n = FileHasher.normalize(expected).length
+    return when {
+        n == 128 && r.sha512.isNotEmpty() -> "SHA-512" to FileHasher.compare(r.sha512, expected)
+        n == 40 && r.sha1.isNotEmpty() -> "SHA-1" to FileHasher.compare(r.sha1, expected)
+        n == 32 && r.md5.isNotEmpty() -> "MD5" to FileHasher.compare(r.md5, expected)
+        else -> "SHA-256" to FileHasher.compare(r.sha256, expected)
+    }
+}
+
+/** Aviso de las huellas débiles (como en Android). */
+internal const val weakHashWarning = "SHA-1 y MD5 son débiles: sirven para comprobar que una descarga coincide con la huella publicada, no para seguridad (se pueden fabricar dos archivos con la misma huella)."
 
 @Composable
 private fun CyberSwitch(text: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
@@ -131,6 +142,9 @@ fun CyberLabScreen(store: com.allthis.ios.data.Store? = null, onBack: () -> Unit
     var busy by remember { mutableStateOf(false) }
     var expected by remember { mutableStateOf("") }
     var fileName by remember { mutableStateOf("") }
+    var hashJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    val progressFlow = remember { kotlinx.coroutines.flow.MutableStateFlow<Pair<Long, Long>?>(null) }
+    val hashProgress by progressFlow.collectAsState()
 
     fun gotQr(text: String?, err: String?) {
         if (text != null) { url = text; report = UrlInspector.inspect(text); msg = null } else msg = err
@@ -162,22 +176,36 @@ fun CyberLabScreen(store: com.allthis.ios.data.Store? = null, onBack: () -> Unit
                     onScan = { QrDevice.scan(::gotQr) },
                     onPhoto = { QrDevice.fromPhoto(::gotQr) },
                     onShare = { r -> BackupFiles.shareText(CyberReport.plain("Inspección de URL", r.asciiHost ?: r.host ?: r.input.take(80), UrlInspector.findings(r), listOf("La URL no se abrió: solo se analizó el texto."))) },
+                    onSave = store?.let { st -> { r: UrlReport -> msg = com.allthis.ios.data.CyberHistory.savedMessage(com.allthis.ios.data.CyberHistory.add(st, "Inspección de URL", r.asciiHost ?: r.host ?: "(sin servidor)", UrlInspector.findings(r), listOf("La URL no se abrió: solo se analizó el texto."))) } },
                 )
                 CyberTab.FILE -> fileItems(
                     file, busy, expected, { expected = it }, fileName, { fileName = it },
+                    progress = hashProgress,
                     onPick = {
-                        if (!busy) BackupFiles.pickBytes { bytes ->
-                            if (bytes == null) { msg = "No se eligió ningún archivo."; return@pickBytes }
+                        if (!busy) com.allthis.ios.data.FileIo.pickAny { paths ->
+                            val path = paths.firstOrNull() ?: run { msg = "No se eligió ningún archivo."; return@pickAny }
+                            val size = com.allthis.ios.data.AppDisk.size(path) ?: run { msg = "No se pudo leer el archivo."; return@pickAny }
                             busy = true; msg = null; file = null
-                            scope.launch {
-                                val r = withContext(Dispatchers.Default) { FileResult(bytes.size.toLong(), MagicBytes.detect(bytes), FileHasher.sha256Hex(bytes), com.allthis.ios.data.Digests.sha512(bytes)) }
-                                file = r; busy = false
+                            progressFlow.value = 0L to size
+                            hashJob = scope.launch {
+                                try {
+                                    // A trozos de 1 MB fuera del hilo de la pantalla; el avance llega por un flujo.
+                                    val r = withContext(Dispatchers.Default) {
+                                        val ctx = currentCoroutineContext()
+                                        val head = com.allthis.ios.data.AppDisk.read(path, 0, 64 * 1024) ?: ByteArray(0)
+                                        com.allthis.ios.data.MultiHash.file(path, cancelled = { !ctx.isActive }) { n -> progressFlow.value = n to size }
+                                            ?.let { h -> FileResult(size, MagicBytes.detect(head), h.sha256, h.sha512, h.sha1, h.md5) }
+                                    }
+                                    file = r
+                                    if (r == null) msg = "No se pudo leer el archivo."
+                                } finally { busy = false; hashJob = null; progressFlow.value = null }
                             }
                         }
                     },
+                    onCancel = { hashJob?.cancel(); msg = "Cancelado." },
                     onCopy = { Clipboard.copy(it); msg = "Huella copiada" },
-                    onShare = { r -> BackupFiles.shareText(CyberReport.plain("Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), listOf("SHA-256: ${r.sha256}", "SHA-512: ${r.sha512}"))) },
-                    onSave = store?.let { st -> { r: FileResult -> com.allthis.ios.data.CyberHistory.add(st, "Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), listOf("SHA-256: ${r.sha256}", "SHA-512: ${r.sha512}")); msg = "Informe guardado en este iPhone." } },
+                    onShare = { r -> BackupFiles.shareText(CyberReport.plain("Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), fileNotes(r))) },
+                    onSave = store?.let { st -> { r: FileResult -> msg = com.allthis.ios.data.CyberHistory.savedMessage(com.allthis.ios.data.CyberHistory.add(st, "Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), fileNotes(r))) } },
                 )
                 CyberTab.NET -> item { CyberNetPanel(store) { msg = it } }
                 CyberTab.HISTORY -> item { CyberHistoryPanel(store, reports) }
@@ -260,6 +288,7 @@ private fun LazyListScope.urlItems(
     onScan: () -> Unit,
     onPhoto: () -> Unit,
     onShare: (UrlReport) -> Unit,
+    onSave: ((UrlReport) -> Unit)? = null,
 ) {
     item { AllThisTextField(url, onUrl, "URL o texto de un QR", Modifier.fillMaxWidth().testTag("url"), singleLine = false, minLines = 2) }
     item { PrimaryButton("Inspeccionar", onInspect, Modifier.fillMaxWidth().testTag("inspeccionar"), icon = AllThisIcons.Search) }
@@ -278,7 +307,10 @@ private fun LazyListScope.urlItems(
                 r.registeredDomain?.let { Field("Dominio registrado", it, "dominio-registrado") }
                 r.port?.let { Field("Puerto", "$it") }
                 if (r.warnings.isEmpty()) Text("Sin avisos. Aun así, ábrela solo si confías en quien te la envió.", color = AllThisColors.Ink)
-                SubtleButton("Compartir informe", { onShare(r) }, Modifier.testTag("compartir-url"), icon = AllThisIcons.Share)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SubtleButton("Compartir informe", { onShare(r) }, Modifier.testTag("compartir-url"), icon = AllThisIcons.Share)
+                    if (onSave != null) SubtleButton("Guardar informe", { onSave(r) }, Modifier.testTag("guardar-url"), icon = AllThisIcons.History)
+                }
             }
         }
         r.warnings.sortedByDescending { it.severity.rank }.forEachIndexed { i, w ->
@@ -312,17 +344,37 @@ private fun fileFindings(r: FileResult, expected: String, fileName: String): Lis
     return out
 }
 
+private fun fileNotes(r: FileResult): List<String> = listOfNotNull(
+    "SHA-256: ${r.sha256}",
+    "SHA-512: ${r.sha512}".takeIf { r.sha512.isNotEmpty() },
+    "SHA-1 (débil): ${r.sha1}".takeIf { r.sha1.isNotEmpty() },
+    "MD5 (débil): ${r.md5}".takeIf { r.md5.isNotEmpty() },
+)
+
 private fun LazyListScope.fileItems(
     file: FileResult?,
     busy: Boolean,
     expected: String, onExpected: (String) -> Unit,
     fileName: String, onFileName: (String) -> Unit,
+    progress: Pair<Long, Long>?,
     onPick: () -> Unit,
+    onCancel: () -> Unit,
     onCopy: (String) -> Unit,
     onShare: (FileResult) -> Unit,
     onSave: ((FileResult) -> Unit)? = null,
 ) {
     item { PrimaryButton(if (busy) "Calculando…" else "Elegir archivo", onPick, Modifier.fillMaxWidth().testTag("elegir-archivo"), icon = AllThisIcons.Attach) }
+    if (busy) item {
+        AllThisCard(Modifier.fillMaxWidth().testTag("progreso-huella")) {
+            val (done, total) = progress ?: (0L to 0L)
+            androidx.compose.material3.LinearProgressIndicator(
+                progress = { if (total > 0) (done.toFloat() / total).coerceIn(0f, 1f) else 0f },
+                modifier = Modifier.fillMaxWidth(), color = ThemeState.current.accent,
+            )
+            Text("${MagicBytes.size(done)} de ${MagicBytes.size(total)}", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("progreso-texto"))
+            SubtleButton("Cancelar", onCancel, Modifier.testTag("cancelar-huella"), color = AllThisColors.Danger)
+        }
+    }
     file?.let { r ->
         item {
             AllThisCard(Modifier.fillMaxWidth().testTag("resultado-archivo")) {
@@ -331,9 +383,16 @@ private fun LazyListScope.fileItems(
                 Field("Tamaño", MagicBytes.size(r.size), "tamano")
                 Field("SHA-256", r.sha256, "huella")
                 if (r.sha512.isNotEmpty()) Field("SHA-512", r.sha512, "huella-512")
+                if (r.sha1.isNotEmpty()) Field("SHA-1 (débil)", r.sha1, "huella-sha1")
+                if (r.md5.isNotEmpty()) Field("MD5 (débil)", r.md5, "huella-md5")
+                if (r.sha1.isNotEmpty() || r.md5.isNotEmpty()) Text(weakHashWarning, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Peach, modifier = Modifier.testTag("aviso-debiles"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SubtleButton("Copiar SHA-256", { onCopy(r.sha256) }, icon = AllThisIcons.Copy)
                     if (r.sha512.isNotEmpty()) SubtleButton("Copiar SHA-512", { onCopy(r.sha512) }, Modifier.testTag("copiar-512"), icon = AllThisIcons.Copy)
+                }
+                if (r.sha1.isNotEmpty() || r.md5.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (r.sha1.isNotEmpty()) SubtleButton("Copiar SHA-1", { onCopy(r.sha1) }, Modifier.testTag("copiar-sha1"), icon = AllThisIcons.Copy)
+                    if (r.md5.isNotEmpty()) SubtleButton("Copiar MD5", { onCopy(r.md5) }, Modifier.testTag("copiar-md5"), icon = AllThisIcons.Copy)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SubtleButton("Compartir informe", { onShare(r) }, Modifier.testTag("compartir-archivo"), icon = AllThisIcons.Share)
@@ -343,14 +402,14 @@ private fun LazyListScope.fileItems(
         }
         item {
             AllThisCard(Modifier.fillMaxWidth()) {
-                AllThisTextField(expected, onExpected, "Huella publicada (SHA-256 o SHA-512, opcional)", Modifier.fillMaxWidth().testTag("huella-esperada"))
+                AllThisTextField(expected, onExpected, "Huella publicada (SHA-256, SHA-512, SHA-1 o MD5; opcional)", Modifier.fillMaxWidth().testTag("huella-esperada"))
                 if (expected.isNotBlank()) {
                     val (algo, m) = compareAny(r, expected)
                     val (text, color) = when (m) {
                         HashMatch.MATCH -> "Coincide ($algo): el archivo es idéntico al publicado." to AllThisColors.SageDark
                         HashMatch.MISMATCH -> "No coincide ($algo): el archivo no es el publicado (dañado o modificado)." to AllThisColors.Danger
-                        HashMatch.INVALID -> (FileHasher.guessAlgo(expected)?.takeIf { it != "SHA-256" && it != "SHA-512" }?.let { "Parece una huella $it; aquí se calculan SHA-256 y SHA-512." }
-                            ?: "No parece una huella SHA-256 (64 caracteres) ni SHA-512 (128).") to AllThisColors.InkSoft
+                        HashMatch.INVALID -> (FileHasher.guessAlgo(expected)?.let { "Parece una huella $it, pero no tiene la forma correcta." }
+                            ?: "No parece una huella SHA-256 (64 caracteres), SHA-512 (128), SHA-1 (40) ni MD5 (32).") to AllThisColors.InkSoft
                     }
                     Text(text, color = color, modifier = Modifier.testTag("comparacion"))
                 }
@@ -366,6 +425,6 @@ private fun LazyListScope.fileItems(
         }
     }
     item {
-        Text("El archivo se lee en el teléfono y no se envía a ningún sitio. iOS no da aquí su nombre: si quieres comprobar la extensión, escríbelo.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Text("El archivo se lee en el teléfono a trozos de 1 MB (sirve para archivos grandes) y no se envía a ningún sitio. iOS no da aquí su nombre: si quieres comprobar la extensión, escríbelo.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
     }
 }
