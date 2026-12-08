@@ -1,5 +1,24 @@
 # Changelog
 
+## Sin publicar (rama ios) – Reglas de repetición completas en el calendario (iPhone)
+- **Repeticiones de las citas como en RFC 5545** (más que Android, que solo guarda tipo e intervalo):
+  - RRULE con FREQ=DAILY/WEEKLY/MONTHLY/YEARLY, INTERVAL, COUNT, UNTIL, BYDAY con posición («2MO», «-1FR»), BYMONTHDAY (también negativos), BYMONTH, BYSETPOS y WKST.
+  - EXDATE (ocurrencias quitadas) y RDATE (fechas sueltas), también en varias líneas o con varias fechas separadas por comas. Líneas plegadas.
+  - Citas de día completo y con hora; DTSTART con TZID o en UTC («Z»). Si al pasar a la hora del iPhone cambia el día, los días de la semana se mueven con él.
+- **Vistas de mes, semana, día y agenda** con las ocurrencias de cada regla: se calcula solo el rango que se ve, saltando los periodos anteriores, con un límite de resultados y de periodos recorridos.
+- **Exportar sin perder nada**: se escribe la regla completa, EXDATE y RDATE. Las citas con hora que se repiten van con TZID de la zona del iPhone (antes en UTC, y el cambio de horario las movía una hora en otros calendarios); UNTIL va en UTC como pide el estándar. La repetición sencilla «cada mes desde el 31» y «cada año el 29 de febrero» se escribe con BYMONTHDAY…;BYSETPOS=-1, para que otros calendarios también usen el último día del mes. Importar lo exportado da las mismas fechas.
+- **Pantalla de la cita**:
+  - Elegir los días de la semana.
+  - En mensual y anual: «el día 14», «el 2.º lunes» o «el último lunes».
+  - Fin de la serie: «Nunca», «El día…» o «Tras N veces».
+  - Resumen de la regla («Cada semana: lunes y miércoles · 4 veces»).
+  - Una regla importada que la pantalla no sabe mostrar se conserva tal cual mientras no cambies la repetición.
+- **Borrar una cita que se repite**: «Solo el …» (añade una excepción) o «Toda la serie». Para borrar un solo día, la cita se abre desde ese día del calendario.
+- Los avisos de las citas siguen la regla completa y se saltan las ocurrencias borradas.
+- Lo que no se calcula: BYWEEKNO y BYYEARDAY (solo se ve el primer día; la regla se conserva al exportar), y BYHOUR/BYMINUTE (una ocurrencia al día). Una serie de otra zona horaria se calcula a la hora local de su primer día. Las tareas importadas de un VTODO siguen con la repetición sencilla.
+- **Campos nuevos en `CalendarEntry`** (con valor por defecto; los datos antiguos se leen igual): `rule` (RRULE completa, vacía = repetición sencilla), `exdates` y `rdates` (fechas AAAA-MM-DD). `repeat`, `every` y `until` se siguen rellenando.
+- 345 pruebas en Windows pasan (14 nuevas en `RRuleTest` y 3 de pantalla en `AgendaFlowTest`) y compila para iPhone. **Sin probar en el iPhone real**: falta comprobar la pantalla de repetición, el diálogo de borrar y abrir en Calendario de Apple o Google un .ics exportado.
+
 ## Sin publicar (rama ios) – Mapa en la recarga y elegir un punto en el mapa (iPhone)
 - **Recarga eléctrica con mapa**: «Lista / Mapa» como en gasolineras.
   - Pines con la potencia máxima: morado si es rápido (50 kW o más), turquesa si no.

@@ -71,6 +71,13 @@ import com.allthis.ios.data.Format
 import com.allthis.ios.data.Repeat
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.isoDate
+import com.allthis.ios.data.EndMode
+import com.allthis.ios.data.MonthMode
+import com.allthis.ios.data.RRules
+import com.allthis.ios.data.RuleForm
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
+import kotlinx.datetime.DayOfWeek
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.minus
@@ -101,7 +108,7 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
         when (it.kind) {
             CalKind.TASK -> go(Screen.TaskEdit(it.refId))
             CalKind.EVENT -> go(Screen.CountdownEdit(it.refId))
-            CalKind.ENTRY -> go(Screen.EntryEdit(it.refId, null))
+            CalKind.ENTRY -> go(Screen.EntryEdit(it.refId, it.date.toString())) // el día abierto: para borrar solo esa ocurrencia
             CalKind.RECORD -> go(Screen.RecordEdit(it.kindKey, it.refId))
             CalKind.APPLE -> appleMsg = "«${it.title}» es del Calendario de Apple: se cambia en la app Calendario."
         }
@@ -269,10 +276,12 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
     var endTime by remember { mutableStateOf(entry?.endTime) }
     var place by remember { mutableStateOf(entry?.place.orEmpty()) }
     var note by remember { mutableStateOf(entry?.note.orEmpty()) }
-    var repeat by remember { mutableStateOf(entry?.repeat ?: Repeat.NONE) }
-    var every by remember { mutableStateOf(entry?.every ?: 1) }
+    val initialForm = remember { RuleForm.of(entry) }
+    var form by remember { mutableStateOf(initialForm) }
     var alerts by remember { mutableStateOf(entry?.alerts.orEmpty().toSet()) }
     var confirmDelete by remember { mutableStateOf(false) }
+    // Abierta desde un día del calendario: esa es la ocurrencia que se puede borrar sola.
+    val occurrence = initialDate?.takeIf { entry != null && isoDate(it) != null }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (entry == null) "Nueva cita" else "Cita", onBack) {
             if (entry != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cita", tint = AllThisColors.Danger) }
@@ -291,8 +300,8 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
                 Spacer(Modifier.height(8.dp))
                 Text("Repetir", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                 Spacer(Modifier.height(6.dp))
-                RepeatPicker(repeat, every) { r, n -> repeat = r; every = n }
-                entry?.until?.let { Hint("La serie termina el ${Format.date(it)}.") }
+                EntryRepeatEditor(form, isoDate(date)) { form = it }
+                if (entry != null && entry.exdates.isNotEmpty()) Hint("Ocurrencias borradas: " + entry.exdates.joinToString(", ") { Format.date(it) } + ".")
             }
             AllThisTextField(place, { place = it }, "Lugar (opcional)", Modifier.fillMaxWidth())
             AllThisTextField(note, { note = it }, "Nota (opcional)", Modifier.fillMaxWidth(), singleLine = false, minLines = 2)
@@ -304,10 +313,15 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
                 Hint(iosNotice)
             }
             PrimaryButton("Guardar", {
+                val base = (entry ?: CalendarEntry("", "", "", date))
+                // Si no se ha tocado la repetición ni el día, la regla se queda tal cual (también la importada).
+                val f = if (entry != null && form == initialForm && date == entry.date) RuleForm.Fields(entry.repeat, entry.every, entry.until, entry.rule)
+                else form.fields(isoDate(date) ?: Format.today())
                 store.saveEntry(
-                    (entry ?: CalendarEntry("", "", "", date)).copy(
+                    base.copy(
                         title = title, date = date, time = time, endDate = endDate?.takeIf { isoDate(it) != null && it >= date }, endTime = endTime,
-                        place = place, note = note, repeat = repeat, every = every, alerts = alerts.toList(),
+                        place = place, note = note, repeat = f.repeat, every = f.every, until = f.until, rule = f.rule, alerts = alerts.toList(),
+                        exdates = if (Repeat.isOn(f.repeat) || f.rule.isNotBlank()) base.exdates else emptyList(),
                     ),
                 )
                 onBack()
@@ -324,5 +338,91 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
             }
         }
     }
-    if (confirmDelete && entry != null) ConfirmDelete("¿Borrar la cita «${entry.title}»?", { store.deleteEntry(entry.id); confirmDelete = false; onBack() }, { confirmDelete = false })
+    if (confirmDelete && entry != null) {
+        if (AgendaCalendar.repeats(entry)) DeleteSeriesDialog(entry.title, occurrence,
+            onOne = { day -> store.deleteOccurrence(entry.id, day); confirmDelete = false; onBack() },
+            onAll = { store.deleteEntry(entry.id); confirmDelete = false; onBack() },
+            onCancel = { confirmDelete = false })
+        else ConfirmDelete("¿Borrar la cita «${entry.title}»?", { store.deleteEntry(entry.id); confirmDelete = false; onBack() }, { confirmDelete = false })
+    }
+}
+
+/** Borrar una cita que se repite: solo la ocurrencia del día abierto (queda como excepción) o toda la serie. */
+@Composable
+private fun DeleteSeriesDialog(title: String, occurrence: String?, onOne: (String) -> Unit, onAll: () -> Unit, onCancel: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onCancel,
+        containerColor = AllThisColors.Surface,
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("«$title» se repite. ¿Qué quieres borrar?", color = AllThisColors.Ink, style = MaterialTheme.typography.bodyLarge)
+                if (occurrence == null) Hint("Para borrar un solo día, abre la cita desde ese día en el calendario.")
+            }
+        },
+        confirmButton = {
+            Column(horizontalAlignment = Alignment.End) {
+                if (occurrence != null) TextButton({ onOne(occurrence) }, Modifier.testTag("borrar-ocurrencia")) { Text("Solo el ${Format.date(occurrence)}", color = AllThisColors.Danger) }
+                TextButton(onAll, Modifier.testTag("borrar-serie")) { Text("Toda la serie", color = AllThisColors.Danger) }
+                TextButton(onCancel) { Text("Cancelar", color = AllThisColors.Ink) }
+            }
+        },
+    )
+}
+
+private val weekShort = listOf("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
+
+/** Repetición de una cita: tipo y cada cuántos, días de la semana, «el 2.º lunes», y cuándo termina. */
+@Composable
+private fun EntryRepeatEditor(form: RuleForm, date: LocalDate?, onChange: (RuleForm) -> Unit) {
+    // Cambiar el tipo o el intervalo deja de lado la regla importada que no se sabe mostrar.
+    RepeatPicker(form.repeat, form.every) { r, n -> onChange(form.copy(repeat = r, every = n, custom = "")) }
+    if (date == null || (!Repeat.isOn(form.repeat) && form.custom.isBlank())) return
+    Spacer(Modifier.height(8.dp))
+    if (form.custom.isNotBlank()) {
+        Hint("Regla del archivo importado: se conserva tal cual mientras no cambies la repetición.", Modifier.testTag("regla-importada"))
+        Spacer(Modifier.height(6.dp))
+        Text(form.describe(date), style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("resumen-repeticion"))
+        return
+    } else {
+        when (form.repeat) {
+            Repeat.WEEKLY -> {
+                Text("Qué días", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkSoft)
+                Spacer(Modifier.height(4.dp))
+                val days = form.weekdays.ifEmpty { setOf(date.dayOfWeek) }
+                ToggleChips(DayOfWeek.entries.toList(), days, { weekShort[it.ordinal] }, { d ->
+                    val next = if (d in days) days - d else days + d
+                    if (next.isNotEmpty()) onChange(form.copy(weekdays = next))
+                }, Modifier.testTag("dias-semana"))
+            }
+            Repeat.MONTHLY, Repeat.YEARLY -> {
+                val month = if (form.repeat == Repeat.YEARLY) " de ${RRules.monthName(date.month.ordinal + 1)}" else ""
+                val day = RRules.dayName(date.dayOfWeek)
+                val modes = listOfNotNull(MonthMode.DAY, MonthMode.NTH, MonthMode.LAST.takeIf { RRules.lastInMonth(date) })
+                ChoiceChips(modes, form.month.takeIf { it in modes } ?: MonthMode.DAY, { m ->
+                    when (m) {
+                        MonthMode.DAY -> "El día ${date.day}$month"
+                        MonthMode.NTH -> "El ${RRules.nthInMonth(date)}.º $day$month"
+                        MonthMode.LAST -> "El último $day$month"
+                    }
+                }, { onChange(form.copy(month = it)) }, Modifier.testTag("modo-mes"))
+            }
+            else -> {}
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Text("Termina", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkSoft)
+    Spacer(Modifier.height(4.dp))
+    ChoiceChips(EndMode.entries.toList(), form.end, { it.label }, { onChange(form.copy(end = it, until = form.until ?: date.plus(3, DateTimeUnit.MONTH).toString())) }, Modifier.testTag("fin-serie"))
+    when (form.end) {
+        EndMode.ON -> { Spacer(Modifier.height(6.dp)); DateField("Último día", form.until, { if (it != null) onChange(form.copy(until = it)) }) }
+        EndMode.AFTER -> {
+            Spacer(Modifier.height(6.dp))
+            var text by remember { mutableStateOf(form.count.toString()) }
+            AllThisTextField(text, { v -> text = v.filter { it.isDigit() }.take(3); text.toIntOrNull()?.takeIf { it > 0 }?.let { onChange(form.copy(count = it)) } },
+                "Cuántas veces en total", Modifier.fillMaxWidth().testTag("veces"), number = true)
+        }
+        EndMode.NEVER -> {}
+    }
+    Spacer(Modifier.height(6.dp))
+    Text(form.describe(date), style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("resumen-repeticion"))
 }

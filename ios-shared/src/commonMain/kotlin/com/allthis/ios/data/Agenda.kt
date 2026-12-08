@@ -352,6 +352,31 @@ internal data class CalItem(
 internal object AgendaCalendar {
     fun entrySeries(e: CalendarEntry): Series? = isoDate(e.date)?.let { Series(it, e.repeat, e.every, HourMin.parse(e.time), isoDate(e.until)) }
 
+    /** ¿Tiene la cita más de una fecha (repetición o fechas sueltas)? */
+    fun repeats(e: CalendarEntry): Boolean = Repeat.isOn(e.repeat) || e.rule.isNotBlank() || e.rdates.isNotEmpty()
+
+    /**
+     * Fechas de la cita entre [from] y [to] (incluidos), como mucho [limit]: la regla completa (RRULE) si la tiene o la
+     * repetición sencilla, más las fechas sueltas (RDATE) y sin las ocurrencias borradas (EXDATE).
+     */
+    fun entryDays(e: CalendarEntry, from: LocalDate, to: LocalDate, limit: Int = 400): List<LocalDate> {
+        val start = isoDate(e.date) ?: return emptyList()
+        val ex = e.exdates.toSet()
+        val want = limit + ex.size
+        val rule = RRules.parse(e.rule)
+        val base = if (rule != null) RRules.expand(rule, start, from, to, want)
+        else Series(start, e.repeat, e.every, null, isoDate(e.until)).between(from, to, want).map { it.second }
+        val extra = e.rdates.mapNotNull(::isoDate).filter { it in from..to }
+        return (base + extra).filter { it.toString() !in ex }.distinct().sorted().take(limit)
+    }
+
+    /** Las próximas [n] ocurrencias que no han pasado (sin hora duran todo el día). */
+    fun upcoming(e: CalendarEntry, now: LocalDateTime, n: Int): List<LocalDate> {
+        val time = HourMin.parse(e.time)
+        return entryDays(e, now.date, now.date.plus(200, DateTimeUnit.YEAR), n + 1)
+            .filter { d -> if (time == null) d >= now.date else LocalDateTime(d, time) >= now }.take(n)
+    }
+
     /** Tareas, cuentas atrás (con sus repeticiones), citas y registros con fecha entre [from] y [to]. */
     // [apple]: eventos del Calendario de Apple (solo lectura y sin repetir lo que ya está en AllThis).
     fun items(d: AppData, from: LocalDate, to: LocalDate, apple: List<AppleEvent> = emptyList()): List<CalItem> {
@@ -369,7 +394,7 @@ internal object AgendaCalendar {
             Countdowns.series(e)?.between(from, to)?.forEach { (_, day) -> out += CalItem(day, e.time, e.title, CalKind.EVENT, e.id, detail = if (Repeat.isOn(e.repeat)) Repeat.label(e.repeat, e.every) else "") }
         }
         d.calendar.forEach { c ->
-            entrySeries(c)?.between(from, to)?.forEach { (_, day) ->
+            entryDays(c, from, to).forEach { day ->
                 out += CalItem(day, c.time, c.title, CalKind.ENTRY, c.id, detail = listOf(c.place, c.endTime?.let { "hasta las $it" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "))
             }
         }

@@ -303,7 +303,9 @@ class AgendaTest {
         val text = Ics.write(items, madrid, dt("2026-12-08T10:00"))
         assertTrue(text.lines().all { it.encodeToByteArray().size <= 75 }) // plegado a 75 octetos
         assertTrue(text.contains("SUMMARY:Cumpleaños de Ana\\; fiesta\\, sorpresa \\\\ ok"))
-        assertTrue(text.contains("DTSTART:20270228T193000Z")) // 20:30 en Madrid = 19:30 UTC
+        // Con hora y repetición va con TZID (para que el cambio de horario no la mueva); sin repetición, en UTC.
+        assertTrue(text.contains("DTSTART;TZID=Europe/Madrid:20270228T203000"))
+        assertTrue(Ics.write(listOf(items[0].copy(repeat = Repeat.NONE)), madrid, dt("2026-12-08T10:00")).contains("DTSTART:20270228T193000Z")) // 20:30 en Madrid = 19:30 UTC
         assertTrue(text.contains("DTEND;VALUE=DATE:20261225")) // fin exclusivo
         assertTrue(text.contains("RRULE:FREQ=WEEKLY;INTERVAL=2;UNTIL=20270630"))
         val back = Ics.parse(text, madrid)
@@ -368,7 +370,8 @@ class AgendaTest {
         assertEquals(LocalTime(15, 0), r[1].startTime) // 9:00 en Nueva York = 15:00 en Madrid
         assertEquals(Repeat.MONTHLY, r[1].repeat)
         assertEquals(d("2027-02-10"), r[1].until) // COUNT=3
-        assertTrue(r[2].simplified)
+        assertFalse(r[2].simplified) // BYDAY ya se lee entero
+        assertEquals("FREQ=WEEKLY;BYDAY=MO,WE", r[2].rule)
         assertNull(r[2].startTime)
         assertTrue(r[3].todo && r[3].completed)
     }

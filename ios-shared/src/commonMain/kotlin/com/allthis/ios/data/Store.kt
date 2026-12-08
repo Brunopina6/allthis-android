@@ -170,6 +170,12 @@ class Store(private val fileName: String = FILE) {
 
     fun deleteEntry(id: String) = update { d -> d.copy(calendar = d.calendar.filterNot { it.id == id }) }
 
+    /** Borra solo la ocurrencia del día [date] (AAAA-MM-DD) de una cita que se repite: se añade como excepción (EXDATE). */
+    fun deleteOccurrence(id: String, date: String) = update { d ->
+        require(isoDate(date) != null)
+        d.copy(calendar = d.calendar.map { c -> if (c.id == id) c.copy(exdates = (c.exdates + date).distinct().sorted(), rdates = c.rdates - date) else c })
+    }
+
     /** Calendario en .ics con todo lo que tiene fecha (tareas, cuentas atrás y citas). */
     @OptIn(ExperimentalTime::class)
     fun exportIcs(zone: kotlinx.datetime.TimeZone = kotlinx.datetime.TimeZone.currentSystemDefault()): String =
@@ -195,7 +201,8 @@ class Store(private val fileName: String = FILE) {
                 if (it.todo) tasks += TaskItem(id, it.summary, it.start.toString(), done = it.completed, createdAt = now(), doneAt = if (it.completed) now() else null,
                     time = it.startTime?.let(HourMin::text), notes = it.description, repeat = it.repeat, every = it.every, anchor = it.start.toString().takeIf { _ -> Repeat.isOn(it.repeat) })
                 else entries += CalendarEntry(id, it.uid, it.summary, it.start.toString(), it.startTime?.let(HourMin::text), it.end?.toString(), it.endTime?.let(HourMin::text),
-                    it.repeat, it.every, it.until?.toString(), it.description, it.location, createdAt = now())
+                    it.repeat, it.every, it.until?.toString(), it.description, it.location, createdAt = now(),
+                    rule = it.rule, exdates = it.exdates.map { d -> d.toString() }, rdates = it.rdates.map { d -> d.toString() })
                 added++
             }
             d.copy(calendar = d.calendar + entries, tasks = d.tasks + tasks)
@@ -204,7 +211,7 @@ class Store(private val fileName: String = FILE) {
         return buildString {
             append(if (added == 0) "Ya estaba todo: no se ha añadido nada." else "Importado: $added elemento${if (added == 1) "" else "s"} del calendario.")
             if (dup > 0) append(" $dup ya estaba${if (dup == 1) "" else "n"}.")
-            if (simplified > 0) append(" $simplified repetici${if (simplified == 1) "ón compleja se ha" else "ones complejas se han"} simplificado (solo se leen repeticiones diarias, semanales, mensuales y anuales).")
+            if (simplified > 0) append(" $simplified repetici${if (simplified == 1) "ón tiene" else "ones tienen"} partes que no se usan para calcular las fechas (por horas, por número de semana…); en las citas se conservan al exportar.")
             append(" No se ha borrado nada.")
         }
     }
