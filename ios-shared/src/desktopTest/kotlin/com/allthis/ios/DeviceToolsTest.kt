@@ -377,7 +377,13 @@ class DeviceToolsTest {
 
     private fun waitTag(tag: String) = rule.waitUntil(15_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
 
-    private fun waitIdleAdb() = rule.waitUntil(15_000) { rule.onAllNodesWithTag("devtools-ocupado").fetchSemanticsNodes().isEmpty() }
+    private fun waitIdleAdb() = try { rule.waitUntil(15_000) { rule.onAllNodesWithTag("devtools-ocupado").fetchSemanticsNodes().isNotEmpty().not() } } catch (e: Throwable) {
+        // Si se atasca, la prueba dice en qué operación y cuáles fueron las últimas órdenes que recibió el TV simulado.
+        val ocupado = runCatching { textOf("devtools-ocupado") }.getOrDefault("?")
+        val edt = java.util.concurrent.CountDownLatch(1).also { l -> javax.swing.SwingUtilities.invokeLater { l.countDown() } }.await(2, java.util.concurrent.TimeUnit.SECONDS)
+        val hilos = Thread.getAllStackTraces().entries.filter { it.key.name.startsWith("AWT-EventQueue") }.joinToString(" / ") { it.key.name + ": " + it.value.take(6).joinToString(" < ") }
+        throw AssertionError("Sigue ocupado en «$ocupado» (hilo de Swing libre: $edt; $hilos); órdenes: ${server?.commands?.size}, respuestas completas: ${server?.served?.get()}, últimas: ${server?.commands?.takeLast(4)}", e)
+    }
 
     @Test fun flujoDePantalla() {
         val srv = arrancar(FakeAdbServer())

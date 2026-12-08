@@ -35,6 +35,8 @@ class FakeAdbServer(
     val authorized = CopyOnWriteArrayList<BigInteger>()
     val events = CopyOnWriteArrayList<String>()
     val commands = CopyOnWriteArrayList<String>()
+    /** Respuestas de shell enviadas enteras (hasta el CLSE), para saber si un atasco es del servidor o del cliente. */
+    val served = java.util.concurrent.atomic.AtomicInteger()
     val files = ConcurrentHashMap<String, ByteArray>()
     @Volatile var keyLine: String? = null
     @Volatile var badChecksums = 0
@@ -126,6 +128,7 @@ class FakeAdbServer(
                         packet(3, byteArrayOf(code.toByte()))
                         writeChunks(remote, local, packets.toByteArray())
                         send(CLSE, remote, local)
+                        served.incrementAndGet()
                     }
                     service.startsWith("shell:") -> {
                         val cmd = service.removePrefix("shell:")
