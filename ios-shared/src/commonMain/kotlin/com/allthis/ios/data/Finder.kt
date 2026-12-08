@@ -15,7 +15,8 @@ object GitHub {
     const val API = "https://api.github.com"
 
     data class Repo(val fullName: String, val description: String, val stars: Long, val language: String, val updated: String, val url: String, val archived: Boolean)
-    data class Asset(val name: String, val size: Long, val downloads: Long, val url: String) {
+    /** [digest]: huella que publica GitHub («sha256:…»), vacía si no la hay. */
+    data class Asset(val name: String, val size: Long, val downloads: Long, val url: String, val digest: String = "") {
         /** Para qué sistema parece el archivo. */
         val kind: String get() = FileKinds.of(name)
     }
@@ -40,7 +41,7 @@ object GitHub {
     fun releases(text: String): List<Release>? = runCatching {
         val arr = json.parseToJsonElement(text) as? JsonArray ?: return null
         arr.map { it.jsonObject }.filter { !it.b("draft") }.map { o ->
-            val assets = (o["assets"] as? JsonArray).orEmpty().map { it.jsonObject }.map { a -> Asset(a.s("name"), a.l("size"), a.l("download_count"), a.s("browser_download_url")) }
+            val assets = (o["assets"] as? JsonArray).orEmpty().map { it.jsonObject }.map { a -> Asset(a.s("name"), a.l("size"), a.l("download_count"), a.s("browser_download_url"), a.s("digest")) }
             Release(o.s("tag_name"), o.s("name").ifBlank { o.s("tag_name") }, o.s("published_at").take(10), o.b("prerelease"), assets, o.s("html_url"))
         }
     }.getOrNull()

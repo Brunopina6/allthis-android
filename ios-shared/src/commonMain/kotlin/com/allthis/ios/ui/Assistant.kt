@@ -59,7 +59,7 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Asistente", onBack, icon = nodeStyle("ai.assistant").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { ChoiceChips(listOf("Organizar", "Preguntar", "Mi día"), tab, { it }, { tab = it; msg = null }) }
+            item { ChoiceChips(listOf("Organizar", "Preguntar", "Mi día", "Mi servidor"), tab, { it }, { tab = it; msg = null }) }
             when (tab) {
                 "Organizar" -> {
                     item {
@@ -117,23 +117,31 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         }
                     }
                 }
-                else -> {
-                    val today = Format.today()
-                    listOf("Hoy" to today, "Mañana" to today.plus(1, DateTimeUnit.DAY)).forEach { (name, day) ->
+                "Mi día" -> {
+                    val s = com.allthis.ios.data.DaySummary.of(data)
+                    listOf(Triple("Hoy", s.today, s.todayLines), Triple("Mañana", s.tomorrow, s.tomorrowLines)).forEach { (name, day, lines) ->
                         item {
                             AllThisCard(Modifier.fillMaxWidth().testTag("dia-$name")) {
                                 Text("$name · ${Format.longDate(day)}", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                                val lines = Daily.lines(data, day)
                                 if (lines.isEmpty()) Text("Nada pendiente.", color = AllThisColors.InkSoft) else lines.forEach { Text("• $it", color = AllThisColors.Ink) }
                             }
                         }
                     }
+                    item {
+                        AllThisCard(Modifier.fillMaxWidth().testTag("gastos-mes")) {
+                            Text("Este mes", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                            Text("Gastos: ${Format.money(s.monthSpent)} (${s.monthCount} movimientos)", color = AllThisColors.Ink, modifier = Modifier.testTag("gastos-total"))
+                            Text("Ingresos: ${Format.money(s.monthIncome)}", color = AllThisColors.InkSoft)
+                        }
+                    }
+                    item { SubtleButton("Compartir resumen", { com.allthis.ios.data.BackupFiles.shareText(s.text()) }, Modifier.testTag("compartir-resumen"), icon = AllThisIcons.Share) }
                 }
+                else -> item { AiServerPanel(data, store) }
             }
             msg?.let { m -> item { Text(m, color = AllThisColors.Ink, modifier = Modifier.testTag("mensaje-asistente")) } }
             item {
                 Text(
-                    "Sin modelo de IA: el iPhone 13 no tiene Apple Intelligence y AllThis no envía tus datos fuera. Organiza con reglas, busca en lo que tienes guardado y siempre te deja revisar antes de guardar.",
+                    "Sin modelo de IA: el iPhone 13 no tiene Apple Intelligence y AllThis no envía tus datos fuera (salvo a tu propio servidor, si lo configuras en «Mi servidor» y lo envías tú). Organiza con reglas, busca en lo que tienes guardado y siempre te deja revisar antes de guardar.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
                 )
             }

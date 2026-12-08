@@ -140,6 +140,7 @@ sealed interface Screen {
     data object Work : Screen
     data object Garage : Screen
     data class Vehicle(val id: String) : Screen
+    data object CleanThis : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -170,6 +171,8 @@ object IosAvailability {
         "tools.translate" to Screen.Translate,
         "ai.assistant" to Screen.Assistant,
         "tools.cyberlab" to Screen.CyberLab,
+        // En iPhone, CleanThis: solo los archivos de AllThis (iOS no deja tocar los de otras apps; la pantalla lo explica).
+        "tools.cleandroid" to Screen.CleanThis,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
         // Secciones con pantalla propia (sus registros antiguos siguen a un toque desde ella).
         // El diario abre su línea temporal («un día como hoy»); Documentos tiene archivo, OCR y bóveda.
@@ -178,7 +181,6 @@ object IosAvailability {
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
 
     val impossible: Map<String, String> = mapOf(
-        "tools.cleandroid" to "iOS no deja a ninguna app ver ni limpiar los archivos de otras apps.",
         "finance.bank" to "iOS no deja a las apps leer las notificaciones de otras apps (los avisos del banco).",
         "tools.device" to "Necesita reescribir la conexión ADB para iPhone; se estudiará más adelante.",
     )
@@ -205,7 +207,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
     LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
-        data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages) {
+        data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
@@ -213,6 +215,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         val t = Format.today()
         runCatching { store.checkBudgets(t.year, t.month.ordinal + 1) }
     }
+    // File Finder: versiones nuevas de los favoritos al abrir la app (solo si la persona lo activó; como mucho cada 6 h).
+    LaunchedEffect(Unit) { runCatching { com.allthis.ios.data.FinderUpdates.check(store) } }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1, onBack = gestureBack)
 
@@ -308,7 +312,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
                         Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
                         Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(data, store, back)
-                        Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(back)
+                        Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
+                        Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
                         Screen.Search -> com.allthis.ios.ui.SearchScreen(data, go, back)

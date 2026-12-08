@@ -74,7 +74,8 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             status = when { r == null -> "GitHub no responde o se ha llegado al límite de búsquedas (10 por minuto sin cuenta). Espera un poco."; r.isEmpty() -> "Sin resultados."; else -> null }
         }
     }
-    open?.let { repo -> RepoScreen(repo, repo in data.finderFavs, { store.toggleFinderFav(repo) }, { open = null }); return }
+    open?.let { repo -> RepoScreen(repo, repo in data.finderFavs, { store.toggleFinderFav(repo) }, { open = null }, store); return }
+    val pending = com.allthis.ios.data.FinderUpdates.pending(data).toMap()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("File Finder", onBack, icon = nodeStyle("tools.finder").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -85,8 +86,15 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             }
             if (data.finderFavs.isNotEmpty()) {
                 item { Text("Favoritos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink) }
-                items(data.finderFavs, key = { "fav-$it" }) { r -> AllThisCard(Modifier.fillMaxWidth(), onClick = { open = r }) { Text(r, color = AllThisColors.Ink) } }
+                items(data.finderFavs, key = { "fav-$it" }) { r ->
+                    AllThisCard(Modifier.fillMaxWidth(), onClick = { open = r }) {
+                        Text(r, color = AllThisColors.Ink)
+                        pending[r]?.let { NewVersionBadge(it) }
+                    }
+                }
             }
+            downloadItems(data, store) { com.allthis.ios.data.DownloadQueue.toTrash(store, it) }
+            item { FinderSettings(data, store) }
             if (repos == null && status == null && data.finderHistory.isNotEmpty()) item {
                 Text("Últimas búsquedas", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                 ChoiceChips(data.finderHistory, "", { it }, { q = it; search(it) })
@@ -108,14 +116,18 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
 }
 
 @Composable
-private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: () -> Unit) {
+private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: () -> Unit, store: Store) {
     var releases by remember { mutableStateOf<List<GitHub.Release>?>(null) }
     var status by remember { mutableStateOf<String?>("Cargando versiones…") }
     var kind by remember { mutableStateOf("Todos") }
+    var dlMsg by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
     androidx.compose.runtime.LaunchedEffect(repo) {
         val r = Net.fetch(GitHub.releasesUrl(repo))?.let(GitHub::releases)
         releases = r
         status = when { r == null -> "No se pudieron cargar las versiones (límite de GitHub o sin conexión)."; r.isEmpty() -> "Este proyecto no publica versiones descargables."; else -> null }
+        // Abrir un favorito marca su última versión como vista (deja de salir como «nueva»).
+        if (r != null && repo in store.data.value.finderFavs) com.allthis.ios.data.FinderUpdates.latestTag(r)?.let { com.allthis.ios.data.FinderUpdates.markSeen(store, repo, it) }
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(repo.substringAfter('/'), onBack) {
@@ -123,6 +135,8 @@ private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: ()
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { SubtleButton("Abrir en GitHub", { Links.open("https://github.com/$repo") }) }
+            dlMsg?.let { item { AllThisCard(Modifier.fillMaxWidth()) { Text(it, color = AllThisColors.Ink, modifier = Modifier.testTag("mensaje-descargar")) } } }
+            items(com.allthis.ios.data.DownloadQueue.jobs.filter { it.repo == repo }, key = { "job-" + it.id }) { JobCard(it) }
             status?.let { item { AllThisCard(Modifier.fillMaxWidth().testTag("estado-versiones")) { Text(it, color = AllThisColors.Ink) } } }
             val kinds = listOf("Todos") + releases.orEmpty().flatMap { r -> r.assets.map { it.kind } }.distinct().sorted()
             if (kinds.size > 2) item { ChoiceChips(kinds, kind, { it }, { kind = it }) }
@@ -137,6 +151,7 @@ private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: ()
                     if (assets.isEmpty()) Text("Sin archivos para este filtro.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     assets.forEach { a ->
                         SubtleButton("${a.name} · ${GitHub.size(a.size)} · ${a.kind}", { Links.open(a.url) }, color = ThemeState.current.accent)
+                        SubtleButton("Descargar", { scope.launch { dlMsg = startDownload(store, repo, r, a) } }, Modifier.testTag("descargar-${a.name}"), icon = AllThisIcons.Download)
                     }
                 }
             }

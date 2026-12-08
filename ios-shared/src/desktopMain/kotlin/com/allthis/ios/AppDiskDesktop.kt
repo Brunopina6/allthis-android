@@ -1,0 +1,53 @@
+package com.allthis.ios.data
+
+import java.io.File
+import java.io.RandomAccessFile
+
+/** En el ordenador (pruebas): la carpeta de «allthis.ios.dir» hace de Documentos; Caches y tmp van al lado. */
+actual object AppDisk {
+    private val base: File get() = File(System.getProperty("allthis.ios.dir") ?: (System.getProperty("java.io.tmpdir") + "/allthis-ios-preview"))
+    /** Pruebas: espacio que se devuelve (null = el del disco real). */
+    var fakeSpace: DiskSpace? = null
+
+    actual fun documents(): String = base.apply { mkdirs() }.path.replace('\\', '/')
+    actual fun caches(): String = File(base.parentFile, base.name + "-Caches").apply { mkdirs() }.path.replace('\\', '/')
+    actual fun temp(): String = File(base.parentFile, base.name + "-tmp").apply { mkdirs() }.path.replace('\\', '/')
+
+    actual fun list(dir: String): List<DiskEntry> {
+        val d = File(dir)
+        if (!d.isDirectory) return emptyList()
+        return d.walkTopDown().filter { it.isFile && !java.nio.file.Files.isSymbolicLink(it.toPath()) }
+            .map { DiskEntry(it.path.replace('\\', '/'), it.length(), it.lastModified()) }.toList()
+    }
+
+    actual fun read(path: String, offset: Long, max: Int): ByteArray? = runCatching {
+        RandomAccessFile(path, "r").use { f ->
+            if (offset >= f.length()) return ByteArray(0)
+            f.seek(offset)
+            val buf = ByteArray(minOf(max.toLong(), f.length() - offset).toInt())
+            f.readFully(buf)
+            buf
+        }
+    }.getOrNull()
+
+    actual fun size(path: String): Long? = File(path).takeIf { it.isFile }?.length()
+    actual fun exists(path: String): Boolean = File(path).exists()
+
+    actual fun move(from: String, to: String): Boolean {
+        val src = File(from); val dst = File(to)
+        if (!src.exists() || dst.exists()) return false
+        dst.parentFile?.mkdirs()
+        return src.renameTo(dst)
+    }
+
+    actual fun delete(path: String): Boolean = File(path).delete()
+    actual fun readText(path: String): String? = File(path).takeIf { it.isFile }?.readText()
+
+    actual fun writeText(path: String, text: String): Boolean = runCatching {
+        val f = File(path); f.parentFile?.mkdirs()
+        val tmp = File(f.path + ".tmp"); tmp.writeText(text)
+        if (!tmp.renameTo(f)) { f.delete(); tmp.renameTo(f) } else true
+    }.getOrDefault(false)
+
+    actual fun space(): DiskSpace? = fakeSpace ?: base.apply { mkdirs() }.let { DiskSpace(it.totalSpace, it.usableSpace, null) }
+}

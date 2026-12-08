@@ -14,6 +14,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,10 +56,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class CyberTab(val label: String) { PASSWORDS("Contraseñas"), URL("URL y QR"), FILE("Archivo") }
+private enum class CyberTab(val label: String) { PASSWORDS("Contraseñas"), URL("URL y QR"), FILE("Archivo"), NET("Red"), HISTORY("Informes") }
 
 /** Resultado del análisis de un archivo elegido (no se conoce su nombre: iOS no lo da aquí). */
-private data class FileResult(val size: Long, val kind: CyberFileKind, val sha256: String)
+private data class FileResult(val size: Long, val kind: CyberFileKind, val sha256: String, val sha512: String = "")
+
+/** Compara con la huella pegada: SHA-256 (64) o SHA-512 (128 caracteres). */
+private fun compareAny(r: FileResult, expected: String): Pair<String, HashMatch> =
+    if (FileHasher.normalize(expected).length == 128 && r.sha512.isNotEmpty()) "SHA-512" to FileHasher.compare(r.sha512, expected)
+    else "SHA-256" to FileHasher.compare(r.sha256, expected)
 
 @Composable
 private fun CyberSwitch(text: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
@@ -98,8 +104,9 @@ private fun Field(label: String, value: String, tag: String? = null) {
  * archivo. Todo se hace en el teléfono; nada se guarda ni se envía.
  */
 @Composable
-fun CyberLabScreen(onBack: () -> Unit) {
+fun CyberLabScreen(store: com.allthis.ios.data.Store? = null, onBack: () -> Unit) {
     var tab by remember { mutableStateOf(CyberTab.PASSWORDS) }
+    val reports = store?.data?.collectAsState()?.value?.cyberReports.orEmpty()
     var msg by remember { mutableStateOf<String?>(null) }
 
     // Contraseñas
@@ -163,18 +170,21 @@ fun CyberLabScreen(onBack: () -> Unit) {
                             if (bytes == null) { msg = "No se eligió ningún archivo."; return@pickBytes }
                             busy = true; msg = null; file = null
                             scope.launch {
-                                val r = withContext(Dispatchers.Default) { FileResult(bytes.size.toLong(), MagicBytes.detect(bytes), FileHasher.sha256Hex(bytes)) }
+                                val r = withContext(Dispatchers.Default) { FileResult(bytes.size.toLong(), MagicBytes.detect(bytes), FileHasher.sha256Hex(bytes), com.allthis.ios.data.Digests.sha512(bytes)) }
                                 file = r; busy = false
                             }
                         }
                     },
                     onCopy = { Clipboard.copy(it); msg = "Huella copiada" },
-                    onShare = { r -> BackupFiles.shareText(CyberReport.plain("Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), listOf("SHA-256: ${r.sha256}"))) },
+                    onShare = { r -> BackupFiles.shareText(CyberReport.plain("Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), listOf("SHA-256: ${r.sha256}", "SHA-512: ${r.sha512}"))) },
+                    onSave = store?.let { st -> { r: FileResult -> com.allthis.ios.data.CyberHistory.add(st, "Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), listOf("SHA-256: ${r.sha256}", "SHA-512: ${r.sha512}")); msg = "Informe guardado en este iPhone." } },
                 )
+                CyberTab.NET -> item { CyberNetPanel(store) { msg = it } }
+                CyberTab.HISTORY -> item { CyberHistoryPanel(store, reports) }
             }
             item {
                 Text(
-                    "En iPhone no se pueden escanear la red ni los puertos ni inspeccionar apps: iOS no lo permite a las apps.",
+                    "En iPhone no se pueden escanear rangos de red ni inspeccionar apps: iOS no lo permite a las apps. En «Red» se comprueba tu conexión y UN equipo tuyo de la red local.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("nota-ios"),
                 )
             }
@@ -291,10 +301,13 @@ private fun fileFindings(r: FileResult, expected: String, fileName: String): Lis
     if (r.kind.risky) out += Finding("Es un programa o un script", "No se puede ejecutar en el iPhone, pero no lo pases a un ordenador si no confías en su origen.", Severity.MEDIUM, confirmed = true)
     if (fileName.isNotBlank() && MagicBytes.extensionMismatch(fileName.trim(), r.kind))
         out += Finding("La extensión no coincide con el contenido", "El nombre termina en «.${fileName.trim().substringAfterLast('.', "").lowercase()}» pero el contenido es: ${r.kind.label}.", Severity.HIGH, confirmed = true)
-    if (expected.isNotBlank()) when (FileHasher.compare(r.sha256, expected)) {
-        HashMatch.MATCH -> out += Finding("La huella SHA-256 coincide", "El archivo es idéntico al publicado.", Severity.INFO, confirmed = true)
-        HashMatch.MISMATCH -> out += Finding("La huella SHA-256 NO coincide", "El archivo no es el publicado: puede estar dañado o modificado.", Severity.HIGH, confirmed = true)
-        HashMatch.INVALID -> Unit
+    if (expected.isNotBlank()) {
+        val (algo, m) = compareAny(r, expected)
+        when (m) {
+            HashMatch.MATCH -> out += Finding("La huella $algo coincide", "El archivo es idéntico al publicado.", Severity.INFO, confirmed = true)
+            HashMatch.MISMATCH -> out += Finding("La huella $algo NO coincide", "El archivo no es el publicado: puede estar dañado o modificado.", Severity.HIGH, confirmed = true)
+            HashMatch.INVALID -> Unit
+        }
     }
     return out
 }
@@ -307,6 +320,7 @@ private fun LazyListScope.fileItems(
     onPick: () -> Unit,
     onCopy: (String) -> Unit,
     onShare: (FileResult) -> Unit,
+    onSave: ((FileResult) -> Unit)? = null,
 ) {
     item { PrimaryButton(if (busy) "Calculando…" else "Elegir archivo", onPick, Modifier.fillMaxWidth().testTag("elegir-archivo"), icon = AllThisIcons.Attach) }
     file?.let { r ->
@@ -316,21 +330,27 @@ private fun LazyListScope.fileItems(
                 if (r.kind.risky) Text("Es un programa o un script: no lo abras en un ordenador si no confías en su origen.", color = AllThisColors.Danger, modifier = Modifier.testTag("aviso-ejecutable"))
                 Field("Tamaño", MagicBytes.size(r.size), "tamano")
                 Field("SHA-256", r.sha256, "huella")
+                if (r.sha512.isNotEmpty()) Field("SHA-512", r.sha512, "huella-512")
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SubtleButton("Copiar huella", { onCopy(r.sha256) }, icon = AllThisIcons.Copy)
+                    SubtleButton("Copiar SHA-256", { onCopy(r.sha256) }, icon = AllThisIcons.Copy)
+                    if (r.sha512.isNotEmpty()) SubtleButton("Copiar SHA-512", { onCopy(r.sha512) }, Modifier.testTag("copiar-512"), icon = AllThisIcons.Copy)
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SubtleButton("Compartir informe", { onShare(r) }, Modifier.testTag("compartir-archivo"), icon = AllThisIcons.Share)
+                    if (onSave != null) SubtleButton("Guardar informe", { onSave(r) }, Modifier.testTag("guardar-archivo"), icon = AllThisIcons.History)
                 }
             }
         }
         item {
             AllThisCard(Modifier.fillMaxWidth()) {
-                AllThisTextField(expected, onExpected, "Huella publicada (SHA-256, opcional)", Modifier.fillMaxWidth().testTag("huella-esperada"))
+                AllThisTextField(expected, onExpected, "Huella publicada (SHA-256 o SHA-512, opcional)", Modifier.fillMaxWidth().testTag("huella-esperada"))
                 if (expected.isNotBlank()) {
-                    val (text, color) = when (FileHasher.compare(r.sha256, expected)) {
-                        HashMatch.MATCH -> "Coincide: el archivo es idéntico al publicado." to AllThisColors.SageDark
-                        HashMatch.MISMATCH -> "No coincide: el archivo no es el publicado (dañado o modificado)." to AllThisColors.Danger
-                        HashMatch.INVALID -> (FileHasher.guessAlgo(expected)?.takeIf { it != "SHA-256" }?.let { "Parece una huella $it; aquí solo se calcula SHA-256." }
-                            ?: "No parece una huella SHA-256 (64 caracteres hexadecimales).") to AllThisColors.InkSoft
+                    val (algo, m) = compareAny(r, expected)
+                    val (text, color) = when (m) {
+                        HashMatch.MATCH -> "Coincide ($algo): el archivo es idéntico al publicado." to AllThisColors.SageDark
+                        HashMatch.MISMATCH -> "No coincide ($algo): el archivo no es el publicado (dañado o modificado)." to AllThisColors.Danger
+                        HashMatch.INVALID -> (FileHasher.guessAlgo(expected)?.takeIf { it != "SHA-256" && it != "SHA-512" }?.let { "Parece una huella $it; aquí se calculan SHA-256 y SHA-512." }
+                            ?: "No parece una huella SHA-256 (64 caracteres) ni SHA-512 (128).") to AllThisColors.InkSoft
                     }
                     Text(text, color = color, modifier = Modifier.testTag("comparacion"))
                 }
