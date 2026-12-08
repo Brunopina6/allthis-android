@@ -148,6 +148,8 @@ sealed interface Screen {
     data object Receipt : Screen
     data object Payslip : Screen
     data object Shortcuts : Screen
+    /** Capturas inteligentes: capturas de Fotos → tarea, nota, enlace, gasto o documento. */
+    data object Screenshots : Screen
     data class Incoming(val item: com.allthis.ios.data.Incoming) : Screen
 }
 
@@ -183,6 +185,8 @@ object IosAvailability {
         "tools.cleandroid" to Screen.CleanThis,
         // Device Tools: cliente ADB propio por TCP (depuración por red, puerto 5555) con la clave en el Llavero.
         "tools.device" to Screen.DeviceTools,
+        // Capturas: se eligen en Fotos (iOS no deja vigilar el carrete en segundo plano; la pantalla lo explica).
+        "mind.screenshots" to Screen.Screenshots,
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
         // Secciones con pantalla propia (sus registros antiguos siguen a un toque desde ella).
         // El diario abre su línea temporal («un día como hoy»); Documentos tiene archivo, OCR y bóveda.
@@ -195,6 +199,22 @@ object IosAvailability {
     )
 
     fun areaHasReady(areaId: String) = NodeTree.children(areaId).any { it.id in ready }
+}
+
+/** Nodo al que pertenece una pantalla (para el bloqueo por nodo); null = pantalla general. */
+internal fun screenNode(s: Screen): String? = when (s) {
+    is Screen.NoteEdit -> "mind.notes"
+    is Screen.TaskEdit -> "agenda.reminders"
+    is Screen.CountdownEdit -> "agenda.countdown"
+    is Screen.EntryEdit -> "agenda.calendar"
+    is Screen.Records -> s.nodeId
+    is Screen.RecordEdit -> com.allthis.ios.data.NodeLock.nodeOfKind(s.kind)
+    is Screen.Documents -> "files.documents"
+    is Screen.Vehicle -> "garage.vehicles"
+    Screen.GarageTrips -> "garage.trips"
+    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt -> "finance.main"
+    Screen.Payslip -> "work.main"
+    else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
@@ -212,10 +232,14 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
     // Bloqueo con Face ID: al abrir y cada vez que la app vuelve del segundo plano.
     var locked by remember { mutableStateOf(store.data.value.lockOn && Biometrics.kind() != null) }
-    androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { com.allthis.ios.data.Vault.lock(); if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
+    androidx.compose.runtime.DisposableEffect(Unit) { val stop = Biometrics.onBackground { com.allthis.ios.data.Vault.lock(); com.allthis.ios.data.NodeLock.lockAll(); if (store.data.value.lockOn && Biometrics.kind() != null) locked = true }; onDispose { stop() } }
+    // Bloqueo por nodo: lo protegido y aún sin desbloquear pide Face ID al abrirse y no sale en el Inicio, el buscador, el asistente ni el resumen.
+    val unlockedNodes by com.allthis.ios.data.NodeLock.unlocked.collectAsState()
+    val lockedNodes = remember(data.lockedNodes, unlockedNodes) { com.allthis.ios.data.NodeLock.locked(data, unlockedNodes, Biometrics.kind() != null) }
+    val visible = remember(data, lockedNodes) { com.allthis.ios.data.NodeLock.mask(data, lockedNodes) }
     ApplySystemBars(ThemeState.current.isDark)
     // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.tasks, data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
+    LaunchedEffect(data.lockedNodes, data.tasks,data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
         data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen,
         data.dailyMinute, data.eveningOn, data.eveningHour, data.eveningMinute, data.summaryOff, data.movements) {
         runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
@@ -276,8 +300,11 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 label = "pantallas",
             ) { st ->
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
-                    when (val s = st.last()) {
-                        Screen.Home -> HomeScreen(data, go, store::toggleTask)
+                    val top = st.last()
+                    val guarded = screenNode(top)?.takeIf { it in lockedNodes }
+                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back) else
+                    when (val s = top) {
+                        Screen.Home -> HomeScreen(visible, go, store::toggleTask)
                         is Screen.Area -> AreaScreen(s.id, go, back)
                         is Screen.Node -> NodeInfoScreen(s.id, back)
                         Screen.Notes -> NotesScreen(data.notes, onOpen = { go(Screen.NoteEdit(it)) }, onPin = store::togglePin, onBack = back)
@@ -319,14 +346,14 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Timers -> com.allthis.ios.ui.TimersScreen(data, store, back)
                         Screen.TripCalc -> com.allthis.ios.ui.TripCalcScreen(data, back)
                         Screen.Calc -> com.allthis.ios.ui.CalcScreen(back)
-                        Screen.Daily -> com.allthis.ios.ui.DailyScreen(data, store, back)
+                        Screen.Daily -> com.allthis.ios.ui.DailyScreen(visible, store, back)
                         Screen.Fuel -> com.allthis.ios.ui.FuelScreen(back)
                         Screen.Chargers -> com.allthis.ios.ui.ChargersScreen(back)
                         Screen.Finder -> com.allthis.ios.ui.FinderScreen(data, store, back)
                         Screen.Iptv -> com.allthis.ios.ui.IptvScreen(data, store, back)
                         Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
                         Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
-                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(data, store, back)
+                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(visible, store, back)
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
                         Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
@@ -336,7 +363,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
-                        Screen.Search -> com.allthis.ios.ui.SearchScreen(data, go, back)
+                        Screen.Search -> com.allthis.ios.ui.SearchScreen(visible, go, back)
+                        Screen.Screenshots -> com.allthis.ios.ui.ScreenshotsScreen(data, store, back)
                         Screen.QrRead -> com.allthis.ios.ui.QrReadScreen(data, store, back)
                         Screen.Recorder -> com.allthis.ios.ui.RecorderScreen(data, store, back)
                         Screen.Scanner -> com.allthis.ios.ui.ScannerScreen(data, store, back)

@@ -27,6 +27,11 @@ object ReminderPlan {
 
     fun plan(d: AppData, now: LocalDateTime): List<PlannedReminder> {
         val out = mutableListOf<PlannedReminder>()
+        // Nodos protegidos ([NodeLock]): sus avisos siguen llegando, pero sin enseñar el contenido en la pantalla bloqueada.
+        val hidden = d.lockedNodes.toSet()
+        fun body(nodeId: String?, text: String) = if (nodeId != null && nodeId in hidden) NodeLock.hiddenBody(nodeId) else text
+        fun placeBody(b: String) = when { "auto.places" in hidden -> NodeLock.hiddenBody("auto.places"); "shopping.list" in hidden -> NodeLock.hiddenBody("shopping.list"); else -> b }
+        val summaryData = NodeLock.mask(d, hidden)
         // Temporizadores en marcha: avisan siempre (la persona los acaba de poner).
         d.timers.filter { it.endsAt != null }.forEach { t ->
             out += PlannedReminder("${PREFIX}timer.${t.id}", "Temporizador", "${t.label}: se acabó el tiempo", Time.local(t.endsAt!!))
@@ -34,8 +39,8 @@ object ReminderPlan {
         // Lugares: no tienen hora; van siempre (iOS los vigila). Se cuentan dentro del máximo.
         val places = d.places.filter { it.enabled }.flatMap { p ->
             listOfNotNull(
-                if (p.onArrive) Places.body(p, d, false).let { b -> PlannedReminder("${PREFIX}place.${p.id}.in", "Has llegado: ${p.name}", b ?: "Has llegado a ${p.name}", now, PlaceTrigger(p.lat, p.lon, p.radius, true)) } else null,
-                if (p.onLeave) Places.body(p, d, true)?.let { b -> PlannedReminder("${PREFIX}place.${p.id}.out", "Al salir de ${p.name}", b, now, PlaceTrigger(p.lat, p.lon, p.radius, false)) } else null,
+                if (p.onArrive) Places.body(p, d, false).let { b -> PlannedReminder("${PREFIX}place.${p.id}.in", "Has llegado: ${p.name}", placeBody(b ?: "Has llegado a ${p.name}"), now, PlaceTrigger(p.lat, p.lon, p.radius, true)) } else null,
+                if (p.onLeave) Places.body(p, d, true)?.let { b -> PlannedReminder("${PREFIX}place.${p.id}.out", "Al salir de ${p.name}", placeBody(b), now, PlaceTrigger(p.lat, p.lon, p.radius, false)) } else null,
             )
         }.take(20)
         // Lo demás respeta las horas de descanso; [group] junta los avisos de una misma cosa (p. ej. las insistencias de una tarea).
@@ -52,12 +57,12 @@ object ReminderPlan {
             for (i in 0..6) {
                 val day = now.date.plus(i, DateTimeUnit.DAY)
                 if (d.dailyOn) {
-                    val blocks = DailySummary.build(d, SummaryKind.MORNING, day)
+                    val blocks = DailySummary.build(summaryData, SummaryKind.MORNING, day)
                     val at = LocalDateTime(day, LocalTime(d.dailyHour.coerceIn(0, 23), d.dailyMinute.coerceIn(0, 59)))
                     if (blocks.isNotEmpty()) timed += "daily.$day" to PlannedReminder("${PREFIX}daily.$day", SummaryKind.MORNING.label, DailySummary.short(blocks), at)
                 }
                 if (d.eveningOn) {
-                    val blocks = DailySummary.build(d, SummaryKind.EVENING, day)
+                    val blocks = DailySummary.build(summaryData, SummaryKind.EVENING, day)
                     val at = LocalDateTime(day, LocalTime(d.eveningHour.coerceIn(0, 23), d.eveningMinute.coerceIn(0, 59)))
                     if (blocks.isNotEmpty()) timed += "daily.pm.$day" to PlannedReminder("${PREFIX}daily.pm.$day", SummaryKind.EVENING.label, DailySummary.short(blocks), at)
                 }
@@ -75,11 +80,12 @@ object ReminderPlan {
                 else -> "Tarea para hoy"
             }
             val cat = NotificationActions.taskCategory
-            timed += group to PlannedReminder("$PREFIX$group", title, t.title, at, category = cat)
+            val taskText = body("agenda.reminders", t.title)
+            timed += group to PlannedReminder("$PREFIX$group", title, taskText, at, category = cat)
             // Insistir hasta completarla, con límite (iOS no deja repetir sin fin y se pierde el resto de avisos).
             val every = t.nagMinutes?.takeIf { it > 0 } ?: return@forEach
             for (k in 1..t.nagMax.coerceIn(1, NAG_LIMIT)) {
-                timed += group to PlannedReminder("$PREFIX$group.n$k", "Sigue pendiente", t.title, HourMin.plusMinutes(at, every * k), category = cat)
+                timed += group to PlannedReminder("$PREFIX$group.n$k", "Sigue pendiente", taskText, HourMin.plusMinutes(at, every * k), category = cat)
             }
         }
         // Cuentas atrás y citas: sus avisos para las próximas ocurrencias (3 si se repiten).
@@ -96,21 +102,25 @@ object ReminderPlan {
                 }
             }
         }
-        d.events.forEach { e -> Countdowns.series(e)?.let { series("event", e.id, e.title, it, e.alerts ?: Alerts.legacy) } }
-        d.calendar.forEach { c -> AgendaCalendar.entrySeries(c)?.let { series("cal", c.id, c.title, it, c.alerts) } }
+        d.events.forEach { e -> Countdowns.series(e)?.let { series("event", e.id, if ("agenda.countdown" in hidden) "Cuenta atrás" else e.title, it, e.alerts ?: Alerts.legacy) } }
+        d.calendar.forEach { c -> AgendaCalendar.entrySeries(c)?.let { series("cal", c.id, if ("agenda.calendar" in hidden) "Cita" else c.title, it, c.alerts) } }
         // Documentos que caducan: aviso para renovarlos (la bóveda nunca avisa).
         d.docs.forEach { doc ->
             val day = Docs.renewDay(doc)?.let(::parse) ?: return@forEach
-            timed += "doc.${doc.id}" to PlannedReminder("${PREFIX}doc.${doc.id}", "Renovar documento", "«${doc.title}» caduca el ${Format.date(doc.expires!!)}", LocalDateTime(day, time))
+            timed += "doc.${doc.id}" to PlannedReminder("${PREFIX}doc.${doc.id}", "Renovar documento", body("files.documents", "«${doc.title}» caduca el ${Format.date(doc.expires!!)}"), LocalDateTime(day, time))
         }
         val linked = d.docs.mapNotNull { it.recId }.toSet()
         d.records.forEach { r ->
             val (dayIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r) ?: return@forEach
             if (r.done || r.id in linked) return@forEach
             val day = parse(dayIso) ?: return@forEach
-            timed += "rec.${r.id}" to PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", text, LocalDateTime(day, time))
+            timed += "rec.${r.id}" to PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", body(NodeLock.nodeOfKind(r.kind), text), LocalDateTime(day, time))
         }
-        MoreReminders.plan(d, now).forEach { timed += it.id.removePrefix(PREFIX) to it }
+        MoreReminders.plan(d, now).forEach { r ->
+            val key = r.id.removePrefix(PREFIX)
+            val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; else -> null }
+            timed += key to r.copy(body = body(node, r.body))
+        }
         return done()
     }
 

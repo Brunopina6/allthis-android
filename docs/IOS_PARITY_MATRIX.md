@@ -2,7 +2,7 @@
 
 Actualizada el 8-dic-2026 en la rama `ios`.
 
-Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último bloque al unirlo. Pulsan las pantallas reales con dobles de lo nativo.
+Las pruebas son de `:ios-shared:desktopTest`: 313 en verde en esta rama (con capturas inteligentes y bloqueo por nodo). Pulsan las pantallas reales con dobles de lo nativo.
 
 «Compila iOS» quiere decir que compila con `compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`, y en GitHub Actions con la IPA y el simulador. **Nada de esta tabla se ha probado todavía en el iPhone real** salvo lo que ya estaba en la 0.5.
 
@@ -30,7 +30,7 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 | mind.inbox | Bandeja, dictado, recibir lo compartido, convertir | Hecho | `ui/Inbox.kt`, `data/IncomingLinks.kt` (`allthis://capturar?texto=`); `CapturaTest`, `CapturaFlowTest` | Sin probar en el iPhone: que LiveContainer reenvíe el enlace `allthis://` |
 | mind.journal | Entradas por día, línea temporal, «hace 1, 2 y 5 años» | Hecho | `ui/Journal.kt`; `AgendaFlowTest` | — |
 | mind.recorder | Notas de voz, renombrar, compartir, transcripción | Hecho (0.5) | `MediaTest` | — |
-| mind.screenshots | OCR de capturas | Planeado | — | Se puede apoyar en el OCR de Vision ya hecho |
+| mind.screenshots | OCR de capturas, convertir en tarea, nota, enlace, gasto o documento | Hecho (Límite iOS: sin vigilar el carrete) | `ui/Screenshots.kt`, `data/Screenshots.kt`: una o varias capturas de Fotos (sin ubicación), OCR con Vision, propuesta con reglas locales y guardado solo al confirmar; la imagen va a Documentos si se elige; `CapturasBloqueoTest` | iOS no deja detectar capturas nuevas en segundo plano: se eligen a mano (la pantalla lo dice). Sin probar en el iPhone: selector de varias fotos y OCR reales |
 
 ## Archivos
 
@@ -95,4 +95,4 @@ Las pruebas son de `:ios-shared:desktopTest`: 243 en verde, más las del último
 | mail.* | Gmail, Outlook, iCloud, clasificar, limpiar | Planeado (también en Android) | — | Necesita el cliente OAuth de iOS (Google) |
 | ai.assistant | Organizar, preguntar, resumen del día, modelos descargables | Parcial: sin modelo local | Reglas, búsqueda, «Mi día» y servidor propio opcional (Ollama) | Evaluar llama.cpp/MLX en el iPhone 13 (6 GB) |
 | Copia y Google Drive | Copia cifrada, Drive | Copia local, traer de Android y Drive hecho pero inactivo | `AndroidImportTest`, `DriveTest` | ID de cliente OAuth de iOS (lo crea la propietaria) |
-| Bloqueo | Face ID, bloqueo de app | Hecho (0.5) más la bóveda | `PlacesLockTest`, `DocsVaultTest` | Bloqueo por nodo |
+| Bloqueo | Face ID, bloqueo de app, proteger módulos | Hecho (0.5) más la bóveda y el bloqueo por nodo | `PlacesLockTest`, `DocsVaultTest`, `CapturasBloqueoTest`. Ajustes › Seguridad › Proteger secciones (`lockedNodes`): piden Face ID al abrirse; hasta entonces no salen en el buscador, el Inicio, el asistente ni el resumen, y sus avisos no enseñan el texto; se vuelven a bloquear al pasar a segundo plano | Sin probar en el iPhone real (Face ID por sección) |
