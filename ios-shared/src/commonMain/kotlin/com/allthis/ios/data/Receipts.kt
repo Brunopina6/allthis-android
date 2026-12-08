@@ -242,6 +242,8 @@ data class PricePoint(
 
 data class StoreQuote(val store: String, val cents: Long, val date: String, val byUnit: Boolean)
 
+data class BasketEstimate(val store: String, val totalCents: Long, val covered: Int, val oldestDate: String)
+
 object PriceHistory {
     fun points(lines: List<ReceiptLine>, store: String, date: String, movementId: String): List<PricePoint> = lines.mapNotNull { l ->
         val key = PriceMath.productKey(l.name).ifBlank { return@mapNotNull null }
@@ -255,6 +257,22 @@ object PriceHistory {
             val last = l.maxBy { it.date }
             StoreQuote(s, last.perUnitCents ?: last.cents, last.date, last.perUnitCents != null)
         }.sortedBy { it.cents }
+
+    /**
+     * Cesta más económica (Android `PriceComparator.cheapestBasket`): SOLO productos con precio en todas las tiendas
+     * comparadas, con el último precio de cada una. Vacía si hay menos de [minProducts] productos comparables o una sola tienda.
+     */
+    fun cheapestBasket(points: List<PricePoint>, minProducts: Int = 3): List<BasketEstimate> {
+        val byProduct = points.groupBy { it.key }
+        val stores = points.map { it.store }.toSet()
+        if (stores.size < 2) return emptyList()
+        val comparable = byProduct.filterValues { l -> l.map { it.store }.toSet().containsAll(stores) }
+        if (comparable.size < minProducts) return emptyList()
+        return stores.map { s ->
+            val picks = comparable.values.map { l -> l.filter { it.store == s }.maxBy { it.date } }
+            BasketEstimate(s, picks.sumOf { it.cents }, picks.size, picks.minOf { it.date })
+        }.sortedBy { it.totalCents }
+    }
 
     /** Productos con más de una compra o más de una tienda, los más recientes primero. */
     fun products(points: List<PricePoint>): List<Pair<String, String>> =

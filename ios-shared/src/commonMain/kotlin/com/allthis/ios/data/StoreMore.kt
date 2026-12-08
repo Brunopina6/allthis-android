@@ -66,7 +66,7 @@ fun Store.changeSubPrice(id: String, cents: Long, since: String) = update { d ->
 fun Store.registerSubCharge(id: String, day: String) {
     val r = data.value.records.firstOrNull { it.id == id } ?: return
     val cents = Subs.priceAt(r, day)
-    linkMovement("sub:$id:$day", cents, false, "Suscripciones", r.title, day)
+    linkMovement("sub:$id:$day", cents, false, SubMath.category(r), r.title, day)
     update { d ->
         d.copy(records = d.records.map { x ->
             if (x.id != id) x else {

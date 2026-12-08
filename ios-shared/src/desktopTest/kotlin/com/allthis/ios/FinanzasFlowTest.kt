@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performScrollToNode
 import com.allthis.ios.data.Store
 import org.junit.Before
 import org.junit.Rule
@@ -33,6 +34,7 @@ class FinanzasFlowTest {
         store.addMovement(1_250, false, "Comida", "Pan", com.allthis.ios.data.Format.today().toString())
         abrir(store, Screen.Finance)
         val id = store.data.value.movements.single().id
+        rule.onAllNodes(androidx.compose.ui.test.hasScrollAction())[0].performScrollToNode(androidx.compose.ui.test.hasTestTag("movimiento-$id"))
         rule.onNodeWithTag("movimiento-$id").performClick()
         rule.onNodeWithText("Guardar cambios").assertExists()
         rule.onNodeWithTag("importe").performTextClearance()

@@ -169,6 +169,16 @@ fun ReceiptScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             Text(quotes.joinToString(" · ") { q -> "${q.store}: ${Format.money(q.cents)}${if (q.byUnit) " (kg o l)" else ""} (${Format.date(q.date)})" },
                                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                         }
+                        // Cesta de productos comunes, como Android: solo si hay al menos 3 con precio en todas las tiendas.
+                        val basket = PriceHistory.cheapestBasket(data.prices)
+                        if (basket.size > 1) {
+                            Text("Cesta de productos comunes (ESTIMACIÓN con el último precio visto en cada tienda)", style = MaterialTheme.typography.bodySmall,
+                                color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 10.dp))
+                            basket.forEach { b ->
+                                Text("${b.store}: ${Format.money(b.totalCents)} · ${b.covered} productos · desde el ${Format.date(b.oldestDate)}", style = MaterialTheme.typography.bodySmall,
+                                    color = if (b == basket.first()) AllThisColors.SageDeep else AllThisColors.InkSoft, modifier = Modifier.testTag("cesta-${b.store}"))
+                            }
+                        }
                     }
                 }
             } else {

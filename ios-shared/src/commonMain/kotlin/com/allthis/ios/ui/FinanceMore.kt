@@ -1,4 +1,5 @@
 package com.allthis.ios.ui
+import kotlinx.datetime.plus
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -157,8 +158,15 @@ fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
     val period = FinStats.inPeriod(data.movements, year, if (byYear) null else month)
     val slices = FinStats.byCategory(period, income)
     val total = slices.sumOf { it.second }
-    val inSum = period.filter { it.income }.sumOf { it.cents }
-    val outSum = period.filter { !it.income }.sumOf { it.cents }
+    // Como Android: devoluciones restan del gasto; transferencias, anulados y duplicados no cuentan.
+    val from = kotlinx.datetime.LocalDate(year, if (byYear) 1 else month, 1)
+    val to = if (byYear) kotlinx.datetime.LocalDate(year, 12, 31) else from.plus(1, kotlinx.datetime.DateTimeUnit.MONTH).plus(-1, kotlinx.datetime.DateTimeUnit.DAY)
+    val totals = com.allthis.ios.data.FinMath.totals(data.movements, from, to)
+    val inSum = totals.income
+    val outSum = totals.netExpenses
+    val merchants = if (income) emptyList() else com.allthis.ios.data.FinMath.byMerchant(data.movements, from, to)
+    val summary = com.allthis.ios.data.FinMath.summary(data.movements, today)
+    val forecast = com.allthis.ios.data.FinMath.annualForecast(data.movements, today)
     val colors = chartColors()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Estadísticas", onBack, icon = AllThisIcons.Stats)
@@ -176,6 +184,18 @@ fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
                         Pill("Ingresos ${Format.money(inSum)}", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
                         Pill("Gastos ${Format.money(outSum)}", container = AllThisColors.PeachContainer, content = AllThisColors.Ink)
                         Pill("Ahorro ${Format.money(inSum - outSum)}", container = AllThisColors.SurfaceSubtle, content = if (inSum >= outSum) AllThisColors.SageDeep else AllThisColors.Danger)
+                    }
+                    if (totals.refunds > 0) Text("Incluye ${Format.money(totals.refunds)} de devoluciones, restadas del gasto.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                }
+            }
+            // Resumen del mes frente a los mismos días del mes anterior y previsión anual (estimada), como Android.
+            if (summary.isNotEmpty() || forecast != null) item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Cómo vas", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    summary.forEach { Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.padding(top = 6.dp)) }
+                    forecast?.let {
+                        Text("Previsión de gasto en un año: ${Format.money(it)} (ESTIMACIÓN con el gasto medio de los últimos 90 días).",
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
                     }
                 }
             }
@@ -199,6 +219,17 @@ fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
                                 Text(cat, color = AllThisColors.Ink, modifier = Modifier.weight(1f).padding(start = 8.dp))
                                 Text("${Format.money(c)} · ${FinStats.percent(c, total)} %", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                             }
+                        }
+                    }
+                }
+            }
+            if (merchants.isNotEmpty()) item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Text("Dónde más gastas", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    merchants.forEach { s ->
+                        Row(Modifier.padding(top = 6.dp)) {
+                            Text(s.key, color = AllThisColors.Ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                            Text("${Format.money(s.cents)} · ${s.count} ${if (s.count == 1) "vez" else "veces"}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                         }
                     }
                 }
@@ -485,7 +516,14 @@ private fun SubscriptionExtras(r: Rec, store: Store) {
     AllThisCard(Modifier.fillMaxWidth()) {
         SectionTitle("Cobros")
         Text(next?.let { "Próximo cobro: ${Format.date(it.toString())} · ${Format.money(Subs.priceAt(r, it.toString()))}" } ?: "Pon la fecha del próximo cobro.", color = AllThisColors.Ink)
-        Text("${Format.money(Subs.monthly(r))} al mes · ${Format.money(Subs.monthly(r) * 12)} al año", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Text("${Format.money(Subs.monthly(r))} al mes · ${Format.money(com.allthis.ios.data.SubMath.yearly(r))} al año", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        com.allthis.ios.data.Days.parse(r.extra[com.allthis.ios.data.SubMath.TRIAL])?.takeIf { it >= today }?.let {
+            Text("Prueba gratis hasta el ${Format.date(it.toString())}: el primer cobro llega después.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink)
+        }
+        com.allthis.ios.data.SubMath.accumulated(r, today)?.let {
+            Text("Pagado desde el alta (${Format.date(com.allthis.ios.data.SubMath.since(r).toString())}): ${Format.money(it)} · ESTIMACIÓN con el precio de cada cobro",
+                style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("sub-acumulado"))
+        }
         val due = r.date?.takeIf { it <= today.toString() }
         if (due != null && !r.done) PrimaryButton("Apuntar el cobro del ${Format.date(due)} en Finanzas", { store.registerSubCharge(r.id, due) }, Modifier.fillMaxWidth().padding(top = 6.dp).testTag("apuntar-cobro"))
         val charges = Subs.charges(r)
@@ -541,8 +579,15 @@ private fun LoanExtras(r: Rec, store: Store) {
         if (table == null) { Text("Rellena capital, interés, plazo y primera cuota para ver el cuadro.", color = AllThisColors.InkSoft); return@AllThisCard }
         Text("Cuota: ${Format.money(table.payment)} al mes", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("cuota"))
         Text("Intereses totales: ${Format.money(table.totalInterest)} · Total a pagar: ${Format.money(table.totalPaid)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-        Text("Pendiente hoy: ${Format.money(table.pending(today, r.amountCents ?: 0))} · Última cuota: ${table.rows.lastOrNull()?.date?.toString()?.let(Format::date).orEmpty()}",
+        val pending = table.pending(today, r.amountCents ?: 0)
+        Text("Pendiente hoy: ${Format.money(pending)} · Última cuota: ${table.endDate?.toString()?.let(Format::date).orEmpty()}",
             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Text("Cuotas pagadas: ${table.paidRows(today)} de ${table.rows.size}" + (if (table.fees > 0) " · Comisiones: ${Format.money(table.fees)}" else "") +
+            (if (table.extraPaid > 0) " · Amortizado de más: ${Format.money(table.extraPaid)}" else ""), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Capsule(com.allthis.ios.data.LoanMath.progress(r.amountCents ?: 0, pending), ThemeState.current.accent, Modifier.padding(vertical = 6.dp))
+        r.extra[com.allthis.ios.data.LoanEvents.RATE_TYPE]?.takeIf { it == "Variable" || it == "Mixto" }?.let {
+            Text("Interés $it: apunta abajo cada «Cambio de tipo» con el nuevo % para recalcular desde esa fecha.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        }
         Text("Estimación con cuota constante (sistema francés); tu banco puede redondear distinto.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
         Row(Modifier.padding(top = 8.dp)) {
             listOf("N.º" to 0.6f, "Fecha" to 1.6f, "Cuota" to 1.3f, "Interés" to 1.2f, "Pendiente" to 1.5f).forEach { (t, w) ->
@@ -561,17 +606,39 @@ private fun LoanExtras(r: Rec, store: Store) {
         }
         SubtleButton(if (all) "Ver solo las próximas" else "Ver las ${table.rows.size} cuotas", { all = !all })
     }
+    var kind by remember(r.id) { mutableStateOf(com.allthis.ios.data.LoanEvents.EXTRA) }
+    var rate by remember(r.id) { mutableStateOf("") }
+    val newRate = rate.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
     AllThisCard(Modifier.fillMaxWidth()) {
-        SectionTitle("Amortización anticipada")
-        r.entries.forEach { e ->
+        // Eventos del préstamo, como en Android: amortizaciones (plazo o cuota), cambios de tipo, comisiones y capital del banco.
+        SectionTitle("Amortizaciones y cambios")
+        r.entries.sortedBy { it.date }.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("${Format.date(e.date)} · ${Format.money(e.cents ?: 0)}", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
-                IconButton({ store.removeRecEntry(r.id, e) }) { Icon(AllThisIcons.Delete, "Quitar amortización", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                val what = if (e.note == com.allthis.ios.data.LoanEvents.RATE) "${e.note}: ${e.number?.toString()?.removeSuffix(".0")?.replace(".", ",") ?: "?"} %"
+                    else "${e.note.ifBlank { com.allthis.ios.data.LoanEvents.EXTRA }}: ${Format.money(e.cents ?: 0)}"
+                Text("${Format.date(e.date)} · $what", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
+                IconButton({ store.removeRecEntry(r.id, e) }) { Icon(AllThisIcons.Delete, "Quitar apunte", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
         }
-        AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth(), number = true, isError = amount.isNotBlank() && cents == null)
+        ChoiceChips(com.allthis.ios.data.LoanEvents.kinds, kind, { when (it) {
+            com.allthis.ios.data.LoanEvents.EXTRA -> "Amortizar (plazo)"; com.allthis.ios.data.LoanEvents.EXTRA_PAYMENT -> "Amortizar (cuota)"
+            com.allthis.ios.data.LoanEvents.CHECK -> "Capital del banco"; else -> it } }, { kind = it })
+        if (kind == com.allthis.ios.data.LoanEvents.RATE) AllThisTextField(rate, { rate = it }, "Nuevo interés (%)", Modifier.fillMaxWidth(), number = true, isError = rate.isNotBlank() && newRate == null)
+        else AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth(), number = true, isError = amount.isNotBlank() && cents == null)
         DateField("Día", day, { if (it != null) day = it })
-        SubtleButton("Añadir (reduce el plazo)", { if (cents != null) { store.addRecEntry(r.id, RecEntry(day, cents, note = "Amortización anticipada")); amount = "" } })
+        SubtleButton("Añadir", {
+            val e = if (kind == com.allthis.ios.data.LoanEvents.RATE) newRate?.let { RecEntry(day, number = it, note = kind) } else cents?.let { RecEntry(day, it, note = kind) }
+            if (e != null) { store.addRecEntry(r.id, e); amount = ""; rate = "" }
+        })
+        // Simulación sin guardar nada: cuánto se ahorra amortizando ese importe ese día.
+        val p = r.amountCents; val months = r.target?.toInt(); val first = com.allthis.ios.data.Days.parse(r.date); val d = com.allthis.ios.data.Days.parse(day)
+        if (table != null && p != null && months != null && first != null && d != null && cents != null && cents > 0 &&
+            (kind == com.allthis.ios.data.LoanEvents.EXTRA || kind == com.allthis.ios.data.LoanEvents.EXTRA_PAYMENT)) {
+            val sim = com.allthis.ios.data.LoanMath.simulate(p, LoanCalc.ppm(r.number ?: 0.0), months, first, com.allthis.ios.data.LoanEvents.of(r), d, cents,
+                kind == com.allthis.ios.data.LoanEvents.EXTRA_PAYMENT, today)
+            Text("Simulación: ahorrarías ${Format.money(sim.interestSaved)} de intereses" + (if (sim.monthsSaved > 0) " y ${sim.monthsSaved} cuotas" else "") +
+                (sim.newPayment?.let { " · cuota nueva ${Format.money(it)}" } ?: "") + ". ESTIMACIÓN.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("simulacion"))
+        }
     }
 }
 

@@ -129,7 +129,7 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 val bad = listOf(gross, net, irpf, ss, deductions).any { it.isNotBlank() && Format.parseMoney(it) == null }
                 PrimaryButton("Guardar nómina", {
                     store.savePayslip(PayslipDraft(title, date, company, nif, Format.parseMoney(gross), Format.parseMoney(net), Format.parseMoney(irpf),
-                        Format.parseMoney(ss), Format.parseMoney(deductions), extraPay, docId))
+                        Format.parseMoney(ss), Format.parseMoney(deductions), extraPay, docId, baseCents = parsed?.baseCents, overtimeCents = parsed?.overtimeCents))
                     review = false
                     msg = "Nómina «${title.trim()}» guardada" + if (docId != null) " con el archivo en Documentos." else "."
                 }, Modifier.fillMaxWidth().testTag("nomina-guardar"), enabled = title.isNotBlank() && !bad)

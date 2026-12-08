@@ -21,7 +21,13 @@ data class Job(
     val vacationDays: Int? = null,
     val active: Boolean = true,
     val createdAt: Long = 0,
+    /** Meses de las pagas extra (1–12), como en Android; vacío = no se calculan. */
+    val extraPayMonths: List<Int> = emptyList(),
 )
+
+/** Turno tipo (Android `WorkShiftType`): nombre, entrada, salida, pausa y color. */
+@Serializable
+data class ShiftType(val id: String, val jobId: String, val name: String, val start: Int, val end: Int, val breakMin: Int = 0, val color: String = "sage")
 
 /**
  * Un día del calendario laboral. [start]/[end] en minutos desde las 00:00 (si [end] < [start], el turno acaba al día siguiente).
@@ -42,6 +48,24 @@ data class WorkShift(
     val endDate: String? = null,
     val note: String = "",
     val source: String = "",
+    /** Turno tipo usado ([ShiftType.id]). */
+    val typeId: String = "",
+    /** Horas extra (Android `WorkOvertime`). Las de tarifa «Extra» también cuentan como horas extra. */
+    val overtime: Boolean = false,
+    /** Horas extra: vacío = se cobran; «time» = se compensan con descanso. */
+    val comp: String = "",
+    /** Horas extra ya cobradas o descanso ya disfrutado. */
+    val settled: Boolean = false,
+    /** Precio por hora solo para este apunte (céntimos). */
+    val rateCents: Long? = null,
+    /** Ausencia: motivo ([WorkCalc.reasons]) o el texto que escriba la persona. */
+    val reason: String = "",
+    /** Ausencia: justificante ([WorkCalc.proofs]). */
+    val proof: String = "",
+    /** Ausencia: documento del justificante (id de Documentos). */
+    val docId: String = "",
+    /** Ausencia protegida: el motivo y la nota no se ven sin Face ID. */
+    val sensitive: Boolean = false,
 )
 
 data class WorkReport(
@@ -104,8 +128,12 @@ object WorkCalc {
         val work = mine.filter { it.kind == WORK }
         val byRate = work.groupBy { it.rate.ifBlank { "Normal" } }.mapValues { (_, l) -> l.sumOf { minutes(it) } }.filterValues { it > 0 }
         val rates = job.rates.associate { it.name to it.cents }
-        val missing = byRate.keys.filter { rates[it] == null }
-        val estimate = if (missing.isNotEmpty()) null else byRate.entries.sumOf { (r, m) -> amount(m, rates[r]!!) } + (job.baseMonthlyCents ?: 0)
+        // Las horas extra que se compensan con descanso no se cobran (Android `Compensation.TIME`); las de precio propio usan el suyo.
+        val paid = work.filter { it.comp != "time" }
+        val own = paid.filter { it.rateCents != null }.sumOf { amount(minutes(it), it.rateCents!!) }
+        val paidByRate = paid.filter { it.rateCents == null }.groupBy { it.rate.ifBlank { "Normal" } }.mapValues { (_, l) -> l.sumOf { minutes(it) } }.filterValues { it > 0 }
+        val missing = paidByRate.keys.filter { rates[it] == null }
+        val estimate = if (missing.isNotEmpty()) null else paidByRate.entries.sumOf { (r, m) -> amount(m, rates[r] ?: 0) } + own + (job.baseMonthlyCents ?: 0)
         val byKind = mine.filter { it.kind != WORK }.groupBy { it.kind }.mapValues { (_, l) -> l.sumOf { daysIn(it, year, month).size } }
         return WorkReport(job.id, work.mapNotNull { it.date }.distinct().size, byRate, estimate, missing, byKind)
     }

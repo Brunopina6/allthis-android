@@ -99,6 +99,10 @@ object AndroidImport {
         val workShifts = mutableListOf<WorkShift>()
         val maintenance = mutableListOf<Maintenance>()
         val rules = mutableListOf<MerchantRule>()
+        val held = mutableListOf<Movement>()
+        val userCats = mutableListOf<UserCategory>()
+        val shiftTypes = mutableListOf<ShiftType>()
+        val prices = mutableListOf<PricePoint>()
         val counts = linkedMapOf<String, Int>()
         fun rows(table: String) = t[table].orEmpty()
         fun count(label: String, n: Int) { if (n > 0) counts[label] = (counts[label] ?: 0) + n }
@@ -151,14 +155,25 @@ object AndroidImport {
             count("cuentas atrás", events.size)
 
             val catName = rows("fin_categories").associate { it.s("key") to it.s("name") }
-            val movements = rows("fin_transactions").filter { it.s("status") !in setOf("CANCELLED", "DUPLICATE") && it.s("type") != "TRANSFER" }.map { r ->
-                val income = r.s("type") == "INCOME" || r.s("type") == "REFUND"
-                Movement("a-fin_transactions-${r.id}", kotlin.math.abs(r.l("amountCents") ?: 0), income,
-                    category = catName[r.s("categoryKey")] ?: "Otros",
+            // Todos los movimientos: los que cuentan van a Finanzas (con su tipo, estado, moneda y tarjeta); las transferencias
+            // propias, los anulados y los posibles duplicados se guardan aparte («No cuentan»), para revisarlos sin que sumen.
+            fun movement(r: Row): Movement {
+                val type = r.s("type")
+                val income = type == "INCOME" || type == "REFUND"
+                return Movement("a-fin_transactions-${r.id}", kotlin.math.abs(r.l("amountCents") ?: 0), income,
+                    category = catName[r.s("categoryKey")] ?: if (type == "TRANSFER") "Transferencias propias" else "Otros",
                     note = listOf(r.s("merchant"), r.s("note")).filter { it.isNotBlank() }.joinToString(" · "),
-                    date = day(r.l("occurredAt") ?: 0), createdAt = r.l("createdAt") ?: 0, merchant = r.s("merchant"))
+                    date = day(r.l("occurredAt") ?: 0), createdAt = r.l("createdAt") ?: 0, merchant = r.s("merchant"),
+                    kind = when (type) { "REFUND" -> MoveKind.REFUND; "TRANSFER" -> MoveKind.TRANSFER; else -> "" },
+                    status = when (r.s("status")) { "PENDING" -> MoveKind.PENDING; "REVIEW" -> MoveKind.REVIEW; "CANCELLED" -> MoveKind.CANCELLED; "DUPLICATE" -> MoveKind.DUPLICATE; else -> "" },
+                    currency = r.s("currency").takeIf { it.isNotBlank() && it != "EUR" }.orEmpty(), card = r.s("cardLast4").filter(Char::isDigit).takeLast(4))
             }
-            count("movimientos", movements.size)
+            val allMoves = rows("fin_transactions").map(::movement)
+            val movements = allMoves.filter { MoveKind.counts(it) }
+            held += allMoves.filterNot { MoveKind.counts(it) }
+            count("movimientos", movements.size); count("movimientos que no cuentan", held.size)
+            userCats += rows("fin_categories").filter { r -> r.has("builtin") && !r.b("builtin") && r.s("name").isNotBlank() && !r.b("archived") }
+                .map { UserCategory(it.s("name").trim(), it.b("income")) }
 
             val shopping = rows("shopping_items").filterNot { it.b("archived") }.map { r ->
                 ShoppingItem("a-shopping_items-${r.id}", r.s("name"), r.s("quantity"), done = r.b("purchased"), aisle = AISLES[r.s("category")].orEmpty(), doneAt = r.l("purchasedAt"))
@@ -192,7 +207,8 @@ object AndroidImport {
             return Result(
                 AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, records = records,
                     clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places,
-                    splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules),
+                    splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules,
+                    heldMovements = held, userCategories = userCats.distinctBy { it.name.lowercase() }, shiftTypes = shiftTypes, prices = prices),
                 files.second, counts, appVersion,
             )
         }
@@ -364,33 +380,66 @@ object AndroidImport {
         // ---- Finanzas: suscripciones, préstamos y presupuestos ----
         fun finance(catName: Map<String, String>) {
             val prices = rows("fin_subscription_prices").groupBy { it.l("subscriptionId") }
-            val subs = rows("fin_subscriptions").filter { it.s("status") !in setOf("CANCELLED", "ENDED") }.map { r ->
+            // Todas las suscripciones: las canceladas llegan como terminadas (antes se perdían) para que cuente lo pagado.
+            val subs = rows("fin_subscriptions").map { r ->
+                val st = r.s("status")
                 rec("fin_subscriptions", r.id, "subscription", r.s("name"), {
-                    copy(amountCents = r.l("amountCents"), status = when (r.s("period")) { "YEARLY", "ANNUAL" -> "Año"; "WEEKLY" -> "Semana"; "QUARTERLY" -> "Trimestre"; else -> "Mes" }, date = r.so("nextCharge"), note = r.s("note"),
+                    copy(amountCents = r.l("amountCents"), status = when (r.s("period")) { "YEARLY", "ANNUAL" -> "Año"; "WEEKLY" -> "Semana"; "QUARTERLY" -> "Trimestre"; else -> "Mes" }, date = r.so("nextCharge"),
+                        note = lines(r.s("note"), listOfNotNull(if (st == "PAUSED") "En pausa" else null, r.so("currency")?.takeIf { it != "EUR" }?.let { "Moneda: $it" })),
+                        done = st == "CANCELLED" || st == "ENDED",
                         // Historial de precios: desde qué día rige cada uno.
-                        entries = prices[r.id].orEmpty().sortedBy { it.s("since") }.mapNotNull { p -> p.l("amountCents")?.let { RecEntry(p.s("since"), it, note = Subs.PRICE) } })
+                        entries = prices[r.id].orEmpty().sortedBy { it.s("since") }.mapNotNull { p -> p.l("amountCents")?.let { RecEntry(p.s("since"), it, note = Subs.PRICE) } },
+                        extra = listOfNotNull(
+                            r.so("trialEnds")?.let { SubMath.TRIAL to it },
+                            r.so("startedOn")?.let { SubMath.SINCE to it },
+                            r.so("categoryKey")?.let { catName[it] }?.takeIf { it.isNotBlank() && it != "Suscripciones" }?.let { SubMath.CATEGORY to it },
+                            when { !r.has("remindDaysBefore") -> null; r.l("remindDaysBefore") == null -> SubMath.REMIND to "Sin aviso"; r.l("remindDaysBefore") == 0L -> SubMath.REMIND to "El día del cobro"; else -> SubMath.REMIND to "2 días antes" },
+                        ).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             val events = rows("fin_loan_events").groupBy { it.l("loanId") }
-            // Préstamos e hipotecas con su cuadro de amortización (capital, TIN, plazo y primera cuota; amortizaciones anticipadas).
-            val loans = rows("fin_loans").filter { it.b("active") }.map { r ->
+            // Préstamos e hipotecas con su cuadro de amortización y todos sus eventos (amortizaciones, cambios de tipo, comisiones y
+            // capital comunicado por el banco), como `LoanMath.schedule` de Android. Los ya cerrados llegan como terminados.
+            val loans = rows("fin_loans").map { r ->
                 rec("fin_loans", r.id, "loan", r.s("name"), {
                     copy(person = r.s("lender"), status = if (r.s("kind") == "MORTGAGE") "Hipoteca" else "Préstamo", amountCents = r.l("principalCents"), date = r.so("firstPayment"),
-                        number = r.l("ratePpm")?.let { it / 10_000.0 }, target = r.l("termMonths")?.toDouble(),
-                        entries = events[r.id].orEmpty().filter { it.s("kind") == "EXTRA_PAYMENT" && (it.l("amountCents") ?: 0) > 0 }
-                            .map { RecEntry(it.s("date"), it.l("amountCents"), note = "Amortización anticipada") },
-                        note = lines(r.s("note"), events[r.id].orEmpty().filter { it.s("kind") != "EXTRA_PAYMENT" }.map { e ->
-                            listOfNotNull(Format.date(e.s("date")), e.s("kind").let { k -> mapOf("RATE_CHANGE" to "Cambio de tipo", "FEE" to "Comisión", "BALANCE_CHECK" to "Capital pendiente según el banco")[k] ?: k },
-                                e.l("newRatePpm")?.let { "${it / 10_000.0} %" }, e.l("amountCents")?.takeIf { it > 0 }?.let(Format::money)).joinToString(" · ")
-                        }))
+                        number = r.l("ratePpm")?.let { it / 10_000.0 }, target = r.l("termMonths")?.toDouble(), done = r.has("active") && !r.b("active"),
+                        entries = events[r.id].orEmpty().sortedBy { it.s("date") }.mapNotNull { e ->
+                            val c = e.l("amountCents")
+                            when (e.s("kind")) {
+                                "EXTRA_PAYMENT" -> c?.takeIf { it > 0 }?.let { RecEntry(e.s("date"), it, note = if (e.s("strategy") == "REDUCE_PAYMENT") LoanEvents.EXTRA_PAYMENT else LoanEvents.EXTRA) }
+                                "RATE_CHANGE" -> e.l("newRatePpm")?.let { RecEntry(e.s("date"), number = it / 10_000.0, note = LoanEvents.RATE) }
+                                "FEE" -> c?.takeIf { it > 0 }?.let { RecEntry(e.s("date"), it, note = LoanEvents.FEE) }
+                                "BALANCE_CHECK" -> c?.let { RecEntry(e.s("date"), it, note = LoanEvents.CHECK) }
+                                else -> null
+                            }
+                        },
+                        note = lines(r.s("note"), listOfNotNull(r.l("openingFeeCents")?.takeIf { it > 0 }?.let { "Comisión de apertura ${Format.money(it)}" })),
+                        extra = listOfNotNull(mapOf("FIXED" to "Fijo", "VARIABLE" to "Variable", "MIXED" to "Mixto")[r.s("rateType")]?.let { LoanEvents.RATE_TYPE to it }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             rules += rows("fin_merchant_rules").filter { it.s("merchantKey").isNotBlank() }.map { MerchantRule(Merchant.key(it.s("merchantKey")).ifBlank { it.s("merchantKey") }, catName[it.s("categoryKey")] ?: "Otros") }
-            val budgets = rows("fin_budgets").filter { it.b("active") && it.so("categoryKey") != null }.map { r ->
-                rec("fin_budgets", r.id, "budget", catName[r.s("categoryKey")] ?: r.s("categoryKey"), { copy(amountCents = r.l("limitCents")) }, r.l("createdAt") ?: 0)
+            // Presupuestos por categoría y el global (sin categoría = todo el gasto), con sus umbrales de aviso.
+            val budgets = rows("fin_budgets").filter { it.b("active") || !it.has("active") }.map { r ->
+                rec("fin_budgets", r.id, "budget", r.so("categoryKey")?.let { catName[it] ?: it } ?: Budgets.ALL, {
+                    copy(amountCents = r.l("limitCents"), extra = listOfNotNull(r.so("thresholds")?.let { BudgetThresholds.KEY to BudgetThresholds.parse(it).joinToString(",") }).toMap())
+                }, r.l("createdAt") ?: 0)
+            }
+            // Tiques con líneas: al historial de precios (comparador), enlazados a su movimiento si lo tienen.
+            val items = rows("fin_receipt_items").groupBy { it.l("receiptId") }
+            var receipts = 0
+            for (r in rows("fin_receipts")) {
+                val lines = items[r.id].orEmpty().mapNotNull { i ->
+                    val total = i.l("totalCents") ?: return@mapNotNull null
+                    ReceiptLine(i.s("name"), i.l("quantityMilli") ?: 1000, when (i.s("unit")) { "KG" -> QtyUnit.KG; "L" -> QtyUnit.L; else -> QtyUnit.UNIT }, i.l("unitPriceCents"), total, i.l("discountCents") ?: 0)
+                }
+                if (lines.isEmpty()) continue
+                val link = r.l("transactionId")?.let { "a-fin_transactions-$it" } ?: "a-fin_receipts-${r.id}"
+                this.prices += PriceHistory.points(lines, r.s("merchant").ifBlank { "Sin comercio" }, day(r.l("occurredAt") ?: r.l("createdAt") ?: 0), link)
+                receipts++
             }
             records += subs + loans + budgets
-            count("suscripciones", subs.size); count("préstamos", loans.size); count("presupuestos", budgets.size)
+            count("suscripciones", subs.size); count("préstamos", loans.size); count("presupuestos", budgets.size); count("tiques con precios", receipts)
         }
 
         // ---- Trabajo: días y turnos, horas extra, nóminas y ausencias ----
@@ -401,7 +450,15 @@ object AndroidImport {
                 jobs += Job("a-work_jobs-${j.id}", listOf(j.s("company"), j.s("position")).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Trabajo" },
                     weeklyHours = (j.l("weeklyMinutes") ?: 2400) / 60.0,
                     rates = listOf(WorkRate("Normal", j.l("hourlyRateCents")), WorkRate("Extra", j.l("overtimeRateCents")), WorkRate("Nocturna", j.l("nightRateCents")), WorkRate("Festiva", j.l("holidayRateCents"))),
-                    active = j.b("active") || j.l("active") == null, createdAt = j.l("createdAt") ?: 0)
+                    active = j.b("active") || j.l("active") == null, createdAt = j.l("createdAt") ?: 0,
+                    extraPayMonths = WorkMore.parseMonths(j.s("extraPayMonths")))
+            }
+            // Turnos tipo de cada empleo (para aplicarlos a varios días).
+            for (s in rows("work_shift_types")) {
+                val start = s.l("startMinute") ?: continue
+                val end = s.l("endMinute") ?: continue
+                shiftTypes += ShiftType("a-work_shift_types-${s.id}", "a-work_jobs-${s.l("jobId") ?: 0}", s.s("name").ifBlank { "Turno" }, start.toInt(), end.toInt(),
+                    (s.l("breakMinutes") ?: 0).toInt(), s.so("colorKey") ?: "sage")
             }
             fun jobOf(id: Long?): String {
                 if (id == null) return jobs.firstOrNull()?.id ?: "a-work_jobs-0".also { jobs += Job(it, "Trabajo") }
@@ -417,19 +474,31 @@ object AndroidImport {
                     start = if (work) (r.l("startMinute") ?: type?.l("startMinute"))?.toInt() else null, end = if (work) (r.l("endMinute") ?: type?.l("endMinute"))?.toInt() else null,
                     breakMin = if (work) (r.l("breakMinutes")?.takeIf { it > 0 } ?: type?.l("breakMinutes") ?: 0).toInt() else 0,
                     rate = if (!work) "" else if (r.s("kind") == "HOLIDAY_WORKED") "Festiva" else "Normal",
-                    note = lines(r.s("note"), listOfNotNull(type?.so("name")?.let { "Turno: $it" })))
+                    note = lines(r.s("note"), listOfNotNull(type?.so("name")?.let { "Turno: $it" })),
+                    typeId = type?.let { "a-work_shift_types-${it.id}" }.orEmpty())
             }
+            // Horas extra con su tipo, compensación (cobro o descanso), si ya se liquidaron y el precio propio si lo tienen.
             for (r in rows("work_overtime")) {
+                val time = r.s("compensation") == "TIME"
                 workShifts += WorkShift("a-work_overtime-${r.id}", jobOf(r.l("jobId")), r.s("date"), minutes = (r.l("minutes") ?: 0).toInt(),
                     rate = when (r.s("kind")) { "NIGHT" -> "Nocturna"; "HOLIDAY" -> "Festiva"; else -> "Extra" },
-                    note = lines(r.s("note"), listOfNotNull("Horas extra", if (r.s("compensation") == "TIME") "Se compensan con descanso" else null)))
+                    note = lines(r.s("note"), listOfNotNull("Horas extra", if (time) "Se compensan con descanso" else null)),
+                    overtime = true, comp = if (time) "time" else "", settled = r.b("settled"), rateCents = r.l("rateCentsOverride")?.takeIf { it > 0 })
             }
+            // Ausencias con su motivo, justificante y documento; las de salud quedan protegidas como en Android.
+            val absenceLabels = mapOf("ILLNESS" to "Enfermedad", "SICK_LEAVE" to "Baja médica", "MEDICAL_APPOINTMENT" to "Cita médica", "PAID_LEAVE" to "Permiso retribuido",
+                "UNPAID_LEAVE" to "Permiso no retribuido", "PERSONAL" to "Asuntos personales", "JUSTIFIED" to "Ausencia justificada")
+            val proofLabels = mapOf("NOT_REQUIRED" to "No requiere justificante", "PENDING" to "Justificante pendiente", "SUBMITTED" to "Justificante entregado", "ACCEPTED" to "Aceptado", "REJECTED" to "Rechazado")
             for (r in rows("work_absences")) {
                 val reason = r.s("reason")
+                val label = absenceLabels[reason] ?: r.s("customReason").trim()
                 workShifts += WorkShift("a-work_absences-${r.id}", jobOf(r.l("jobId")), r.s("startDate"),
                     when { reason.contains("VACATION") -> "Vacaciones"; reason in setOf("SICK_LEAVE", "ILLNESS") -> "Baja"; reason in setOf("PAID_LEAVE", "UNPAID_LEAVE", "PERSONAL") -> "Permiso"; else -> "Ausencia" },
-                    endDate = r.so("endDate")?.takeIf { it > r.s("startDate") }, note = listOf(r.s("customReason"), r.s("notes")).filter { it.isNotBlank() }.joinToString("\n"))
+                    endDate = r.so("endDate")?.takeIf { it > r.s("startDate") }, note = listOf(r.s("customReason"), r.s("notes")).filter { it.isNotBlank() }.joinToString("\n"),
+                    reason = label, proof = proofLabels[r.s("justification")].orEmpty(), docId = r.l("documentId")?.let { "a-documents-$it" }.orEmpty(),
+                    sensitive = r.b("sensitive") || label in WorkMore.sensitiveReasons)
             }
+            count("turnos tipo", shiftTypes.size)
             count("días de trabajo", workShifts.size); count("empleos", rows("work_jobs").size)
             // Nóminas oficiales: siguen siendo registros (el calendario las compara con la estimación).
             val pays = rows("work_payslips").map { r ->
@@ -437,7 +506,14 @@ object AndroidImport {
                 rec("work_payslips", r.id, "payslip", "${MONTHS.getOrElse((m - 1).toInt()) { "Mes $m" }} $y", {
                     copy(amountCents = r.l("netCents"), target = r.l("grossCents")?.let { it / 100.0 }, date = "$y-${m.toString().padStart(2, '0')}-01",
                         note = lines(r.s("note"), listOfNotNull(r.so("company"), r.l("irpfCents")?.let { "IRPF ${Format.money(it)}" }, r.l("socialSecurityCents")?.let { "Seguridad Social ${Format.money(it)}" })),
-                        extra = listOfNotNull(r.l("jobId")?.let { "job" to "a-work_jobs-$it" }).toMap())
+                        // Desglose de la nómina (devengos y deducciones), con las mismas claves que al guardarla desde el iPhone.
+                        extra = listOfNotNull(r.l("jobId")?.let { "job" to "a-work_jobs-$it" },
+                            r.so("company")?.let { "company" to it }, r.l("grossCents")?.let { "gross" to it.toString() },
+                            r.l("baseCents")?.let { "base" to it.toString() }, r.l("complementsCents")?.let { "complements" to it.toString() },
+                            r.l("overtimeCents")?.let { "overtime" to it.toString() }, r.l("irpfCents")?.let { "irpf" to it.toString() },
+                            r.l("socialSecurityCents")?.let { "ss" to it.toString() }, r.l("deductionsCents")?.let { "deductions" to it.toString() },
+                            if (r.s("kind") == "EXTRA") "extraPay" to "1" else null,
+                            r.l("documentId")?.let { "doc" to "a-documents-$it" }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
             records += pays
