@@ -441,7 +441,8 @@ fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
         "inbox" -> if (r.id.isNotBlank() && store.data.value.records.any { it.id == r.id }) InboxConvertCard(r, store)
         "debt" -> DebtExtras(r, store)
         "loan" -> LoanExtras(r, store)
-        "order", "inventory" -> ToFinanceExtras(r, store)
+        "order" -> ToFinanceExtras(r, store)
+        "inventory" -> { InventoryMaintCard(r, store); ToFinanceExtras(r, store) }
         "trip" -> TripExtras(r, store)
         "pet" -> PetExtras(r, store)
         "routine" -> RoutineStepsCard(r, store)

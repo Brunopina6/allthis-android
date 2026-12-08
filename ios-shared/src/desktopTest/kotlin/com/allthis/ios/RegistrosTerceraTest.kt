@@ -373,12 +373,11 @@ class RegistrosTerceraTest {
         rule.onNodeWithTag("campo-title").performTextInput("Caldera")
         rule.onNodeWithText("Electrodoméstico").performScrollTo().performClick()
         rule.onNodeWithTag("campo-extra-warrantyMonths").performScrollTo().performTextInput("36")
-        rule.onNodeWithText("Revisión de la caldera de gas").performScrollTo().performClick()
+        // Cuarta vuelta: la plantilla de mantenimiento ya no está en el formulario, sino en la lista de la ficha (RegistrosCuartaTest).
         rule.onNodeWithTag("guardar-registro").performScrollTo().performClick()
         rule.waitForIdle()
         val r = Store().data.value.records.single()
-        assertEquals(mapOf(InventoryMore.CATEGORY to "Electrodoméstico", InventoryMore.WARRANTY_MONTHS to "36", InventoryMore.TEMPLATE to "Revisión de la caldera de gas"), r.extra)
-        assertEquals(24 to "Meses", InventoryMore.every(r))
+        assertEquals(mapOf(InventoryMore.CATEGORY to "Electrodoméstico", InventoryMore.WARRANTY_MONTHS to "36"), r.extra)
     }
 
     @Test fun suministroDeGasEnKwhDesdeElFormulario() {

@@ -191,4 +191,13 @@ internal fun RoutineStepsCard(r: Rec, store: Store) {
         }
         Text("Al marcar todos los pasos, la rutina de hoy queda hecha.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
     }
+    // Días anteriores: completos y a medias (también los traídos de Android), como el registro diario de Android.
+    val past = RoutineSteps.past(r, today)
+    if (past.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("pasos-anteriores")) {
+        ListTitle("Días anteriores")
+        past.forEach { p ->
+            Text(Format.date(p.date) + ": " + if (p.complete) "hecha" else "${p.done.size} de ${p.total} pasos (${p.done.joinToString(", ")})",
+                style = MaterialTheme.typography.bodySmall, color = if (p.complete) AllThisColors.SageDeep else AllThisColors.InkSoft)
+        }
+    }
 }

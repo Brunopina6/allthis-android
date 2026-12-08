@@ -160,6 +160,20 @@ object ErrandCalc {
     private val waiting = setOf("Presentada", "En trámite", "Esperando respuesta")
 
     fun closed(r: Rec) = r.done || r.status == "Resuelta" || r.status == "Cancelada"
+    /** Presentada, en trámite o esperando respuesta: cuenta el plazo de respuesta (como `Errands.isWaiting`). */
+    fun isWaiting(status: String) = status in waiting
+
+    /**
+     * Al guardar (como `ErrandRepository.save` y `setStatus` de Android): en un estado de espera, «Presentada o esperando
+     * desde» se pone hoy si está vacío; y al pasar de un estado que no es de espera a uno que sí, vuelve a empezar hoy,
+     * salvo que se haya cambiado a mano en el formulario. Se puede editar después.
+     */
+    fun fillSent(prev: Rec?, r: Rec, today: LocalDate): Rec {
+        if (r.kind != "errand" || !isWaiting(r.status)) return r
+        val sent = r.x(SENT)
+        val restart = prev != null && !isWaiting(prev.status) && sent == prev.x(SENT)
+        return if (sent.isBlank() || restart) r.copy(extra = r.extra + (SENT to today.toString())) else r
+    }
     fun rank(r: Rec) = when (r.x(PRIORITY)) { "Alta" -> 0; "Baja" -> 2; else -> 1 }
 
     /** Desde este día «no hay respuesta»: presentada o esperando desde [SENT] más [RESPONSE_DAYS] días. */
@@ -286,6 +300,10 @@ internal object RecordReminders {
                 }
                 // Fin de la garantía de un objeto del inventario: 30 días antes (u hoy si queda menos), como Android.
                 "inventory" -> {
+                    // Los demás mantenimientos con aviso (el más urgente ya va en `rec.<id>`, con [KindSpec.reminder]).
+                    InventoryMaint.reminders(r, now.date).drop(1).forEach { (m, day) ->
+                        out += "maint.${r.id}.${m.id}" to PlannedReminder("${p}rec.${r.id}.maint.${m.id}", "AllThis", body("home.inventory", InventoryMaint.reminderText(r, m)), LocalDateTime(day, time))
+                    }
                     val day = InventoryMore.warrantyNoticeDay(r, now.date) ?: return@forEach
                     val end = InventoryMore.warrantyEnd(r) ?: return@forEach
                     out += "warranty.inv.${r.id}" to PlannedReminder("${p}rec.${r.id}.warranty", "Garantía", body("home.inventory", "La garantía de ${r.title} acaba el ${Format.date(end.toString())}"), LocalDateTime(day, time))
@@ -301,7 +319,7 @@ internal object RecordReminders {
         out += ListReminders.plan(d, now, body)
         // Ciclo: solo si se activa; el texto dice de qué es solo si se pide (como en Android).
         if (d.cycleReminder) {
-            val f = Cycle.forecast(d.records.filter { it.kind == "period" }, now.date)
+            val f = Cycle.forecast(d.records.filter { it.kind == "period" || it.kind == "cycleday" }, now.date)
             if (f != null && f.lateDays == 0) {
                 val day = f.nextStart.plus(-1, DateTimeUnit.DAY)
                 val text = if (d.cycleReminderSay) "Tu periodo podría empezar mañana" else "Recordatorio de AllThis"

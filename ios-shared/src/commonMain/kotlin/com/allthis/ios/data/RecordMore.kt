@@ -4,6 +4,8 @@ import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.builtins.ListSerializer
 
 // =====================================================================================================
 // Tercera vuelta de la revisión de registros (docs/IOS_RECORDS_REVIEW.md, 🆕³): inventario con categoría, compra y
@@ -100,9 +102,16 @@ object InventoryMore {
         } else if (n == 1) "cada día" else "cada $n días"
     }
 
+    /**
+     * Insignia del mantenimiento más urgente de la lista ([InventoryMaint]); si tocan dos o más, cuántos. Un objeto sin
+     * lista usa su mantenimiento único de siempre (es el primero de la lista).
+     */
     fun maintBadge(r: Rec, today: LocalDate): Badge? {
-        val next = next(r, today) ?: return null
-        if (r.date == null) return Badge("Mantenimiento", Tone.WARN)
+        val urgent = InventoryMaint.byUrgency(r, today)
+        val (m, next) = urgent.firstOrNull() ?: return null
+        val due = urgent.count { it.second <= today }
+        if (due >= 2) return Badge("$due mantenimientos pendientes", if (urgent.any { it.second < today && it.first.last != null }) Tone.BAD else Tone.WARN)
+        if (m.last == null) return Badge("Mantenimiento", Tone.WARN)
         val left = today.daysUntil(next)
         return when {
             left < 0 -> Badge("Mantenimiento (${-left} d de retraso)", Tone.BAD)
@@ -123,10 +132,10 @@ object InventoryMore {
         }
     }
 
+    /** Aviso del mantenimiento más urgente con aviso; los demás van en [RecordReminders] (`rec.<id>.maint.<id>`). */
     fun reminder(r: Rec, today: LocalDate): Pair<String, String>? {
-        val next = next(r, today) ?: return null
-        val what = template(r)?.let { " (${it.title.replaceFirstChar { c -> c.lowercase() }})" }.orEmpty()
-        return maxOf(next, today).toString() to "Mantenimiento: ${r.title}$what"
+        val (m, day) = InventoryMaint.reminders(r, today).firstOrNull() ?: return null
+        return day.toString() to InventoryMaint.reminderText(r, m)
     }
 
     /** Día del aviso de fin de garantía: 30 días antes (u hoy si ya queda menos); null si ya acabó. */
@@ -134,6 +143,145 @@ object InventoryMore {
         val end = warrantyEnd(r) ?: return null
         if (end < today) return null
         return maxOf(end.plus(-WARRANTY_NOTICE_DAYS, DateTimeUnit.DAY), today)
+    }
+}
+
+/**
+ * Un mantenimiento de un objeto del inventario (como `HomeMaintenanceItem` de Android): qué, plantilla, cada cuánto
+ * (días o meses), última vez, aviso, nota y los días en que se hizo.
+ */
+@Serializable
+data class Maint(
+    val id: String,
+    val title: String = "",
+    /** Clave de la plantilla ([MaintTemplate.key]) o vacío. */
+    val tpl: String = "",
+    /** Cada cuánto; null = el intervalo de la plantilla (o sin periodo). */
+    val every: Int? = null,
+    /** «Meses» (como Android) o «Días». */
+    val unit: String = "Meses",
+    val last: String? = null,
+    val notify: Boolean = true,
+    val note: String = "",
+    val history: List<String> = emptyList(),
+)
+
+/**
+ * Inventario: varios mantenimientos por objeto, en `extra.maints` (JSON). Un objeto que aún no tiene la lista se lee con
+ * su mantenimiento único de siempre (plantilla, «Último mantenimiento», «cada» y unidad) como primer elemento; al abrir
+ * los datos se guarda así en la lista ([migrate]) sin borrar los campos de antes.
+ */
+object InventoryMaint {
+    internal const val KEY = "maints"
+    internal const val DEFAULT_TITLE = "Mantenimiento"
+    /** Avisos como mucho por objeto (iOS guarda 64 en total). */
+    internal const val MAX_REMINDERS = 4
+    private val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = false }
+
+    /** La lista guardada o, si aún no la hay, el mantenimiento único de siempre. Si la lista no se pudiera leer, vacía (sin borrar el texto). */
+    fun list(r: Rec): List<Maint> = if (KEY in r.extra) ExtraJson.read(r.x(KEY), Maint.serializer()) else legacy(r)
+
+    /** El mantenimiento único de antes (plantilla, fecha, «cada» y unidad, y el historial de «Mantenimiento hecho»), si lo hay. */
+    fun legacy(r: Rec): List<Maint> {
+        val tpl = InventoryMore.template(r)
+        val every = r.everyDays?.takeIf { it > 0 }
+        if (tpl == null && every == null && r.date == null) return emptyList()
+        return listOf(Maint("m0", tpl?.title ?: DEFAULT_TITLE, tpl?.key.orEmpty(), every, if (r.x(InventoryMore.EVERY_UNIT) == "Meses") "Meses" else "Días",
+            r.date, history = r.history.filter { Days.parse(it) != null }.distinct().sorted()))
+    }
+
+    /** Guarda la lista (también vacía: «[]», para que no vuelva el mantenimiento de antes). */
+    fun withList(r: Rec, l: List<Maint>): Rec = r.copy(extra = r.extra + (KEY to json.encodeToString(ListSerializer(Maint.serializer()), l)))
+
+    /** Arreglo al leer: el mantenimiento único pasa a la lista. Los campos de antes se quedan como estaban. */
+    fun migrate(r: Rec): Rec {
+        if (r.kind != "inventory" || KEY in r.extra) return r
+        val l = legacy(r)
+        return if (l.isEmpty()) r else withList(r, l)
+    }
+
+    fun template(m: Maint): MaintTemplate? = InventoryMore.templateByKey(m.tpl.ifBlank { null })
+    fun title(m: Maint): String = m.title.trim().ifBlank { template(m)?.title ?: DEFAULT_TITLE }
+
+    /** (número, «Días» o «Meses»); sin número, el de la plantilla en meses; null si no se repite. */
+    fun every(m: Maint): Pair<Int, String>? =
+        m.every?.takeIf { it > 0 }?.let { it to (if (m.unit == "Días") "Días" else "Meses") } ?: template(m)?.let { it.months to "Meses" }
+
+    /** Próxima vez: la última más el periodo; nunca hecho y con periodo, hoy (como `HomeMaintenance.next`). */
+    fun next(m: Maint, today: LocalDate): LocalDate? {
+        val (n, unit) = every(m) ?: return null
+        val last = Days.parse(m.last) ?: return today
+        return if (unit == "Meses") last.plus(n, DateTimeUnit.MONTH) else last.plus(n, DateTimeUnit.DAY)
+    }
+
+    fun everyText(m: Maint): String? {
+        val (n, unit) = every(m) ?: return null
+        return if (unit == "Meses") when {
+            n == 1 -> "cada mes"
+            n % 12 == 0 -> if (n == 12) "cada año" else "cada ${n / 12} años"
+            else -> "cada $n meses"
+        } else if (n == 1) "cada día" else "cada $n días"
+    }
+
+    /** Los que se repiten, del más urgente al menos (primero los que nunca se hicieron). */
+    fun byUrgency(r: Rec, today: LocalDate): List<Pair<Maint, LocalDate>> =
+        list(r).mapNotNull { m -> next(m, today)?.let { m to it } }.sortedBy { it.second }
+
+    fun badge(m: Maint, today: LocalDate): Badge? {
+        val next = next(m, today) ?: return null
+        if (m.last == null) return Badge("Sin hacer todavía", Tone.WARN)
+        val left = today.daysUntil(next)
+        return when {
+            left < 0 -> Badge("${-left} d de retraso", Tone.BAD)
+            left == 0 -> Badge("Toca hoy", Tone.WARN)
+            left == 1 -> Badge("Mañana", Tone.INFO)
+            else -> Badge("Al día · en $left días", Tone.GOOD)
+        }
+    }
+
+    /** Texto del aviso: «Mantenimiento: Caldera (revisión de la caldera de gas)». */
+    fun reminderText(r: Rec, m: Maint): String {
+        val t = title(m)
+        return "Mantenimiento: ${r.title}" + if (t == DEFAULT_TITLE) "" else " (${t.replaceFirstChar { it.lowercase() }})"
+    }
+
+    /** Avisos de los mantenimientos con aviso: (mantenimiento, día); lo atrasado, hoy. Como mucho [MAX_REMINDERS]. */
+    fun reminders(r: Rec, today: LocalDate): List<Pair<Maint, LocalDate>> =
+        byUrgency(r, today).filter { it.first.notify }.take(MAX_REMINDERS).map { (m, d) -> m to maxOf(d, today) }
+
+    /** «Revisión de la caldera de gas cada 2 años», o «3 mantenimientos». */
+    fun subtitle(r: Rec): String {
+        val l = list(r)
+        return when (l.size) {
+            0 -> ""
+            1 -> listOfNotNull(title(l[0]), everyText(l[0])).joinToString(" ")
+            else -> "${l.size} mantenimientos"
+        }
+    }
+
+    /** Hecho el día [day]: pasa a ser la última vez y queda en su historial (la última vez de antes, también). */
+    fun markDone(m: Maint, day: String): Maint =
+        m.copy(last = day, history = (m.history + listOfNotNull(m.last) + day).filter { Days.parse(it) != null }.distinct().sorted())
+
+    /** Deshace lo apuntado el día [day]: la última vez vuelve a la anterior del historial. */
+    fun undo(m: Maint, day: String): Maint {
+        val h = m.history - day
+        return m.copy(history = h, last = if (m.last == day) h.maxOrNull() else m.last)
+    }
+
+    /**
+     * «Mantenimiento hecho» de la tarjeta: apunta hoy el más urgente (o el primero); otra vez el mismo día lo deshace
+     * (todos los apuntados hoy). Devuelve null si el objeto no tiene mantenimientos (se hace lo de siempre).
+     */
+    fun quickToggle(r: Rec, today: LocalDate): Rec? {
+        val l = list(r)
+        if (l.isEmpty()) return null
+        val t = today.toString()
+        return if (t in r.history) withList(r, l.map { if (t in it.history) undo(it, t) else it }).copy(history = r.history - t)
+        else {
+            val target = byUrgency(r, today).firstOrNull()?.first ?: l.first()
+            withList(r, l.map { if (it.id == target.id) markDone(it, t) else it }).copy(history = (r.history + t).distinct())
+        }
     }
 }
 
@@ -235,7 +383,7 @@ object CycleCalendar {
         val first = LocalDate(year, month, 1)
         val length = first.daysUntil(first.plus(1, DateTimeUnit.MONTH))
         val bleeding = bleeding(records)
-        val f = Cycle.forecast(records.filter { it.kind == "period" }, today)
+        val f = Cycle.forecast(records.filter { it.kind == "period" || it.kind == "cycleday" }, today)
         val periods = mutableListOf<ClosedRange<LocalDate>>()
         val fertile = mutableListOf<ClosedRange<LocalDate>>()
         if (f != null) for (k in 0 until PREDICTED_CYCLES) {
@@ -288,3 +436,23 @@ fun Store.addErrandLog(id: String, date: String, text: String) = editRec(id) { r
 
 /** Gestiones: quita una entrada del historial (por su posición en [Rec.entries]). */
 fun Store.removeErrandLog(id: String, index: Int) = editRec(id) { r -> r.copy(entries = r.entries.filterIndexed { i, _ -> i != index }) }
+
+/** Inventario: guarda un mantenimiento (nuevo si su id no está en la lista). */
+fun Store.saveInventoryMaint(id: String, m: Maint) = editRec(id) { r ->
+    val l = InventoryMaint.list(r)
+    val clean = m.copy(title = m.title.trim(), note = m.note.trim(), every = m.every?.takeIf { it > 0 }, unit = if (m.unit == "Días") "Días" else "Meses",
+        last = Days.parse(m.last)?.toString())
+    if (m.id.isNotBlank() && l.any { it.id == m.id }) InventoryMaint.withList(r, l.map { if (it.id == m.id) clean else it })
+    else InventoryMaint.withList(r, l + clean.copy(id = "m" + Store.now().toString(36) + kotlin.random.Random.nextInt(0, 1 shl 20).toString(36)))
+}
+
+/** Inventario: quita un mantenimiento de la lista. */
+fun Store.removeInventoryMaint(id: String, maintId: String) = editRec(id) { r -> InventoryMaint.withList(r, InventoryMaint.list(r).filterNot { it.id == maintId }) }
+
+/** Inventario: «Hecho hoy» de un mantenimiento; otra vez el mismo día lo deshace. */
+fun Store.toggleInventoryMaintToday(id: String, maintId: String, today: LocalDate = Format.today()) = editRec(id) { r ->
+    val t = today.toString()
+    val l = InventoryMaint.list(r).map { if (it.id != maintId) it else if (t in it.history) InventoryMaint.undo(it, t) else InventoryMaint.markDone(it, t) }
+    // El historial del objeto (el ✓ de la tarjeta) dice si hoy se hizo alguno.
+    InventoryMaint.withList(r, l).copy(history = if (l.any { t in it.history }) (r.history + t).distinct() else r.history - t)
+}

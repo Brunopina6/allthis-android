@@ -333,14 +333,21 @@ object AndroidImport {
             val steps = rows("routine_steps").groupBy { it.l("routineId") }
             val runs = rows("routine_runs").groupBy { it.l("routineId") }
             val rt = rows("routines").filter { it.b("active") || !t.containsKey("routines") }.map { r ->
+                val ordered = steps[r.id].orEmpty().sortedBy { it.l("sortOrder") }
+                // Días que se dejaron a medias: los pasos hechos (por su texto, en el orden de la rutina), como `routine_runs.doneSteps`.
+                val partial = runs[r.id].orEmpty().filter { it.l("completedAt") == null && Days.parse(it.so("date")) != null }.mapNotNull { run ->
+                    val ids = run.s("doneSteps").split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+                    ordered.filter { it.id in ids }.map { it.s("title").trim() }.filter { it.isNotEmpty() }.takeIf { it.isNotEmpty() }?.let { StepDay(run.s("date"), it) }
+                }.distinctBy { it.date }.sortedBy { it.date }
                 rec("routines", r.id, "routine", r.s("name"), {
                     copy(status = mapOf("MORNING" to "Mañana", "NIGHT" to "Noche", "WORK" to "Trabajo", "CLEANING" to "Limpieza", "STUDY" to "Estudio", "SPORT" to "Deporte")[r.s("kind")] ?: "Otra",
-                        note = steps[r.id].orEmpty().sortedBy { it.l("sortOrder") }.joinToString("\n") { it.s("title") },
+                        note = ordered.joinToString("\n") { it.s("title") },
                         // Días (máscara L..D) y hora del aviso; los días que no tienen opción en el iPhone quedan en «Todos los días».
                         extra = listOfNotNull(
                             mapOf(0b0011111L to "De lunes a viernes", 0b1100000L to "Fines de semana", 0b0010101L to "Lunes, miércoles y viernes", 0b0001010L to "Martes y jueves")[r.l("days")]?.let { RoutineDays.DAYS to it },
                             r.l("minute")?.takeIf { r.b("notify") || !r.has("notify") }?.let { RoutineDays.TIME to HourMin.ofMinutes(it.toInt()) },
                             mapOf(5L to "Cada 5 min", 15L to "Cada 15 min", 60L to "Cada hora")[r.l("persistMinutes")]?.let { RoutineSteps.NAG to it },
+                            partial.takeIf { it.isNotEmpty() }?.let { RoutineSteps.LOG to ExtraJson.write(it, StepDay.serializer()) },
                         ).toMap(),
                         history = runs[r.id].orEmpty().filter { it.l("completedAt") != null }.map { it.s("date") }.distinct().sorted())
                 }, r.l("createdAt") ?: 0)
@@ -479,31 +486,26 @@ object AndroidImport {
             val maint = rows("home_maintenance").groupBy { it.l("itemId") }
             val categories = mapOf("APPLIANCE" to "Electrodoméstico", "FURNITURE" to "Mueble", "TV" to "Televisor e imagen", "COMPUTER" to "Ordenador y móvil",
                 "ELECTRONICS" to "Electrónica", "TOOL" to "Herramienta", "VALUABLE" to "Objeto de valor")
-            val extraMaint = mutableListOf<Rec>()
+            // Días en que se hizo cada mantenimiento (`home_logs` con su `maintenanceId`).
+            val done = rows("home_logs").filter { it.l("maintenanceId") != null && Days.parse(it.so("date")) != null }.groupBy { it.l("maintenanceId") }
             val items = rows("home_items").filterNot { it.b("archived") }.map { r ->
-                // El primer mantenimiento va en la ficha (en meses, con su plantilla); los demás, a «Última vez» para no perderlos.
-                val all = maint[r.id].orEmpty().sortedBy { it.id }
-                val m = all.firstOrNull()
-                all.drop(1).forEach { x ->
-                    val months = (x.l("intervalMonths") ?: 0).toInt().takeIf { it > 0 }
-                    extraMaint += rec("home_maintenance", x.id, "lasttime", "${x.s("title").ifBlank { "Mantenimiento" }} (${r.s("name")})", {
-                        copy(date = x.so("lastDone"), everyDays = months, note = lines(x.s("note"), listOfNotNull(x.so("provider"))),
-                            extra = if (months != null) mapOf(LastTimeEvery.UNIT to "Meses") else emptyMap())
-                    }, x.l("createdAt") ?: 0)
+                // Todos sus mantenimientos, en la lista de la ficha (en meses, con su plantilla, última vez e historial).
+                val maints = maint[r.id].orEmpty().sortedBy { it.id }.map { x ->
+                    Maint("a${x.id}", x.s("title").trim(), InventoryMore.templateByKey(x.so("templateKey"))?.key.orEmpty(),
+                        (x.l("intervalMonths") ?: 0).toInt().takeIf { it > 0 }, "Meses", Days.parse(x.so("lastDone"))?.toString(),
+                        note = lines(x.s("note"), listOfNotNull(x.so("provider")?.let { "Empresa: $it" })),
+                        history = (done[x.id].orEmpty().map { it.s("date") } + listOfNotNull(Days.parse(x.so("lastDone"))?.toString())).distinct().sorted())
                 }
                 val bought = r.so("purchaseDate")
                 val months = r.l("warrantyMonths")?.toInt()?.takeIf { it > 0 }
-                val interval = m?.l("intervalMonths")?.toInt()?.takeIf { it > 0 }
                 rec("home_items", r.id, "inventory", r.s("name"), {
-                    copy(place = r.s("room"), amountCents = r.l("priceCents"), date = m?.so("lastDone"), everyDays = interval,
-                        note = lines(r.s("note"), listOfNotNull(m?.so("provider")?.let { "Mantenimiento: $it" })),
+                    val base = copy(place = r.s("room"), amountCents = r.l("priceCents"), note = r.s("note"),
                         extra = listOfNotNull(r.so("brand")?.let { InventoryFields.BRAND to it }, r.so("model")?.let { InventoryFields.MODEL to it },
                             r.so("serialNumber")?.let { InventoryFields.SERIAL to it }, r.so("store")?.let { InventoryFields.SHOP to it },
                             categories[r.s("category")]?.let { InventoryMore.CATEGORY to it },
                             // Fecha de compra y garantía en meses: el fin de la garantía se calcula igual que en Android.
-                            bought?.let { InventoryMore.BOUGHT to it }, months?.let { InventoryMore.WARRANTY_MONTHS to it.toString() },
-                            interval?.let { InventoryMore.EVERY_UNIT to "Meses" },
-                            InventoryMore.templateByKey(m?.so("templateKey"))?.let { InventoryMore.TEMPLATE to it.title }).toMap())
+                            bought?.let { InventoryMore.BOUGHT to it }, months?.let { InventoryMore.WARRANTY_MONTHS to it.toString() }).toMap())
+                    if (maints.isEmpty()) base else InventoryMaint.withList(base, maints)
                 }, r.l("createdAt") ?: 0)
             }
             // Mantenimientos sin objeto: como «última vez» con su frecuencia.
@@ -524,8 +526,8 @@ object AndroidImport {
                         done = st == "RETURNED" || st == "DELIVERED", extra = listOfNotNull(r.so("orderDate")?.let { "bought" to it }).toMap())
                 }, r.l("createdAt") ?: 0)
             }
-            records += items + loose + extraMaint + orders
-            count("objetos del inventario", items.size); count("mantenimientos", loose.size + extraMaint.size); count("pedidos", orders.size)
+            records += items + loose + orders
+            count("objetos del inventario", items.size); count("mantenimientos", loose.size + items.sumOf { InventoryMaint.list(it).size }); count("pedidos", orders.size)
         }
 
         // ---- Familia: fechas y contactos ----

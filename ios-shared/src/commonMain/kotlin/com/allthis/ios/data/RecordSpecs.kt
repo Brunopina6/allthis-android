@@ -3,6 +3,7 @@ package com.allthis.ios.data
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
+import kotlin.math.roundToInt
 
 /** Secciones de AllThis hechas con registros (mismo contenido que en Android). */
 object RecordSpecs {
@@ -69,7 +70,7 @@ object RecordSpecs {
         "errand", "Gestiones", "Añadir gestión",
         listOf(t("Gestión"), FieldSpec(Field.STATUS, "Estado", ErrandCalc.statuses), ex(ErrandCalc.PRIORITY, "Prioridad", ExtraType.CHOICE, ErrandCalc.priorities), f(Field.DATE, "Plazo"),
             f(Field.PERSON, "Contacto"), f(Field.PLACE, "Expediente o referencia"),
-            ex(ErrandCalc.SENT, "Presentada o esperando desde", ExtraType.DATE), ex(ErrandCalc.RESPONSE_DAYS, "Días para recibir respuesta", ExtraType.NUMBER, hint = "Pasados esos días te aviso de que no hay respuesta."),
+            ex(ErrandCalc.SENT, "Presentada o esperando desde", ExtraType.DATE, hint = "Se pone sola al pasar a «Presentada», «En trámite» o «Esperando respuesta» (como en Android). Puedes cambiarla."), ex(ErrandCalc.RESPONSE_DAYS, "Días para recibir respuesta", ExtraType.NUMBER, hint = "Pasados esos días te aviso de que no hay respuesta."),
             f(Field.NOTE, "Próxima acción", multiline = true)),
         doneLabel = "Resuelta",
         badge = { r, today -> ErrandCalc.badge(r, today) },
@@ -285,14 +286,13 @@ object RecordSpecs {
             ex(InventoryFields.SHOP, "Tienda"), f(Field.AMOUNT, "Precio (€)"), ex(InventoryMore.BOUGHT, "Fecha de compra", ExtraType.DATE),
             ex(InventoryMore.WARRANTY_MONTHS, "Garantía (meses)", ExtraType.NUMBER, hint = "Con la fecha de compra y los meses calculo el fin de la garantía y te aviso 30 días antes."),
             f(Field.END_DATE, "Fin de garantía (si no pones compra y meses)"),
-            ex(InventoryMore.TEMPLATE, "Mantenimiento", ExtraType.CHOICE, InventoryMore.templateOptions,
-                hint = "Plantillas orientativas, como en Android: manda el fabricante o el instalador. Si dejas «cada» vacío, se usa el intervalo de la plantilla."),
-            f(Field.DATE, "Último mantenimiento"), f(Field.EVERY_DAYS, "Mantenimiento cada (número)"),
-            ex(InventoryMore.EVERY_UNIT, "En", ExtraType.CHOICE, InventoryMore.units), f(Field.NOTE, "Reparaciones y notas", multiline = true)),
+            // Los mantenimientos (varios, con plantilla, «cada», última vez y aviso) están en la ficha del objeto guardado.
+            FieldSpec(Field.NOTE, "Reparaciones y notas", multiline = true,
+                hint = "Los mantenimientos (caldera, filtros, detectores…) se añaden en la ficha, al abrir el objeto guardado.")),
         action = "Mantenimiento hecho",
         badge = { r, today -> InventoryMore.badge(r, today) },
         subtitle = { r -> join(r.place, r.x(InventoryMore.CATEGORY).takeIf { it != InventoryMore.categories.first() }.orEmpty(), InventoryFields.line(r), money(r.amountCents),
-            listOfNotNull(InventoryMore.template(r)?.title, InventoryMore.everyText(r)).joinToString(" ")) },
+            InventoryMaint.subtitle(r)) },
         sortKey = { r, _ -> r.place.lowercase() + r.title.lowercase() },
         reminder = { r, today -> InventoryMore.reminder(r, today) },
     )
@@ -495,6 +495,8 @@ object RecordSpecs {
         listOf(f(Field.DATE, "Primer día"), f(Field.NUMBER, "Días de regla"), FieldSpec(Field.TITLE, "Síntomas o nota")),
         subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.number?.let { "${num(it)} días" }.orEmpty()) },
         sortKey = { r, _ -> invert(r.date ?: "") },
+        // El resumen recibe también los días de «Días»: los días con sangrado cuentan en la previsión, como en Android.
+        summaryKinds = setOf("cycleday"),
         summary = { l, today -> Cycle.summary(l, today) },
     )
     val cycleDays = KindSpec(
@@ -588,7 +590,7 @@ object RecordSpecs {
     fun kind(k: String): KindSpec? = allKinds.firstOrNull { it.kind == k }
 }
 
-/** Predicción del ciclo con la media de los últimos ciclos (como `CycleMath` de Android). */
+/** Predicción del ciclo con la media de los últimos ciclos (como `CycleMath` de Android): inicios apuntados y días con sangrado de «Días». */
 object Cycle {
     internal const val DEFAULT_CYCLE = 28
     internal const val DEFAULT_PERIOD = 5
@@ -596,15 +598,58 @@ object Cycle {
     /** Ciclos completos necesarios para usar la media propia en vez de 28 días. */
     internal const val MIN_CYCLES = 2
 
+    /** Flujos de «Días» que cuentan como regla (como `CycleMath.bleeding`: el manchado no inicia una regla). */
+    internal val bleedingFlows = setOf("Ligero", "Medio", "Abundante")
+    /** Días entre dos días con sangrado que aún son la misma regla: un solo día sin anotar no la corta (como `CycleMath.periods`). */
+    internal const val MAX_GAP = 2
+
+    /** Una regla: del primer al último día con sangrado. [knownLength]: false si solo se sabe el primer día. */
+    data class Span(val start: LocalDate, val end: LocalDate, val knownLength: Boolean) {
+        val days: Int get() = start.daysUntil(end) + 1
+    }
+
+    /**
+     * Reglas a partir de los inicios apuntados (primer día + duración) y de los días de «Días» con sangrado ligero, medio
+     * o abundante, todo junto (como `CycleMath.periods` de Android): una regla empieza el primer día con sangrado tras 2 o
+     * más días seguidos sin él. Los registros «cycleday» son días; los demás, inicios de regla.
+     */
+    fun spans(l: List<Rec>): List<Span> {
+        val days = mutableMapOf<LocalDate, Boolean>()
+        l.forEach { r ->
+            val d = Days.parse(r.date) ?: return@forEach
+            if (r.kind == "cycleday") {
+                if (r.status in bleedingFlows) days[d] = true
+            } else {
+                val n = r.number?.toInt()?.takeIf { it in 1..10 }
+                if (n == null) days[d] = days[d] ?: false
+                else for (i in 0 until n) days[d.plus(i, kotlinx.datetime.DateTimeUnit.DAY)] = true
+            }
+        }
+        val out = mutableListOf<Span>()
+        var start: LocalDate? = null
+        var end: LocalDate? = null
+        var known = false
+        for (d in days.keys.sorted()) {
+            val e = end
+            if (start != null && e != null && e.daysUntil(d) <= MAX_GAP) { end = d; known = known || days[d] == true; continue }
+            if (start != null && e != null) out += Span(start, e, known)
+            start = d; end = d; known = days[d] == true
+        }
+        val e = end
+        if (start != null && e != null) out += Span(start, e, known)
+        return out
+    }
+
     fun forecast(l: List<Rec>, today: LocalDate): CycleForecast? {
-        val starts = l.mapNotNull { Days.parse(it.date) }.filter { it <= today }.distinct().sorted()
-        if (starts.isEmpty()) return null
-        val gaps = starts.zipWithNext { a, b -> a.daysUntil(b) }.filter { it in 15..60 }.takeLast(6)
+        val ps = spans(l).filter { it.start <= today }
+        if (ps.isEmpty()) return null
+        val gaps = ps.zipWithNext { a, b -> a.start.daysUntil(b.start) }.filter { it in 15..60 }.takeLast(6)
         val fromHistory = gaps.size >= MIN_CYCLES
-        val avg = if (fromHistory) (gaps.sum().toDouble() / gaps.size).let { kotlin.math.round(it).toInt() } else DEFAULT_CYCLE
-        val lens = l.sortedBy { it.date }.mapNotNull { it.number?.toInt()?.takeIf { n -> n in 1..10 } }.takeLast(6)
-        val periodLen = if (lens.isEmpty()) DEFAULT_PERIOD else kotlin.math.round(lens.average()).toInt().coerceIn(1, 10)
-        val last = starts.last()
+        val avg = if (fromHistory) gaps.average().roundToInt() else DEFAULT_CYCLE
+        // La regla en curso aún no ha terminado: su duración no cuenta en la media (como Android).
+        val finished = ps.filter { it.knownLength && it.end < today.plus(-1, kotlinx.datetime.DateTimeUnit.DAY) }.takeLast(6)
+        val periodLen = if (finished.isEmpty()) DEFAULT_PERIOD else finished.map { it.days }.average().roundToInt().coerceIn(1, 10)
+        val last = ps.last().start
         val expected = last.plus(avg, kotlinx.datetime.DateTimeUnit.DAY)
         val late = if (expected < today) expected.daysUntil(today) else 0
         val next = if (late > 0) today else expected

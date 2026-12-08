@@ -35,21 +35,29 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.allthis.core.designsystem.component.AllThisCard
 import com.allthis.core.designsystem.component.AllThisTextField
+import com.allthis.core.designsystem.component.ChoiceChips
 import com.allthis.core.designsystem.component.PrimaryButton
 import com.allthis.core.designsystem.component.SubtleButton
 import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.ios.data.CycleCalendar
 import com.allthis.ios.data.ErrandHistory
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.InventoryMaint
+import com.allthis.ios.data.InventoryMore
+import com.allthis.ios.data.Maint
 import com.allthis.ios.data.PantryEnd
 import com.allthis.ios.data.Rec
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.addErrandLog
 import com.allthis.ios.data.finishPantry
 import com.allthis.ios.data.removeErrandLog
+import com.allthis.ios.data.removeInventoryMaint
 import com.allthis.ios.data.reopenPantry
+import com.allthis.ios.data.saveInventoryMaint
+import com.allthis.ios.data.toggleInventoryMaintToday
 
 // Tercera vuelta de la revisión de registros: calendario del ciclo, historial de las gestiones y despensa «gastado» o «tirado».
 
@@ -157,6 +165,84 @@ internal fun ErrandHistoryCard(r: Rec, store: Store) {
             val d = day ?: Format.today().toString()
             store.addErrandLog(r.id, d, text); text = ""
         }, Modifier.fillMaxWidth().testTag("gestion-historial-anadir"), enabled = text.isNotBlank(), icon = AllThisIcons.Add)
+    }
+}
+
+/**
+ * Mantenimientos del objeto (como en Android: varios por objeto, con plantilla, «cada» días o meses, última vez y aviso).
+ * Cada uno con «Hecho hoy» (otra vez el mismo día lo deshace), editar y quitar.
+ */
+@Composable
+internal fun InventoryMaintCard(r: Rec, store: Store) {
+    val today = Format.today()
+    val list = InventoryMaint.list(r)
+    var editing by remember(r.id) { mutableStateOf<Maint?>(null) }
+    var tplTitle by remember(r.id) { mutableStateOf(InventoryMore.templateOptions.first()) }
+    var title by remember(r.id) { mutableStateOf("") }
+    var every by remember(r.id) { mutableStateOf("") }
+    var unit by remember(r.id) { mutableStateOf("Meses") }
+    var last by remember(r.id) { mutableStateOf<String?>(null) }
+    var notify by remember(r.id) { mutableStateOf(true) }
+    var note by remember(r.id) { mutableStateOf("") }
+    fun clear() { editing = null; tplTitle = InventoryMore.templateOptions.first(); title = ""; every = ""; unit = "Meses"; last = null; notify = true; note = "" }
+    fun edit(m: Maint) {
+        editing = m; tplTitle = InventoryMaint.template(m)?.title ?: InventoryMore.templateOptions.first(); title = m.title
+        every = m.every?.toString().orEmpty(); unit = if (m.unit == "Días") "Días" else "Meses"; last = m.last; notify = m.notify; note = m.note
+    }
+    AllThisCard(Modifier.fillMaxWidth().testTag("inventario-mantenimientos")) {
+        CardTitle("Mantenimientos")
+        if (list.isEmpty()) Text("Apunta lo que hay que revisar o limpiar (caldera, filtros, detectores…) y cada cuánto: te aviso cuando toque.",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        list.sortedBy { InventoryMaint.next(it, today) ?: kotlinx.datetime.LocalDate(9999, 1, 1) }.forEach { m ->
+            val i = list.indexOf(m)
+            Column(Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("mantenimiento-$i")) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(InventoryMaint.title(m), style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink)
+                        Text(listOfNotNull(InventoryMaint.everyText(m), m.last?.let { "última: ${Format.date(it)}" } ?: "sin hacer todavía",
+                            InventoryMaint.next(m, today)?.takeIf { m.last != null }?.let { "próxima: ${Format.date(it.toString())}" },
+                            if (!m.notify && InventoryMaint.every(m) != null) "sin aviso" else null).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        if (m.note.isNotBlank()) Text(m.note, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                        InventoryMaint.badge(m, today)?.let { Spacer(Modifier.size(4.dp)); BadgePill(it) }
+                    }
+                    IconButton({ edit(m) }, Modifier.testTag("mantenimiento-editar-$i")) { Icon(AllThisIcons.Edit, "Editar ${InventoryMaint.title(m)}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                    IconButton({ store.removeInventoryMaint(r.id, m.id); if (editing?.id == m.id) clear() }, Modifier.testTag("mantenimiento-quitar-$i")) {
+                        Icon(AllThisIcons.Close, "Quitar ${InventoryMaint.title(m)}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp))
+                    }
+                }
+                val doneToday = today.toString() in m.history
+                SubtleButton(if (doneToday) "✓ Hecho hoy" else "Hecho hoy", { store.toggleInventoryMaintToday(r.id, m.id, today) }, Modifier.testTag("mantenimiento-hecho-$i"),
+                    color = if (doneToday) AllThisColors.SageDeep else ThemeState.current.accent)
+            }
+        }
+        Text(if (editing == null) "Nuevo mantenimiento" else "Editar «${editing?.let { InventoryMaint.title(it) }}»",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
+        ChoiceChips(InventoryMore.templateOptions, tplTitle, { it }, { tplTitle = it })
+        val tpl = InventoryMore.templates.firstOrNull { it.title == tplTitle }
+        tpl?.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+        AllThisTextField(title, { title = it }, if (tpl == null) "Qué hay que hacer" else "Qué (opcional: «${tpl.title}»)", Modifier.fillMaxWidth().testTag("mantenimiento-titulo"),
+            placeholder = "Limpiar el filtro, revisar…")
+        val badEvery = every.isNotBlank() && every.trim().toIntOrNull()?.takeIf { it in 1..1200 } == null
+        AllThisTextField(every, { every = it.filter { c -> c.isDigit() } }, if (tpl == null) "Cada (número)" else "Cada (vacío: cada ${tpl.months} meses)", Modifier.fillMaxWidth().testTag("mantenimiento-cada"),
+            number = true, isError = badEvery, supporting = if (badEvery) "Escribe un número del 1 al 1200" else null)
+        ChoiceChips(InventoryMore.units, unit, { it }, { unit = it })
+        DateField("Última vez (opcional)", last, { last = it }, allowClear = true)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Avisarme cuando toque", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            androidx.compose.material3.Switch(notify, { notify = it }, modifier = Modifier.testTag("mantenimiento-aviso"))
+        }
+        AllThisTextField(note, { note = it }, "Nota (empresa, teléfono…)", Modifier.fillMaxWidth().testTag("mantenimiento-nota"))
+        val valid = (title.isNotBlank() || tpl != null) && !badEvery
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            PrimaryButton(if (editing == null) "Añadir mantenimiento" else "Guardar cambios", {
+                store.saveInventoryMaint(r.id, (editing ?: Maint("")).copy(title = title, tpl = tpl?.key.orEmpty(), every = every.trim().toIntOrNull(), unit = unit,
+                    last = last, notify = notify, note = note))
+                clear()
+            }, Modifier.weight(1f).testTag("mantenimiento-guardar"), enabled = valid, icon = if (editing == null) AllThisIcons.Add else AllThisIcons.Check)
+            if (editing != null) SubtleButton("Cancelar", { clear() })
+        }
+        Text("Las plantillas son orientativas, como en Android: manda el fabricante o el instalador.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
     }
 }
 

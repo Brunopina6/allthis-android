@@ -17,6 +17,10 @@ import com.allthis.ios.data.Appointments
 import com.allthis.ios.data.CycleDays
 import com.allthis.ios.data.InventoryFields
 import com.allthis.ios.data.InventoryMore
+import com.allthis.ios.data.InventoryMaint
+import com.allthis.ios.data.Maint
+import com.allthis.ios.data.StepDay
+import com.allthis.ios.data.ErrandCalc
 import com.allthis.ios.data.PantryEnd
 import com.allthis.ios.data.LastTimeEvery
 import com.allthis.ios.data.MeterChange
@@ -259,6 +263,39 @@ class AndroidImportTest {
         assertEquals(Triple("2026-11-03", "Dolor abdominal, Cansancio", "Sensible"), Triple(day.date, day.extra[CycleDays.SYMPTOMS], day.extra[CycleDays.MOOD]))
     }
 
+    /** Cuarta vuelta: los días con pasos a medias de las rutinas, los días hechos de cada mantenimiento y la espera de las gestiones. */
+    @Test fun pasosAMediasYMantenimientosHechosDeAndroid() {
+        val tables = JsonArray(listOf(
+            table("routines", listOf("id", "name", "kind", "active", "isDemo", "createdAt"), listOf(1, "Noche", "NIGHT", 1, 0, 1)),
+            table("routine_steps", listOf("id", "routineId", "title", "sortOrder"), listOf(7, 1, "Lavarse los dientes", 2), listOf(5, 1, "Recoger", 1), listOf(9, 1, "Leer", 3)),
+            table("routine_runs", listOf("routineId", "date", "doneSteps", "completedAt"),
+                listOf(1, "2026-12-01", "5,7,9", 5), listOf(1, "2026-12-02", "9,5", null), listOf(1, "2026-12-03", "", null), listOf(1, "2026-12-04", "99", null)),
+            table("home_items", listOf("id", "name", "room", "archived", "createdAt"), listOf(1, "Aire acondicionado", "Salón", 0, 1)),
+            table("home_maintenance", listOf("id", "itemId", "title", "templateKey", "intervalMonths", "lastDone", "provider", "note", "createdAt"),
+                listOf(4, 1, "", "ac", 3, "2026-09-01", "", "Con agua y jabón", 1)),
+            table("home_logs", listOf("id", "itemId", "maintenanceId", "kind", "title", "date", "createdAt"),
+                listOf(1, 1, 4, "SERVICE", "Filtros", "2026-06-01", 1), listOf(2, 1, 4, "SERVICE", "Filtros", "2026-09-01", 1), listOf(3, 1, null, "REPAIR", "Fuga", "2026-07-01", 1)),
+            table("errands", listOf("id", "title", "status", "waitingSince", "responseDays", "createdAt"), listOf(1, "Licencia", "SUBMITTED", "2026-11-20", 30, 1)),
+        ))
+        val data = obj("tables" to tables).toString().encodeToByteArray()
+        val manifest = obj("format" to 2, "app" to "AllThis", "appVersion" to "14.3.0").toString().encodeToByteArray()
+        val d = AndroidImport.read(secureStream(zipOf(listOf("data.json" to data, "prefs.json" to "{}".encodeToByteArray(), "manifest.json" to manifest)), "k", 1000, 300), "k").data
+        // Rutina: el día completo va al historial; el día a medias, con sus pasos en el orden de la rutina; los vacíos o con pasos que ya no existen, no.
+        val rt = d.records.single { it.kind == "routine" }
+        assertEquals("Recoger\nLavarse los dientes\nLeer", rt.note)
+        assertEquals(listOf("2026-12-01"), rt.history)
+        assertEquals(listOf(StepDay("2026-12-02", listOf("Recoger", "Leer"))), RoutineSteps.log(rt))
+        val past = RoutineSteps.past(rt, kotlinx.datetime.LocalDate(2026, 12, 7))
+        assertEquals(listOf("2026-12-02" to false, "2026-12-01" to true), past.map { it.date to it.complete })
+        assertEquals(2 to 3, past[0].done.size to past[0].total)
+        // Mantenimiento: plantilla, cada 3 meses, última vez y los días hechos de `home_logs` (la reparación sin mantenimiento no cuenta).
+        val m = InventoryMaint.list(d.records.single { it.kind == "inventory" }).single()
+        assertEquals(Maint("a4", "", "ac", 3, "Meses", "2026-09-01", note = "Con agua y jabón", history = listOf("2026-06-01", "2026-09-01")), m)
+        assertEquals("Limpiar los filtros del aire acondicionado", InventoryMaint.title(m))
+        // Gestión presentada: «esperando desde» tal cual viene de Android.
+        assertEquals("2026-11-20", d.records.single { it.kind == "errand" }.extra[ErrandCalc.SENT])
+    }
+
     /** Tercera vuelta: inventario con compra, garantía y plantillas; gestiones con historial; despensa tirada; gas en kWh; antelaciones libres; relaciones del ciclo. */
     @Test fun inventarioGestionesDespensaGasAvisosYCicloDeAndroid() {
         val dec20 = 1_797_724_800_000L
@@ -288,16 +325,18 @@ class AndroidImportTest {
         val data = obj("tables" to tables).toString().encodeToByteArray()
         val manifest = obj("format" to 2, "app" to "AllThis", "appVersion" to "14.3.0").toString().encodeToByteArray()
         val d = AndroidImport.read(secureStream(zipOf(listOf("data.json" to data, "prefs.json" to "{}".encodeToByteArray(), "manifest.json" to manifest)), "k", 1000, 300), "k").data
-        // Inventario: categoría, compra y garantía en meses; el primer mantenimiento en meses con su plantilla; el segundo, a «Última vez».
+        // Inventario: categoría, compra y garantía en meses; los dos mantenimientos en la lista de la ficha (antes el segundo iba a «Última vez»).
         val inv = d.records.single { it.kind == "inventory" }
-        assertEquals(mapOf(InventoryMore.CATEGORY to "Electrodoméstico", InventoryMore.BOUGHT to "2025-03-01", InventoryMore.WARRANTY_MONTHS to "24",
-            InventoryMore.EVERY_UNIT to "Meses", InventoryMore.TEMPLATE to "Revisión de la caldera de gas"), inv.extra)
-        assertEquals(24 to "2025-03-10", inv.everyDays to inv.date)
+        assertEquals(mapOf(InventoryMore.CATEGORY to "Electrodoméstico", InventoryMore.BOUGHT to "2025-03-01", InventoryMore.WARRANTY_MONTHS to "24"), inv.extra - InventoryMaint.KEY)
+        assertEquals(null to null, inv.everyDays to inv.date)
         assertEquals(kotlinx.datetime.LocalDate(2027, 3, 1), InventoryMore.warrantyEnd(inv))
         assertNull(inv.endDate)
-        assertEquals("Mantenimiento: Gasfitter", inv.note)
-        val purgar = d.records.single { it.kind == "lasttime" }
-        assertEquals(Triple("Purgar (Caldera)", 12, "Meses"), Triple(purgar.title, purgar.everyDays, purgar.extra[LastTimeEvery.UNIT]))
+        assertEquals("", inv.note)
+        assertEquals(listOf(
+            Maint("a1", "Revisión de la caldera de gas", "boiler", 24, "Meses", "2025-03-10", note = "Empresa: Gasfitter", history = listOf("2025-03-10")),
+            Maint("a2", "Purgar", "", 12, "Meses", "2025-10-01", history = listOf("2025-10-01")),
+        ), InventoryMaint.list(inv))
+        assertTrue(d.records.none { it.kind == "lasttime" })
         // Gestión: historial con sus fechas (ya no en la nota).
         val er = d.records.single { it.kind == "errand" }
         assertEquals("Llamar el lunes", er.note)

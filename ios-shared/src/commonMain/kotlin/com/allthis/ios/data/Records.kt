@@ -87,6 +87,8 @@ data class KindSpec(
     val sortKey: (Rec, LocalDate) -> String = { r, _ -> r.title.lowercase() },
     /** Resumen arriba de la lista (null = no hay). */
     val summary: (List<Rec>, LocalDate) -> String? = { _, _ -> null },
+    /** Otros tipos de la misma sección que también recibe [summary] (p. ej. los días del ciclo en la previsión). */
+    val summaryKinds: Set<String> = emptySet(),
     /** Aviso: (día, texto) o null. Recibe hoy para recolocar en hoy lo atrasado (riego, «ya toca»…). */
     val reminder: (Rec, LocalDate) -> Pair<String, String>? = { _, _ -> null },
 )

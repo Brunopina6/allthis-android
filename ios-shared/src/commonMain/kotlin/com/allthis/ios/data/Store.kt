@@ -231,8 +231,9 @@ class Store(private val fileName: String = FILE) {
         val rec = if (r.id.isBlank()) r.copy(id = newId(), createdAt = now()) else r
         update { d ->
             val prev = d.records.firstOrNull { it.id == rec.id }
-            // Gestiones: «Creada» y los cambios de estado quedan en su historial (como Android).
-            val saved = ErrandHistory.onSave(prev, rec, Format.today())
+            // Gestiones: «Creada» y los cambios de estado quedan en su historial (como Android);
+            // y, al pasar a un estado de espera, «Presentada o esperando desde» se rellena sola.
+            val saved = ErrandHistory.onSave(prev, ErrandCalc.fillSent(prev, rec, Format.today()), Format.today())
             if (prev != null) d.copy(records = d.records.map { if (it.id == saved.id) saved else it }) else d.copy(records = d.records + saved)
         }
         return rec.id
@@ -242,7 +243,10 @@ class Store(private val fileName: String = FILE) {
     fun recAction(id: String) = update { d ->
         val today = Format.today().toString()
         d.copy(records = d.records.map { r ->
+            // Inventario con mantenimientos: se apunta hoy el más urgente (o se deshace lo de hoy).
+            val maint = if (r.id == id && r.kind == "inventory") InventoryMaint.quickToggle(r, Format.today()) else null
             if (r.id != id) r
+            else if (maint != null) maint
             // Al deshacer, los pasos marcados hoy de una rutina también se desmarcan.
             else if (today in r.history) r.copy(history = r.history - today, date = r.history.filter { it != today }.maxOrNull() ?: r.date.takeIf { it != today },
                 extra = if (r.x(RoutineSteps.DONE).startsWith("$today:")) r.extra - RoutineSteps.DONE else r.extra)

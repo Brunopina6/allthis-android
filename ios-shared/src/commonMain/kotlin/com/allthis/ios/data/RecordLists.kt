@@ -114,6 +114,10 @@ object PetEvents {
     }
 }
 
+/** Pasos hechos un día en que la rutina no se completó (por su texto). */
+@Serializable
+data class StepDay(val date: String, val steps: List<String> = emptyList())
+
 /** Rutinas: pasos marcados hoy e insistencia del aviso (como `Routines` y `Nag` de Android). */
 object RoutineSteps {
     /** «AAAA-MM-DD:0,2»: pasos marcados ese día (solo cuenta el de hoy). */
@@ -127,27 +131,70 @@ object RoutineSteps {
 
     fun steps(r: Rec): List<String> = r.note.lines().map { it.trim() }.filter { it.isNotEmpty() }
 
-    /** Pasos marcados hoy. Si la rutina de hoy está hecha, todos. */
+    /**
+     * Pasos hechos de días anteriores que no se completaron (los completos ya están en [Rec.history]): JSON con el día y
+     * los pasos por su texto, como `routine_runs.doneSteps` de Android. Se importa de Android y se guarda aquí el día
+     * de [DONE] cuando se empieza a marcar otro día.
+     */
+    internal const val LOG = "stepsLog"
+
+    /** Día pasado de una rutina: pasos hechos de los que había ([total]) y si se completó. */
+    data class PastDay(val date: String, val done: List<String>, val total: Int, val complete: Boolean)
+
+    fun log(r: Rec): List<StepDay> = ExtraJson.read(r.x(LOG), StepDay.serializer())
+    private fun withLog(r: Rec, l: List<StepDay>): Rec = ExtraJson.put(r, LOG, l.sortedBy { it.date }, StepDay.serializer())
+
+    /** «AAAA-MM-DD» y los índices marcados de [DONE], o null. */
+    private fun marked(r: Rec): Pair<String, List<Int>>? {
+        val (day, list) = r.x(DONE).split(':', limit = 2).let { if (it.size == 2) it[0] to it[1] else return null }
+        return day to list.split(',').mapNotNull { it.trim().toIntOrNull() }
+    }
+
+    /** Pasos marcados hoy. Si la rutina de hoy está hecha, todos. Si hoy se importó a medias de Android, esos. */
     fun done(r: Rec, today: LocalDate): Set<Int> {
-        val n = steps(r).size
+        val all = steps(r)
+        val n = all.size
         if (today.toString() in r.history) return (0 until n).toSet()
-        val (day, list) = r.x(DONE).split(':', limit = 2).let { if (it.size == 2) it[0] to it[1] else return emptySet() }
-        if (day != today.toString()) return emptySet()
-        return list.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 0 until n }.toSet()
+        marked(r)?.let { (day, list) -> if (day == today.toString()) return list.filter { it in 0 until n }.toSet() }
+        val fromLog = log(r).firstOrNull { it.date == today.toString() } ?: return emptySet()
+        return all.indices.filter { all[it] in fromLog.steps }.toSet()
+    }
+
+    /**
+     * Días anteriores a [today], del más reciente al más antiguo: los completos (historial) y los que se dejaron a medias
+     * (importados de Android o marcados aquí). Como mucho [max].
+     */
+    fun past(r: Rec, today: LocalDate, max: Int = 14): List<PastDay> {
+        val all = steps(r)
+        val t = today.toString()
+        val partial = log(r).associate { it.date to it.steps }.toMutableMap()
+        marked(r)?.let { (day, list) -> if (day < t && list.isNotEmpty()) partial[day] = list.filter { it in all.indices }.map { all[it] } }
+        val complete = r.history.filter { it < t }.toSet()
+        return (complete + partial.keys.filter { it < t }).sortedDescending().take(max).map { d ->
+            if (d in complete) PastDay(d, all, all.size, true) else PastDay(d, partial[d].orEmpty(), all.size, false)
+        }
     }
 
     /** Marca o desmarca un paso. Con todos marcados, la rutina de hoy queda hecha; al desmarcar uno, deja de estarlo. */
     fun toggle(r: Rec, index: Int, today: LocalDate): Rec {
-        val n = steps(r).size
+        val all = steps(r)
+        val n = all.size
         if (index !in 0 until n) return r
         val cur = done(r, today).toMutableSet()
         if (!cur.add(index)) cur.remove(index)
         val t = today.toString()
-        val all = cur.size == n
-        val marked = r.copy(extra = r.extra + (DONE to "$t:" + cur.sorted().joinToString(",")))
+        val allDone = cur.size == n
+        // Lo marcado otro día que no se completó pasa a los días anteriores (no se pierde); lo de hoy deja de ir allí.
+        val kept = log(r).filter { it.date != t }.toMutableList()
+        marked(r)?.let { (day, list) ->
+            val names = list.filter { it in 0 until n }.map { all[it] }
+            if (day != t && day !in r.history && names.isNotEmpty() && kept.none { it.date == day }) kept += StepDay(day, names)
+        }
+        val base = if (kept == log(r)) r else withLog(r, kept)
+        val marked = base.copy(extra = base.extra + (DONE to "$t:" + cur.sorted().joinToString(",")))
         return when {
-            all && t !in r.history -> marked.copy(history = r.history + t, date = t)
-            !all && t in r.history -> (r.history - t).let { h -> marked.copy(history = h, date = h.maxOrNull() ?: r.date.takeIf { it != t }) }
+            allDone && t !in r.history -> marked.copy(history = r.history + t, date = t)
+            !allDone && t in r.history -> (r.history - t).let { h -> marked.copy(history = h, date = h.maxOrNull() ?: r.date.takeIf { it != t }) }
             else -> marked
         }
     }
@@ -298,7 +345,7 @@ internal object RecordMigrations {
     private val placeTime = Regex("^(.*?)\\s*·\\s*(\\d{1,2}:\\d{2})$")
 
     fun apply(r: Rec): Rec = when (r.kind) {
-        "inventory" -> InventoryFields.migrate(r)
+        "inventory" -> InventoryMaint.migrate(InventoryFields.migrate(r))
         "appointment" -> appointment(r)
         "trip" -> trip(r)
         "errand" -> ErrandHistory.migrate(r)
@@ -336,7 +383,8 @@ internal object RecordMigrations {
 /** Texto que se puede buscar de lo que hay en [Rec.extra] (marca, n.º de serie, equipaje, itinerario, citas de la mascota). */
 internal object RecordText {
     fun searchable(r: Rec): String = when (r.kind) {
-        "inventory" -> listOf(InventoryFields.BRAND, InventoryFields.MODEL, InventoryFields.SERIAL, InventoryFields.SHOP, InventoryMore.CATEGORY, InventoryMore.TEMPLATE).joinToString(" ") { r.x(it) }
+        "inventory" -> listOf(InventoryFields.BRAND, InventoryFields.MODEL, InventoryFields.SERIAL, InventoryFields.SHOP, InventoryMore.CATEGORY, InventoryMore.TEMPLATE).joinToString(" ") { r.x(it) } +
+            InventoryMaint.list(r).joinToString("") { " " + InventoryMaint.title(it) + " " + it.note }
         "trip" -> (TripPlan.pack(r).map { it.text } + TripPlan.stops(r).flatMap { listOf(it.title, it.place, it.note) }).joinToString(" ")
         "pet" -> PetEvents.list(r).joinToString(" ") { "${it.kind} ${it.title} ${it.note}" }
         "errand" -> r.entries.joinToString(" ") { it.note }

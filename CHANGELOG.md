@@ -1,5 +1,16 @@
 # Changelog
 
+## Sin publicar (rama ios) – Registros: cuarta vuelta de la revisión
+Lo último que quedaba de docs/IOS_RECORDS_REVIEW.md (marcado 🆕⁴), como en Android.
+- **Inventario: varios mantenimientos por objeto.** Tarjeta «Mantenimientos» en la ficha: plantilla (las 8 de Android), qué, «cada» en días o meses (vacío = el de la plantilla), última vez, aviso y nota; «Hecho hoy» (otra vez el mismo día lo deshace), editar y quitar. Insignia del más urgente o «N mantenimientos pendientes»; aviso de cada uno con aviso (máx. 4 por objeto, genéricos con Hogar protegido); se buscan. La plantilla y el mantenimiento salen del formulario del objeto. Al abrir los datos, el mantenimiento único de antes pasa a ser el primero de la lista (`extra.maints`) sin borrar los campos de antes; si se quitan todos, no vuelve.
+- **Ciclo:** la previsión usa también los días con sangrado ligero, medio o abundante de «Días» (el manchado no), juntos con los inicios apuntados, como `CycleMath.periods`: regla nueva tras 2 o más días sin sangrado; la duración media solo con reglas terminadas. Lo usan el resumen de «Ciclo», el calendario y el aviso.
+- **Rutinas:** «Días anteriores» en la ficha (hecha, o «1 de 3 pasos (…)»), en `extra.stepsLog`; lo marcado un día que no se completó ya no se pierde al marcar otro día.
+- **Gestiones:** «Presentada o esperando desde» se pone sola al guardar en un estado de espera (y vuelve a hoy al pasar a esperar desde otro estado, salvo cambio a mano), editable.
+- **Traer de Android:** todos los mantenimientos de cada objeto a su lista, con los días hechos de `home_logs` (antes el segundo y siguientes iban a «Última vez»), y los días a medias de las rutinas (`routine_runs` sin `completedAt`).
+- Ningún campo nuevo en `AppData`; claves nuevas en `Rec.extra`: `maints`, `stepsLog`. `KindSpec.summaryKinds` (opcional) para que un resumen reciba otro tipo de la sección.
+- 434 pruebas en Windows pasan a la primera (13 nuevas: 12 en `RegistrosCuartaTest` y `AndroidImportTest.pasosAMediasYMantenimientosHechosDeAndroid`; se adaptaron `AndroidImportTest.inventarioGestionesDespensaGasAvisosYCicloDeAndroid` y `RegistrosTerceraTest.inventarioConGarantiaYPlantillaDesdeElFormulario` al cambio del inventario) y compila para iPhone (`compileKotlinIosArm64`).
+- **Sin probar en el iPhone real:** avisos de los varios mantenimientos, tarjeta de mantenimientos y días anteriores de las rutinas con el dedo.
+
 ## Sin publicar (rama ios) – Registros: tercera vuelta de la revisión
 Lo que aún quedaba de docs/IOS_RECORDS_REVIEW.md (marcado 🆕³). Lógica en `data/RecordMore.kt`, tarjetas en `ui/RecordMore.kt`.
 - **Inventario:** categoría (las 8 de Android), fecha de compra y garantía en meses: el fin de la garantía es compra + meses (si falta alguno, vale el «Fin de garantía» a mano) y avisa 30 días antes (u hoy si queda menos), genérico si Hogar está protegido. Mantenimiento con las 8 plantillas de Android (caldera cada 2 años, detectores…) y «cada» en días o meses; nunca hecho = toca hoy.

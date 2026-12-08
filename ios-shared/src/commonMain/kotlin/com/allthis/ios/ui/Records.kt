@@ -101,7 +101,8 @@ fun RecordsScreen(
             if (node.kinds.size > 1) item {
                 ChoiceChips(node.kinds.indices.toList(), tabIndex, { node.kinds[it].tab }, onTab)
             }
-            val summary = if (mine.isEmpty()) null else spec.summary(mine, today)
+            val forSummary = if (spec.summaryKinds.isEmpty()) mine else records.filter { it.kind == spec.kind || it.kind in spec.summaryKinds }
+            val summary = if (forSummary.isEmpty()) null else spec.summary(forSummary, today)
             if (summary != null) item {
                 AllThisCard(Modifier.fillMaxWidth().testTag("resumen")) { Text(summary, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink) }
             }
