@@ -290,7 +290,13 @@ object QrPayload {
 }
 
 @Serializable
-data class QrItem(val id: String, val text: String, val origin: String, val at: Long, val favorite: Boolean = false)
+data class QrItem(
+    val id: String, val text: String, val origin: String, val at: Long, val favorite: Boolean = false,
+    /** Nombre puesto por la persona («Wi-Fi de casa»); vacío = se ve el contenido. (Revisión de Herramientas, 8-dic.) */
+    val label: String = "",
+    /** Formato leído (QR, EAN-13…) si se conoce, como en Android; vacío = QR. */
+    val format: String = "",
+)
 
 /** Cámara y fotos para leer códigos, y compartir el QR como imagen. */
 expect object QrDevice {

@@ -138,13 +138,5 @@ object MagicBytes {
     }
 
     /** Tamaño legible («1,2 MB»). */
-    fun size(bytes: Long): String {
-        if (bytes < 1024) return "$bytes B"
-        val units = listOf("KB", "MB", "GB")
-        var v = bytes / 1024.0
-        var u = 0
-        while (v >= 1024 && u < units.lastIndex) { v /= 1024; u++ }
-        val tenths = kotlin.math.round(v * 10).toLong()
-        return "${tenths / 10},${tenths % 10} ${units[u]}"
-    }
+    fun size(bytes: Long): String = SizeFormat.bytes(bytes) // como Android: nunca «1024,0 KB»
 }

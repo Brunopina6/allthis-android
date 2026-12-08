@@ -38,7 +38,7 @@ object ReminderPlan {
         val summaryData = NodeLock.mask(d, hidden)
         // Temporizadores en marcha: avisan siempre (la persona los acaba de poner).
         d.timers.filter { it.endsAt != null }.forEach { t ->
-            out += PlannedReminder("${PREFIX}timer.${t.id}", "Temporizador", "${t.label}: se acabó el tiempo", Time.local(t.endsAt!!))
+            out += PlannedReminder("${PREFIX}timer.${t.id}", "Temporizador", if (t.pomodoro) "${t.label}: ${Pomodoro.label(t.phase).lowercase()} terminado" else "${t.label}: se acabó el tiempo",Time.local(t.endsAt!!))
         }
         // Lugares: no tienen hora; van siempre (iOS los vigila). Se cuentan dentro del máximo.
         val places = d.places.filter { it.enabled }.flatMap { p ->

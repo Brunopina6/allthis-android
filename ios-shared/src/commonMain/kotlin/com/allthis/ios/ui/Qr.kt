@@ -15,12 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +36,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.allthis.core.designsystem.component.AllThisCard
@@ -49,14 +50,24 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.QrCode
 import com.allthis.ios.data.QrDevice
+import com.allthis.ios.data.QrHistory
+import com.allthis.ios.data.QrInfo
 import com.allthis.ios.data.QrItem
+import com.allthis.ios.data.QrKinds
+import com.allthis.ios.data.QrMake
 import com.allthis.ios.data.QrPayload
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.WifiInfo
+import com.allthis.ios.data.captureInbox
+import com.allthis.ios.data.setQrHistory
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalTime
 
 /** Dibujo del QR con su margen blanco (se lee también con el tema oscuro). */
 @Composable
@@ -69,6 +80,15 @@ fun QrImage(m: Array<BooleanArray>, modifier: Modifier = Modifier) {
     }
 }
 
+private fun parseTime(t: String): LocalTime? = Regex("""^(\d{1,2})[:.h]?(\d{2})$""").find(t.trim())?.let { m ->
+    val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
+    if (h < 24 && mi < 60) LocalTime(h, mi) else null
+}
+
+/**
+ * Crear códigos como en Android (revisión de Herramientas, 8-dic): Wi-Fi con tipo de seguridad, contacto con empresa,
+ * evento con hora de inicio y fin o de día completo, y avisos cuando un dato no vale (correo, teléfono, enlace que no es web…).
+ */
 @Composable
 fun QrGenScreen(store: Store, onBack: () -> Unit, initial: String? = null) {
     val types = listOf("Web", "Texto", "Wi-Fi", "Contacto", "Correo", "Teléfono", "SMS", "Evento")
@@ -76,66 +96,119 @@ fun QrGenScreen(store: Store, onBack: () -> Unit, initial: String? = null) {
     var a by remember { mutableStateOf(initial.orEmpty()) }
     var b by remember { mutableStateOf("") }
     var c by remember { mutableStateOf("") }
+    var d4 by remember { mutableStateOf("") }
     var hidden by remember { mutableStateOf(false) }
+    var security by remember { mutableStateOf("WPA") }
     var day by remember { mutableStateOf<String?>(Format.today().toString()) }
+    var allDay by remember { mutableStateOf(false) }
+    var start by remember { mutableStateOf("10:00") }
+    var end by remember { mutableStateOf("11:00") }
     var saved by remember { mutableStateOf(false) }
-    val text = when (type) {
-        "Web" -> if (a.isBlank()) "" else QrPayload.web(a)
-        "Texto" -> a
-        "Wi-Fi" -> if (a.isBlank()) "" else QrPayload.wifi(a, b, "WPA", hidden)
-        "Contacto" -> if (a.isBlank()) "" else QrPayload.contact(a, b, c)
-        "Correo" -> if (a.isBlank()) "" else QrPayload.email(a, b, c)
-        "Teléfono" -> if (a.isBlank()) "" else QrPayload.phone(a)
-        "SMS" -> if (a.isBlank()) "" else QrPayload.sms(a, b)
-        else -> if (a.isBlank() || day == null) "" else QrPayload.event(a, day!!, b)
+
+    val payload: String? = when (type) {
+        "Web" -> QrMake.url(a)
+        "Texto" -> QrMake.text(a)
+        "Wi-Fi" -> QrMake.wifi(WifiInfo(a.trim(), b, security, hidden))
+        "Contacto" -> QrMake.contact(a, b, c, d4)
+        "Correo" -> QrMake.email(a, b, c)
+        "Teléfono" -> QrMake.phone(a)
+        "SMS" -> QrMake.sms(a, b)
+        else -> day?.let { iso ->
+            val st = parseTime(start); val en = parseTime(end)
+            if (!allDay && (st == null || en == null)) null
+            else QrMake.event(a, LocalDate.parse(iso), if (allDay) null else st, if (allDay) null else en, b, allDay)
+        }
     }
-    val matrix = remember(text) { if (text.isBlank()) null else QrCode.encode(text) }
+    // Nombre con el que se guarda (se puede cambiar luego en el historial), como propone Android.
+    val defaultLabel = when (type) { "Wi-Fi" -> "Wi-Fi ${a.trim()}"; "Contacto", "Evento" -> a.trim(); else -> "" }
+    val matrix = remember(payload) { payload?.takeIf { it.length <= QrMake.MAX_CHARS }?.let { QrCode.encode(it) } }
+    // Los mismos avisos que Android cuando falta o no vale un dato.
+    val hint: String? = when {
+        payload == null -> when (type) {
+            "Web" -> if (a.isBlank()) null else "Escribe una dirección web (por ejemplo, example.org). Solo se admiten enlaces http y https."
+            "Wi-Fi" -> if (a.isBlank()) null else if (security != "nopass" && b.isEmpty()) "Falta la contraseña de la red." else null
+            "Correo" -> if (a.isBlank()) null else "Revisa la dirección de correo."
+            "Teléfono", "SMS" -> if (a.isBlank()) null else "Revisa el número de teléfono."
+            "Evento" -> if (a.isBlank()) null else if (!allDay && (parseTime(start) == null || parseTime(end) == null)) "Escribe las horas como 10:00." else "La hora de fin no puede ser anterior a la de inicio."
+            else -> null
+        }
+        matrix == null -> "Hay demasiado texto para un código QR que se pueda leer bien (máximo ${QrMake.MAX_CHARS} caracteres)."
+        else -> null
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Generar QR", onBack, icon = nodeStyle("tools.qrgen").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { ChoiceChips(types, type, { it }, { type = it; a = ""; b = ""; c = ""; saved = false }) }
+            item { ChoiceChips(types, type, { it }, { type = it; a = ""; b = ""; c = ""; d4 = ""; saved = false }) }
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     val labels = when (type) {
                         "Web" -> listOf("Dirección web"); "Texto" -> listOf("Texto")
-                        "Wi-Fi" -> listOf("Nombre de la red", "Contraseña (vacía si es abierta)")
-                        "Contacto" -> listOf("Nombre", "Teléfono", "Correo")
-                        "Correo" -> listOf("Para", "Asunto", "Mensaje"); "Teléfono" -> listOf("Número")
-                        "SMS" -> listOf("Número", "Mensaje"); else -> listOf("Título", "Lugar")
+                        "Wi-Fi" -> if (security == "nopass") listOf("Nombre de la red (SSID)") else listOf("Nombre de la red (SSID)", "Contraseña")
+                        "Contacto" -> listOf("Nombre", "Teléfono", "Correo", "Empresa (opcional)")
+                        "Correo" -> listOf("Para", "Asunto (opcional)", "Mensaje (opcional)"); "Teléfono" -> listOf("Número de teléfono")
+                        "SMS" -> listOf("Número de teléfono", "Mensaje (opcional)"); else -> listOf("Título", "Lugar (opcional)")
                     }
                     labels.forEachIndexed { i, l ->
-                        val v = when (i) { 0 -> a; 1 -> b; else -> c }
-                        AllThisTextField(v, { s -> saved = false; when (i) { 0 -> a = s; 1 -> b = s; else -> c = s } }, l, Modifier.fillMaxWidth().testTag("qr-campo-$i"),
-                            singleLine = !(type == "Texto" || l == "Mensaje"), minLines = if (type == "Texto") 3 else 1, password = l.startsWith("Contraseña"))
+                        val v = when (i) { 0 -> a; 1 -> b; 2 -> c; else -> d4 }
+                        AllThisTextField(v, { s -> saved = false; when (i) { 0 -> a = s; 1 -> b = s; 2 -> c = s; else -> d4 = s } }, l, Modifier.fillMaxWidth().testTag("qr-campo-$i"),
+                            singleLine = !(type == "Texto" || l.startsWith("Mensaje")), minLines = if (type == "Texto") 3 else 1, password = l.startsWith("Contraseña"))
                     }
-                    if (type == "Wi-Fi") Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Red oculta", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
-                        Switch(hidden, { hidden = it }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent))
+                    if (type == "Wi-Fi") {
+                        ChoiceChips(QrMake.SECURITIES.map { it.first }, security, { k -> QrMake.SECURITIES.first { it.first == k }.second }, { security = it; saved = false })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Red oculta", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                            Switch(hidden, { hidden = it }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent))
+                        }
                     }
-                    if (type == "Evento") DateField("Día", day, { day = it })
+                    if (type == "Evento") {
+                        DateField("Día", day, { day = it })
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("Todo el día", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                            Switch(allDay, { allDay = it }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent), modifier = Modifier.testTag("qr-todo-el-dia"))
+                        }
+                        if (!allDay) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            AllThisTextField(start, { start = it }, "Empieza (HH:MM)", Modifier.weight(1f).testTag("qr-inicio"), isError = parseTime(start) == null)
+                            AllThisTextField(end, { end = it }, "Termina (HH:MM)", Modifier.weight(1f).testTag("qr-fin"), isError = parseTime(end) == null)
+                        }
+                    }
+                    hint?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("qr-aviso")) }
                 }
             }
             item {
-                if (matrix != null) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                if (matrix != null && payload != null) Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
                     QrImage(matrix, Modifier.testTag("qr"))
+                    Spacer(Modifier.height(8.dp))
+                    Text(if (type == "Wi-Fi" && security != "nopass") "Quien lo escanee podrá conectarse a «${a.trim()}» sin escribir la contraseña."
+                        else "Pruébalo con la cámara de otro móvil antes de imprimirlo.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     Spacer(Modifier.height(10.dp))
                     Row {
                         SubtleButton("Compartir imagen", { QrDevice.shareImage(matrix, "QR-${Format.today()}.png") }, icon = AllThisIcons.Share)
-                        SubtleButton(if (saved) "Guardado" else "Guardar en el historial", { store.addQr(text, "creado"); saved = true }, Modifier.testTag("guardar-qr"))
+                        SubtleButton(if (saved) "Guardado" else "Guardar en el historial", { store.addQr(payload, "creado", defaultLabel); saved = true }, Modifier.testTag("guardar-qr"))
                     }
-                } else if (text.isNotBlank()) Text("Demasiado texto para un QR.", color = AllThisColors.Danger)
-                else Text("Rellena los datos y el código aparece aquí.", color = AllThisColors.InkSoft)
+                } else if (hint == null) Text("Rellena los datos y el código aparece aquí.", color = AllThisColors.InkSoft)
+            }
+            item {
+                Text("El código se crea en el iPhone, sin conexión. Si contiene una contraseña, cualquiera que lo vea podrá leerla: compártelo solo con quien quieras.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             }
         }
     }
 }
 
+/**
+ * Leer códigos con historial como en Android: filtros Todo, Favoritos, Leídos y Creados, búsqueda, nombre propio,
+ * borrar uno (con confirmación), vaciar (los favoritos se quedan) y el interruptor para no guardar lo leído.
+ */
 @Composable
 fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var current by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     var asQr by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf("Historial") }
+    var filter by remember { mutableStateOf("Todo") }
+    var query by remember { mutableStateOf("") }
+    var renaming by remember { mutableStateOf<QrItem?>(null) }
+    var deleting by remember { mutableStateOf<QrItem?>(null) }
+    var clearing by remember { mutableStateOf(false) }
     fun got(text: String?, err: String?) {
         if (text != null) { current = text; msg = null; asQr = false; if (data.qrHistory) store.addQr(text, "leído") } else msg = err
     }
@@ -145,22 +218,67 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
             item {
                 PrimaryButton("Escanear con la cámara", { QrDevice.scan(::got) }, Modifier.fillMaxWidth().testTag("escanear"))
                 SubtleButton("Leer desde una foto", { QrDevice.fromPhoto(::got) }, Modifier.fillMaxWidth().testTag("desde-foto"))
+                Text("QR y códigos de barras. Verás lo que contiene antes de abrir nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
             msg?.let { item { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("mensaje-qr")) } }
             current?.let { t ->
-                item { QrPreview(t, asQr, { asQr = !asQr }) }
+                item { QrPreview(t, asQr, { asQr = !asQr }, keep = { note -> store.captureInbox(t, note); msg = null; current = null }) }
             }
-            item { ChoiceChips(listOf("Historial", "Favoritos"), filter, { it }, { filter = it }) }
-            val list = data.qr.filter { filter == "Historial" || it.favorite }
-            if (list.isEmpty()) item { EmptyState(AllThisIcons.Search, if (filter == "Historial") "Sin códigos todavía" else "Sin favoritos", "Lo que leas o crees aparece aquí. Nada se abre sin que lo pidas.") }
-            items(list, key = { it.id }) { q -> QrRow(q, { current = q.text; asQr = false }, { store.toggleQrFav(q.id) }, { store.deleteQr(q.id) }) }
+            val all = data.qr
+            if (all.isNotEmpty()) {
+                item { ChoiceChips(QrHistory.FILTERS, filter, { it }, { filter = it }) }
+                if (all.size > 5) item { AllThisTextField(query, { query = it }, "Buscar en el historial", Modifier.fillMaxWidth().testTag("buscar-qr")) }
+            }
+            val list = QrHistory.filter(all, filter, query)
+            if (list.isEmpty()) item {
+                EmptyState(AllThisIcons.Search, if (all.isEmpty()) "Sin códigos todavía" else "Nada por aquí", when {
+                    all.isEmpty() && !data.qrHistory -> "El historial está desactivado: los códigos que leas no se guardan."
+                    all.isEmpty() -> "Lo que leas o crees aparece aquí. Nada se abre sin que lo pidas."
+                    filter == "Favoritos" -> "Pulsa la estrella de un código para tenerlo a mano."
+                    else -> "Prueba con otro filtro o búsqueda."
+                })
+            }
+            items(list, key = { it.id }) { q -> QrRow(q, { current = q.text; asQr = false }, { store.toggleQrFav(q.id) }, { renaming = q }, { deleting = q }) }
+            if (all.any { !it.favorite }) item {
+                SubtleButton("Vaciar historial (se quedan los favoritos)", { clearing = true }, Modifier.testTag("vaciar-qr"), color = AllThisColors.InkSoft, icon = AllThisIcons.Delete)
+            }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Guardar los códigos que leo", color = AllThisColors.Ink)
+                            Text("Se guardan solo en este iPhone. Los que creas se guardan solo si tú lo pides.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                        Switch(data.qrHistory, { store.setQrHistory(it) }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent), modifier = Modifier.testTag("guardar-leidos"))
+                    }
+                }
+            }
+            item {
+                Text("Por seguridad, AllThis nunca abre enlaces, llama, envía mensajes ni se conecta a redes por su cuenta: lo decides tú en cada código.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            }
         }
     }
+    renaming?.let { q ->
+        var name by remember(q.id) { mutableStateOf(q.label) }
+        AlertDialog(
+            onDismissRequest = { renaming = null },
+            containerColor = AllThisColors.Surface,
+            title = { Text("Nombre del código", color = AllThisColors.Ink) },
+            text = { AllThisTextField(name, { name = it.take(60) }, "Por ejemplo: Wi-Fi de casa", Modifier.fillMaxWidth().testTag("nombre-qr")) },
+            confirmButton = { TextButton({ store.renameQr(q.id, name); renaming = null }, Modifier.testTag("confirmar-nombre-qr")) { Text("Guardar", color = AllThisColors.SageDark) } },
+            dismissButton = { TextButton({ renaming = null }) { Text("Cancelar", color = AllThisColors.Ink) } },
+        )
+    }
+    deleting?.let { q -> ConfirmDelete("¿Borrar este código del historial?", { store.deleteQr(q.id); if (current == q.text) current = null; deleting = null }, { deleting = null }) }
+    if (clearing) ConfirmDelete("¿Vaciar el historial? Se borran los códigos leídos y creados que no estén en favoritos. Los favoritos se quedan.",
+        { store.clearQrHistory(); clearing = false }, { clearing = false })
 }
 
 @Composable
-private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit) {
+private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, keep: (String) -> Unit) {
     val p = remember(t) { QrPayload.parse(t) }
+    val kind = remember(t) { QrInfo.kindOf(t) }
     var showSecret by remember(t) { mutableStateOf(false) }
     AllThisCard(Modifier.fillMaxWidth().testTag("vista-qr")) {
         Text(p.kind, style = MaterialTheme.typography.labelLarge, color = ThemeState.current.accent)
@@ -172,25 +290,39 @@ private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit) {
                 SubtleButton(if (showSecret) "Ocultar" else "Mostrar", { showSecret = !showSecret })
             }
         }
+        if (QrInfo.safeUrl(t) == null && t.contains(":") && kind != "TEXT")
+            Text("AllThis no ejecuta acciones de códigos: puedes copiar, compartir o guardar el contenido.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         Row {
-            p.url?.let { u -> SubtleButton("Abrir", { Links.open(u) }, Modifier.testTag("abrir-qr")) }
+            // Solo enlaces web (http/https): la dirección completa ya se ve arriba antes de pulsar.
+            p.url?.takeIf { QrInfo.safeUrl(t) != null }?.let { u -> SubtleButton("Abrir", { Links.open(u) }, Modifier.testTag("abrir-qr")) }
             SubtleButton("Copiar", { Clipboard.copy(p.secret ?: t) }, Modifier.testTag("copiar-qr"))
-            SubtleButton(if (asQr) "Ocultar QR" else "Ver como QR", toggle)
+            if (p.secret == null) SubtleButton("Compartir", { BackupFiles.shareText(t) }, Modifier.testTag("compartir-qr"))
         }
-        if (asQr) QrCode.encode(t)?.let { m -> Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) { QrImage(m) } }
+        Row {
+            if (kind != "PRODUCT" && QrCode.encode(t) != null) SubtleButton(if (asQr) "Ocultar QR" else "Ver como QR", toggle)
+            if (p.secret == null) SubtleButton("Guardar en la bandeja", { keep(if (QrInfo.safeUrl(t) != null) "Enlace leído de un código" else "Texto leído de un código") }, Modifier.testTag("bandeja-qr"))
+        }
+        if (asQr) QrCode.encode(t)?.let { m ->
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+                QrImage(m)
+                SubtleButton("Compartir imagen", { QrDevice.shareImage(m, "QR-${Format.today()}.png") }, icon = AllThisIcons.Share)
+            }
+        }
     }
 }
 
 @Composable
-private fun QrRow(q: QrItem, open: () -> Unit, fav: () -> Unit, delete: () -> Unit) {
-    val p = remember(q.text) { QrPayload.parse(q.text) }
+private fun QrRow(q: QrItem, open: () -> Unit, fav: () -> Unit, rename: () -> Unit, delete: () -> Unit) {
+    val kind = remember(q.text) { QrInfo.kindOf(q.text) }
     AllThisCard(Modifier.fillMaxWidth().testTag("codigo"), onClick = open) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(p.title, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("${p.kind} · ${q.origin} · ${Format.date(Format.dayOf(q.at))}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                Text(q.label.ifBlank { QrInfo.preview(q.text, kind) }, color = AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(listOfNotNull(QrKinds.label(kind), if (q.origin == "creado") "creado" else q.format.ifBlank { null }, Format.date(Format.dayOf(q.at))).joinToString(" · "),
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             }
-            IconButton(fav) { Icon(if (q.favorite) AllThisIcons.Check else AllThisIcons.Add, if (q.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = AllThisColors.SageDark) }
+            IconButton(fav) { Icon(if (q.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (q.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = if (q.favorite) AllThisColors.Yellow else AllThisColors.InkMuted) }
+            IconButton(rename) { Icon(AllThisIcons.Edit, "Poner nombre", tint = AllThisColors.InkSoft) }
             IconButton(delete) { Icon(AllThisIcons.Delete, "Borrar del historial", tint = AllThisColors.InkSoft) }
         }
     }

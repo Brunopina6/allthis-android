@@ -396,7 +396,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Clock -> com.allthis.ios.ui.ClockScreen(data, store, back)
                         Screen.Timers -> com.allthis.ios.ui.TimersScreen(data, store, back)
                         Screen.TripCalc -> com.allthis.ios.ui.TripCalcScreen(data, back)
-                        Screen.Calc -> com.allthis.ios.ui.CalcScreen(back)
+                        Screen.Calc -> com.allthis.ios.ui.CalcScreen(data, store, back)
                         Screen.Daily -> com.allthis.ios.ui.DailyScreen(visible, store, back)
                         Screen.Fuel -> com.allthis.ios.ui.FuelScreen(data, store, back)
                         Screen.Chargers -> com.allthis.ios.ui.ChargersScreen(data, store, back)

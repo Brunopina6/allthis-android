@@ -88,7 +88,7 @@ class Store(private val fileName: String = FILE) {
     fun deleteNote(id: String) = update { d -> d.copy(notes = d.notes.filterNot { it.id == id }) }
 
     // Tareas
-    fun addTask(title: String, due: String?) = update { d -> d.copy(tasks = d.tasks + TaskItem(newId(), title.trim(), due, createdAt = now())) }
+    fun addTask(title: String, due: String?, time: String? = null) = update { d -> d.copy(tasks = d.tasks + TaskItem(newId(), title.trim(), due, createdAt = now(), time = time?.takeIf { due != null })) }
     /** Marca o desmarca. Si se repite, avanza al siguiente ciclo y deja una copia hecha (ver [Tasks.toggle]). */
     fun toggleTask(id: String) = update { d ->
         val t = d.tasks.firstOrNull { it.id == id } ?: return@update d
@@ -288,6 +288,32 @@ class Store(private val fileName: String = FILE) {
     fun resetTimer(id: String) = timer(id) { t, _ -> t.copy(endsAt = null, leftMs = t.totalSec * 1000L) }
     fun plusMinute(id: String) = timer(id) { t, n -> if (t.running) t.copy(endsAt = maxOf(t.endsAt!!, n) + 60_000) else t.copy(leftMs = t.leftMs + 60_000) }
     fun deleteTimer(id: String) = update { d -> d.copy(timers = d.timers.filterNot { it.id == id }) }
+    /** Pomodoro como en Android: empieza por la concentración de la ronda 1. */
+    fun addPomodoro(label: String, work: Int, brk: Int, long: Int, rounds: Int, start: Boolean = true): String {
+        require(Pomodoro.valid(work, brk, long, rounds))
+        val t = TimerItem(newId(), label.trim().ifBlank { "Pomodoro" }, work * 60, kind = "pomodoro", workMin = work, breakMin = brk, longBreakMin = long, rounds = rounds)
+        update { d -> d.copy(timers = d.timers + if (start) t.copy(endsAt = now() + work * 60_000L) else t) }
+        return t.id
+    }
+    /** Cambiar nombre y duración (o plan del pomodoro) de un temporizador parado, como «Editar» en Android. */
+    fun editTimer(id: String, label: String, seconds: Int, work: Int = 25, brk: Int = 5, long: Int = 15, rounds: Int = 4) = timer(id) { t, _ ->
+        if (t.pomodoro) {
+            if (!Pomodoro.valid(work, brk, long, rounds)) t
+            else t.copy(label = label.trim().ifBlank { "Pomodoro" }, workMin = work, breakMin = brk, longBreakMin = long, rounds = rounds, phase = Pomodoro.WORK, round = 1,
+                totalSec = work * 60, endsAt = null, leftMs = work * 60_000L)
+        } else if (seconds !in 1..TimerMath.MAX_SECONDS) t
+        else t.copy(label = label.trim().ifBlank { Time.clock(seconds * 1000L) }, totalSec = seconds, endsAt = null, leftMs = seconds * 1000L)
+    }
+    /** Pomodoro: pasar a la fase siguiente y ponerla en marcha. */
+    fun nextPhase(id: String) = timer(id) { t, n ->
+        if (!t.pomodoro) t else {
+            val (p, r) = Pomodoro.next(t.phase, t.round, t.rounds)
+            val secs = Pomodoro.minutes(t, p) * 60
+            t.copy(phase = p, round = r, totalSec = secs, endsAt = n + secs * 1000L, leftMs = secs * 1000L)
+        }
+    }
+    /** Pomodoro: «Terminar» vuelve a la concentración de la ronda 1, parado. */
+    fun resetPomodoro(id: String) = timer(id) { t, _ -> if (!t.pomodoro) t else t.copy(phase = Pomodoro.WORK, round = 1, totalSec = t.workMin * 60, endsAt = null, leftMs = t.workMin * 60_000L) }
 
     // IPTV
     fun addPlaylist(name: String, channels: List<Channel>): String {
@@ -301,15 +327,31 @@ class Store(private val fileName: String = FILE) {
         d.copy(playlists = d.playlists.map { p -> if (p.id != playlistId) p else p.copy(channels = p.channels.map { if (it.url == url) it.copy(favorite = !it.favorite) else it }) })
     }
 
+    /** Guardar el resultado de una comprobación (Android guarda un historial; aquí la última, que basta para ordenar y filtrar). */
+    fun setChannelCheck(playlistId: String, url: String, state: String, latencyMs: Long) = update { d ->
+        val n = now()
+        d.copy(playlists = d.playlists.map { p -> if (p.id != playlistId) p else p.copy(checkedAt = n, channels = p.channels.map { if (it.url == url) it.copy(lastState = state, lastAt = n, latencyMs = latencyMs) else it }) })
+    }
+    fun setPlaylistLocal(playlistId: String, on: Boolean) = update { d -> d.copy(playlists = d.playlists.map { if (it.id == playlistId) it.copy(localNetwork = on) else it }) }
+    fun renamePlaylist(playlistId: String, name: String) = update { d -> d.copy(playlists = d.playlists.map { if (it.id == playlistId && name.isNotBlank()) it.copy(name = name.trim()) else it }) }
+
     // File Finder
     fun toggleFinderFav(repo: String) = update { d -> d.copy(finderFavs = if (repo in d.finderFavs) d.finderFavs - repo else d.finderFavs + repo) }
-    fun addFinderSearch(q: String) = update { d -> val t = q.trim(); if (t.isBlank()) d else d.copy(finderHistory = (listOf(t) + d.finderHistory.filter { it != t }).take(15)) }
+    /** Búsquedas recientes como Android: sin repetir aunque cambien mayúsculas, hasta 50. */
+    fun addFinderSearch(q: String) = update { d -> val t = q.trim(); if (t.isBlank()) d else d.copy(finderHistory = (listOf(t) + d.finderHistory.filter { !it.equals(t, ignoreCase = true) }).take(50)) }
+    fun clearFinderSearches() = update { it.copy(finderHistory = emptyList()) }
+    fun addCleanRecord(r: CleanRecord) = update { it.copy(cleanHistory = CleanHistory.add(it.cleanHistory, r)) }
+    fun clearCleanHistory() = update { it.copy(cleanHistory = emptyList()) }
 
     // Códigos QR
-    fun addQr(text: String, origin: String) = update { d ->
+    fun addQr(text: String, origin: String, label: String = "") = update { d ->
         val old = d.qr.firstOrNull { it.text == text }
-        d.copy(qr = listOf(QrItem(old?.id ?: newId(), text, origin, now(), old?.favorite ?: false)) + d.qr.filter { it.text != text }.take(199))
+        d.copy(qr = listOf(QrItem(old?.id ?: newId(), text, origin, now(), old?.favorite ?: false, label.trim().take(60).ifBlank { old?.label.orEmpty() }, old?.format.orEmpty())) +
+            d.qr.filter { it.text != text }.take(199))
     }
+    fun renameQr(id: String, label: String) = update { d -> d.copy(qr = d.qr.map { if (it.id == id) it.copy(label = label.trim().take(60)) else it }) }
+    /** Vaciar el historial como en Android: los favoritos se quedan. Devuelve cuántos se borran. */
+    fun clearQrHistory(): Int { val n = data.value.qr.count { !it.favorite }; update { d -> d.copy(qr = d.qr.filter { it.favorite }) }; return n }
     fun toggleQrFav(id: String) = update { d -> d.copy(qr = d.qr.map { if (it.id == id) it.copy(favorite = !it.favorite) else it }) }
     fun deleteQr(id: String) = update { d -> d.copy(qr = d.qr.filterNot { it.id == id }) }
 

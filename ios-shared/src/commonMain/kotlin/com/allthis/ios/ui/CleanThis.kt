@@ -39,7 +39,10 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.AppDisk
+import com.allthis.ios.data.CleanDupes
+import com.allthis.ios.data.CleanHistory
 import com.allthis.ios.data.CleanItem
+import com.allthis.ios.data.CleanRecord
 import com.allthis.ios.data.CleanThis
 import com.allthis.ios.data.DiskArea
 import com.allthis.ios.data.DiskSpace
@@ -76,7 +79,15 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var confirmMove by remember { mutableStateOf(false) }
     var confirmPurge by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
+    var keep by remember { mutableStateOf(CleanDupes.Keep.OLDEST) }
     val inUse = CleanThis.inUse(data)
+
+    /** Apunta la limpieza en el historial con el espacio libre MEDIDO antes y después (sin rutas ni nombres). */
+    fun record(kind: String, count: Int, bytes: Long, before: DiskSpace?) {
+        val after = AppDisk.space()
+        space = after
+        store.addCleanRecord(CleanRecord(Store.now(), kind, count, bytes, before?.free ?: -1, after?.free ?: -1))
+    }
 
     fun scan() {
         scanning = true
@@ -129,6 +140,13 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     val prot = all.count { !it.selectable }
                     if (prot > 0) item { Text("$prot archivos protegidos o en uso (no se pueden seleccionar).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("protegidos")) }
                     item { SubtleButton("Volver a analizar", { scan() }, Modifier.testTag("analizar"), icon = AllThisIcons.Refresh) }
+                    if (data.cleanHistory.isNotEmpty()) {
+                        item { Text("Últimas limpiezas", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink) }
+                        items(data.cleanHistory.take(10), key = { "h-${it.at}-${it.kind}" }) { r ->
+                            Text("${formatMillis(r.at)} · ${CleanHistory.line(r)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("limpieza"))
+                        }
+                        item { SubtleButton("Borrar el historial de limpiezas", { store.clearCleanHistory() }, Modifier.testTag("borrar-historial-limpieza")) }
+                    }
                 }
                 CleanTab.LARGE -> {
                     item { ChoiceChips(sizes, minMb, { "≥ $it MB" }, { minMb = it }) }
@@ -143,13 +161,23 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                                 scope.launch {
                                     val g = withContext(Dispatchers.Default) { CleanThis.duplicates(all) }
                                     dupes = g; hashing = false
-                                    selected = selected + g.flatMap { CleanThis.proposeDuplicates(it) }
+                                    selected = selected + g.flatMap { CleanDupes.propose(it, keep) }
                                     if (g.isEmpty()) msg = "No hay duplicados."
                                 }
                             }
                         }, Modifier.testTag("buscar-duplicados"), icon = AllThisIcons.Duplicate)
                     }
                     item { Text("Se comparan por tamaño y después por SHA-256. Se propone conservar el más antiguo de cada grupo; puedes desmarcar lo que quieras.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                    dupes?.takeIf { it.isNotEmpty() }?.let { g ->
+                        item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text("${g.size} grupos · se pueden liberar ${MagicBytes.size(CleanDupes.reclaimable(g))} conservando una copia de cada uno.", color = AllThisColors.Ink, modifier = Modifier.testTag("liberable-duplicados"))
+                            ChoiceChips(CleanDupes.Keep.entries.toList(), keep, { "Conservar: " + it.label.lowercase() }, { k ->
+                                keep = k
+                                val paths = g.flatten().map { it.path }.toSet()
+                                selected = selected - paths + g.flatMap { CleanDupes.propose(it, k) }
+                            }, Modifier.testTag("conservar-duplicados"))
+                        } }
+                    }
                     dupes.orEmpty().forEachIndexed { gi, g ->
                         item(key = "dg-$gi") { Text("Grupo ${gi + 1}: ${g.size} copias de ${MagicBytes.size(g.first().size)}", style = MaterialTheme.typography.labelLarge, color = AllThisColors.Ink, modifier = Modifier.testTag("grupo-duplicados")) }
                         items(g, key = { "d-$gi-" + it.path }) { ItemRow(it, it.path in selected) { on -> selected = if (on) selected + it.path else selected - it.path } }
@@ -169,7 +197,9 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 CleanTab.TRASH -> {
                     if (trash.isEmpty()) item { EmptyState(AllThisIcons.Delete, "Papelera vacía", "Lo que muevas aquí desde CleanThis o File Finder se puede restaurar.") }
                     items(trash, key = { "p-" + it.id }) { e -> TrashRow(e, e.id in trashSel, { on -> trashSel = if (on) trashSel + e.id else trashSel - e.id }) {
-                        msg = if (Trash.restore(e.id)) "Restaurado: ${e.rel.substringAfterLast('/')}" else "No se pudo restaurar."
+                        val ok = Trash.restore(e.id)
+                        if (ok) store.addCleanRecord(CleanRecord(Store.now(), CleanRecord.RESTORED, 1, e.size))
+                        msg = if (ok) "Restaurado: ${e.rel.substringAfterLast('/')}" else "No se pudo restaurar."
                         trash = Trash.entries(); trashSel = trashSel - e.id; scan()
                     } }
                     if (trash.isNotEmpty()) item {
@@ -193,7 +223,10 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
         "Mover", { confirmMove = false },
     ) {
         confirmMove = false
+        val before = AppDisk.space()
+        val bytesBefore = Trash.size()
         val r = Trash.move(chosen.map { it.path }, inUse)
+        record(CleanRecord.TRASHED, r.moved, (Trash.size() - bytesBefore).coerceAtLeast(0), before)
         msg = "Movidos a la papelera: ${r.moved}" + (if (r.refused > 0) " · protegidos (no se tocan): ${r.refused}" else "") + (if (r.failed > 0) " · no se pudieron mover: ${r.failed}" else "")
         selected = emptySet(); dupes = null; scan()
     }
@@ -202,7 +235,10 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
         "Borrar", { confirmPurge = false },
     ) {
         confirmPurge = false
+        val before = AppDisk.space()
+        val bytes = trash.filter { it.id in trashSel }.sumOf { it.size }
         val n = Trash.purge(trashSel)
+        record(CleanRecord.PURGED, n, if (n == trashSel.size) bytes else (bytes - Trash.entries().filter { it.id in trashSel }.sumOf { it.size }).coerceAtLeast(0), before)
         msg = "Borrados definitivamente: $n"
         trashSel = emptySet(); trash = Trash.entries(); space = AppDisk.space()
     }

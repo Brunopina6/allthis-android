@@ -266,8 +266,12 @@ object FinderUpdates {
         "Versiones nuevas: " + p.take(3).joinToString(", ") { "${it.first.substringAfter('/')} ${it.second}" }
     }
 
-    /** La primera versión estable de la lista (las releases llegan de más reciente a más antigua). */
-    fun latestTag(releases: List<GitHub.Release>): String? = (releases.firstOrNull { !it.prerelease } ?: releases.firstOrNull())?.tag
+    /**
+     * La versión estable más reciente, como `FollowLogic` de Android: por fecha de publicación y, a igual fecha, por versión
+     * («v2.10» gana a «v2.9»). Si solo hay prereleases, la más reciente de ellas.
+     */
+    fun latestTag(releases: List<GitHub.Release>): String? =
+        (FinderFollow.newest(releases) ?: FinderFollow.newest(releases, includePrerelease = true))?.tag
 
     /** Marca como vista la versión publicada de [repo]. */
     fun markSeen(store: Store, repo: String, tag: String) = store.update { d -> d.copy(finderSeen = d.finderSeen + (repo to tag), finderLatest = d.finderLatest + (repo to tag)) }

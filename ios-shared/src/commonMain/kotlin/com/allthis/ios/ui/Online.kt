@@ -14,6 +14,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -97,7 +98,8 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             item { FinderSettings(data, store) }
             if (repos == null && status == null && data.finderHistory.isNotEmpty()) item {
                 Text("Últimas búsquedas", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                ChoiceChips(data.finderHistory, "", { it }, { q = it; search(it) })
+                ChoiceChips(data.finderHistory.take(12), "", { it }, { q = it; search(it) })
+                TextButton(onClick = { store.clearFinderSearches() }, modifier = Modifier.testTag("borrar-busquedas")) { Text("Borrar búsquedas recientes") }
             }
             status?.let { item { AllThisCard(Modifier.fillMaxWidth().testTag("estado-github")) { Text(it, color = AllThisColors.Ink) } } }
             items(repos.orEmpty(), key = { it.fullName }) { r ->
@@ -186,6 +188,8 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 item {
                     AllThisCard(Modifier.fillMaxWidth().testTag("vista-previa")) {
                         Text("Vista previa: ${pv.channels.size} canales" + if (pv.skipped > 0) " (${pv.skipped} líneas no válidas ignoradas)" else "", color = AllThisColors.Ink, fontWeight = FontWeight.SemiBold)
+                        IptvPreviewSummary(pv)
+                        IptvPreviewSummary(pv)
                         pv.channels.take(8).forEach { Text("• ${it.name} — ${Secrets.mask(it.url)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Spacer(Modifier.height(8.dp))
                         AllThisTextField(name, { name = it }, "Nombre de la lista", Modifier.fillMaxWidth().testTag("nombre-lista"))
@@ -243,54 +247,4 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
     confirm?.let { p -> ConfirmDelete("¿Borrar la lista «${p.name}»? No se puede deshacer.", { store.deletePlaylist(p.id); confirm = null }, { confirm = null }) }
 }
 
-@Composable
-private fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
-    var q by remember { mutableStateOf("") }
-    var group by remember { mutableStateOf("Todos") }
-    val checks = remember { mutableStateMapOf<String, StreamCheck.State>() }
-    var checking by remember { mutableStateOf(false) }
-    val scope = rememberCoroutineScope()
-    val groups = listOf("Todos", "Favoritos") + p.channels.map { it.group }.filter { it.isNotBlank() }.distinct().sorted()
-    val shown = p.channels.filter { c ->
-        (group == "Todos" || (group == "Favoritos" && c.favorite) || c.group == group) && (q.isBlank() || c.name.contains(q, ignoreCase = true))
-    }
-    fun check(list: List<Channel>) {
-        checking = true
-        scope.launch {
-            for (c in list.take(30)) {
-                checks[c.url] = StreamCheck.state(kotlinx.coroutines.suspendCancellableCoroutine { k -> Net.probe(c.url) { code, _ -> if (k.isActive) k.resumeWith(Result.success(code)) } })
-            }
-            checking = false
-        }
-    }
-    Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(p.name, onBack) {
-            IconButton({ BackupFiles.share("${p.name}.m3u", M3u.export(p)) }) { Icon(AllThisIcons.Share, "Exportar sin credenciales", tint = AllThisColors.SageDark) }
-        }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item { AllThisTextField(q, { q = it }, "Buscar canal", Modifier.fillMaxWidth().testTag("buscar-canal"), leading = AllThisIcons.Search) }
-            if (groups.size > 2) item { ChoiceChips(groups.take(30), group, { it }, { group = it }) }
-            item {
-                val done = checks.values
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (done.isEmpty()) "${shown.size} canales" else "Comprobados ${done.size}: ${done.count { it == StreamCheck.State.OK }} responden",
-                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(1f).testTag("diagnostico"))
-                    SubtleButton(if (checking) "Comprobando…" else "Comprobar (hasta 30)", { if (!checking) check(shown) })
-                }
-            }
-            items(shown.take(500), key = { it.url + it.name }) { c ->
-                AllThisCard(Modifier.fillMaxWidth().testTag("canal")) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(c.name, color = AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text(listOfNotNull(c.group.ifBlank { null }, Secrets.mask(c.url)).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        }
-                        checks[c.url]?.let { s -> BadgePill(Badge(StreamCheck.label(s), if (s == StreamCheck.State.OK) Tone.GOOD else Tone.BAD)) }
-                        IconButton({ store.toggleChannelFav(p.id, c.url) }) { Icon(if (c.favorite) AllThisIcons.Check else AllThisIcons.Add, if (c.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = AllThisColors.SageDark) }
-                    }
-                }
-            }
-            if (shown.size > 500) item { Text("Mostrando 500 de ${shown.size}. Usa el buscador o los grupos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
-        }
-    }
-}
+// La lista abierta (PlaylistScreen): en IptvReview.kt (revisión de Herramientas, 8-dic).

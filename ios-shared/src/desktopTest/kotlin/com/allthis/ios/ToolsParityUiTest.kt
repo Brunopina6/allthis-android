@@ -206,7 +206,7 @@ class ToolsParityUiTest {
         rule.setContent { AllThisIosApp(store, IosAvailability.ready.getValue("tools.cleandroid")) }
         rule.waitUntil(5_000) { rule.onAllNodesWithTag("grupo").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("explicacion-ios").assertExists()
-        assertTrue(textOf("espacio-libre").startsWith("Libre: 20,0 GB de 128,0 GB"))
+        assertTrue(textOf("espacio-libre").startsWith("Libre: 20,00 GB de 128,00 GB")) // formato de `SizeFormat` de Android: dos decimales desde GB (8-dic)
         // Grandes: el archivo de la Bóveda sale pero sin casilla.
         rule.onNodeWithText("Grandes").performClick()
         rule.onAllNodesWithTag("archivo-protegido").assertCountEquals(1)

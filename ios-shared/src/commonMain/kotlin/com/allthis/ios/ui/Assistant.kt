@@ -158,6 +158,11 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                                     Text(listOfNotNull(it.type.label, it.due?.let { d -> Format.date(d.toString()) }, it.time?.let { t -> "${t.hour}:${t.minute.toString().padStart(2, '0')}" }, it.url, if (it.fromAi) "IA" else null).joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                                 }
+                                // Como Android: cambiar entre tarea y nota antes de guardar.
+                                if (it.type != CaptureType.LINK) {
+                                    val other = if (it.type == CaptureType.TASK) CaptureType.NOTE else CaptureType.TASK
+                                    SubtleButton(if (other == CaptureType.NOTE) "A nota" else "A tarea", { items[i] = it.copy(type = other) }, Modifier.testTag("cambiar-tipo-$i"))
+                                }
                             }
                         }
                     }
@@ -167,7 +172,7 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             items.forEachIndexed { i, it ->
                                 if (!keep.getOrElse(i) { true }) return@forEachIndexed
                                 when (it.type) {
-                                    CaptureType.TASK -> store.addTask(it.title, it.due?.toString())
+                                    CaptureType.TASK -> store.addTask(it.title, it.due?.toString(), it.time?.let(com.allthis.ios.data.HourMin::text))
                                     CaptureType.NOTE -> store.saveNote(null, it.title.take(60), it.source)
                                     CaptureType.LINK -> store.saveNote(null, it.title.take(60), it.url ?: it.source)
                                 }
