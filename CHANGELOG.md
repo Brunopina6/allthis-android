@@ -23,7 +23,7 @@ docs/IOS_DOCUMENTS_REVIEW.md y docs/IOS_FINANCE_REVIEW.md). 702 pruebas en Windo
 - **Finanzas: sin cambios.** La comisión de apertura de los préstamos y la moneda de los movimientos: Android solo las guarda
   y las enseña, igual que el iPhone. Las revisiones pasan de 🟡 a ✅.
 
-## App de iPhone 0.11 (sin publicar, rama ios)
+## App de iPhone 0.11 (rama ios; IPA en `ipa/0.11/`, SHA-256 87e4331c…8705)
 
 Tres huecos de paridad con Android que las revisiones marcaban como 🟡 (detalle en docs/IOS_GARAGE_REVIEW.md,
 docs/IOS_FINANCE_REVIEW.md y docs/IOS_DOCUMENTS_REVIEW.md). 651 pruebas en Windows (`:ios-shared:desktopTest`), 10 nuevas en

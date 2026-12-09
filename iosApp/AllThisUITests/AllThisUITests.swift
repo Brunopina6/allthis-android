@@ -78,7 +78,9 @@ final class AllThisUITests: XCTestCase {
         guard !f.isEmpty, f.width.isFinite, f.height.isFinite else { return false }
         // 60 puntos arriba (barra de estado) y 110 abajo (barra de pestañas o la de inicio).
         let w = app.windows.firstMatch.frame
-        return f.midY > w.minY + 60 && f.midY < w.maxY - 110 && f.midX > w.minX && f.midX < w.maxX
+        let kb = app.keyboards.firstMatch
+        let bottom = kb.exists ? min(w.maxY - 110, kb.frame.minY - 20) : w.maxY - 110 // nada tapado por el teclado
+        return f.midY > w.minY + 60 && f.midY < bottom && f.midX > w.minX && f.midX < w.maxX
     }
 
     /// Vuelve hacia arriba del Inicio hasta que se pueda tocar el elemento.
@@ -168,6 +170,7 @@ final class AllThisUITests: XCTestCase {
         // Contraseña inventada solo para el simulador (no es de nadie).
         scrollTo("copia-clave")
         type(into: "copia-clave", "simulador-prueba-42")
+        if onScreen(el("copia-estado")) { el("copia-estado").tap(); sleep(1) } // cerrar el teclado antes del segundo campo
         scrollTo("copia-clave2")
         type(into: "copia-clave2", "simulador-prueba-42")
         if onScreen(el("copia-estado")) { el("copia-estado").tap() } // texto sin acción: cierra el teclado
