@@ -114,6 +114,39 @@ su prueba en `ios-shared/src/desktopTest/.../MejorasAgendaTest.kt`, que falla co
 
 Sin cambios de iOS por hacer en esta tanda: todo es Compose común y funciona igual dentro de LiveContainer.
 
+## 🆕 Funciones nuevas (9-dic)
+
+Tercera tanda de la agenda: funciones que Android no tiene o que en el iPhone hay que hacer de otra manera porque AllThis vive dentro de
+LiveContainer (sin extensiones, sin widgets y sin App Intents propias). Pruebas en `ios-shared/src/desktopTest/.../FuncionesAgendaTest.kt`.
+Lógica en `data/OwnCalendar.kt`, `data/WeekReview.kt`, `data/AppleReminders.kt`, `data/Haptics.kt` y `data/TaskPatterns.kt`; pantallas en
+`ui/AgendaFunciones.kt`. Lo nativo va detrás de `expect` con su versión real en `iosMain` (EventKit y UIKit) y un doble en `desktopMain`.
+
+### Fallo pendiente de la ronda anterior
+
+| Qué pasaba | Ahora |
+|---|---|
+| Desmarcar la copia hecha de una tarea que se repite, después de cambiar la fecha o la repetición de la serie, devolvía la serie a la fecha vieja (antes de su ancla nueva) y se perdía la fecha elegida | `TaskUndo.reopen` solo devuelve la serie si la copia cae en su regla actual y no es anterior a su ancla (`TaskUndo.onRule`). Si no, la copia se queda pendiente y la serie no se toca. Cambiar solo el título sigue dejando deshacer |
+
+### Funciones
+
+| Función | Dónde | Qué hace | Límites |
+|---|---|---|---|
+| Calendario «AllThis» en el Calendario de Apple (sustituto del widget) | Ajustes › Agenda y apps de Apple › «Mantener mi calendario «AllThis»» (`calendario-allthis`) | Crea un calendario propio («AllThis», en iCloud si lo hay; si no, en el iPhone) con las cuentas atrás (las que se repiten, con su `EKRecurrenceRule`), los turnos y vacaciones, ITV, seguro, impuesto y mantenimientos, documentos que caducan, fin de garantías y cobros de suscripciones (de 7 días atrás a 120 adelante). Un interruptor por tipo. Se pone al día al abrir la app, al volver a ella y con «Sincronizar ahora»: lo cambiado se reescribe (huella por evento) y lo borrado se quita. Si la persona borra el calendario en la app Calendario, se vuelve a crear | Nunca entra lo protegido con Face ID (aunque esté desbloqueado), nada de salud, ni las bajas, ausencias o permisos, ni los datos de ejemplo. Solo cambia y borra eventos del calendario «AllThis» que AllThis apuntó como suyos (`ownCalLinks`). No sale dos veces en el calendario de AllThis (`AppleMerge.visible`). Con iCloud, Apple lo copia a los otros dispositivos (lo dice la tarjeta). Usa el permiso de calendarios que ya había y necesita «Acceso total» (con «Solo añadir eventos» iOS no deja crear calendarios: se explica). Antes de pedir el permiso se comprueba que la app que aloja a AllThis (LiveContainer) declara la clave; si no, no se pide y se dice por qué. **Sin probar en el iPhone**: crear calendarios con EventKit dentro de LiveContainer |
+| Repaso semanal del domingo | Ajustes › «Repaso semanal del domingo» (`repaso-semanal`), Tareas › «Repaso de la semana ›» y el aviso «Tu semana» | Lo hecho (tareas completadas, rutinas cumplidas de las que tocaban y gasto frente a la media de las 8 semanas anteriores), lo que queda colgando (vencidas y sin fecha) con «Al lunes», «Algún día» y «Quitar» (con «Deshacer»), y lo que llega la semana que viene (citas, cuentas atrás, tareas, ITV y demás, garantías, documentos y cobros) | Un solo aviso programado (el del próximo domingo, por el límite de 64 de iOS), con un texto que no enseña datos. Tocarlo abre `allthis://abrir?seccion=agenda.week` desde el delegado de avisos (no depende de que LiveContainer reenvíe enlaces). Sin salud ni secciones protegidas |
+| Recordatorios de Apple y Siri | Ajustes › «Ver mis Recordatorios en Tareas y en «Hoy»» (`recordatorios-apple`), con las listas que se ven; Tareas (apartado «De Recordatorios»); tarjeta «Hoy» del Inicio; editor de la tarea › «Enviar a Recordatorios» | Lee los recordatorios pendientes (también lo dictado a Siri), los enseña marcados «de Recordatorios» sin copiarlos y deja marcarlos como hechos. Una tarea de AllThis se puede mandar a una lista (título, fecha, hora y notas), y entonces no sale dos veces | Permiso nuevo `NSRemindersFullAccessUsageDescription` (y `NSRemindersUsageDescription`). Dentro de LiveContainer iOS mira el Info.plist de LiveContainer, no el de AllThis: `HostApp` (iosMain) busca la app que aloja a AllThis entre las librerías cargadas (LiveContainer cambia `mainBundle` y los argumentos del proceso) y, si no declara `NSRemindersFullAccessUsageDescription` o no se puede comprobar, AllThis no pide el permiso (iOS cerraría la app) y lo explica. Hecho en un sitio no se marca solo en el otro. **Sin probar en el iPhone** |
+| Gestos de deslizar con háptica | Tareas (cada fila, `fila-tarea-<id>`) y Calendario (`calendario-gestos`) | En Tareas, a la derecha «Hecho» y a la izquierda posponer o borrar (con «Deshacer»). La fila vuelve a su sitio antes de aplicar la acción (si no, al pasar a «Hechas» la lista no llegaba a quedarse quieta). En el Calendario, de lado cambia de mes, semana o día; no empieza en el borde izquierdo, que es el gesto de volver. Vibración ligera con `UIImpactFeedbackGenerator` y `UINotificationFeedbackGenerator` solo con «Respuesta háptica» encendida (ahora sí hace algo en el iPhone) | Los botones de siempre siguen (VoiceOver). La vibración depende también de Ajustes › Sonidos y vibraciones del iPhone |
+| Tareas atascadas y repeticiones | Tareas › tarjeta «Sugerencias» (`sugerencias-tareas`) | Cuenta las veces que se pospone una tarea (`TaskItem.snoozeCount`, también desde el botón del aviso) y desde 3 propone partirla (primer paso para hoy), ponerle otro día o quitarla. Propone hacer repetitiva una tarea que se crea a mano a intervalos regulares (con el método de `SubDetect`) y la hora a la que se suele completar (mediana de `doneAt`, redondeada a 5 min) | Sin IA ni red. Nada cambia hasta tocar un botón; «No volver a sugerir» se guarda (`taskHintsDismissed`). Cambiar la fecha pone el contador a 0 |
+
+Campos nuevos (todos con valor por defecto y al final; entran en la copia, y `CopiasSeguridadTest` los recorre solos): `TaskItem.snoozeCount` y,
+en `AppData`, `ownCalOn`, `ownCalId`, `ownCalKinds`, `ownCalLinks`, `ownCalSigs`, `ownCalSyncedAt`, `weekReviewOn`, `weekReviewHour`,
+`weekReviewMinute`, `appleRemindersOn`, `appleReminderLists`, `appleReminderLinks` y `taskHintsDismissed`. La importación de Android no cambia.
+
+**No posible dentro de LiveContainer (no se simula):** widget propio, Live Activities, AlarmKit y atajos o App Intents propios de AllThis.
+El calendario «AllThis» es la alternativa para ver la agenda en el widget de Calendario, en el Apple Watch y en Siri.
+
+Pendiente de probar en el iPhone real: crear el calendario «AllThis» y sus repeticiones, el permiso de Recordatorios dentro de LiveContainer,
+abrir el repaso tocando su aviso con la app cerrada, y la vibración.
+
 ## Importar la copia de Android (pérdidas de datos arregladas)
 
 Nada se borra: los campos nuevos se rellenan, y lo que se importó antes se arregla al abrir la app solo cuando no hay duda.

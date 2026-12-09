@@ -149,6 +149,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     )
                 }
             }
+            // Calendario «AllThis», Recordatorios de Apple y repaso semanal (funciones nuevas de la agenda, 9-dic).
+            agendaAppleSettings(data, store, go)
             item { Section("Apariencia y movimiento") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {

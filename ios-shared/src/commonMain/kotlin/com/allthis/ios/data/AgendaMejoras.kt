@@ -58,7 +58,19 @@ internal object TaskUndo {
         // Solo la última completada: si después se completó otra, desmarcar esta no puede mover la serie hacia atrás.
         val later = tasks.any { it.done && it.id != copy.id && it.id.startsWith("${series.id}-") && (it.due ?: "") > due }
         if (later) return null
+        // La serie no se ha cambiado desde que se completó: su ancla no pasa de la copia y la copia cae en su regla. Si después se
+        // cambió la fecha, la hora o la repetición (Store.saveTask pone un ancla nueva), volver a la fecha vieja perdería la que se
+        // eligió y dejaría la fecha antes del ancla: entonces solo se desmarca la copia, como antes, y la serie no se toca.
+        val day = isoDate(due) ?: return null
+        if (!onRule(series, day)) return null
         return tasks.filterNot { it.id == copy.id }.map { if (it.id == series.id) it.copy(due = due, snoozeUntil = null) else it }
+    }
+
+    /** ¿[day] es una fecha de la serie tal como está ahora (contada desde su ancla y con su regla)? */
+    internal fun onRule(series: TaskItem, day: LocalDate): Boolean {
+        val anchor = isoDate(series.anchor) ?: return false
+        if (day < anchor) return false
+        return Repeat.nth(anchor, series.repeat, series.every, Repeat.firstOnOrAfter(anchor, series.repeat, series.every, day)) == day
     }
 }
 

@@ -412,7 +412,7 @@ internal object Tasks {
         val after = maxOf(due.plus(1, DateTimeUnit.DAY), today)
         val next = Repeat.nth(anchor, t.repeat, t.every, Repeat.firstOnOrAfter(anchor, t.repeat, t.every, after))
         val doneCopy = t.copy(id = "${t.id}-${t.due}", done = true, doneAt = now, repeat = Repeat.NONE, anchor = null, snoozeUntil = null, nagMinutes = null)
-        return listOf(t.copy(due = next.toString(), anchor = anchor.toString(), snoozeUntil = null), doneCopy)
+        return listOf(t.copy(due = next.toString(), anchor = anchor.toString(), snoozeUntil = null, snoozeCount = 0), doneCopy)
     }
 
     /** Posponer solo mueve el aviso: no cambia la fecha ni avanza la repetición. */
@@ -422,7 +422,8 @@ internal object Tasks {
             Snooze.HOUR -> HourMin.plusMinutes(now, 60)
             Snooze.TOMORROW -> LocalDateTime(now.date.plus(1, DateTimeUnit.DAY), HourMin.parse(t.time) ?: LocalTime(hour.coerceIn(0, 23), 0))
         }
-        return t.copy(snoozeUntil = HourMin.iso(at))
+        // Se cuenta cada vez (TaskPatterns propone arreglar las que se posponen mucho).
+        return t.copy(snoozeUntil = HourMin.iso(at), snoozeCount = t.snoozeCount + 1)
     }
 
     /** Momento del aviso: el pospuesto o la fecha con su hora (o la hora general). */

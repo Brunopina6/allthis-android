@@ -81,6 +81,8 @@ object ReminderPlan {
                 }
             }
         }
+        // Repaso semanal del domingo: un solo aviso (el próximo domingo), con su propio interruptor, como el resumen diario.
+        WeekReview.reminder(d, now)?.let { timed += "week" to it }
         if (!d.remindersOn) return done()
         // Recordatorio de copia (lo posible en iOS frente a la copia automática de Android).
         BackupReminder.planned(d, now)?.let { timed += "backup" to it }

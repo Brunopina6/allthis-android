@@ -125,6 +125,8 @@ class Store(private val fileName: String = FILE) {
                 every = t.every.coerceIn(1, 999), nagMax = t.nagMax.coerceIn(1, 10), priority = t.priority.coerceIn(0, 2),
                 anchor = if (moved) t.due?.takeIf { Repeat.isOn(t.repeat) } else old?.anchor ?: t.due?.takeIf { Repeat.isOn(t.repeat) },
                 snoozeUntil = if (moved) null else t.snoozeUntil,
+                // Con otra fecha, las veces que se pospuso dejan de contar (era la propuesta de «Tareas atascadas»).
+                snoozeCount = if (old != null && old.due != t.due) 0 else old?.snoozeCount ?: t.snoozeCount,
                 repeat = if (t.due == null) Repeat.NONE else t.repeat,
             )
             if (old == null) d.copy(tasks = d.tasks + clean) else d.copy(tasks = d.tasks.map { if (it.id == id) clean else it })

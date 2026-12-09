@@ -16,6 +16,8 @@ data class AppleEvent(
     /** Nombre del calendario («Casa», «Trabajo», «Festivos»…). */
     val calendar: String = "",
     val place: String = "",
+    /** Identificador del calendario (para no enseñar el calendario «AllThis», que ya sale como lo propio). */
+    val calendarId: String = "",
 )
 
 /** Cita de AllThis que se añade al Calendario de Apple. */
@@ -48,6 +50,20 @@ expect object AppleCalendar {
     fun events(from: String, to: String, onResult: (List<AppleEvent>, String?) -> Unit)
     /** Añade una cita al calendario predeterminado. (identificador, motivo si falla). */
     fun add(draft: AppleDraft, onResult: (String?, String?) -> Unit)
+
+    /**
+     * Null si se puede pedir el permiso de calendarios; si no, por qué. Dentro de LiveContainer iOS mira el Info de la app que lo
+     * aloja: si no declara el permiso, pedirlo cerraría la app (lo usa el calendario «AllThis» antes de pedirlo).
+     */
+    fun blocked(): String?
+
+    // ── Calendario «AllThis» ([OwnCalendar]): solo toca ese calendario y los eventos que AllThis apuntó como suyos ──
+    /** Busca el calendario con [savedId] o, si no está, crea «AllThis» (en iCloud si lo hay; si no, en el iPhone). */
+    fun ensureOwnCalendar(savedId: String): OwnCalReady
+    /** Crea o cambia los eventos de [ops] y quita los suyos, todo dentro del calendario [calendarId]. */
+    fun writeOwn(calendarId: String, ops: OwnCalOps): OwnCalWrite
+    /** Borra el calendario «AllThis» (con sus eventos). Null si fue bien; si no, el motivo. */
+    fun removeOwnCalendar(calendarId: String): String?
 }
 
 object AppleMerge {
@@ -64,11 +80,11 @@ object AppleMerge {
      * día y hora con una cita de AllThis. Así nada sale dos veces.
      */
     fun visible(apple: List<AppleEvent>, d: AppData): List<AppleEvent> {
-        val mine = d.appleLinks.values.toSet()
+        val mine = d.appleLinks.values.toSet() + d.ownCalLinks.values
         val own = d.calendar.map { Triple(TextNorm.normalize(it.title), it.date, it.time) }.toSet()
         val seen = mutableSetOf<String>()
         return apple.filter { e ->
-            e.id !in mine && Triple(TextNorm.normalize(e.title), e.date, e.time) !in own && seen.add(e.id + "|" + e.date + "|" + e.time)
+            e.id !in mine && (d.ownCalId.isBlank() || e.calendarId != d.ownCalId) && Triple(TextNorm.normalize(e.title), e.date, e.time) !in own && seen.add(e.id + "|" + e.date + "|" + e.time)
         }
     }
 

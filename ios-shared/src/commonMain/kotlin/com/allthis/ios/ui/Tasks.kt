@@ -25,6 +25,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,6 +49,11 @@ import com.allthis.core.designsystem.component.SwitchRow
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.AppleRemindersFeed
+import com.allthis.ios.data.Feedback
+import com.allthis.ios.data.HapticKind
+import com.allthis.ios.data.ReminderFeed
+import com.allthis.ios.data.restoreTask
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.HourMin
 import com.allthis.ios.data.Repeat
@@ -60,12 +67,20 @@ import com.allthis.ios.data.Tasks
 // ---------- Tareas: vistas (hoy, vencidas, próximas, sin fecha, hechas), posponer y edición ----------
 
 @Composable
-internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, onBack: () -> Unit) {
+internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, onBack: () -> Unit, onWeek: () -> Unit = {}) {
     var title by remember { mutableStateOf("") }
     var due by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(TaskView.ALL) }
     var toDelete by remember { mutableStateOf<TaskItem?>(null) }
     var snoozing by remember { mutableStateOf<TaskItem?>(null) }
+    // Deslizar a la izquierda (posponer o borrar) y «Deshacer» tras borrar.
+    var swiped by remember { mutableStateOf<TaskItem?>(null) }
+    var undo by remember { mutableStateOf<TaskItem?>(null) }
+    // Recordatorios de Apple (si se activaron en Ajustes): se leen al abrir Tareas.
+    LaunchedEffect(data.appleRemindersOn, data.appleReminderLists) { AppleRemindersFeed.refresh(data) }
+    val appleAll by AppleRemindersFeed.items.collectAsState()
+    val appleMsg by AppleRemindersFeed.message.collectAsState()
+    val toggle: (TaskItem) -> Unit = { t -> Feedback.play(data, if (t.done) HapticKind.LIGHT else HapticKind.SUCCESS); store.toggleTask(t.id) }
     val focus = LocalFocusManager.current
     val today = Format.today().toString()
     val tasks = data.tasks
@@ -73,7 +88,7 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
         ScreenTopBar("Tareas", onBack, icon = AllThisIcons.Reminders) {
             IconButton({ onEdit(null) }) { Icon(AllThisIcons.Add, "Nueva tarea con detalles", tint = AllThisColors.SageDark) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "nueva") {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     AllThisTextField(title, { title = it }, "Nueva tarea", Modifier.fillMaxWidth().testTag("tarea-titulo"))
@@ -85,6 +100,14 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
                 }
             }
             item(key = "vistas") { ChoiceChips(TaskView.entries, view, { it.label }, { view = it }, Modifier.testTag("vistas-tareas")) }
+            // Tareas atascadas, repeticiones a mano y hora habitual (sin IA ni red; nada cambia hasta tocar un botón).
+            item(key = "sugerencias") { TaskHintsCard(data, store, { onEdit(it) }) { undo = it } }
+            item(key = "repaso") { SubtleButton("Repaso de la semana ›", onWeek, Modifier.testTag("ir-repaso"), icon = AllThisIcons.Week) }
+            when (view) {
+                TaskView.ALL -> appleReminderItems(data, appleAll, appleMsg, today)
+                TaskView.TODAY -> appleReminderItems(data, ReminderFeed.today(appleAll, today), appleMsg, today)
+                else -> {}
+            }
             if (tasks.isEmpty()) item(key = "vacio") { EmptyState(AllThisIcons.Reminders, "Sin tareas", "Escribe arriba la primera.") }
             else if (view == TaskView.ALL) {
                 listOf(TaskView.OVERDUE, TaskView.TODAY, TaskView.UPCOMING, TaskView.UNDATED, TaskView.DONE).forEach { v ->
@@ -96,7 +119,7 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
                             Text("${v.label} (${all.size})", style = MaterialTheme.typography.titleSmall,
                                 color = if (v == TaskView.OVERDUE) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
                         }
-                        items(list, key = { it.id }) { t -> TaskRow(t, today, data.places, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+                        items(list, key = { it.id }) { t -> SwipeRow(data, Modifier.testTag("fila-tarea-${t.id}"), if (t.done) "Pendiente" else "Hecho", { store.toggleTask(t.id) }, { swiped = t }) { TaskRow(t, today, data.places, { toggle(t) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } } }
                         if (all.size > list.size) item(key = "ver-hechas") {
                             SubtleButton("Ver las ${all.size} hechas ›", { view = TaskView.DONE }, Modifier.testTag("ver-todas-hechas"))
                         }
@@ -105,9 +128,13 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
             } else {
                 val list = Tasks.list(tasks, view, today)
                 if (list.isEmpty()) item(key = "vacio-vista") { EmptyState(AllThisIcons.Check, "Nada en «${view.label}»", "Cambia de vista para ver las demás.") }
-                items(list, key = { it.id }) { t -> TaskRow(t, today, data.places, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+                items(list, key = { it.id }) { t -> SwipeRow(data, Modifier.testTag("fila-tarea-${t.id}"), if (t.done) "Pendiente" else "Hecho", { store.toggleTask(t.id) }, { swiped = t }) { TaskRow(t, today, data.places, { toggle(t) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } } }
             }
         }
+        undo?.let { t -> UndoBar("Tarea «${t.title}» borrada.", { store.restoreTask(t); undo = null }) { undo = null } }
+    }
+    swiped?.let { t ->
+        SwipeActionsDialog(t, data.snoozeMinutes, { sn -> store.snoozeTask(t.id, sn); swiped = null }, { store.deleteTask(t.id); undo = t; swiped = null }) { swiped = null }
     }
     toDelete?.let { t -> ConfirmDelete("¿Borrar la tarea «${t.title}»?", { store.deleteTask(t.id); toDelete = null }, { toDelete = null }) }
     snoozing?.let { t -> SnoozeDialog(t, data.snoozeMinutes, { s -> store.snoozeTask(t.id, s); snoozing = null }) { snoozing = null } }
@@ -251,6 +278,8 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
             }, Modifier.fillMaxWidth().testTag("guardar-tarea"), enabled = title.isNotBlank())
             if (task != null) SubtleButton(if (task.done) "Marcar como pendiente" else "Marcar como hecha", { store.toggleTask(task.id); onBack() })
             if (task?.due != null && task.due < today && !task.done) Hint("Esta tarea está vencida.")
+            // Mandarla a Recordatorios de Apple (para verla en el Watch o en una lista compartida).
+            if (task != null && !task.done) SendToRemindersCard(task, data, store)
         }
     }
     if (confirmDelete && task != null) ConfirmDelete("¿Borrar la tarea «${task.title}»?", { store.deleteTask(task.id); confirmDelete = false; onBack() }, { confirmDelete = false })

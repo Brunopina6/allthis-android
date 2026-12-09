@@ -7,7 +7,12 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.value
+import platform.EventKit.EKCalendar
 import platform.EventKit.EKEntityType
+import platform.EventKit.EKRecurrenceFrequency
+import platform.EventKit.EKRecurrenceRule
+import platform.EventKit.EKSource
+import platform.EventKit.EKSourceType
 import platform.EventKit.EKEvent
 import platform.EventKit.EKEventStore
 import platform.EventKit.EKSpan
@@ -73,6 +78,7 @@ actual object AppleCalendar {
                     id = ev.eventIdentifier ?: ev.calendarItemIdentifier, title = ev.title?.takeIf { it.isNotBlank() } ?: "(Sin título)", date = sd,
                     time = if (ev.allDay) null else st, endDate = e?.first?.takeIf { it != sd }, endTime = if (ev.allDay) null else e?.second,
                     allDay = ev.allDay, calendar = ev.calendar?.title.orEmpty(), place = ev.location.orEmpty().take(120),
+                    calendarId = ev.calendar?.calendarIdentifier.orEmpty(),
                 )
             }
         }
@@ -107,6 +113,108 @@ actual object AppleCalendar {
             if (ok) onResult(ev.eventIdentifier ?: ev.calendarItemIdentifier, null)
             else onResult(null, "No se pudo añadir al Calendario de Apple" + (err.value?.localizedDescription?.let { ": $it" } ?: "."))
         }
+    }
+
+    // ── Calendario «AllThis» ──
+
+    actual fun blocked(): String? {
+        if (status() != CalAccess.UNKNOWN) return null
+        // Desde iOS 17 se pide el acceso total, y iOS mira solo su clave.
+        val full = store.respondsToSelector(NSSelectorFromString("requestFullAccessToEventsWithCompletion:"))
+        return HostApp.missing(listOf(if (full) "NSCalendarsFullAccessUsageDescription" else "NSCalendarsUsageDescription"), "Calendarios")
+    }
+
+    actual fun ensureOwnCalendar(savedId: String): OwnCalReady {
+        if (savedId.isNotBlank()) store.calendarWithIdentifier(savedId)?.let { return OwnCalReady(it.calendarIdentifier, created = false) }
+        // En iCloud si la persona lo usa (así sale también en el Apple Watch y en sus otros dispositivos); si no, en el iPhone.
+        val sources = store.sources.mapNotNull { it as? EKSource }
+        val source = sources.firstOrNull { it.sourceType == EKSourceType.EKSourceTypeCalDAV && it.title.equals("iCloud", ignoreCase = true) }
+            ?: sources.firstOrNull { it.sourceType == EKSourceType.EKSourceTypeLocal }
+            ?: store.defaultCalendarForNewEvents?.source
+            ?: return OwnCalReady(null, false, "No hay ninguna cuenta de calendarios en este iPhone donde crear «AllThis».")
+        val cal = EKCalendar.calendarForEntityType(entity, eventStore = store)
+        cal.title = OwnCalendar.TITLE
+        cal.source = source
+        cal.CGColor = platform.UIKit.UIColor(red = 0.36, green = 0.55, blue = 0.45, alpha = 1.0).CGColor
+        return memScoped {
+            val err = alloc<ObjCObjectVar<NSError?>>()
+            if (store.saveCalendar(cal, commit = true, error = err.ptr)) OwnCalReady(cal.calendarIdentifier, created = true)
+            else OwnCalReady(null, false, "No se pudo crear el calendario «AllThis»" + (err.value?.localizedDescription?.let { ": $it" } ?: "."))
+        }
+    }
+
+    actual fun writeOwn(calendarId: String, ops: OwnCalOps): OwnCalWrite {
+        val cal = store.calendarWithIdentifier(calendarId) ?: return OwnCalWrite(emptyMap(), emptyList(), ops.upserts.map { it.item.key }, "No está el calendario «AllThis».")
+        val pending = linkedMapOf<String, EKEvent>()
+        val failed = mutableListOf<String>()
+        val removed = mutableListOf<String>()
+        memScoped {
+            val err = alloc<ObjCObjectVar<NSError?>>()
+            ops.upserts.forEach { u ->
+                // Solo se reutiliza un evento si sigue en el calendario «AllThis»; nunca se cambia uno de otro calendario.
+                val old = u.eventId?.let { store.eventWithIdentifier(it) }?.takeIf { it.calendar?.calendarIdentifier == calendarId }
+                val ev = old ?: EKEvent.eventWithEventStore(store)
+                if (!fill(ev, u.item, cal)) { failed += u.item.key; return@forEach }
+                if (store.saveEvent(ev, span = EKSpan.EKSpanFutureEvents, commit = false, error = err.ptr)) pending[u.item.key] = ev
+                else failed += u.item.key
+            }
+            ops.removes.forEach { (key, id) ->
+                val ev = store.eventWithIdentifier(id)
+                // Ya no está (la persona lo borró en Calendario): se olvida. Si está en otro calendario, no se toca.
+                if (ev == null) { removed += key; return@forEach }
+                if (ev.calendar?.calendarIdentifier != calendarId) { removed += key; return@forEach }
+                if (store.removeEvent(ev, span = EKSpan.EKSpanFutureEvents, commit = false, error = err.ptr)) removed += key else failed += key
+            }
+            if (!store.commit(err.ptr)) {
+                // Nada a medias: se descarta lo que no se guardó, y la próxima vez se vuelve a intentar todo.
+                store.reset()
+                return OwnCalWrite(emptyMap(), emptyList(), ops.upserts.map { it.item.key },
+                    "No se pudo guardar en el Calendario de Apple" + (err.value?.localizedDescription?.let { ": $it" } ?: "."))
+            }
+        }
+        // Los identificadores se leen después de guardar (los eventos nuevos no tienen uno fijo hasta entonces).
+        val saved = linkedMapOf<String, String>()
+        pending.forEach { (key, ev) -> (ev.eventIdentifier ?: ev.calendarItemIdentifier).let { saved[key] = it } }
+        return OwnCalWrite(saved, removed, failed)
+    }
+
+    actual fun removeOwnCalendar(calendarId: String): String? {
+        val cal = store.calendarWithIdentifier(calendarId) ?: return null
+        if (cal.title != OwnCalendar.TITLE) return "Ese calendario ya no se llama «AllThis»: no se borra. Bórralo tú en la app Calendario si quieres."
+        return memScoped {
+            val err = alloc<ObjCObjectVar<NSError?>>()
+            if (store.removeCalendar(cal, commit = true, error = err.ptr)) null
+            else "No se pudo quitar el calendario «AllThis»" + (err.value?.localizedDescription?.let { ": $it" } ?: ".")
+        }
+    }
+
+    /** Escribe [item] en [ev]: título, fechas, nota y repetición (EKRecurrenceRule). */
+    private fun fill(ev: EKEvent, item: OwnCalItem, cal: EKCalendar): Boolean {
+        val start = nsDate(item.date, item.time) ?: return false
+        val end = when {
+            item.allDay -> nsDate(item.endDate ?: item.date, null)?.dateByAddingTimeInterval(24.0 * 3600 - 1)
+            item.endTime != null -> nsDate(item.endDate ?: item.date, item.endTime)
+            else -> null
+        }?.takeIf { it.timeIntervalSinceDate(start) > 0 } ?: start.dateByAddingTimeInterval(3600.0)
+        ev.calendar = cal
+        ev.title = item.title
+        ev.allDay = item.allDay
+        ev.startDate = start
+        ev.endDate = end
+        ev.notes = item.note
+        ev.setRecurrenceRules(recurrence(item)?.let { listOf(it) })
+        return true
+    }
+
+    private fun recurrence(item: OwnCalItem): EKRecurrenceRule? {
+        val freq = when (item.repeat) {
+            Repeat.DAILY, Repeat.DAYS -> EKRecurrenceFrequency.EKRecurrenceFrequencyDaily
+            Repeat.WEEKLY -> EKRecurrenceFrequency.EKRecurrenceFrequencyWeekly
+            Repeat.MONTHLY -> EKRecurrenceFrequency.EKRecurrenceFrequencyMonthly
+            Repeat.YEARLY -> EKRecurrenceFrequency.EKRecurrenceFrequencyYearly
+            else -> return null
+        }
+        return EKRecurrenceRule(recurrenceWithFrequency = freq, interval = item.every.coerceAtLeast(1).toLong(), end = null)
     }
 
     private fun nsDate(iso: String, time: String?): NSDate? {

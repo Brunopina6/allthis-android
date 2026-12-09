@@ -114,13 +114,24 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
             CalKind.APPLE -> appleMsg = "«${it.title}» es del Calendario de Apple: se cambia en la app Calendario."
         }
     }
+    // Deslizar de lado: mes, semana o día anterior o siguiente (con una vibración ligera si «Respuesta háptica» está encendida).
+    val step: (Int) -> Unit = { n ->
+        val next = when (mode) {
+            CalMode.MONTH -> LocalDate(selected.year, selected.month, 1).plus(n, DateTimeUnit.MONTH)
+            CalMode.WEEK -> selected.plus(7 * n, DateTimeUnit.DAY)
+            CalMode.DAY -> selected.plus(n, DateTimeUnit.DAY)
+            CalMode.AGENDA -> null
+        }
+        if (next != null) { selected = next; com.allthis.ios.data.Feedback.play(data, com.allthis.ios.data.HapticKind.LIGHT) }
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Calendario", back, icon = AllThisIcons.Calendar) {
             // «Hoy», como en Android: vuelve al día de hoy si se ha navegado a otro.
             if (selected != today) TextButton({ selected = today }, Modifier.testTag("ir-a-hoy")) { Text("Hoy", color = AllThisColors.SageDeep) }
             IconButton({ go(Screen.EntryEdit(null, selected.toString())) }) { Icon(AllThisIcons.Add, "Nueva cita", tint = AllThisColors.SageDark) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.testTag("calendario-gestos").horizontalSwipe(listOf(mode, data.hapticsOn), { step(-1) }, { step(1) }),
+            contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item(key = "modo") { ChoiceChips(CalMode.entries, mode, { it.label }, { mode = it }) }
             when (mode) {
                 CalMode.MONTH -> {

@@ -34,6 +34,9 @@ object NotificationActions {
         return requestId.removePrefix(prefix).removeSuffix(".place").replace(nagSuffix, "").takeIf { it.isNotBlank() }
     }
 
+    /** Enlace que abre al tocar el aviso (no un botón): el del repaso semanal abre su pantalla. Null = solo abre la app. */
+    fun linkFor(requestId: String): String? = if (requestId.startsWith(ReminderPlan.PREFIX + WeekReview.ID)) WeekReview.LINK else null
+
     /** Datos tras pulsar [action] en el aviso [requestId], o null si no hay nada que cambiar (tarea borrada o ya hecha). */
     fun apply(d: AppData, requestId: String, action: String, now: LocalDateTime, nowMs: Long): AppData? {
         val id = taskId(requestId) ?: return null

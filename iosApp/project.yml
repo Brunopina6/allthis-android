@@ -50,6 +50,8 @@ targets:
         NSCalendarsFullAccessUsageDescription: "AllThis lee los calendarios del iPhone solo si activas «Ver aquí los eventos del iPhone», para enseñarlos en su calendario, y añade una cita al Calendario de Apple cuando tú lo pides. No copia ni cambia tus eventos."
         NSCalendarsWriteOnlyAccessUsageDescription: "AllThis añade al Calendario de Apple la cita que tú eliges."
         NSCalendarsUsageDescription: "AllThis lee los calendarios del iPhone solo si activas «Ver aquí los eventos del iPhone» y añade una cita al Calendario de Apple cuando tú lo pides."
+        NSRemindersFullAccessUsageDescription: "AllThis enseña tus Recordatorios (también lo que dictas a Siri) en Tareas y en «Hoy» solo si activas «Ver mis Recordatorios», marca como hecho el que tú tocas y añade una tarea a Recordatorios cuando tú lo pides. No los copia a AllThis."
+        NSRemindersUsageDescription: "AllThis enseña tus Recordatorios en Tareas solo si lo activas, marca como hecho el que tú tocas y añade una tarea cuando tú lo pides."
         CFBundleURLTypes:
           - CFBundleURLName: com.allthis.ios.enlaces
             CFBundleURLSchemes: [allthis]
