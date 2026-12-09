@@ -54,11 +54,25 @@ actual object Notifier {
         }
     }
 
-    actual fun schedule(list: List<PlannedReminder>) {
+    actual fun schedule(list: List<PlannedReminder>) = scheduleAll(list, null)
+
+    actual fun scheduleChecked(list: List<PlannedReminder>, onResult: (accepted: Int, rejected: Int) -> Unit) = scheduleAll(list, onResult)
+
+    /** Avisos de AllThis que iOS tiene pendientes ahora mismo (en el hilo principal). */
+    private fun countPending(onResult: (Int) -> Unit) = center.getPendingNotificationRequestsWithCompletionHandler { p ->
+        val n = p.orEmpty().count { (it as? UNNotificationRequest)?.identifier?.startsWith(ReminderPlan.PREFIX) == true }
+        dispatch_async(dispatch_get_main_queue()) { onResult(n) }
+    }
+
+    private fun scheduleAll(list: List<PlannedReminder>, onResult: ((Int, Int) -> Unit)?) {
         installNotificationActions()
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->
             val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(ReminderPlan.PREFIX) }
             if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
+            if (list.isEmpty() && onResult != null) countPending { n -> onResult(n, 0) }
+            // El recuento solo se toca en el hilo principal.
+            var left = list.size
+            var failed = 0
             list.forEach { r ->
                 val content = UNMutableNotificationContent().apply {
                     setTitle(r.title)
@@ -81,7 +95,15 @@ actual object Notifier {
                     }
                     UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(when_, repeats = false)
                 }
-                center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(r.id, content, trigger), withCompletionHandler = null)
+                val done: ((platform.Foundation.NSError?) -> Unit)? = if (onResult == null) null else { err ->
+                    dispatch_async(dispatch_get_main_queue()) {
+                        if (err != null) failed++
+                        left--
+                        // Lo que cuenta es lo que iOS tiene pendiente de verdad (sin permiso, iOS los rechaza).
+                        if (left == 0) countPending { n -> onResult(minOf(n, list.size), maxOf(failed, list.size - n)) }
+                    }
+                }
+                center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(r.id, content, trigger), withCompletionHandler = done)
             }
         }
     }

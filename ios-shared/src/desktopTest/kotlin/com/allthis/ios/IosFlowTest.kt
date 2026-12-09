@@ -87,15 +87,19 @@ class IosFlowTest {
         assertTrue(store.data.value.notes.isEmpty())
     }
 
-    @Test fun borrarNotaPideConfirmacion() {
+    // 9-dic: borrar ya no pregunta; se borra al momento con «Deshacer» (y queda en Eliminados recientemente).
+    @Test fun borrarNotaSeDeshace() {
         val pre = Store().apply { saveNote(null, "Borrable", "x") }
         val store = abrir(Screen.Notes)
         rule.onNodeWithText("Borrable").performClick()
         rule.onNodeWithContentDescription("Borrar nota").performClick()
-        rule.onNodeWithText("Cancelar").performClick()
-        assertEquals(1, store.data.value.notes.size)
+        rule.waitForIdle()
+        assertTrue(store.data.value.notes.isEmpty())
+        rule.onNodeWithTag("deshacer").performClick()
+        rule.waitForIdle()
+        assertEquals("Borrable", store.data.value.notes.single().title)
+        rule.onNodeWithText("Borrable").performClick()
         rule.onNodeWithContentDescription("Borrar nota").performClick()
-        rule.onNodeWithText("Borrar").performClick()
         rule.waitForIdle()
         assertTrue(store.data.value.notes.isEmpty())
         assertTrue(Store().data.value.notes.isEmpty())
@@ -113,13 +117,11 @@ class IosFlowTest {
         rule.waitForIdle()
         assertTrue(store.data.value.tasks.single().done)
         rule.onNodeWithText("Hechas (1)").assertExists()
+        // 9-dic: se borra al momento y se puede deshacer.
         rule.onNodeWithContentDescription("Borrar tarea").performClick()
-        rule.onNodeWithText("Cancelar").performClick()
-        assertEquals(1, store.data.value.tasks.size)
-        rule.onNodeWithContentDescription("Borrar tarea").performClick()
-        rule.onNodeWithText("Borrar").performClick()
         rule.waitForIdle()
         assertTrue(store.data.value.tasks.isEmpty())
+        rule.onNodeWithText("Tarea borrada").assertExists()
     }
 
     @Test fun tareaDesdeElInicio() {
@@ -158,10 +160,9 @@ class IosFlowTest {
         assertEquals(2, store.data.value.movements.size)
         assertEquals("Nómina", store.data.value.movements.last().category)
         rule.onNodeWithText("Balance: 987,50 €").assertExists()
-        // Borrar con confirmación.
+        // Borrar (9-dic: al momento, con «Deshacer»).
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(androidx.compose.ui.test.hasContentDescription("Borrar movimiento"))
         rule.onAllNodesWithContentDescription("Borrar movimiento")[0].performClick()
-        rule.onNodeWithText("Borrar").performClick()
         rule.waitForIdle()
         assertEquals(1, store.data.value.movements.size)
     }

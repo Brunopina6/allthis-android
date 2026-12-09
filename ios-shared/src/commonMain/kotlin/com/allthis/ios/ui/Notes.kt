@@ -130,7 +130,6 @@ fun NoteEditScreen(
     var title by remember { mutableStateOf(note?.title.orEmpty()) }
     var body by remember { mutableStateOf(note?.body.orEmpty()) }
     var meta by remember { mutableStateOf(NoteMeta.of(note)) }
-    var confirmDelete by remember { mutableStateOf(false) }
     // Como en Notas de iPhone: lo escrito se guarda solo al salir (con la flecha o deslizando); nada se pierde.
     var savedTitle by remember { mutableStateOf(note?.title.orEmpty()) }
     var savedBody by remember { mutableStateOf(note?.body.orEmpty()) }
@@ -168,18 +167,12 @@ fun NoteEditScreen(
                 Icon(if (meta.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (meta.favorite) "Quitar de favoritas" else "Marcar como favorita",
                     tint = if (meta.favorite) AllThisColors.Yellow else AllThisColors.InkMuted)
             }
-            if (!isNew) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar nota", tint = AllThisColors.Danger) }
+            // 9-dic: se borra al momento; la barra «Nota borrada · Deshacer» y Eliminados recientemente la devuelven.
+            if (!isNew) IconButton({ deleted = true; onDelete() }) { Icon(AllThisIcons.Delete, "Borrar nota", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AllThisTextField(title, { title = it }, "Título", Modifier.fillMaxWidth().testTag("nota-titulo"))
             AllThisTextField(body, { body = it }, "Nota", Modifier.fillMaxWidth().testTag("nota-texto"), singleLine = false, minLines = 8)
-            if (confirmDelete) AllThisCard(Modifier.fillMaxWidth()) {
-                Text("¿Borrar esta nota? No se puede deshacer.", color = AllThisColors.Ink)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                    SubtleButton("Cancelar", { confirmDelete = false })
-                    SubtleButton("Borrar", { deleted = true; onDelete() }, color = AllThisColors.Danger)
-                }
-            }
             PrimaryButton("Guardar", { saveIfChanged(); onBack() }, Modifier.fillMaxWidth().testTag("guardar"), enabled = title.isNotBlank() || body.isNotBlank())
             Text("Se guarda también al volver atrás.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             AllThisCard(Modifier.fillMaxWidth()) {

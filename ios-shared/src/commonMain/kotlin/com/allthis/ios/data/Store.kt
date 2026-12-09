@@ -97,7 +97,8 @@ class Store(private val fileName: String = FILE) {
     }
     fun togglePin(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }) }
     fun toggleNoteFav(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(favorite = !it.favorite) else it }) }
-    fun deleteNote(id: String) = update { d -> d.copy(notes = d.notes.filterNot { it.id == id }) }
+    /** Va a «Eliminados recientemente» (se puede deshacer o recuperar; ver [Trash]). */
+    fun deleteNote(id: String) { moveToTrash(TrashKind.NOTE, id) }
 
     // Tareas
     fun addTask(title: String, due: String?, time: String? = null) = update { d -> d.copy(tasks = d.tasks + TaskItem(newId(), title.trim(), due, createdAt = now(), time = time?.takeIf { due != null })) }
@@ -111,7 +112,7 @@ class Store(private val fileName: String = FILE) {
         val ids = extra.map { it.id }.toSet()
         d.copy(tasks = d.tasks.filterNot { it.id in ids }.flatMap { if (it.id == id) listOf(repl.first()) else listOf(it) } + extra)
     }
-    fun deleteTask(id: String) = update { d -> d.copy(tasks = d.tasks.filterNot { it.id == id }) }
+    fun deleteTask(id: String) { moveToTrash(TrashKind.TASK, id) }
 
     /** Crea o edita una tarea completa. Si cambian la fecha, la hora o la repetición, se quita lo pospuesto y la serie empieza en la nueva fecha. */
     fun saveTask(t: TaskItem): String {
@@ -146,7 +147,7 @@ class Store(private val fileName: String = FILE) {
     fun addMovement(cents: Long, income: Boolean, category: String, note: String, date: String) = update { d ->
         d.copy(movements = d.movements + Movement(newId(), cents, income, category, note.trim(), date, now()))
     }
-    fun deleteMovement(id: String) = update { d -> d.copy(movements = d.movements.filterNot { it.id == id }) }
+    fun deleteMovement(id: String) { moveToTrash(TrashKind.MOVEMENT, id) }
 
     fun saveEvent(id: String?, title: String, date: String) = update { d ->
         require(title.isNotBlank() && Format.parseDate(date) != null)
@@ -155,11 +156,11 @@ class Store(private val fileName: String = FILE) {
         val event = old?.copy(title = title.trim(), date = date) ?: CountdownEvent(newId(), title.trim(), Format.today().toString(), date)
         d.copy(events = d.events.filterNot { it.id == event.id } + event)
     }
-    fun deleteEvent(id: String) {
-        // Como en Android: al borrar la cuenta atrás se borra también su foto (copia de la app).
-        data.value.events.firstOrNull { it.id == id }?.photo?.takeIf { it.isNotBlank() }?.let { p -> runCatching { Device.delete(p) } }
-        update { d -> d.copy(events = d.events.filterNot { it.id == id }) }
-    }
+    /**
+     * Va a «Eliminados recientemente» (9-dic). Su foto se queda en el iPhone hasta que se borra definitivamente desde la papelera
+     * ([purgeTrashed]); antes se borraba al momento, como en Android, y no había forma de deshacerlo.
+     */
+    fun deleteEvent(id: String) { moveToTrash(TrashKind.EVENT, id) }
 
     /**
      * Crea o edita una cuenta atrás completa. Editar conserva el día de inicio ([CountdownEvent.start]) para no vaciar
@@ -196,7 +197,7 @@ class Store(private val fileName: String = FILE) {
         return id
     }
 
-    fun deleteEntry(id: String) = update { d -> d.copy(calendar = d.calendar.filterNot { it.id == id }) }
+    fun deleteEntry(id: String) { moveToTrash(TrashKind.ENTRY, id) }
 
     /** Borra solo la ocurrencia del día [date] (AAAA-MM-DD) de una cita que se repite: se añade como excepción (EXDATE). */
     fun deleteOccurrence(id: String, date: String) = update { d ->
@@ -248,7 +249,7 @@ class Store(private val fileName: String = FILE) {
         d.copy(shopping = d.shopping + ShoppingItem(newId(), title.trim(), quantity.trim()))
     }
     fun toggleShopping(id: String) = update { d -> d.copy(shopping = d.shopping.map { if (it.id == id) it.copy(done = !it.done) else it }) }
-    fun deleteShopping(id: String) = update { d -> d.copy(shopping = d.shopping.filterNot { it.id == id }) }
+    fun deleteShopping(id: String) { moveToTrash(TrashKind.SHOP, id) }
 
     // Registros
     fun saveRec(r: Rec): String {
@@ -263,7 +264,7 @@ class Store(private val fileName: String = FILE) {
         }
         return rec.id
     }
-    fun deleteRec(id: String) = update { d -> d.copy(records = d.records.filterNot { it.id == id }) }
+    fun deleteRec(id: String) { moveToTrash(TrashKind.REC, id) }
     /** Acción rápida («Regada hoy», «Hecho hoy»…): fecha de hoy y al historial; otra vez el mismo día la deshace. */
     fun recAction(id: String) = update { d ->
         val today = Format.today().toString()

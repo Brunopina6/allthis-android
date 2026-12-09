@@ -37,6 +37,12 @@ object HomeSections {
 
     fun label(key: String): String = all.firstOrNull { it.first == key }?.second ?: key
 
+    /**
+     * «Seguir donde lo dejaste» (9-dic): va siempre debajo del saludo y se oculta como las demás ([AppData.homeHidden]). No entra en
+     * [all] para no cambiar el orden guardado de las de siempre (ni el que viene de Android).
+     */
+    const val RECENT = "recent"
+
     /** Orden guardado más las que falten (en su sitio de siempre detrás de la anterior); se ignoran las claves desconocidas. */
     fun ordered(saved: List<String>): List<String> {
         val keys = all.map { it.first }

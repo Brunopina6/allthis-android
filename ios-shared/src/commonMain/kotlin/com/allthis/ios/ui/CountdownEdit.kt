@@ -82,7 +82,6 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
     var fixed by remember { mutableStateOf(initialCodes.mapNotNull { c -> Alerts.timeOf(c)?.let { Alerts.base(c) to HourMin.text(it) } }.toMap()) }
     var urgent by remember { mutableStateOf(event?.alarmAlerts.orEmpty().map(Alerts::base).toSet()) }
     var custom by remember { mutableStateOf("") }
-    var confirmDelete by remember { mutableStateOf(false) }
     var photoMsg by remember { mutableStateOf<String?>(null) }
     // Fotos copiadas a la app en esta edición. Las que no se quedan (se salió sin guardar o se cambió otra vez) se borran al
     // salir: antes se acumulaban copias sueltas en la carpeta de la app. La foto guardada y la que ya tenía nunca se tocan.
@@ -94,7 +93,8 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
     val now = Format.nowLocal()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (event == null) "Nueva cuenta atrás" else "Editar cuenta atrás", onBack) {
-            if (event != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cuenta atrás", tint = AllThisColors.Danger) }
+            // 9-dic: se borra al momento (con «Deshacer»); la foto se conserva hasta borrarla definitivamente.
+            if (event != null) IconButton({ store.deleteEvent(event.id); onBack() }) { Icon(AllThisIcons.Delete, "Borrar cuenta atrás", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             // «Desactivar repetición» cambia también lo que hay en el editor: antes, al pulsar luego «Guardar», volvía la repetición.
@@ -208,7 +208,6 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
         }
     }
     // Como Android: dice qué más se borra y que no se puede deshacer.
-    if (confirmDelete && event != null) ConfirmDelete("¿Borrar la cuenta atrás «${event.title}»? Se borran también sus avisos${if (event.photo.isNotBlank()) " y su foto" else ""}. No se puede deshacer.", { store.deleteEvent(event.id); confirmDelete = false; onBack() }, { confirmDelete = false })
 }
 
 /** Detalle de Android: días, horas y minutos que faltan, porcentaje, fase, ciclo e historial de ciclos; y quitar la repetición. */

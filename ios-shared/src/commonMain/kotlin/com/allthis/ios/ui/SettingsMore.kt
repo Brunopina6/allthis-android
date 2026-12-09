@@ -51,6 +51,7 @@ import com.allthis.ios.data.setModuleOn
 import com.allthis.ios.data.setPinnedNode
 import com.allthis.ios.data.setSimpleMode
 import com.allthis.ios.data.setSimpleNode
+import com.allthis.ios.data.setLightOn
 
 /** Ajustes › Personalizar inicio: modo sencillo, tarjetas (orden y ocultas) y orden de los accesos. Nada de esto borra datos. */
 @Composable
@@ -85,6 +86,11 @@ fun CustomizeHomeScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         }
                     }
                     Text("«Próximos eventos» muestra primero la cuenta atrás que destaques con la estrella.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                    // 9-dic: tarjetas nuevas (sin flechas: «Seguir donde lo dejaste» va bajo el saludo y la luz tras las demás).
+                    SwitchRow("Seguir donde lo dejaste", HomeSections.RECENT !in data.homeHidden, { v -> store.setHomeHidden(HomeSections.RECENT, !v) },
+                        Modifier.testTag("tarjeta-${HomeSections.RECENT}"), subtitle = "Lo último que has abierto, bajo el saludo")
+                    SwitchRow("Precio de la luz", data.lightOn, { v -> store.setLightOn(v); if (v) com.allthis.ios.data.Electricity.refresh(Format.nowLocal()) },
+                        Modifier.testTag("tarjeta-luz"), subtitle = "PVPC de hoy por horas. Se descarga de Red Eléctrica (solo se envía la fecha)")
                 }
             }
             if (!data.simpleMode) {
@@ -183,10 +189,17 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit) {
                     }
                     Text("iOS guarda como mucho 64 avisos por app; AllThis deja los más próximos y los vuelve a programar al abrirse.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                     // «Reprogramar todas las alarmas» de Android: borra los avisos pendientes de AllThis y vuelve a programar el plan.
+                    // 9-dic: el mensaje cuenta lo que iOS ha aceptado de verdad (antes daba por hecho que se habían programado todos,
+                    // también sin permiso, porque iOS responde más tarde y en silencio).
                     com.allthis.core.designsystem.component.SubtleButton("Reprogramar todos los avisos", {
                         val list = runCatching { ReminderPlan.plan(data, Format.nowLocal()) }.getOrDefault(emptyList())
-                        rescheduled = runCatching { com.allthis.ios.data.Notifier.schedule(list) }
-                            .fold({ if (list.isEmpty()) "No hay avisos que programar." else "${list.size} aviso${if (list.size == 1) "" else "s"} programado${if (list.size == 1) "" else "s"} de nuevo." }, { "No se pudieron programar los avisos." })
+                        rescheduled = "Programando…"
+                        com.allthis.ios.data.Notifier.permission { perm ->
+                            permission = perm; asked = true
+                            runCatching {
+                                com.allthis.ios.data.Notifier.scheduleChecked(list) { ok, bad -> rescheduled = com.allthis.ios.data.RescheduleReport.message(list.size, ok, bad, perm) }
+                            }.onFailure { rescheduled = "No se pudieron programar los avisos." }
+                        }
                     }, Modifier.testTag("reprogramar-avisos"), icon = AllThisIcons.Repeat)
                     rescheduled?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("reprogramar-mensaje")) }
                 }

@@ -34,7 +34,8 @@ struct AllThisApp: App {
 
 struct ComposeView: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> UIViewController {
-        MainViewControllerKt.MainViewController()
+        // Envuelto para «agitar para deshacer» (Shake.swift).
+        ShakeHostController(content: MainViewControllerKt.MainViewController())
     }
 
     func updateUIViewController(_ uiViewController: UIViewController, context: Context) {}

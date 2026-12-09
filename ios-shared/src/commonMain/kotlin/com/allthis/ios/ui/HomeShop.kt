@@ -143,7 +143,6 @@ fun ShoppingListScreen(data: AppData, store: Store, onBack: () -> Unit, onDelete
 @Composable
 private fun ShopRow(item: ShoppingItem, data: AppData, store: Store, moving: Boolean, onMove: () -> Unit, onDelete: (String) -> Unit) {
     val fav = data.shopFavs.any { Norm.text(it) == Norm.text(item.title) }
-    var confirm by remember(item.id) { mutableStateOf(false) }
     AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp), onClick = onMove) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             RoundCheck(item.done, item.title) { store.toggleShop(item.id) }
@@ -156,7 +155,7 @@ private fun ShopRow(item: ShoppingItem, data: AppData, store: Store, moving: Boo
                 Icon(if (fav) AllThisIcons.StarFilled else AllThisIcons.Star, if (fav) "Quitar de favoritos: ${item.title}" else "Favorito: ${item.title}",
                     tint = if (fav) ThemeState.current.accent else AllThisColors.InkMuted, modifier = Modifier.size(20.dp))
             }
-            IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar ${item.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
+            IconButton({ onDelete(item.id) }) { Icon(AllThisIcons.Delete, "Borrar ${item.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
         }
         if (moving) {
             // Tocar el producto: cambiar la cantidad o el pasillo.
@@ -168,7 +167,6 @@ private fun ShopRow(item: ShoppingItem, data: AppData, store: Store, moving: Boo
             ChoiceChips(Shop.aisles, Shop.aisleOf(item, data.shopHistory), { it }, { store.setShopAisle(item.id, it); onMove() })
         }
     }
-    if (confirm) ConfirmDelete("¿Borrar «${item.title}» de la lista?", { onDelete(item.id); confirm = false }, { confirm = false })
 }
 
 /** Tarjetas encima de algunas listas de registros (despensa, recetas, menú, suministros). */

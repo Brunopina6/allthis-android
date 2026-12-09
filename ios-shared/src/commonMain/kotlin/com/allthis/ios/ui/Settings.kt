@@ -21,6 +21,9 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.gestures.scrollBy
+import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,13 +79,39 @@ import com.allthis.ios.data.setSnoozeMinutes
 import com.allthis.ios.data.setThemeTint
 import com.allthis.ios.data.setUserName
 
+/**
+ * Apartado de Ajustes al que llevar al abrirlo (9-dic): lo ponen el «Ir a» del buscador y el chequeo de seguridad. Ajustes baja
+ * hasta él y lo olvida.
+ */
+object SettingsAnchor {
+    const val PROFILE = "sec-perfil"
+    const val NOTIFY = "sec-avisos"
+    const val LOOK = "sec-apariencia"
+    const val SECURITY = "sec-seguridad"
+    const val BACKUP = "sec-copia"
+    const val THEME = "sec-tema"
+    const val DATA = "sec-datos"
+    var target by mutableStateOf<String?>(null)
+}
+
 @Composable
 fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> Unit = {}) {
     var message by remember { mutableStateOf<String?>(null) }
+    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    // «Ir a» un apartado: se baja hasta que aparece y se deja arriba.
+    LaunchedEffect(SettingsAnchor.target) {
+        val key = SettingsAnchor.target ?: return@LaunchedEffect
+        // Se espera a que la lista se haya dibujado (antes no se sabe qué hay debajo).
+        androidx.compose.runtime.snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > 0 }
+        var tries = 0
+        while (listState.layoutInfo.visibleItemsInfo.none { it.key == key } && listState.canScrollForward && tries < 60) { listState.scrollBy(400f); tries++ }
+        listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { listState.scrollToItem(it.index) }
+        SettingsAnchor.target = null
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Ajustes", onBack, icon = AllThisIcons.Settings)
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { Section("Tu perfil") }
+        LazyColumn(state = listState, contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item(key = SettingsAnchor.PROFILE) { Section("Tu perfil") }
             item { ProfileCard(data, store) { message = it } }
             item { Section("Organización") }
             item {
@@ -92,7 +121,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     NavLine(AllThisIcons.Place, "Lugares y domicilio", "Casa, aviso al salir y recordatorios por ubicación", Modifier.testTag("ir-lugares")) { go(Screen.Places) }
                 }
             }
-            item { Section("Avisos") }
+            item(key = SettingsAnchor.NOTIFY) { Section("Avisos") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -149,7 +178,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     )
                 }
             }
-            item { Section("Apariencia y movimiento") }
+            item(key = SettingsAnchor.LOOK) { Section("Apariencia y movimiento") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     SwitchRow("Animaciones", data.animationsOn, store::setAnimations, Modifier.testTag("animaciones"),
@@ -159,7 +188,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     SwitchRow("Mostrar segundos en las cuentas atrás", data.showSeconds, store::setShowSeconds, Modifier.testTag("segundos"))
                 }
             }
-            item { Section("Seguridad") }
+            item(key = SettingsAnchor.SECURITY) { Section("Seguridad") }
             item {
                 val method = com.allthis.ios.data.Biometrics.kind()
                 AllThisCard(Modifier.fillMaxWidth()) {
@@ -195,6 +224,11 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
             item { NodeLockSettings(data, store) }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
+                    NavLine(AllThisIcons.Lock, "Chequeo de seguridad", "Repasa si todo está a salvo y dónde arreglarlo", Modifier.testTag("ir-chequeo")) { go(Screen.SafetyCheck) }
+                }
+            }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Permisos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                     Text(
                         "AllThis pide cada permiso solo cuando usas la función que lo necesita (avisos, ubicación, cámara, micrófono, fotos, " +
@@ -205,12 +239,12 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     SubtleButton("Abrir Ajustes del iPhone", { Links.open("app-settings:") }, Modifier.testTag("abrir-ajustes-iphone"), icon = AllThisIcons.Settings)
                 }
             }
-            item { Section("Copia de seguridad") }
+            item(key = SettingsAnchor.BACKUP) { Section("Copia de seguridad") }
             item { BackupCard(data, store) { message = it } }
             message?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-ajustes")) { Text(m, color = AllThisColors.Ink) } } }
             item { DriveCard(store) { message = it } }
             item { AndroidImportCard(store) { message = it } }
-            item { Section("Tema") }
+            item(key = SettingsAnchor.THEME) { Section("Tema") }
             items(AppThemes.all, key = { it.key }) { t ->
                 // VoiceOver: los temas son una elección única y dice cuál está elegido.
                 AllThisCard(Modifier.fillMaxWidth().testTag("tema-${t.key}").semantics { role = Role.RadioButton; selected = t.key == data.themeKey }, onClick = { store.setTheme(t.key) }) {
@@ -231,7 +265,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     ChoiceChips(tints.map { it.key }, current, { k -> tints.first { it.key == k }.name }, { k -> store.setThemeTint(data.themeKey, k) }, Modifier.testTag("tonos"))
                 }
             }
-            item { Section("Datos") }
+            item(key = SettingsAnchor.DATA) { Section("Datos") }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     SwitchRow("Guardar los códigos QR leídos", data.qrHistory, store::setQrHistory, Modifier.testTag("historial-qr"),
@@ -243,6 +277,11 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                             Modifier.testTag("eliminar-ejemplos"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
                     }
                     NavLine(AllThisIcons.Diagnostics, "Diagnóstico", "Avisos programados y estado, sin datos personales", Modifier.testTag("ir-diagnostico")) { go(Screen.Diagnostics) }
+                    // 9-dic: lo borrado se puede recuperar (nunca se vacía sola).
+                    NavLine(AllThisIcons.Restore, "Eliminados recientemente",
+                        if (data.trash.isEmpty()) "Recupera lo que borres" else "${data.trash.size} elemento${if (data.trash.size == 1) "" else "s"} que puedes recuperar",
+                        Modifier.testTag("ir-papelera")) { go(Screen.Trash) }
+                    NavLine(AllThisIcons.Bolt, "Precio de la luz", "PVPC de hoy y de mañana, horas más baratas y aviso", Modifier.testTag("ir-luz")) { go(Screen.Electricity) }
                 }
             }
             item {

@@ -283,6 +283,19 @@ data class AppData(
     // ── Huecos de paridad (9-dic) ──
     /** Descargar el modelo de IA solo con Wi-Fi (como Android, activado por defecto). */
     val aiWifiOnly: Boolean = true,
+    // ── Inicio, buscador, Ajustes y seguridad (9-dic) ──
+    /** «Eliminados recientemente»: lo borrado, entero, para deshacer o recuperar ([Trash]). Nunca se vacía sola. */
+    val trash: List<TrashedItem> = emptyList(),
+    /** «Seguir donde lo dejaste»: lo último abierto ([Recent]), como mucho 8; solo qué era y su id, sin textos. */
+    val recent: List<RecentRef> = emptyList(),
+    /** Precio de la luz (PVPC de REE): tarjeta en el Inicio. Apagado hasta que la persona lo activa (descarga de la red). */
+    val lightOn: Boolean = false,
+    /** Avisar cuando empieza la hora más barata de cada día (con los precios ya descargados). */
+    val lightNotify: Boolean = false,
+    /** Chequeo de seguridad: última vez que se abrió la bóveda (ms; 0 = nunca en este iPhone). */
+    val lastVaultOpenAt: Long = 0,
+    /** Chequeo de seguridad: desbloqueos con Face ID o el código no completados dentro de AllThis (fallidos o cancelados). */
+    val failedUnlocks: Int = 0,
 )
 
 @kotlinx.serialization.Serializable

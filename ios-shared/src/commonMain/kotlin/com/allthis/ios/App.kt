@@ -56,6 +56,10 @@ import com.allthis.ios.data.learnCategory
 import com.allthis.ios.data.Notifier
 import com.allthis.ios.data.Biometrics
 import com.allthis.ios.ui.LockScreen
+import com.allthis.ios.data.clearRecent
+import com.allthis.ios.data.countFailedUnlock
+import com.allthis.ios.data.touchRecent
+import com.allthis.ios.data.undoLastDeletion
 import com.allthis.ios.data.ReminderPlan
 import com.allthis.ios.data.Format
 import androidx.compose.runtime.LaunchedEffect
@@ -175,6 +179,31 @@ sealed interface Screen {
     /** Capturas inteligentes: capturas de Fotos → tarea, nota, enlace, gasto o documento. */
     data object Screenshots : Screen
     data class Incoming(val item: com.allthis.ios.data.Incoming) : Screen
+    /** Ajustes › Eliminados recientemente (9-dic). */
+    data object Trash : Screen
+    /** Ajustes › Chequeo de seguridad (9-dic). */
+    data object SafetyCheck : Screen
+    /** Precio de la luz (PVPC) por horas (9-dic). */
+    data object Electricity : Screen
+}
+
+/**
+ * Qué se anota en «Seguir donde lo dejaste» al abrir [s]: solo cosas que ya existen (con id) y secciones; nunca la bóveda, los ajustes
+ * ni lo de salud, aparcamiento o trayectos ([com.allthis.ios.data.Recent.privateNodes]).
+ */
+internal fun recentRefOf(s: Screen, now: Long): com.allthis.ios.data.RecentRef? {
+    val R = com.allthis.ios.data.Recent
+    fun ref(kind: String, id: String?) = id?.takeIf { it.isNotBlank() }?.let { com.allthis.ios.data.RecentRef(kind, it, now) }
+    return when (s) {
+        is Screen.NoteEdit -> ref(R.NOTE, s.id)
+        is Screen.TaskEdit -> ref(R.TASK, s.id)
+        is Screen.CountdownEdit -> ref(R.EVENT, s.id)
+        is Screen.EntryEdit -> ref(R.ENTRY, s.id)
+        is Screen.Documents -> ref(R.DOC, s.openId)
+        is Screen.RecordEdit -> if (s.kind in com.allthis.ios.data.DataSearch.notSearchable) null else ref(R.REC, s.id)
+        is Screen.Records -> if (s.nodeId in R.privateNodes) null else ref(R.SECTION, s.nodeId)
+        else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key?.takeIf { it !in R.privateNodes }?.let { ref(R.SECTION, it) }
+    }
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -282,7 +311,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     ThemeState.current = com.allthis.core.designsystem.theme.ThemeTints.apply(AppThemes.byKey(data.themeKey), data.themeTints)
     val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
     val focus = LocalFocusManager.current
-    val go: (Screen) -> Unit = { focus.clearFocus(); stack.add(it) }
+    val go: (Screen) -> Unit = { s ->
+        focus.clearFocus(); stack.add(s)
+        recentRefOf(s, Store.now())?.let { runCatching { store.touchRecent(it) } }
+    }
     var lastBack by remember { mutableStateOf(0L) }
     val back: () -> Unit = { focus.clearFocus(); if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez. Si la pantalla tiene su propio «volver»
@@ -308,6 +340,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             store.checkNotifyPermission()
             if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
             leftAt = 0L
+            if (store.data.value.lightOn) com.allthis.ios.data.Electricity.refresh(Format.nowLocal())
         }
         onDispose { stopBg(); stopFg() }
     }
@@ -321,9 +354,19 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     // Avisos: con cada cambio de datos se calcula el plan y se reprograma solo si ha cambiado algún aviso ([ReminderSync]).
     // Antes dependía de una lista de campos a mano y faltaban algunos (la fecha de la última copia, entre otros).
     val reminderSync = remember { com.allthis.ios.data.ReminderSync() }
-    LaunchedEffect(data) {
+    // Precio de la luz: al descargarse precios nuevos cambia el aviso de la hora más barata (por eso cuenta [lightVersion]).
+    val light by com.allthis.ios.data.Electricity.status.collectAsState()
+    LaunchedEffect(data, light.version) {
         runCatching { reminderSync.apply(ReminderPlan.plan(data, Format.nowLocal())) }
     }
+    // Se descargan al abrir la app (y al volver a ella) si la persona lo activó; como mucho una vez por día y fecha ([Electricity.refresh]).
+    LaunchedEffect(data.lightOn) { if (data.lightOn) com.allthis.ios.data.Electricity.refresh(Format.nowLocal()) }
+    // Deshacer al borrar (9-dic): agitar el iPhone devuelve lo último borrado en esta sesión.
+    // Lo de antes de abrir esta ventana no cuenta (ni los agitados ni la barra de deshacer).
+    val shakeBase = remember { com.allthis.ios.data.UndoCenter.reset(); com.allthis.ios.data.ShakeBridge.shakes.value }
+    val shakes by com.allthis.ios.data.ShakeBridge.shakes.collectAsState()
+    LaunchedEffect(shakes) { if (shakes > shakeBase && !locked) store.undoLastDeletion() }
+    val undo by com.allthis.ios.data.UndoCenter.notice.collectAsState()
     // Permiso de avisos de iOS: al abrir la app y al volver del segundo plano. Si acaba de dejar avisar, se programa todo otra vez
     // (lo que se programó sin permiso, iOS lo rechazó).
     val notifyPermission by store.notifyPermission.collectAsState()
@@ -377,7 +420,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         ) {
-            if (locked) LockScreen(Biometrics.kind() ?: "el código") { locked = false } else
+            if (locked) LockScreen(Biometrics.kind() ?: "el código", onFail = { store.countFailedUnlock() }) { locked = false } else
             AnimatedContent(
                 targetState = stack.toList(),
                 transitionSpec = {
@@ -394,9 +437,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                     val top = st.last()
                     val guarded = screenNode(top)?.takeIf { it in lockedNodes }
-                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back) else
+                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back, onFail = { store.countFailedUnlock() }) else
                     when (val s = top) {
-                        Screen.Home -> HomeScreen(visible, go, store::toggleTask, lockedNodes, onDemo = { store.addDemo() },
+                        Screen.Home -> HomeScreen(visible, go, store::toggleTask, lockedNodes, onDemo = { store.addDemo() }, onClearRecent = { store.clearRecent() },
                             onUnlock = {
                                 // Como la tarjeta de Android: un solo Face ID abre lo protegido durante esta sesión.
                                 val toOpen = lockedNodes
@@ -507,6 +550,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.CustomizeHome -> com.allthis.ios.ui.CustomizeHomeScreen(data, store, back)
                         Screen.Modules -> com.allthis.ios.ui.ModulesScreen(data, store, back)
                         Screen.Diagnostics -> com.allthis.ios.ui.DiagnosticsScreen(data, back)
+                        Screen.Trash -> com.allthis.ios.ui.TrashScreen(visible, data, store, lockedNodes, back)
+                        Screen.SafetyCheck -> com.allthis.ios.ui.SafetyCheckScreen(data, store, go, back)
+                        Screen.Electricity -> com.allthis.ios.ui.ElectricityScreen(data, store, back)
                     }
                 }
             }
@@ -515,6 +561,13 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 AllThisCard(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).testTag("aviso"), onClick = store::dismissProblem) {
                     Text(msg, color = AllThisColors.Danger, style = MaterialTheme.typography.bodyMedium)
                 }
+            }
+            // «Nota borrada · Deshacer»: encima de la barra del Inicio y del aviso de problema, si lo hay.
+            val u = undo
+            if (u != null && !locked) {
+                val lift = (if (stack.lastOrNull() == Screen.Home) 76.dp else 0.dp) + (if (msg != null) 72.dp else 0.dp)
+                com.allthis.ios.ui.UndoBar(u, store, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + lift)
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
             }
         }
     } }

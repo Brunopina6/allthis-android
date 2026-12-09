@@ -41,6 +41,9 @@ import com.allthis.ios.data.NodeLock
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.clearSearchHistory
 import com.allthis.ios.data.rememberSearch
+import com.allthis.ios.data.GoTo
+import com.allthis.ios.data.Recent
+import com.allthis.ios.data.clearRecent
 import com.allthis.core.designsystem.component.SubtleButton
 import androidx.compose.foundation.clickable
 import com.allthis.core.designsystem.theme.ThemeState
@@ -68,6 +71,56 @@ internal fun searchTarget(h: DataSearch.Hit): Screen? = when (h.kind) {
     else -> null
 }
 
+/** Pantalla de cada destino de «Ir a» ([GoTo]); null si ya no existe. Los apartados de Ajustes abren Ajustes en su sitio. */
+internal fun goToScreen(key: String): Screen? {
+    val (type, id) = key.substringBefore(':') to key.substringAfter(':')
+    return when (type) {
+        "nodo" -> com.allthis.ios.IosAvailability.ready[id]
+        "ajuste" -> { SettingsAnchor.target = "sec-$id"; Screen.Settings }
+        "pantalla" -> when (id) {
+            "personalizar" -> Screen.CustomizeHome
+            "modulos" -> Screen.Modules
+            "diagnostico" -> Screen.Diagnostics
+            "papelera" -> Screen.Trash
+            "chequeo" -> Screen.SafetyCheck
+            "luz" -> Screen.Electricity
+            "boveda" -> Screen.Vault
+            "nomina" -> Screen.Payslip
+            else -> null
+        }
+        else -> null
+    }
+}
+
+/** Qué abre cada elemento de «Seguir donde lo dejaste» ([Recent]). */
+internal fun recentScreen(s: Recent.Shown, data: AppData): Screen? = when (s.ref.kind) {
+    Recent.NOTE -> Screen.NoteEdit(s.ref.id)
+    Recent.TASK -> Screen.TaskEdit(s.ref.id)
+    Recent.EVENT -> Screen.CountdownEdit(s.ref.id)
+    Recent.ENTRY -> Screen.EntryEdit(s.ref.id, null)
+    Recent.DOC -> Screen.Documents(s.ref.id)
+    Recent.REC -> data.records.firstOrNull { it.id == s.ref.id }?.let { Screen.RecordEdit(it.kind, it.id) }
+    Recent.SECTION -> com.allthis.ios.IosAvailability.ready[s.ref.id]
+    else -> null
+}
+
+/** Fila de «Seguir donde lo dejaste» (Inicio y buscador vacío): un toque abre cada uno. */
+@Composable
+internal fun RecentRow(shown: List<Recent.Shown>, data: AppData, go: (Screen) -> Unit, onClear: () -> Unit, modifier: Modifier = Modifier) {
+    AllThisCard(modifier.fillMaxWidth().testTag("seguir"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Seguir donde lo dejaste", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+            SubtleButton("Borrar", onClear, Modifier.testTag("seguir-borrar"))
+        }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            shown.forEach { s ->
+                val target = recentScreen(s, data)
+                Pill(s.label, Modifier.clickable(enabled = target != null, onClickLabel = "Abrir") { target?.let(go) }.testTag("seguir-${s.ref.kind}-${s.ref.id}"), icon = AllThisIcons.History)
+            }
+        }
+    }
+}
+
 /**
  * Buscador universal: notas, tareas, eventos, movimientos, registros, compra, QR, archivos y documentos (también su texto OCR).
  * Sin tildes ni mayúsculas, con meses y fechas y perdonando alguna letra. La bóveda no entra.
@@ -82,6 +135,9 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
     // Como Android: sin resultados exactos pero con uno tolerante a erratas, se propone la búsqueda corregida.
     val suggestion = remember(data, q, group) { if (q.isBlank()) null else DataSearch.didYouMean(data, q, group.takeIf { it != "Todo" }) }
     val completions = remember(data, q, group) { DataSearch.suggestions(data, q, group = group.takeIf { it != "Todo" }) }
+    // «Ir a» (9-dic): pantallas, herramientas y ajustes que casan con lo escrito (solo en «Todo»).
+    val dests = remember(data.disabledModules, q, group) { if (q.isBlank() || group != "Todo") emptyList() else GoTo.search(q, com.allthis.ios.IosAvailability.ready.keys, data.disabledModules) }
+    val recents = remember(data, locked) { Recent.shown(data, locked) }
     var lockMsg by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Buscar", onBack, icon = AllThisIcons.Search)
@@ -110,7 +166,24 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
                     Text(lockMsg ?: "No se busca en ellas hasta que las abras. Toca para usar Face ID o el código.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 }
             }
+            if (dests.isNotEmpty()) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("ir-a"), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+                    Text("Ir a", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkMuted)
+                    dests.forEach { d ->
+                        Row(Modifier.fillMaxWidth().clickable(onClickLabel = "Abrir ${d.label}") { store?.rememberSearch(q); goToScreen(d.key)?.let(go) }
+                            .padding(vertical = 8.dp).testTag("ir-a-${d.key}"), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(d.label, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                                if (d.sub.isNotBlank()) Text(d.sub, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            androidx.compose.material3.Icon(AllThisIcons.Arrow, null, tint = AllThisColors.InkMuted)
+                        }
+                    }
+                }
+            }
             if (q.isBlank()) {
+                // 9-dic: lo último abierto, para volver de un toque (sin lo protegido y cerrado).
+                if (recents.isNotEmpty() && store != null) item { RecentRow(recents, data, go, { store.clearRecent() }) }
                 // Búsquedas recientes (solo en este iPhone), como Android; se borran aquí mismo.
                 val history = store?.let { data.searchHistory }.orEmpty()
                 if (history.isNotEmpty()) item {
