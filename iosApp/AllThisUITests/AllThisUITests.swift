@@ -52,7 +52,15 @@ final class AllThisUITests: XCTestCase {
 
     private func scrollTo(_ id: String) {
         var tries = 0
-        while !onScreen(el(id)) && tries < 20 { app.swipeUp(velocity: .slow); tries += 1 }
+        // Si ya existe y está por encima de la pantalla, se sube; si no, se baja.
+        let above = el(id).exists && el(id).frame.midY < app.windows.firstMatch.frame.minY + 60
+        while !onScreen(el(id)) && tries < 20 {
+            if above { app.swipeDown(velocity: .slow) } else { app.swipeUp(velocity: .slow) }
+            tries += 1
+        }
+        // Último intento hacia arriba (Compose puede no tener creado aún el elemento de más arriba).
+        tries = 0
+        while !onScreen(el(id)) && tries < 25 { app.swipeDown(velocity: .slow); tries += 1 }
         XCTAssertTrue(onScreen(el(id)), "No se llega a: \(id)")
     }
 
