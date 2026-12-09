@@ -74,3 +74,33 @@ Hay que comprobar dos vías:
 - Usar el enlace `allthis://gasto` reenviado por LiveContainer. Abre la app en cada pago, así que solo sirve como plan B.
 
 Hay que documentar cuál funciona de verdad en el iPhone.
+
+## Añadido del propietario (9-dic, tarde): el atajo listo para cualquier comprador
+
+La app se venderá. Cualquier persona tiene que poder configurarlo sin saber de Atajos:
+
+1. **Atajo ya hecho.** En Finanzas › «Captura automática de gastos», un botón «Añadir el atajo» instala con un toque el
+   atajo «Registrar gasto en AllThis». Va como enlace de iCloud o como archivo `.shortcut` firmado.
+   - iOS no deja que una app cree atajos por sí misma. Cómo se hace en otras apps (expenses.cash y similares): se reparte
+     un atajo ya montado.
+   - Investigar si la CI de macOS puede firmarlo con `shortcuts sign --mode anyone`.
+   - Si no puede, el propietario lo monta una vez en su iPhone siguiendo la guía y comparte el enlace de iCloud, que
+     queda dentro de la app.
+2. **La automatización, guiada paso a paso.** Las automatizaciones no se pueden repartir: cada persona crea la suya. La app
+   enseña la guía con capturas y el estado de la configuración:
+   - Atajos › Automatización › Transacción › elegir tarjetas › Ejecutar inmediatamente › atajo «Registrar gasto en
+     AllThis».
+   - El botón «Probar» comprueba que llega un gasto de prueba (marcado y que se puede borrar).
+3. **Cómo habla el atajo con la app, según cómo esté instalada:**
+   - **Instalada como app propia** (App Store o SideStore directo): acción App Intent en segundo plano, sin abrir AllThis.
+   - **Dentro de LiveContainer:** buzón silencioso. El atajo apunta el gasto en una lista de Recordatorios y AllThis lo
+     importa sin duplicados al abrirse.
+   - **Plan B:** el enlace `allthis://gasto`.
+   - La app detecta qué vía está activa y lo dice.
+4. **Lo que se ve dentro de la app:**
+   - Gráficos de en qué gastas más y en qué menos, por categoría y por comercio, del mes y frente a meses anteriores.
+   - Evolución.
+   - Una tarjeta «Dónde puedes recortar»: suscripciones poco usadas o que han subido, comercios donde el gasto crece,
+     gastos fuera de lo normal, pequeños gastos repetidos que suman mucho, y la previsión de fin de mes con lo que podrías
+     ahorrar.
+   - Todo calculado en el iPhone y con los gastos capturados ya incluidos.
