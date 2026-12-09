@@ -221,3 +221,24 @@ Se adopta:
 Se descarta por ahora:
 - **`BGAppRefreshTask`:** dentro de LiveContainer la app invitada no registra sus propias tareas y LiveContainer no la relanza.
 - **«AllThis Bridge»**, una segunda app con App Intents instalada con SideStore. Para los gastos no aporta: Atajos ya crea el recordatorio sin ayuda. Además gasta una de las 3 apps y obliga a renovar cada 7 días. Queda como plan B si el buzón falla en el iPhone.
+
+### Modo doble: dentro de LiveContainer o instalada directamente (decisión del propietario, 9-dic)
+
+El propietario puede instalar AllThis directamente con SideStore, como una app normal. La app se construye para los dos modos y en cada uno detecta cuál es (`LC_HOME_PATH`):
+
+| | Dentro de LiveContainer | Instalada directamente con SideStore |
+|---|---|---|
+| Gasto al pagar | Atajo → buzón de Recordatorios → entra al abrir AllThis | **Acción propia «Registrar gasto en AllThis»** (App Intent en segundo plano, sin abrir la app); el buzón queda como respaldo |
+| Alarmas de verdad | Solo con LiveContainer nightly 3.8.7+ | AlarmKit sin depender de LiveContainer |
+| Tocar un aviso | Abre LiveContainer | Abre AllThis en su pantalla |
+| Segundo plano | No | `BGAppRefreshTask` (sin periodicidad garantizada) |
+| Widget y «Compartir con AllThis» | No | Posibles como extensiones. Cada una gasta un App ID (10 a la semana con cuenta gratuita). Se dejan para una fase posterior |
+| Coste | Ninguno | Ocupa una de las 3 apps de la cuenta gratuita (SideStore es otra). SideStore la renueva cada 7 días |
+
+Para pasar a la instalación directa:
+1. Hacer una copia `.allthis` desde AllThis dentro de LiveContainer.
+2. Instalar la IPA con SideStore.
+3. Importar la copia.
+4. No borrar la versión de LiveContainer hasta comprobar que la directa funciona.
+
+Riesgo que hay que vigilar en la CI: que `Metadata.appintents` esté dentro del .app (paso «Extract App Intents Metadata»). Sin él, la acción no aparece en Atajos.
