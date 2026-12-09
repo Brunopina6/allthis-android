@@ -162,6 +162,15 @@ object SubMath {
     const val CATEGORY = "category"
     const val REMIND = "remind"
     val remindOptions = listOf("El día del cobro", "2 días antes", "Sin aviso")
+    /**
+     * «1» si está en pausa (`SubStatus.PAUSED` de Android): no suma al gasto mensual ni anual, no avisa y no se apunta su
+     * cobro (Android solo cuenta ACTIVE y TRIAL). Va en `extra`, así que las copias antiguas no cambian.
+     */
+    internal const val PAUSED = "paused"
+
+    fun paused(r: Rec) = r.extra[PAUSED] == "1"
+    /** Cuenta en el gasto y avisa: ni dada de baja ni en pausa. */
+    fun counts(r: Rec) = !r.done && !paused(r)
 
     /** Coste al año: semanal × 52, mensual × 12, trimestral × 4 (Android `yearlyEquivalent`). */
     fun yearly(r: Rec): Long {
@@ -193,9 +202,9 @@ object SubMath {
 
     fun category(r: Rec): String = r.extra[CATEGORY]?.takeIf { it.isNotBlank() } ?: "Suscripciones"
 
-    /** Aviso: fin de la prueba o próximo cobro, el mismo día o 2 días antes; nada si «Sin aviso» o dada de baja. */
+    /** Aviso: fin de la prueba o próximo cobro, el mismo día o 2 días antes; nada si «Sin aviso», en pausa o dada de baja. */
     fun reminder(r: Rec, today: LocalDate): Pair<String, String>? {
-        if (r.done) return null
+        if (!counts(r)) return null
         val lead = when (r.extra[REMIND]) { "Sin aviso" -> return null; "2 días antes" -> 2; else -> 0 }
         val trial = Days.parse(r.extra[TRIAL])
         if (trial != null && trial >= today) return maxOf(trial.plus(-lead, DateTimeUnit.DAY), today).toString() to "Termina la prueba de ${r.title}"

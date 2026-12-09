@@ -189,14 +189,18 @@ object RecordSpecs {
             val trial = Days.parse(r.extra[SubMath.TRIAL])?.takeIf { it >= today }
             when {
                 r.done -> Badge("De baja", Tone.INFO)
+                SubMath.paused(r) -> Badge("En pausa", Tone.INFO)
                 trial != null -> Days.dueBadge(trial.toString(), today, "Fin de la prueba", 3) ?: Badge("En prueba", Tone.INFO)
                 else -> Days.dueBadge(Subs.next(r, today)?.toString() ?: r.date, today, "Cobro", 3)
             }
         },
         subtitle = { r -> join(money(r.amountCents), r.status.ifBlank { "Mes" }.let { "al $it".lowercase() }, "${Format.money(SubMath.yearly(r))} al año") },
         summary = { l, _ ->
-            val monthly = l.filter { !it.done }.sumOf { Subs.monthly(it) }
-            "Unos ${Format.money(monthly)} al mes · ${Format.money(l.filter { !it.done }.sumOf { SubMath.yearly(it) })} al año"
+            // Las dadas de baja y las que están en pausa no suman (Android solo cuenta las activas y en prueba).
+            val live = l.filter(SubMath::counts)
+            val paused = l.count { !it.done && SubMath.paused(it) }
+            "Unos ${Format.money(live.sumOf { Subs.monthly(it) })} al mes · ${Format.money(live.sumOf { SubMath.yearly(it) })} al año" +
+                if (paused > 0) " · $paused en pausa" else ""
         },
         // Cobro (o fin de la prueba) el mismo día o 2 días antes, como el «Avisar antes» de Android.
         reminder = { r, today -> SubMath.reminder(r, today) },
@@ -254,10 +258,14 @@ object RecordSpecs {
         listOf(t("Vehículo"), f(Field.PLACE, "Matrícula"), f(Field.NUMBER, "Kilómetros"), f(Field.DATE, "Próxima ITV"), f(Field.END_DATE, "Vence el seguro"),
             f(Field.TARGET, "Próximo mantenimiento (km)"), f(Field.NOTE, "Nota", multiline = true)),
         badge = { r, today ->
-            val b = listOfNotNull(Days.dueBadge(r.date, today, "ITV", 30), Days.dueBadge(r.endDate, today, "Seguro", 30))
-            b.minByOrNull { it.tone.ordinal.let { o -> when (it.tone) { Tone.BAD -> 0; Tone.WARN -> 1; else -> 2 } } }
+            if (GarageMore.archived(r)) Badge("Archivado", Tone.INFO) else {
+                val b = listOfNotNull(Days.dueBadge(r.date, today, "ITV", 30), Days.dueBadge(r.endDate, today, "Seguro", 30))
+                b.minByOrNull { it.tone.ordinal.let { o -> when (it.tone) { Tone.BAD -> 0; Tone.WARN -> 1; else -> 2 } } }
+            }
         },
         subtitle = { r -> join(r.place, r.number?.let { "${num(it)} km" }.orEmpty(), r.target?.let { "mantenimiento a ${num(it)} km" }.orEmpty()) },
+        // Los archivados, al final (como `ORDER BY archived, name` de Android).
+        sortKey = { r, _ -> (if (GarageMore.archived(r)) "1" else "0") + r.title.lowercase() },
         // Los avisos de ITV, seguro e impuesto van por etapas (Garaje), configurables.
     )
     val fuel = KindSpec(

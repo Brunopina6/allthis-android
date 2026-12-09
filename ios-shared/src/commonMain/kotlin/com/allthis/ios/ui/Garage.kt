@@ -62,6 +62,7 @@ import com.allthis.ios.data.movementFor
 import com.allthis.ios.data.saveMaintenance
 import com.allthis.ios.data.saveRefuel
 import com.allthis.ios.data.setGarageStages
+import com.allthis.ios.data.setVehicleArchived
 
 private fun num(t: String): Double? = t.trim().replace(".", "").replace(',', '.').toDoubleOrNull()
 private fun numText(d: Double?): String = d?.let { if (it % 1.0 == 0.0) it.toLong().toString() else it.toString().replace('.', ',') }.orEmpty()
@@ -79,7 +80,11 @@ internal fun vehicleBadge(v: Rec, ms: List<Maintenance>, today: kotlinx.datetime
 fun GarageScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
     val today = Format.today()
     var adding by remember { mutableStateOf(false) }
-    val vehicles = data.records.filter { it.kind == "vehicle" }.sortedBy { it.title.lowercase() }
+    var showArchived by remember { mutableStateOf(false) }
+    val all = data.records.filter { it.kind == "vehicle" }.sortedBy { it.title.lowercase() }
+    // Como Android (`ORDER BY archived`): los archivados van aparte, al final, y no avisan.
+    val vehicles = all.filterNot(GarageMore::archived)
+    val archived = all.filter(GarageMore::archived)
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Mi garaje", onBack, icon = AllThisIcons.Garage) {
             IconButton({ adding = !adding }) { Icon(AllThisIcons.Add, "Añadir vehículo", tint = AllThisColors.SageDark) }
@@ -92,6 +97,16 @@ fun GarageScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -
                     Text(listOf(v.place, v.extra["fuel"].orEmpty(), v.number?.let { "${GarageCalc.fmtKm(it)} km" }.orEmpty()).filter { it.isNotBlank() }.joinToString(" · "),
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     vehicleBadge(v, data.maintenance, today)?.let { Spacer(Modifier.height(6.dp)); BadgePill(it) }
+                }
+            }
+            if (archived.isNotEmpty()) item {
+                SubtleButton((if (showArchived) "▾ " else "▸ ") + "Archivados (${archived.size})", { showArchived = !showArchived }, Modifier.testTag("vehiculos-archivados"),
+                    color = AllThisColors.InkSoft)
+            }
+            if (showArchived) items(archived, key = { it.id }) { v ->
+                AllThisCard(Modifier.fillMaxWidth().testTag("archivado-${v.title}"), onClick = { go(Screen.Vehicle(v.id)) }) {
+                    Text(v.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.InkMuted)
+                    Text(listOf(v.place, "Archivado: sin avisos").filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }
             item {
@@ -216,10 +231,24 @@ fun VehicleScreen(id: String, data: AppData, store: Store, onBack: () -> Unit) {
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(v?.title ?: "Vehículo", onBack, icon = AllThisIcons.Car) {
-            if (v != null) IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar vehículo", tint = AllThisColors.Danger) }
+            if (v != null) {
+                val archived = GarageMore.archived(v)
+                IconButton({ store.setVehicleArchived(v.id, !archived) }, Modifier.testTag("vehiculo-archivar")) {
+                    Icon(if (archived) AllThisIcons.Unarchive else AllThisIcons.Archive, if (archived) "Desarchivar vehículo" else "Archivar vehículo", tint = AllThisColors.InkSoft)
+                }
+                IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar vehículo", tint = AllThisColors.Danger) }
+            }
         }
         if (v == null) { EmptyState(AllThisIcons.Car, "Este vehículo ya no existe", "Vuelve a Mi garaje."); return@Column }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            if (GarageMore.archived(v)) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("vehiculo-archivado")) {
+                    Text("Archivado", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    Text("No avisa de ITV, seguro, impuesto ni mantenimientos y no se propone para trayectos. Sus datos se conservan.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    SubtleButton("Desarchivar", { store.setVehicleArchived(v.id, false) }, Modifier.testTag("vehiculo-desarchivar"), icon = AllThisIcons.Unarchive)
+                }
+            }
             item { ChoiceChips(listOf(0, 1, 2, 3), tab, { listOf("Ficha", "Mantenimiento", "Repostajes", "Costes")[it] }, { tab = it }) }
             when (tab) {
                 0 -> item { VehicleForm(v, store) {} }

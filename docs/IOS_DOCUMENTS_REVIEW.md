@@ -94,7 +94,7 @@ significado, y los datos antiguos se leen igual (lo prueba `losDatosAntiguosSeLe
 | Buscar en notas, tareas, registros, archivos y documentos, sin tildes | `DataSearch` (en `Assistant.kt`, sin cambios) | ✅ |
 | Historial de búsquedas (borrar una o todas) | Tarjeta «Búsquedas recientes» (`SearchHistory`, 10, sin repetir, la última primero); se guarda al abrir un resultado | 🆕 |
 | Aviso de secciones protegidas y desbloqueo | Tarjeta «Hay secciones protegidas» que se abre con Face ID (`NodeLock.unlock`) | 🆕 |
-| Sugerencias y «quizá quisiste decir» | La búsqueda ya tolera erratas y tildes | 🟡 sin el texto de sugerencia |
+| Sugerencias y «quizá quisiste decir» (`correctedQuery`) | La búsqueda tolera erratas y tildes; si una palabra no está tal cual pero se parece a una de tus datos (1 letra en palabras de 4 a 7, 2 en las largas) y así hay un resultado exacto, sale «Quizá quisiste decir: X» (`DataSearch.didYouMean`), que al tocarlo busca la corrección. Solo con los datos visibles (ni bóveda ni secciones cerradas) | 🆕 (9-dic; el autocompletado por prefijo no está: la búsqueda ya encuentra por trozos) |
 | Buscar por voz | El micrófono del teclado de iOS (lo dice la pantalla) | ➖ |
 | La bóveda nunca aparece | ✅ | ✅ |
 
@@ -140,7 +140,7 @@ Ahora:
 - **Buscar por voz:** se usa el dictado del teclado de iOS.
 - **Notas de voz de Android:** Android no las mete en la copia, así que no hay nada que importar.
 - **Detectar capturas solas:** iOS no lo permite. Se eligen en Fotos.
-- **Barra de progreso de la grabadora, aviso de volumen y texto «quizá quisiste decir»:** quedan como mejoras.
+- **Barra de progreso de la grabadora y aviso de volumen:** quedan como mejoras.
 - **Documento importado de Android duplicado en el buscador:** se conservan el registro antiguo y el documento nuevo, así
   que la búsqueda puede enseñar los dos. No se borra nada.
 - **Aviso de la bóveda:** solo el día va en claro, igual que en Android. Título, caducidad y datos siguen cifrados.

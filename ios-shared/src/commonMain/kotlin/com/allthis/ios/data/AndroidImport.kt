@@ -390,7 +390,8 @@ object AndroidImport {
                         val kv = AndroidKeyValues.decode(r.s("unit"))
                         val start = r.l("target")
                         val end = r.l("progress")
-                        val veh = kv["veh"]?.toLongOrNull()?.takeIf { id -> rows("vehicles").any { it.id == id && !it.b("archived") } }
+                        // También los archivados (ahora se traen marcados): el trayecto conserva su vehículo.
+                        val veh = kv["veh"]?.toLongOrNull()?.takeIf { id -> rows("vehicles").any { it.id == id } }
                         rec("life_records", r.id, "drive", r.s("title").ifBlank { "Trayecto" }.let { if (it == "Trayecto" && start != null) "Trayecto de las ${Time.hhmm(start)}" else it }, {
                             copy(date = r.so("date") ?: start?.let(::day), number = kv["m"]?.toLongOrNull()?.let { it / 1000.0 },
                                 status = if (r.s("status") == "WORK") "Laboral" else "Personal", person = r.s("person"), note = r.s("note"),
@@ -478,12 +479,14 @@ object AndroidImport {
                 val st = r.s("status")
                 rec("fin_subscriptions", r.id, "subscription", r.s("name"), {
                     copy(amountCents = r.l("amountCents"), status = when (r.s("period")) { "YEARLY", "ANNUAL" -> "Año"; "WEEKLY" -> "Semana"; "QUARTERLY" -> "Trimestre"; else -> "Mes" }, date = r.so("nextCharge"),
-                        note = lines(r.s("note"), listOfNotNull(if (st == "PAUSED") "En pausa" else null, r.so("currency")?.takeIf { it != "EUR" }?.let { "Moneda: $it" })),
+                        // «En pausa» ya es un estado propio (`SubMath.PAUSED`), no una nota.
+                        note = lines(r.s("note"), listOfNotNull(r.so("currency")?.takeIf { it != "EUR" }?.let { "Moneda: $it" })),
                         done = st == "CANCELLED" || st == "ENDED",
                         // Historial de precios: desde qué día rige cada uno.
                         entries = prices[r.id].orEmpty().sortedBy { it.s("since") }.mapNotNull { p -> p.l("amountCents")?.let { RecEntry(p.s("since"), it, note = Subs.PRICE) } },
                         extra = listOfNotNull(
                             r.so("trialEnds")?.let { SubMath.TRIAL to it },
+                            if (st == "PAUSED") SubMath.PAUSED to "1" else null,
                             r.so("startedOn")?.let { SubMath.SINCE to it },
                             r.so("categoryKey")?.let { catName[it] }?.takeIf { it.isNotBlank() && it != "Suscripciones" }?.let { SubMath.CATEGORY to it },
                             when { !r.has("remindDaysBefore") -> null; r.l("remindDaysBefore") == null -> SubMath.REMIND to "Sin aviso"; r.l("remindDaysBefore") == 0L -> SubMath.REMIND to "El día del cobro"; else -> SubMath.REMIND to "2 días antes" },
@@ -615,7 +618,8 @@ object AndroidImport {
 
         // ---- Garaje: vehículos y su historial ----
         fun garage() {
-            val vehicles = rows("vehicles").filterNot { it.b("archived") }
+            // Todos, también los archivados (antes no se traían): llegan marcados como archivados, sin avisos, con su historial.
+            val vehicles = rows("vehicles")
             val names = vehicles.associate { it.id to it.s("name").ifBlank { listOf(it.s("make"), it.s("model")).filter { s -> s.isNotBlank() }.joinToString(" ") } }
             val logs = rows("vehicle_logs")
             val v = vehicles.map { r ->
@@ -639,6 +643,7 @@ object AndroidImport {
                             milli("consumptionMilli")?.let { GarageMore.KEY_CONS to it }, milli("electricConsumptionMilli")?.let { GarageMore.KEY_ECONS to it },
                             milli("tankMilli")?.let { GarageMore.KEY_TANK to it }, milli("batteryMilli")?.let { GarageMore.KEY_BATTERY to it },
                             r.so("registeredOn")?.takeIf { Days.parse(it) != null }?.let { GarageMore.KEY_REGISTERED to it },
+                            if (r.b("archived")) GarageMore.KEY_ARCHIVED to "1" else null,
                         ).toMap())
                 }, r.l("createdAt") ?: 0)
             }

@@ -78,7 +78,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | Prueba gratis (`trialEnds`) | Campo «Fin de la prueba gratis»; insignia y aviso del fin de la prueba | 🆕 |
 | Categoría del cobro | Campo «Categoría del cobro» (por defecto «Suscripciones»), usada al apuntar el cobro | 🆕 |
 | Avisar antes (`remindDaysBefore`) | «El día del cobro / 2 días antes / Sin aviso»; aviso del próximo cobro real (antes, de la fecha guardada) | 🆕 (iOS solo admite esas tres; otro número de días llega como «2 días antes») |
-| Estados En pausa y Cancelada | Cancelada = «Dada de baja» (antes no se importaban); En pausa llega con una nota | 🆕 / 🟡 (no hay estado «En pausa» propio) |
+| Estados En pausa y Cancelada | Cancelada = «Dada de baja» (antes no se importaban); «Poner en pausa»/«Reanudar» en la ficha (`SubMath.PAUSED` en `extra`): en pausa no suma al gasto mensual ni anual, no avisa ni deja apuntar el cobro (Android solo cuenta ACTIVE y TRIAL); la copia de Android conserva la pausa como estado, ya no como nota | 🆕 (pausa propia, 9-dic) |
 | Sugerir suscripciones por cargos que se repiten (`RecurringDetector`) | `SubDetect` (ya existía) | ✅ |
 | Apuntar el cobro en Finanzas | `registerSubCharge` | ✅ |
 
@@ -162,7 +162,7 @@ igual) e importar dos veces no duplica nada (`mergeIn` ahora también une `heldM
 ## Límites y lo que queda
 
 - **Avisos del banco:** límite de iOS (ver arriba). No se simula.
-- **Transferencias a mano, estado «En pausa» de una suscripción, gráfico diario, complementos en el OCR del iPhone y
+- **Transferencias a mano, gráfico diario, complementos en el OCR del iPhone y
   enlazar a mano un justificante a una ausencia:** quedan como mejoras; lo que llega de Android se conserva.
 - **Notas cifradas de Android:** las notas protegidas de un movimiento llegan descifradas dentro de la copia (que va cifrada
   entera); en el iPhone se protegen con el bloqueo de sección de Finanzas (Face ID), que ahora también oculta «No cuentan» y

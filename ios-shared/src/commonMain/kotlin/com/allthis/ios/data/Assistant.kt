@@ -221,6 +221,35 @@ object DataSearch {
     }
 
     /**
+     * «Quizá quisiste decir» (como `correctedQuery` de Android): si alguna palabra de [query] no aparece tal cual en ningún dato
+     * pero se parece a una que sí está (1 letra en palabras de 4 a 7, 2 en las más largas), devuelve la búsqueda corregida.
+     * Solo si con ella hay un resultado exacto (que contiene todas las palabras); si no, null. Se corrige con el vocabulario de
+     * los mismos datos que se buscan (sin la bóveda ni las secciones protegidas cerradas). [group] filtra por sección.
+     */
+    fun didYouMean(d: AppData, query: String, group: String? = null): String? {
+        val words = terms(query).filterIsInstance<Term.Word>().map { it.w }
+        if (words.isEmpty()) return null
+        val pool = items(d).filter { group == null || it.hit.group == group }
+        val missing = words.filter { w -> pool.none { it.norm.contains(w) } }
+        if (missing.isEmpty()) return null
+        val freq = pool.flatMap { it.words }.filter { it.length >= 3 }.groupingBy { it }.eachCount()
+        val fixes = missing.mapNotNull { w ->
+            val tol = tolerance(w)
+            if (tol == 0) return@mapNotNull null
+            freq.keys.asSequence().map { it to distance(it, w, tol) }.filter { it.second <= tol }
+                .minWithOrNull(compareBy<Pair<String, Int>>({ it.second }, { -(freq[it.first] ?: 0) }, { it.first }))?.let { w to it.first }
+        }.toMap()
+        if (fixes.isEmpty()) return null
+        val fixed = words.map { fixes[it] ?: it }
+        if (pool.none { item -> fixed.all { item.norm.contains(it) } }) return null
+        // Se cambia solo la palabra con la errata; el resto de lo escrito (fechas, tildes) se queda como estaba.
+        return query.trim().split(Regex("\\s+")).joinToString(" ") { token ->
+            val parts = TextNorm.words(token)
+            if (parts.size == 1 && parts[0] in fixes) fixes.getValue(parts[0]) else token
+        }
+    }
+
+    /**
      * Busca en todo. Con [requireAll] (buscador universal) quedan primero los que cumplen todos los términos; si ninguno los cumple
      * todos, se enseñan los que cumplen alguno. Sin él (asistente) se ordena por cuántos términos coinciden. [group] filtra por sección.
      */

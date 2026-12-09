@@ -62,9 +62,17 @@ fun Store.importCsv(rows: List<Pair<CsvPreview, String>>): Int {
 // Suscripciones
 fun Store.changeSubPrice(id: String, cents: Long, since: String) = update { d -> d.copy(records = d.records.map { if (it.id == id) Subs.changePrice(it, cents, since) else it }) }
 
-/** Apunta el cobro de [day] en Finanzas (una sola vez por día) y pasa la fecha al siguiente cobro. */
+/** Pone en pausa o reanuda una suscripción (estado «En pausa» de Android). No borra nada: precio, historial y fechas se quedan. */
+fun Store.setSubPaused(id: String, paused: Boolean) {
+    val r = data.value.records.firstOrNull { it.id == id && it.kind == "subscription" } ?: return
+    if (SubMath.paused(r) == paused) return
+    saveRec(r.copy(extra = if (paused) r.extra + (SubMath.PAUSED to "1") else r.extra - SubMath.PAUSED))
+}
+
+/** Apunta el cobro de [day] en Finanzas (una sola vez por día) y pasa la fecha al siguiente cobro. En pausa no se apunta (como Android). */
 fun Store.registerSubCharge(id: String, day: String) {
     val r = data.value.records.firstOrNull { it.id == id } ?: return
+    if (SubMath.paused(r)) return
     val cents = Subs.priceAt(r, day)
     linkMovement("sub:$id:$day", cents, false, SubMath.category(r), r.title, day)
     update { d ->

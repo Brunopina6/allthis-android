@@ -126,7 +126,8 @@ object GarageCalc {
     fun reminders(d: AppData, hour: Int): List<PlannedReminder> {
         val stages = d.garageStages.filter { it >= 0 }.distinct()
         val out = mutableListOf<PlannedReminder>()
-        for (v in d.records.filter { it.kind == "vehicle" && !it.done }) {
+        // Los archivados no avisan (como `refreshStages` de Android, que se los salta).
+        for (v in d.records.filter { it.kind == "vehicle" && !it.done && !GarageMore.archived(it) }) {
             for (item in dueDates(v, d.maintenance)) {
                 val day = Days.parse(item.date) ?: continue
                 for (s in stages) {

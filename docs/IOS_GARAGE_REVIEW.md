@@ -45,7 +45,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | Estimación de la ITV por antigüedad (`ItvRules`: 4 años y luego cada 2, anual con más de 10; furgonetas 2/1) | Texto con la fecha estimada y «Usar estimación» | 🆕 |
 | «ITV pasada» (apunta la ITV y calcula la siguiente) | «ITV pasada hoy» (`Store.itvPassed`): apunta la ITV y pone la próxima si se conoce la matriculación; si no, no se inventa | 🆕 |
 | Avisos de ITV, seguro e impuesto por etapas (6 meses, 1 mes, 1 semana, el día antes, el mismo día) | Tarjeta «Avisos…» de Mi garaje | ✅ |
-| Archivar un vehículo | Borrar (sus repostajes y mantenimientos se quedan) | 🟡 no hay «archivar»; los archivados de Android no se traen |
+| Archivar un vehículo (`archived`; Android los ordena al final y `refreshStages` no los avisa) | Botón «Archivar»/«Desarchivar» en la ficha (`GarageMore.KEY_ARCHIVED` en `extra`); sección «Archivados» aparte en Mi garaje, sin avisos de ITV, seguro, impuesto ni mantenimiento, fuera de la calculadora y del vehículo por defecto de los trayectos; la copia de Android los trae marcados con su historial (antes no se traían). Borrar sigue disponible | 🆕 (9-dic) |
 
 ## Vehículos: mantenimiento
 
@@ -179,7 +179,7 @@ otro id se conservan (no se borran); el nuevo se añade una vez.
 - **Aviso por km del mantenimiento, enfriamiento y horas de silencio del aviso al salir de casa:** no se pueden
   aplicar sin que la app se despierte; quedan la insignia y el aviso por fecha.
 - **20 geovallas como mucho** (iOS).
-- **Fotos y dirección del aparcamiento, número de conectores, caché en disco de precios y archivar vehículos:** mejoras
+- **Fotos y dirección del aparcamiento, número de conectores y caché en disco de precios:** mejoras
   pendientes; lo que llega de Android se conserva.
 - **Sin probar en el iPhone real:** todo lo de esta revisión (en especial el aviso del parquímetro con la app cerrada,
   «Desde casa» y el CSV detallado al compartir).

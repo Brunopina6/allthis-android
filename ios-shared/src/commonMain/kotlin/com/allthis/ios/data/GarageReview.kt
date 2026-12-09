@@ -121,11 +121,19 @@ object GarageMore {
     internal const val KEY_CHARGE = "charge"
     /** Apunte de [Rec.entries] de un vehículo que es la ITV pasada (no es un gasto). */
     internal const val ITV_ENTRY = "ITV pasada"
+    /**
+     * En la ficha de un vehículo: «1» si está archivado (como `archived` de Android). No avisa, no se propone para trayectos ni
+     * calculadoras y sale aparte en «Archivados»; sus repostajes, gastos y mantenimientos se conservan.
+     */
+    internal const val KEY_ARCHIVED = "archived"
 
     const val electric = "Eléctrico"
     const val plugIn = "Híbrido enchufable"
 
     fun kind(v: Rec) = VehicleKind.of(v.extra[KEY_KIND])
+    fun archived(v: Rec) = v.extra[KEY_ARCHIVED] == "1"
+    /** Vehículos en uso (sin archivar). */
+    fun active(records: List<Rec>): List<Rec> = records.filter { it.kind == "vehicle" && !archived(it) }
     fun isElectric(v: Rec) = v.extra["fuel"] == electric
     fun isPlugIn(v: Rec) = v.extra["fuel"] == plugIn
     fun registered(v: Rec): LocalDate? = Days.parse(v.extra[KEY_REGISTERED])
@@ -279,6 +287,13 @@ fun Store.deleteVehicleCost(vehicleId: String, e: RecEntry) {
     val v = data.value.records.firstOrNull { it.id == vehicleId } ?: return
     val i = v.entries.indexOf(e).takeIf { it >= 0 } ?: return
     saveRec(v.copy(entries = v.entries.filterIndexed { k, _ -> k != i }))
+}
+
+/** Archiva o recupera un vehículo (no se borra nada). Archivado deja de avisar, como en Android. */
+fun Store.setVehicleArchived(vehicleId: String, archived: Boolean) {
+    val v = data.value.records.firstOrNull { it.id == vehicleId && it.kind == "vehicle" } ?: return
+    if (GarageMore.archived(v) == archived) return
+    saveRec(v.copy(extra = if (archived) v.extra + (GarageMore.KEY_ARCHIVED to "1") else v.extra - GarageMore.KEY_ARCHIVED))
 }
 
 /** «ITV pasada»: se apunta y la próxima pasa a la estimación oficial desde hoy (si se conoce la matriculación). */

@@ -44,7 +44,7 @@ import com.allthis.ios.data.TripCost
  */
 @Composable
 fun CarCalcScreen(data: AppData, onBack: () -> Unit) {
-    val vehicles = remember(data.records) { data.records.filter { it.kind == "vehicle" && !it.done }.sortedBy { it.title.lowercase() } }
+    val vehicles = remember(data.records) { GarageMore.active(data.records).filter { !it.done }.sortedBy { it.title.lowercase() } }
     var vehicleId by remember { mutableStateOf<String?>(null) }
     var km by remember { mutableStateOf("") }
     var per100 by remember { mutableStateOf("6,5") }

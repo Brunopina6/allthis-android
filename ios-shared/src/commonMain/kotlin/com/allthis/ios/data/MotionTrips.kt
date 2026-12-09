@@ -138,9 +138,9 @@ object MotionTrips {
         return trips.filter { t -> (saved + gone).none { (a, b) -> overlaps(t.start, t.end, a, b) } }.sortedByDescending { it.start }
     }
 
-    /** Vehículo por defecto: el del último trayecto que tenga uno que siga en el garaje; si no, el primero del garaje. */
+    /** Vehículo por defecto: el del último trayecto que tenga uno que siga en el garaje (sin archivar); si no, el primero del garaje. */
     fun defaultVehicle(records: List<Rec>): Rec? {
-        val vehicles = records.filter { it.kind == "vehicle" }
+        val vehicles = GarageMore.active(records)
         if (vehicles.isEmpty()) return null
         val last = Trips.drives(records).sortedWith(compareBy({ it.date }, { it.createdAt })).lastOrNull { d ->
             vehicles.any { it.id == d.extra["vehicle"] || (d.person.isNotBlank() && it.title.trim() == d.person.trim()) }

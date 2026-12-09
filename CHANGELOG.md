@@ -1,5 +1,21 @@
 # Changelog
 
+## App de iPhone 0.11 (sin publicar, rama ios)
+
+Tres huecos de paridad con Android que las revisiones marcaban como 🟡 (detalle en docs/IOS_GARAGE_REVIEW.md,
+docs/IOS_FINANCE_REVIEW.md y docs/IOS_DOCUMENTS_REVIEW.md). 651 pruebas en Windows (`:ios-shared:desktopTest`), 10 nuevas en
+`HuecosParidadTest`; compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Garaje: archivar vehículos.** «Archivar» y «Desarchivar» en la ficha. Mi garaje enseña los archivados aparte, en
+  «Archivados (N)». Un archivado no avisa de ITV, seguro, impuesto ni mantenimientos y no sale en la calculadora ni como
+  vehículo por defecto de los trayectos. Sus repostajes, gastos y mantenimientos se conservan. Al traer la copia de Android
+  llegan también los vehículos archivados, marcados y con su historial (antes no se traían). Es un dato de `extra`: las copias
+  antiguas no cambian.
+- **Suscripciones «En pausa»,** como el estado de Android. «Poner en pausa» y «Reanudar» en la ficha. En pausa no suma al gasto
+  mensual ni anual, no avisa del cobro y no deja apuntarlo. La copia de Android conserva la pausa como estado, no como nota.
+- **Buscador: «Quizá quisiste decir: X».** Sale cuando una palabra no está tal cual y se parece a una de tus datos, y con la
+  corrección hay un resultado exacto. Al tocarlo, busca la corrección. No usa la bóveda ni las secciones protegidas cerradas.
+
 ## App de iPhone 0.10 (rama ios; IPA en `ipa/0.10/`, SHA-256 bca901a6…5af6)
 
 Reúne las revisiones de Compras y Pedidos, Inicio, y Copias de seguridad y seguridad (copia cifrada con contraseña en el formato `ALLTHIS1` de Android, con archivos, restauración completa y «Deshacer»). 641 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**

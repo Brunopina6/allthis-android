@@ -43,6 +43,7 @@ import com.allthis.ios.data.clearSearchHistory
 import com.allthis.ios.data.rememberSearch
 import com.allthis.core.designsystem.component.SubtleButton
 import androidx.compose.foundation.clickable
+import com.allthis.core.designsystem.theme.ThemeState
 import androidx.compose.foundation.layout.FlowRow
 
 /** Lo último buscado: al volver de un resultado sigue ahí (el Inicio lo vacía al abrir el buscador). */
@@ -77,6 +78,8 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
     val q = SearchMemory.query
     val group = SearchMemory.group
     val hits = remember(data, q, group) { if (q.isBlank()) emptyList() else DataSearch.search(data, q, max = 100, group = group.takeIf { it != "Todo" }, requireAll = true) }
+    // Como Android: sin resultados exactos pero con uno tolerante a erratas, se propone la búsqueda corregida.
+    val suggestion = remember(data, q, group) { if (q.isBlank()) null else DataSearch.didYouMean(data, q, group.takeIf { it != "Todo" }) }
     var lockMsg by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Buscar", onBack, icon = AllThisIcons.Search)
@@ -114,9 +117,15 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
                 item {
                     EmptyState(AllThisIcons.Search, "Busca en todo", "Notas, tareas, eventos, finanzas, fichas, compra, QR, archivos y documentos (también el texto leído con OCR). La bóveda no sale aquí. Para buscar por voz, usa el micrófono del teclado.")
                 }
-            } else if (hits.isEmpty()) item {
-                Text("Sin resultados para «$q»${if (group != "Todo") " en $group" else ""}.", color = AllThisColors.InkSoft, modifier = Modifier.testTag("sin-resultados"))
-            } else item { Text("${hits.size} resultado${if (hits.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("num-resultados")) }
+            } else {
+                if (suggestion != null) item {
+                    Text("Quizá quisiste decir: $suggestion", style = MaterialTheme.typography.bodyMedium, color = ThemeState.current.accent,
+                        modifier = Modifier.clickable { SearchMemory.query = suggestion }.testTag("quisiste-decir"))
+                }
+                if (hits.isEmpty()) item {
+                    Text("Sin resultados para «$q»${if (group != "Todo") " en $group" else ""}.", color = AllThisColors.InkSoft, modifier = Modifier.testTag("sin-resultados"))
+                } else item { Text("${hits.size} resultado${if (hits.size == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("num-resultados")) }
+            }
             itemsIndexed(hits, key = { i, h -> h.kind + h.id + i }) { _, h ->
                 AllThisCard(Modifier.fillMaxWidth().testTag("resultado"), onClick = { store?.rememberSearch(q); searchTarget(h)?.let(go) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

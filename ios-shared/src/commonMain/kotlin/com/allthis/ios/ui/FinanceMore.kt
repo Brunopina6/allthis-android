@@ -88,6 +88,7 @@ import com.allthis.ios.data.movementFor
 import com.allthis.ios.data.recToFinance
 import com.allthis.ios.data.orderToFinance
 import com.allthis.ios.data.registerSubCharge
+import com.allthis.ios.data.setSubPaused
 import com.allthis.ios.data.removeRecEntry
 import com.allthis.ios.data.saveSplitGroup
 
@@ -525,8 +526,13 @@ private fun SubscriptionExtras(r: Rec, store: Store) {
             Text("Pagado desde el alta (${Format.date(com.allthis.ios.data.SubMath.since(r).toString())}): ${Format.money(it)} · ESTIMACIÓN con el precio de cada cobro",
                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("sub-acumulado"))
         }
+        // Estado «En pausa» de Android: no suma al gasto, no avisa y no se apunta el cobro hasta reanudarla.
+        val paused = com.allthis.ios.data.SubMath.paused(r)
+        if (paused) Text("En pausa: no suma al gasto mensual ni avisa del cobro.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink,
+            modifier = Modifier.padding(top = 6.dp).testTag("sub-en-pausa"))
+        if (!r.done) SubtleButton(if (paused) "Reanudar" else "Poner en pausa", { store.setSubPaused(r.id, !paused) }, Modifier.testTag("sub-pausa"))
         val due = r.date?.takeIf { it <= today.toString() }
-        if (due != null && !r.done) PrimaryButton("Apuntar el cobro del ${Format.date(due)} en Finanzas", { store.registerSubCharge(r.id, due) }, Modifier.fillMaxWidth().padding(top = 6.dp).testTag("apuntar-cobro"))
+        if (due != null && !r.done && !paused) PrimaryButton("Apuntar el cobro del ${Format.date(due)} en Finanzas", { store.registerSubCharge(r.id, due) }, Modifier.fillMaxWidth().padding(top = 6.dp).testTag("apuntar-cobro"))
         val charges = Subs.charges(r)
         if (charges.isNotEmpty()) {
             Text("Historial", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
