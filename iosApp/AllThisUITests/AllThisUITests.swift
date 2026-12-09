@@ -39,20 +39,29 @@ final class AllThisUITests: XCTestCase {
 
     private func scrollTo(_ id: String) {
         var tries = 0
-        while !el(id).isHittable && tries < 20 { app.swipeUp(velocity: .slow); tries += 1 }
-        XCTAssertTrue(el(id).isHittable, "No se llega a: \(id)")
+        while !onScreen(el(id)) && tries < 20 { app.swipeUp(velocity: .slow); tries += 1 }
+        XCTAssertTrue(onScreen(el(id)), "No se llega a: \(id)")
     }
 
     /// El Inicio es largo (resumen del día, barra inferior…): desliza hacia arriba hasta que se pueda tocar el texto.
     private func scrollToText(_ text: String) {
         var tries = 0
-        while !(withText(text).exists && withText(text).isHittable) && tries < 12 { app.swipeUp(velocity: .slow); tries += 1 }
+        while !onScreen(withText(text)) && tries < 12 { app.swipeUp(velocity: .slow); tries += 1 }
+    }
+
+    /// `isHittable` falla (no devuelve false) si Compose deja el elemento con un marco no válido fuera de pantalla:
+    /// se mira el marco a mano.
+    private func onScreen(_ e: XCUIElement) -> Bool {
+        guard e.exists else { return false }
+        let f = e.frame
+        guard !f.isEmpty, f.width.isFinite, f.height.isFinite else { return false }
+        return app.windows.firstMatch.frame.insetBy(dx: 0, dy: 60).contains(CGPoint(x: f.midX, y: f.midY))
     }
 
     /// Vuelve hacia arriba del Inicio hasta que se pueda tocar el elemento.
     private func scrollUpTo(_ id: String) {
         var tries = 0
-        while !(el(id).exists && el(id).isHittable) && tries < 12 { app.swipeDown(velocity: .slow); tries += 1 }
+        while !onScreen(el(id)) && tries < 12 { app.swipeDown(velocity: .slow); tries += 1 }
     }
 
     private func swipeBackFromEdge() {
@@ -136,7 +145,7 @@ final class AllThisUITests: XCTestCase {
         type(into: "copia-clave", "simulador-prueba-42")
         scrollTo("copia-clave2")
         type(into: "copia-clave2", "simulador-prueba-42")
-        if el("copia-estado").isHittable { el("copia-estado").tap() } // texto sin acción: cierra el teclado
+        if onScreen(el("copia-estado")) { el("copia-estado").tap() } // texto sin acción: cierra el teclado
         sleep(1)
         scrollTo("exportar")
         el("exportar").tap()
