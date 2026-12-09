@@ -130,8 +130,17 @@ final class AllThisUITests: XCTestCase {
         el("18:00").tap()
         shot("08a Avisos activados")
 
-        // Copia: se abre la hoja de compartir de iOS
+        // Copia: desde la 0.10 va cifrada con contraseña; luego se abre la hoja de compartir de iOS.
+        // Contraseña inventada solo para el simulador (no es de nadie).
+        scrollTo("copia-clave")
+        type(into: "copia-clave", "simulador-prueba-42")
+        scrollTo("copia-clave2")
+        type(into: "copia-clave2", "simulador-prueba-42")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        sleep(1)
+        scrollTo("exportar")
         el("exportar").tap()
+        sleep(4) // PBKDF2 con 600 000 vueltas tarda un poco en el simulador
         sleep(3)
         shot("08b Compartir copia")
         if app.buttons["Close"].exists { app.buttons["Close"].tap() } else { app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.08)).tap() }
