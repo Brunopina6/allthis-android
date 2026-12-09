@@ -33,6 +33,13 @@ final class AllThisUITests: XCTestCase {
         let f = el(id)
         wait(f, id)
         f.tap()
+        // Si el campo quedó bajo la barra inferior, el toque no le da el foco: subir un poco y volver a tocar.
+        var tries = 0
+        while !app.keyboards.firstMatch.waitForExistence(timeout: 3) && tries < 3 {
+            app.swipeUp(velocity: .slow)
+            f.tap()
+            tries += 1
+        }
         sleep(1)
         app.typeText(text)
     }
