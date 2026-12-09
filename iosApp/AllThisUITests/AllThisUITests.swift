@@ -136,7 +136,7 @@ final class AllThisUITests: XCTestCase {
         type(into: "copia-clave", "simulador-prueba-42")
         scrollTo("copia-clave2")
         type(into: "copia-clave2", "simulador-prueba-42")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        if el("copia-estado").isHittable { el("copia-estado").tap() } // texto sin acción: cierra el teclado
         sleep(1)
         scrollTo("exportar")
         el("exportar").tap()
