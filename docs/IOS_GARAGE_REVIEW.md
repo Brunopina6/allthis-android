@@ -46,6 +46,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | «ITV pasada» (apunta la ITV y calcula la siguiente) | «ITV pasada hoy» (`Store.itvPassed`): apunta la ITV y pone la próxima si se conoce la matriculación; si no, no se inventa | 🆕 |
 | Avisos de ITV, seguro e impuesto por etapas (6 meses, 1 mes, 1 semana, el día antes, el mismo día) | Tarjeta «Avisos…» de Mi garaje | ✅ |
 | Archivar un vehículo (`archived`; Android los ordena al final y `refreshStages` no los avisa) | Botón «Archivar»/«Desarchivar» en la ficha (`GarageMore.KEY_ARCHIVED` en `extra`); sección «Archivados» aparte en Mi garaje, sin avisos de ITV, seguro, impuesto ni mantenimiento, fuera de la calculadora y del vehículo por defecto de los trayectos; la copia de Android los trae marcados con su historial (antes no se traían). Borrar sigue disponible | 🆕 (9-dic) |
+| Garaje vacío con explicación («Tu garaje está vacío…») | Igual, encima del formulario del primer vehículo (antes solo salía el formulario) | 🆕 9-dic |
 
 ## Vehículos: mantenimiento
 
@@ -57,12 +58,19 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | «Hecho» con km, coste e historial | «Hecho hoy» con km y coste, a Finanzas sin duplicar | ✅ |
 | Nombres internos («oil», «brake_fluid») | Se enseñan en español (`maintLabel`), también en la insignia del vehículo | 🆕 |
 | Aviso cuando faltan menos de 500 km (`checkKmDue` al actualizar los km) | Solo la insignia «pronto» en la ficha y en Mi garaje | 🟡 iOS no puede despertar la app al cambiar un dato; el aviso por fecha sí llega |
+| Editar un mantenimiento (`LogEditor`) | Lápiz «Editar …» en la tarjeta: nombre, última vez, km y cada cuántos meses o km (`Store.editMaintenance`). El historial de veces hechas se conserva (antes había que borrarlo y crearlo de nuevo, y se perdía); si el nombre no cambia se guarda la clave de siempre («oil» de Android sigue siéndolo) | 🆕 9-dic |
+| «Qué se hizo» en un mantenimiento personalizado | Con «Otro», campo «¿Qué mantenimiento?» (p. ej. «Bujías»); antes todos se llamaban «Otro» | 🆕 9-dic |
+| Nombre del mantenimiento en Finanzas y en el historial | «Aceite · Coche» (antes «oil · Coche» con los importados de Android); VoiceOver dice «Borrar Aceite» y «Editar Aceite» (antes «Borrar oil») | 🆕 9-dic (corrección) |
+| Cancelar «Hecho» | «Cancelar» junto a «Guardar» (antes no se podía cerrar sin guardar) | 🆕 9-dic |
 
 ## Repostajes, consumo y gráficas
 
 | Android | iPhone | Estado |
 |---|---|---|
 | Repostaje con litros, importe, km, lleno, gasolinera, a Finanzas sin duplicar | `RefuelPanel` | ✅ |
+| Precio por litro o kWh (`unitPriceMilli`) e importe = cantidad × precio si no se escribe | Campo «Precio (€/L)» o «(€/kWh)»; sin importe escrito se calcula y se enseña («Importe: 62,36 € (litros × precio)»). Se guarda en `Rec.extra["priceMilli"]` (milésimas); la lista enseña «1,559 €/L» (el apuntado o importe ÷ cantidad, antes con solo dos decimales). La copia de Android lo trae (antes se perdía) y completa, sin tocar nada más, los repostajes importados antes (`RefuelImportFix`) | 🆕 9-dic |
+| Números como los escribe la gente | `GarageNum`: «6.5» o «6,5» L/100 km son 6,5 (antes «6.5» se guardaba como 65 y «45.32» L como 4.532), «12.345» km son 12.345 y lo negativo no vale (antes un repostaje de −5 L estropeaba el consumo). Campos en rojo si no valen y «Añadir» desactivado | 🆕 9-dic (corrección) |
+| VoiceOver en la lista de repostajes | Cada papelera dice el día («Borrar repostaje del 3 dic 2026») | 🆕 9-dic |
 | Recarga (kWh) en eléctricos | Campo «kWh» y unidades en kWh | ✅ |
 | Repostaje o recarga en un híbrido enchufable, con consumos separados | Chips «Repostaje (L) / Recarga (kWh)» (`charge = 1`); «Media» en L y «Recargas» en kWh (`fuelRefuels`, `chargeRefuels`) | 🆕 |
 | Consumo real lleno a lleno (`FuelEconomy.compute`) | `GarageCalc.fuel`: mismos resultados (7,0 L/100 km y 11,2 céntimos/km en la prueba de Android) | ✅ |
@@ -85,7 +93,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | Buscar desde casa | «Desde casa» (lugar de tipo Casa o llamado «Casa»), sin pedir la ubicación | 🆕 |
 | Niveles verde/amarillo/rojo por tercios, resumen más barata/media/más cara | Igual | ✅ |
 | Mapa con pines y «Cómo llegar» | MapKit | ✅ |
-| Favoritas arriba y «Solo mis favoritas» | Igual | ✅ |
+| Favoritas arriba y «Solo mis favoritas» | Igual. VoiceOver: la estrella es un botón y dice de qué gasolinera es («Añadir a favoritos: Repsol»; antes todas sonaban igual) | ✅ / 🆕 9-dic la accesibilidad |
 | Caché en disco de los precios | Como `MobilityRepository.fuel`: la respuesta del Ministerio se guarda en `Library/Caches/mobility/minetur.json` de la app con su hora (`FuelCache`). Con menos de 30 min se usa sin descargar, también tras cerrar la app; sin conexión se enseña la última descarga con el aviso «Sin conexión: precios descargados el … Pueden haber cambiado» y «Reintentar». Solo es el listado público: no lleva datos del usuario. iOS puede vaciar Caches si falta espacio (se vuelve a descargar) | 🆕 9-dic |
 | Historial de precios de las favoritas | — | ➖ Android lo guarda pero no lo enseña en ninguna pantalla |
 
@@ -98,7 +106,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | Tesla (CCS), CCS Combo 1, CEE azul y rojo 16/32 A, Tipo 3C | Añadidos (antes esos puntos salían sin conectores) | 🆕 |
 | Filtros: conector, potencia mínima, gratis, acceso restringido, orden por precio | `ChargeFilters` (ya revisado) | ✅ |
 | Buscar desde casa | «Desde casa» | 🆕 |
-| Favoritos | Igual | ✅ |
+| Favoritos | Igual. VoiceOver: estrella con el nombre del punto y papel de botón | ✅ / 🆕 9-dic la accesibilidad |
 | Puntos privados ocultos por defecto | Se ven hasta activar «Ocultar acceso restringido» | 🟡 a propósito: no se cambia el filtro guardado de quien ya lo usa |
 | Número de conectores de cada tipo | «CCS ×2 150 kW · Tipo 2 ×4 22 kW» en la lista de puntos (`Charger.counts` y `connectorText`, como `Connector.count` de Android: solo si OpenStreetMap da un número) | 🆕 9-dic |
 
@@ -125,7 +133,7 @@ Ahora `ui/CarCalc.kt` (`Screen.TripCalc`) tiene lo de `CalculatorTab`:
 | Guardar solo al desconectar el Bluetooth del coche | Enlace `allthis://aparcar` para una automatización de Atajos (CarPlay o Bluetooth) | ➖ iOS no deja a ninguna app detectarlo en segundo plano |
 | Mapa con el coche y «Cómo volver» | `ParkingMap` + tarjeta «Tu coche está en» con «Cómo volver» a pie | ✅ |
 | Hora, «hace…», nota (planta y plaza), precisión | Tarjeta del aparcamiento actual | 🆕 |
-| «Ya he recogido el coche» | Botón en la tarjeta (`pickUpParking`); no se borra | 🆕 |
+| «Ya he recogido el coche» | Botón en la tarjeta (`pickUpParking`); no se borra. 9-dic: «Deshacer» justo después, por si se pulsó sin querer (`undoPickUpParking`: vuelve con su parquímetro y su aviso; si ya se borró, no se recrea). Android no lo tiene | 🆕 / 🆕 9-dic deshacer |
 | Parquímetro: 30/60/90/120/180 min u otro, aviso 5/10/15 min antes, tiempo que queda | `ParkingMeter` (los mismos cálculos y mensajes que Android), aviso del iPhone aunque la app esté cerrada | 🆕 |
 | Quitar el parquímetro | «Quitar el parquímetro» (quita el aviso) | 🆕 |
 | Dirección del sitio (geocodificación inversa) | Como `fillAddress` de Android: al ver el aparcamiento actual con posición y sin dirección, se busca una vez con `CLGeocoder` de Apple («Calle Mayor 3, Vitoria-Gasteiz», como `Addresses.lookup`) y se guarda en `Rec.extra["address"]`; la tarjeta la enseña en grande y el título debajo. No toca título ni nota. La de Android también se guarda ahí al importar. Sin red no se inventa nada. En el ordenador, un doble determinista | 🆕 9-dic |
@@ -171,6 +179,28 @@ versión buena; si ya estaba recogido, sigue recogido. Lo que la persona corrigi
 toca (prueba `arreglaLoQueLaImportacionAnteriorTrajoMalSinBorrarNada`). Importar dos veces no duplica nada y no pisa el
 precio por km del iPhone (prueba `importarDosVecesNoDuplicaYRespetaLoDelIPhone`). Los mantenimientos importados antes con
 otro id se conservan (no se borran); el nuevo se añade una vez.
+
+## 🆕 9-dic: errores corregidos y pulido (segunda vuelta)
+
+Lógica en `data/GarageFixes.kt` (`GarageNum`, `RefuelPrice`, `Store.editMaintenance`, `Store.undoPickUpParking`,
+`RefuelImportFix`); pantallas `ui/Garage.kt`, `ui/Parking.kt` y `ui/Mobility.kt`. Pruebas en `MejorasGarajeTest.kt`, cada una
+falla con el código anterior:
+
+- **Errores:** números con punto decimal leídos como miles («6.5» → 65) y cantidades negativas aceptadas
+  (`numerosDelGarajeComoLosEscribeLaGente`, `laFichaGuardaElConsumoConPuntoDecimal`, `repostajeConPrecioEnPantalla`); nombre
+  interno de Android («oil») en Finanzas, en el historial y en VoiceOver (`mantenimientoDeAndroidEnEspanolEnFinanzasYVoiceOver`);
+  precio por litro de la copia de Android que se perdía (`elPrecioPorLitroDeAndroidLlegaYSeCompletaSinBorrar`).
+- **De Android que faltaba:** precio por litro con importe automático (`precioPorLitroCalculaElImporte`), editar un
+  mantenimiento sin perder el historial (`editarUnMantenimientoConservaSuHistorial`), nombre del mantenimiento «Otro»
+  (`mantenimientoOtroConSuNombre`) y el garaje vacío explicado (`garajeVacioExplicaParaQueSirve`).
+- **Pulido:** «Deshacer» tras «Ya he recogido el coche» (`deshacerRecogerElCocheDevuelveElParquimetro`), «Cancelar» en «Hecho
+  hoy», papeleras de repostajes con el día y estrellas de favoritos con el nombre y papel de botón para VoiceOver
+  (`estrellasDeFavoritosDicenDeQuePuntoSonYQueSonBotones`).
+- **Datos:** solo una clave nueva con valor ausente por defecto (`Rec.extra["priceMilli"]` del repostaje); entra sola en la
+  copia del iPhone (va en el registro). Nada se borra ni cambia de nombre.
+- **No hecho a propósito:** confirmar antes de «Quitar foto» del aparcamiento (Android tampoco lo pregunta y cambiaría una
+  prueba de otra área); deshacer un «Hecho hoy» del mantenimiento (habría que recordar la fecha y los km anteriores, que no
+  se guardan: se puede corregir con «Editar»).
 
 ## Límites y lo que queda
 

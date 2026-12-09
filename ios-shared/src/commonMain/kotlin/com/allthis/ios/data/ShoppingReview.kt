@@ -186,7 +186,8 @@ fun Store.markShopBought(ids: Set<String>): Int {
     update { d ->
         val now = Store.now()
         var hist = d.shopHistory
-        val list = d.shopping.map { if (it.id in ids && !it.done) { n++; hist = Shop.remember(hist, it, now); it.copy(done = true, doneAt = now) } else it }
+        // Los de ejemplo se marcan, pero no entran en el historial (revisión 9-dic).
+        val list = d.shopping.map { if (it.id in ids && !it.done) { n++; if (!it.isDemo) hist = Shop.remember(hist, it, now); it.copy(done = true, doneAt = now) } else it }
         d.copy(shopping = list, shopHistory = hist)
     }
     return n

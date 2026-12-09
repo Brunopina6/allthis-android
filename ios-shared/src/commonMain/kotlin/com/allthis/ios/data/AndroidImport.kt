@@ -655,6 +655,8 @@ object AndroidImport {
                         place = r.s("placeName"), person = names[r.l("vehicleId")].orEmpty(), note = r.s("note"),
                         extra = listOfNotNull(r.l("vehicleId")?.takeIf { id -> vehicles.any { it.id == id } }?.let { "vehicle" to "a-vehicles-$it" }, "full" to if (r.l("fullTank") == null || r.b("fullTank")) "1" else "0",
                             r.l("transactionId")?.let { "movement" to "a-fin_transactions-$it" },
+                            // Precio por litro o kWh (`unitPriceMilli`; antes se perdía), revisión 9-dic.
+                            r.l("unitPriceMilli")?.takeIf { it > 0 }?.let { RefuelPrice.KEY to it.toString() },
                             // Recarga eléctrica (kWh): separa el consumo de los híbridos enchufables (revisión del garaje, 8-dic).
                             if (r.s("kind").contains("CHARGE")) GarageMore.KEY_CHARGE to "1" else null).toMap())
                 }, r.l("createdAt") ?: 0)

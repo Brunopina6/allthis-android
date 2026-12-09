@@ -160,9 +160,9 @@ fun Store.deleteMaintenance(id: String) = update { d -> d.copy(maintenance = d.m
 fun Store.maintenanceDone(id: String, day: String, km: Double?, cents: Long?, toFinance: Boolean) {
     val m = data.value.maintenance.firstOrNull { it.id == id } ?: return
     val v = data.value.records.firstOrNull { it.id == m.vehicleId }
-    update { d -> d.copy(maintenance = d.maintenance.map { if (it.id == id) it.copy(lastDate = day, lastKm = km ?: it.lastKm, history = it.history.filter { e -> e.date != day } + RecEntry(day, cents, km, m.type)) else it }) }
+    update { d -> d.copy(maintenance = d.maintenance.map { if (it.id == id) it.copy(lastDate = day, lastKm = km ?: it.lastKm, history = it.history.filter { e -> e.date != day } + RecEntry(day, cents, km, GarageMore.maintLabel(m.type))) else it }) }
     if (km != null && v != null && (v.number ?: 0.0) < km) saveRec(v.copy(number = km))
-    if (toFinance && cents != null && cents > 0) linkMovement("maint:$id:$day", cents, false, "Transporte", "${m.type} · ${v?.title.orEmpty()}", day)
+    if (toFinance && cents != null && cents > 0) linkMovement("maint:$id:$day", cents, false, "Transporte", "${GarageMore.maintLabel(m.type)} · ${v?.title.orEmpty()}", day)
 }
 
 fun Store.setGarageStages(stages: List<Int>) = update { it.copy(garageStages = stages.distinct().sortedDescending()) }
@@ -199,23 +199,38 @@ fun Store.addShop(title: String, quantity: String, aisle: String) = update { d -
     d.copy(shopping = d.shopping + ShoppingItem(newKey(), title.trim(), quantity.trim(), aisle = aisle.ifBlank { Shop.aisle(title, d.shopHistory) }))
 }
 
-/** Añade varios productos (faltantes de recetas, favoritos…) sin repetir los que ya están pendientes. Devuelve cuántos. */
+/**
+ * Añade varios productos (faltantes de recetas o del menú, favoritos…) sin repetir los que ya están pendientes. Devuelve cuántos.
+ * Revisión 9-dic: cada línea se lee como lo escrito en la lista («200 g de harina» → Harina, 200 g) y se compara por producto
+ * (sin plurales ni tamaños), así «2 huevos» no se añade si ya está «Huevos»; antes se añadía la línea tal cual y se repetía.
+ */
 fun Store.addShopMany(titles: List<String>): Int {
     var n = 0
     update { d ->
-        val pending = d.shopping.filter { !it.done }.map { Norm.text(it.title) }.toMutableSet()
-        val fresh = titles.map { it.trim() }.filter { it.isNotEmpty() && pending.add(Norm.text(it)) }.map { ShoppingItem(newKey(), it, aisle = Shop.aisle(it, d.shopHistory)) }
+        val pending = d.shopping.filter { !it.done }.map { ShopText.key(it.title) }.toMutableSet()
+        val fresh = titles.mapNotNull { ShopText.parse(it) }.filter { pending.add(ShopText.key(it.name)) }
+            .map { ShoppingItem(newKey(), it.name, it.quantity, aisle = Shop.aisle(it.name, d.shopHistory)) }
         n = fresh.size
         d.copy(shopping = d.shopping + fresh)
     }
     return n
 }
 
-/** Marca o desmarca; al comprarlo pasa al historial (para sugerirlo después). */
+/**
+ * Marca o desmarca; al comprarlo pasa al historial (para sugerirlo después). Revisión 9-dic: desmarcar deshace esa compra en
+ * el historial ([Shop.forget]) y los productos de ejemplo (`isDemo`) no entran en el historial (no se mezclan con los tuyos).
+ */
 fun Store.toggleShop(id: String) = update { d ->
     val now = Store.now()
     var hist = d.shopHistory
-    val list = d.shopping.map { if (it.id == id) { val done = !it.done; if (done) hist = Shop.remember(hist, it, now); it.copy(done = done, doneAt = if (done) now else null) } else it }
+    val list = d.shopping.map {
+        if (it.id != id) it
+        else {
+            val done = !it.done
+            if (!it.isDemo) hist = if (done) Shop.remember(hist, it, now) else Shop.forget(hist, it)
+            it.copy(done = done, doneAt = if (done) now else null)
+        }
+    }
     d.copy(shopping = list, shopHistory = hist)
 }
 fun Store.setShopAisle(id: String, aisle: String) = update { d -> d.copy(shopping = d.shopping.map { if (it.id == id) it.copy(aisle = aisle) else it }) }

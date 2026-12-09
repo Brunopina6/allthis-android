@@ -213,13 +213,14 @@ private fun CookCard(data: AppData, store: Store) {
         Text("¿Qué puedo cocinar?", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         Text("Con lo que tienes en la despensa (lo gastado no cuenta).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         matches.take(6).forEach { m ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 6.dp).testTag("cocinar-${m.recipe.title}")) {
                 Column(Modifier.weight(1f)) {
-                    Text(m.recipe.title, color = AllThisColors.Ink)
-                    Text(if (m.missing.isEmpty()) "Tienes todo" else "Falta: ${m.missing.joinToString(", ")}", style = MaterialTheme.typography.bodySmall,
-                        color = if (m.missing.isEmpty()) AllThisColors.SageDeep else AllThisColors.InkSoft)
+                    // Como Android: porcentaje y «Tienes N de M» (revisión 9-dic).
+                    Text("${m.recipe.title} · ${m.percent} %", color = AllThisColors.Ink)
+                    Text(if (m.missing.isEmpty()) "Tienes todo" else "Tienes ${m.have.size} de ${m.total} · Falta: ${m.missing.joinToString(", ")}",
+                        style = MaterialTheme.typography.bodySmall, color = if (m.missing.isEmpty()) AllThisColors.SageDeep else AllThisColors.InkSoft)
                 }
-                if (m.missing.isNotEmpty()) SubtleButton("A la compra", { val n = store.addShopMany(m.missing); msg = "Añadidos $n a la lista de la compra." })
+                if (m.missing.isNotEmpty()) SubtleButton("A la compra", { msg = addedText(store.addShopMany(m.missing)) }, Modifier.testTag("cocinar-compra-${m.recipe.title}"))
             }
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("cocinar-mensaje")) }
@@ -235,10 +236,17 @@ private fun MenuCard(data: AppData, store: Store) {
         Text("Compra para el menú de esta semana", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         Text(if (missing.isEmpty()) "No falta nada (o los platos no tienen receta con el mismo nombre)." else "Falta: ${missing.joinToString(", ")}",
             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-        if (missing.isNotEmpty()) PrimaryButton("Copiar ${missing.size} a la lista de la compra", { val n = store.addShopMany(missing); msg = "Añadidos $n a la lista de la compra." },
+        if (missing.isNotEmpty()) PrimaryButton("Copiar ${missing.size} a la lista de la compra", { msg = addedText(store.addShopMany(missing)) },
             Modifier.fillMaxWidth().testTag("menu-copiar"))
-        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep) }
+        msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("menu-mensaje")) }
     }
+}
+
+/** Mensaje tras pasar ingredientes a la lista: dice también cuando no hacía falta añadir nada (revisión 9-dic). */
+internal fun addedText(n: Int): String = when (n) {
+    0 -> "Ya estaba todo en la lista de la compra."
+    1 -> "Añadido 1 a la lista de la compra."
+    else -> "Añadidos $n a la lista de la compra."
 }
 
 @Composable

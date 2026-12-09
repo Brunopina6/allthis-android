@@ -40,6 +40,8 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.allthis.core.designsystem.component.AllThisCard
@@ -245,7 +247,7 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                                         style = MaterialTheme.typography.bodySmall, color = if (r.open == false) AllThisColors.Danger else AllThisColors.InkMuted)
                                 }
                                 BadgePill(Badge(Fuel.price(r.price), when (lvl) { 0 -> Tone.GOOD; 1 -> Tone.WARN; else -> Tone.BAD }))
-                                FavStar(r.station.id in favIds, "estrella-${r.station.id}") { store.toggleMobilityFav(MobilityFavs.of(r.station)) }
+                                FavStar(r.station.id in favIds, "estrella-${r.station.id}", r.station.name) { store.toggleMobilityFav(MobilityFavs.of(r.station)) }
                             }
                         }
                     }
@@ -265,9 +267,11 @@ private fun OriginText(c: LatLon) =
 
 /** Estrella para marcar o quitar un favorito (recarga o gasolinera). */
 @Composable
-private fun FavStar(on: Boolean, tag: String, onToggle: () -> Unit) {
-    Box(Modifier.size(40.dp).clip(CircleShape).pressable(onClick = onToggle).testTag(tag), contentAlignment = Alignment.Center) {
-        Icon(if (on) AllThisIcons.StarFilled else AllThisIcons.Star, if (on) "Quitar de favoritos" else "Añadir a favoritos",
+private fun FavStar(on: Boolean, tag: String, name: String, onToggle: () -> Unit) {
+    // VoiceOver (9-dic): dice que es un botón y de qué gasolinera o punto es (antes todas las estrellas sonaban igual).
+    Box(Modifier.size(40.dp).clip(CircleShape).pressable(onClick = onToggle).testTag(tag)
+        .semantics { role = androidx.compose.ui.semantics.Role.Button }, contentAlignment = Alignment.Center) {
+        Icon(if (on) AllThisIcons.StarFilled else AllThisIcons.Star, (if (on) "Quitar de favoritos: " else "Añadir a favoritos: ") + name,
             tint = if (on) AllThisColors.Yellow else AllThisColors.InkMuted)
     }
 }
@@ -284,7 +288,7 @@ private fun FavRow(e: MobilityFavs.Entry, tag: String, price: String?, onToggle:
                 if (line.isNotBlank()) Text(line, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
             price?.let { BadgePill(Badge(it, Tone.INFO)) }
-            FavStar(true, "quitar-favorito-${f.id}", onToggle)
+            FavStar(true, "quitar-favorito-${f.id}", f.name, onToggle)
         }
     }
 }
@@ -408,7 +412,7 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                         }
                         p.maxKw?.let { BadgePill(Badge("${com.allthis.ios.data.Calc.show(it, 0)} kW", if (it >= 50) Tone.GOOD else Tone.INFO)) }
-                        FavStar(p.id in favIds, "estrella-${p.id}") { store.toggleMobilityFav(MobilityFavs.of(p)) }
+                        FavStar(p.id in favIds, "estrella-${p.id}", p.name) { store.toggleMobilityFav(MobilityFavs.of(p)) }
                     }
                 }
             }
