@@ -71,6 +71,22 @@ object Shop {
         val next = ShopHist(item.title.trim(), item.aisle.ifBlank { old?.aisle.orEmpty() }, (old?.count ?: 0) + 1, now, dates)
         return (listOf(next) + h.filter { Norm.text(it.name) != n }).take(300)
     }
+
+    /**
+     * Deshace [remember] al desmarcar un producto que se marcó por error (revisión 9-dic): antes la compra se quedaba en el
+     * historial y «Quizá necesites» y «Sueles comprar» contaban una compra que no hubo. Solo se toca si la última compra
+     * apuntada es justo la de [item] (su [ShoppingItem.doneAt]); si era la única, el producto sale del historial.
+     */
+    fun forget(h: List<ShopHist>, item: ShoppingItem): List<ShopHist> {
+        val at = item.doneAt ?: return h
+        val n = Norm.text(item.title)
+        val old = h.firstOrNull { Norm.text(it.name) == n && it.last == at } ?: return h
+        if (old.count <= 1) return h.filter { it !== old }
+        val prev = old.dates.filter { it != Format.dayOf(at) }
+        // La compra anterior no guarda su hora: se usa el inicio de su día (solo sirve para ordenar).
+        val last = prev.lastOrNull()?.let(Days::parse)?.let { Time.millis(kotlinx.datetime.LocalDateTime(it, kotlinx.datetime.LocalTime(0, 0))) } ?: 0
+        return h.map { if (it === old) it.copy(count = it.count - 1, dates = prev, last = last) else it }
+    }
 }
 
 /** Recetas y despensa: qué se puede cocinar y qué falta. */
@@ -88,29 +104,80 @@ object Cook {
 
     fun ingredients(recipe: Rec): List<String> = recipe.place.lines().map { it.trim().trimStart('-', '•', '*', ' ') }.filter { it.isNotBlank() }
 
-    private fun singular(w: String) = when { w.endsWith("es") && w.length > 4 -> w.dropLast(2); w.endsWith("s") && w.length > 3 -> w.dropLast(1); else -> w }
+    // Revisión 9-dic: la comparación con la despensa es la de Android (`Ingredients` de core-organize). Antes bastaba con que
+    // coincidiera la primera palabra («pan rallado» valía con «Pan de molde») y «nueces» no era «nuez».
+    private val parens = Regex("\\([^)]*\\)")
+    private val numberToken = Regex("^(\\d+([.,]\\d+)?|\\d+/\\d+|[½¼¾⅓⅔]|un|una|unos|unas|medio|media)$")
+    private val leadingNumber = Regex("^(\\d+([.,]\\d+)?|\\d+/\\d+)([a-z]+)$")
+    /** Unidades que se quitan al principio de una línea (las de Android). */
+    private val unitWords = setOf("g", "gr", "grs", "gramo", "gramos", "kg", "kilo", "kilos", "mg", "ml", "cl", "dl", "l", "litro", "litros",
+        "cucharada", "cucharadas", "cucharadita", "cucharaditas", "cda", "cdas", "cdta", "cdtas", "taza", "tazas", "vaso", "vasos",
+        "pizca", "pizcas", "puñado", "punado", "puñados", "punados", "chorro", "chorrito", "diente", "dientes", "lata", "latas",
+        "sobre", "sobres", "paquete", "paquetes", "bote", "botes", "unidad", "unidades", "ud", "uds", "rodaja", "rodajas",
+        "loncha", "lonchas", "rama", "ramas", "hoja", "hojas", "manojo", "trozo", "trozos", "tarrina", "brick", "bricks")
+    private val stopWords = setOf("de", "del", "la", "el", "las", "los", "en", "con", "y", "o", "a", "al", "para")
 
-    /** ¿Hay en casa algo que valga para este ingrediente? (coinciden las palabras principales, sin plurales). */
-    fun have(ingredient: String, pantry: List<String>): Boolean {
-        val k = key(ingredient).split(' ').filter { it.isNotEmpty() }.map(::singular)
-        if (k.isEmpty()) return true
-        return pantry.any { p ->
-            val pw = Norm.words(p).map(::singular)
-            pw.isNotEmpty() && (k.first() in pw || pw.first() in k)
+    /**
+     * Palabras significativas de un ingrediente o producto, como `Ingredients.words` de Android: sin lo que va entre paréntesis
+     * ni detrás de una coma, sin cantidades ni unidades al principio, sin tildes y en singular («2 cucharadas de aceite de
+     * oliva» → [aceite, oliva]; «100g de nueces» → [nuez]; «Sal al gusto» → [sal]).
+     */
+    fun words(text: String): List<String> {
+        var t = text.replace(parens, " ")
+        // Hasta la primera coma que no va seguida de una cifra («1,5 kg» sigue; «Tomates, maduros» se corta).
+        val cut = t.indices.firstOrNull { i -> t[i] == ',' && (i + 1 >= t.length || !t[i + 1].isDigit()) }
+        if (cut != null) t = t.substring(0, cut)
+        t = t.substringBefore(':')
+        val base = TextNorm.normalize(t).map { c -> if (c.isLetterOrDigit() || c in "/.,½¼¾⅓⅔ ") c else ' ' }.joinToString("")
+        val tokens = base.split(' ').filter { it.isNotBlank() }.toMutableList()
+        while (tokens.isNotEmpty()) {
+            val w = tokens.first().trimEnd('.')
+            val lead = leadingNumber.matchEntire(w)
+            when {
+                numberToken.matches(w) -> tokens.removeAt(0)
+                lead != null && lead.groupValues[3] in unitWords -> tokens.removeAt(0)
+                w in unitWords || w in stopWords -> tokens.removeAt(0)
+                else -> break
+            }
         }
+        val rest = tokens.joinToString(" ").removeSuffix(" al gusto").removeSuffix(" opcional").trim()
+        return rest.split(' ').map { it.trim('.', ',') }.filter { it.isNotBlank() && it !in stopWords && !numberToken.matches(it) }.map(::singular)
     }
+
+    /** Singular simple en español, como Android: «limones» → «limon», «nueces» → «nuez», «huevos» → «huevo». */
+    internal fun singular(w: String) = when {
+        w.length > 4 && w.endsWith("ces") -> w.dropLast(3) + "z"
+        w.length > 4 && w.endsWith("es") && w[w.length - 3] in "lrndjy" -> w.dropLast(2)
+        w.length > 3 && w.endsWith("s") && !w.endsWith("ss") -> w.dropLast(1)
+        else -> w
+    }
+
+    /**
+     * ¿Es lo mismo? Como `Ingredients.matches` de Android: todas las palabras de uno están en el otro («arroz» con «Arroz
+     * bomba», «aceite de oliva» con «Aceite»), pero no «pan rallado» con «Pan de molde».
+     */
+    fun same(ingredient: String, product: String): Boolean {
+        val a = words(ingredient).toSet(); val b = words(product).toSet()
+        if (a.isEmpty() || b.isEmpty()) return false
+        return a.containsAll(b) || b.containsAll(a)
+    }
+
+    /** ¿Hay en casa algo que valga para este ingrediente? */
+    fun have(ingredient: String, pantry: List<String>): Boolean = pantry.any { same(ingredient, it) }
 
     data class Match(val recipe: Rec, val have: List<String>, val missing: List<String>) {
         val total: Int get() = have.size + missing.size
+        /** Porcentaje de ingredientes que hay (0–100, hacia abajo), como `RecipeCoverage.percent` de Android. */
+        val percent: Int get() = if (total == 0) 0 else have.size * 100 / total
     }
 
-    /** Recetas ordenadas por lo que se puede cocinar ya (menos ingredientes que faltan primero). */
+    /** «¿Qué puedo cocinar?» como Android: más porcentaje primero; a igualdad, menos faltantes y por nombre. Sin ingredientes no salen. */
     fun matches(records: List<Rec>): List<Match> {
         val pantry = records.filter { it.kind == "pantry" && !it.done }.map { it.title }
         return records.filter { it.kind == "recipe" }.map { r ->
             val (h, m) = ingredients(r).partition { have(it, pantry) }
             Match(r, h, m)
-        }.filter { it.total > 0 }.sortedWith(compareBy({ it.missing.size }, { -it.have.size }))
+        }.filter { it.total > 0 }.sortedWith(compareByDescending<Match> { it.percent }.thenBy { it.missing.size }.thenBy { Norm.text(it.recipe.title) })
     }
 
     /** Ingredientes que faltan para los platos del menú entre [from] y 7 días después, sin repetir los que ya están en la lista. */
@@ -119,14 +186,16 @@ object Cook {
         val meals = d.records.filter { it.kind == "meal" && it.date != null && it.date >= from.toString() && it.date <= to }
         val byTitle = d.records.filter { it.kind == "recipe" }.associateBy { Norm.text(it.title) }
         val pantry = d.records.filter { it.kind == "pantry" && !it.done }.map { it.title }
-        val inList = d.shopping.filter { !it.done }.map { key(it.title) }.toSet()
+        val inList = d.shopping.filter { !it.done }.map { it.title }
         val out = linkedMapOf<String, String>()
         for (m in meals) {
             val recipe = byTitle[Norm.text(m.title)] ?: continue
             for (i in ingredients(recipe)) {
-                val k = key(i)
-                if (k.isEmpty() || have(i, pantry) || k in inList) continue
-                out.getOrPut(k) { i }
+                // Como `Recipes.missingForMenu` de Android: «2 tomates» y «1 tomate» son lo mismo (antes salían los dos), y lo que
+                // ya está pendiente en la lista no se repite.
+                val k = words(i).joinToString(" ")
+                if (k.isEmpty() || have(i, pantry) || inList.any { same(i, it) }) continue
+                if (out.keys.none { it == k || same(it, k) }) out[k] = i
             }
         }
         return out.values.toList()

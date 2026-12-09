@@ -43,6 +43,7 @@ import com.allthis.ios.data.clearParkingMeter
 import com.allthis.ios.data.fillParkingAddress
 import com.allthis.ios.data.pickUpParking
 import com.allthis.ios.data.setParkingMeter
+import com.allthis.ios.data.undoPickUpParking
 
 /**
  * Cabecera del aparcamiento (nodo garage.parking), como `ParkingScreen` de Android: el mapa, dónde está el coche ahora y desde
@@ -55,8 +56,19 @@ fun ParkingPanel(data: AppData, store: Store) {
     var now by remember { mutableStateOf(Store.now()) }
     androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = Store.now() } }
     var photoMsg by remember { mutableStateOf<String?>(null) }
+    // Revisión 9-dic: «Ya he recogido el coche» se puede deshacer (si se pulsa sin querer, el coche no «desaparece» del mapa).
+    var pickedUp by remember { mutableStateOf<com.allthis.ios.data.Rec?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ParkingMap(data)
+        pickedUp?.let { before ->
+            AllThisCard(Modifier.fillMaxWidth().testTag("coche-recogido")) {
+                Text("Coche recogido: el aparcamiento pasa al historial.", color = AllThisColors.Ink)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SubtleButton("Deshacer", { store.undoPickUpParking(before); pickedUp = null }, Modifier.testTag("deshacer-recoger"))
+                    SubtleButton("Vale", { pickedUp = null }, color = AllThisColors.InkSoft)
+                }
+            }
+        }
         val p = ParkingMeter.current(data.records) ?: return@Column
         // Como Android (`fillAddress`): la dirección se busca una vez si hay posición y aún no la tiene.
         val address = com.allthis.ios.data.ParkingAddress.of(p)
@@ -80,7 +92,7 @@ fun ParkingPanel(data: AppData, store: Store) {
             if (img != null) androidx.compose.foundation.Image(img, "Foto del aparcamiento",
                 Modifier.fillMaxWidth().height(160.dp).padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).testTag("foto-aparcamiento"), contentScale = ContentScale.Crop)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                SubtleButton("Ya he recogido el coche", { store.pickUpParking(p.id) }, Modifier.testTag("recoger-coche"))
+                SubtleButton("Ya he recogido el coche", { pickedUp = p; store.pickUpParking(p.id) }, Modifier.testTag("recoger-coche"))
                 SubtleButton(if (photo.isBlank()) "Añadir foto del sitio" else "Cambiar foto", {
                     Device.photoWithoutLocation { path, err ->
                         photoMsg = if (path == null) err else store.setParkingPhoto(p.id, path)

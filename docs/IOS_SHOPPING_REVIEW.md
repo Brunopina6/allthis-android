@@ -37,7 +37,7 @@ datos antiguos se leen igual (vacío = lo de siempre; prueba `quizaNecesitesConE
 | Cambiar la sección o la cantidad (`ShoppingRepository.update`; sin pantalla en Android) | Tocar el producto: «Cantidad» con «Guardar» y los pasillos | 🆕 la cantidad; ✅ el pasillo (el iPhone además recuerda el pasillo elegido) |
 | Pasillo que no es de la lista (p. ej. «Lácteos» del ejemplo) | `Shop.aisleOf` lo agrupa en el probable; el ejemplo usa «Lácteos y huevos» | 🆕 (antes el producto no se veía) |
 | Nota del producto | Se importa y se ve bajo el nombre | 🆕 (en Android no se edita; en el iPhone tampoco) |
-| Marcar y desmarcar como comprado (siempre a mano) | `RoundCheck` | ✅ |
+| Marcar y desmarcar como comprado (siempre a mano) | `RoundCheck`. 9-dic: desmarcar deshace esa compra en el historial (`Shop.forget`); antes se quedaba y «Quizá necesites» y «Sueles comprar» contaban una compra que no hubo. En Android el historial son los productos comprados, así que desmarcar también la quita | ✅ / 🆕 9-dic (corrección) |
 | Comprado tachado y aparte | «Comprados (N)» | ✅ |
 | «Retirar los comprados» (quedan en el historial) | «Quitar comprados» con confirmación; quedan en el historial | ✅ |
 | Quitar un producto | Papelera con confirmación | ✅ |
@@ -54,6 +54,7 @@ datos antiguos se leen igual (vacío = lo de siempre; prueba `quizaNecesitesConE
 | Buscador | `DataSearch` (compra) | ✅ |
 | Orden manual (`sortOrder`) | — | ➖ Android tampoco lo deja cambiar en pantalla |
 | Datos de ejemplo con «Ejemplo» | `isDemo`, «Ejemplo» bajo el nombre | 🆕 la etiqueta |
+| Los ejemplos no se mezclan con tus datos | 9-dic: marcar como comprado un producto de ejemplo (a mano o desde el tique) ya no lo apunta en tu historial; antes «Leche» y «Tomates» de ejemplo quedaban como compras tuyas aunque se eliminaran los ejemplos | 🆕 9-dic (corrección) |
 | Copia de Android: lista, nota y comprados | Lista (sin lo retirado) con nota; lo comprado (también lo retirado, que antes se perdía) pasa al historial con sus días; importar dos veces no repite ni días ni productos (`ShopHistMerge`) | 🆕 |
 
 ## Pedidos y devoluciones
@@ -99,6 +100,21 @@ datos antiguos se leen igual (vacío = lo de siempre; prueba `quizaNecesitesConE
 | Precios para «Quizá necesites» | Las líneas de tus tiques cuentan como compras | 🆕 |
 | Lista de deseos con precio objetivo | «Precios y deseos» (registro «wish»), propio del iPhone | ✅ |
 | Consultar precios en tiendas en línea | — | ➖ Android tampoco (sin APIs con clave ni de pago) |
+
+## 🆕 9-dic: Recetas, despensa y menú frente a Android
+
+Compara `core-organize/Recipes.kt` (`Ingredients`, `Recipes`) y `feature-records/RecipesRecords.kt` con `Cook` (`data/HomeShop.kt`)
+y las tarjetas «¿Qué puedo cocinar?» y «Compra para el menú» (`ui/HomeShop.kt`). Pruebas en `MejorasGarajeTest.kt` (los mismos
+casos y resultados que `RecipesSuppliesClockTest` de Android).
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Ingrediente y producto comparados por sus palabras, sin cantidades, unidades, tildes ni plurales («100g de nueces» = «Nuez», «Sal al gusto» = «Sal») | `Cook.words`, igual que `Ingredients.words` | 🆕 9-dic (prueba portada: `ingredientesComoAndroid`) |
+| Coinciden si todas las palabras de uno están en el otro; «pan rallado» no vale con «Pan de molde» | `Cook.same`. Antes bastaba la primera palabra, así que el pan de molde contaba como pan rallado y la receta parecía completa | 🆕 9-dic (corrección) |
+| «Qué puedo cocinar» por porcentaje, a igualdad menos faltantes y por nombre; «Tienes N de M» | Igual (`Cook.Match.percent`), con «Tortilla · 75 %» y «Tienes 3 de 4 · Falta: …» (antes solo por número de faltantes, sin porcentaje) | 🆕 9-dic (prueba portada: `queCocinarOrdenaPorPorcentajeComoAndroid`) |
+| Lo que falta para el menú sin repetir («2 tomates» y «1 tomate» son uno) | `Cook.missingForMenu` igual; lo pendiente en la lista tampoco se repite aunque esté en plural («Cebollas») | 🆕 9-dic (corrección; prueba portada: `loQueFaltaDelMenuSinRepetir`) |
+| «Copiar lo que falta» (al portapapeles, para pegarlo en la lista) | «A la compra» y «Copiar N a la lista de la compra» lo añaden directamente. 9-dic: cada línea se lee como lo escrito en la lista («200 g de harina» → Harina · 200 g) y se compara por producto, así «2 huevos» no se añade si ya está «Huevos» (antes se añadía la línea tal cual y se repetía); si no hace falta nada, lo dice («Ya estaba todo en la lista de la compra») | 🆕 9-dic (corrección; `ingredientesALaCompraConCantidadYSinRepetir`, `queCocinarEnPantallaConPorcentajeYMensaje`) |
+| Menú por semanas (lunes a domingo) con flechas y comida/cena por día | Registro «Menú semanal» (día, comida/cena/desayuno, plato) y la compra de los próximos 7 días | 🟡 sin vista de semana con flechas; la compra mira hoy y los 6 días siguientes |
 
 ## Límites
 

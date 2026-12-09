@@ -511,7 +511,7 @@ class Store(private val fileName: String = FILE) {
                 events = merge(d.events, other.events) { it.id },
                 shopping = merge(d.shopping, other.shopping) { it.id },
                 // Trayectos y aparcamientos traídos de Android con el fallo de las importaciones anteriores: se cambian por los buenos.
-                records = merge(OrderImportFix.repair(GarageImportFix.repair(d.records, other.records), other.records), other.records) { it.id },
+                records = merge(RefuelImportFix.repair(OrderImportFix.repair(GarageImportFix.repair(d.records, other.records), other.records), other.records), other.records) { it.id },
                 clock = merge(d.clock, other.clock) { it.id },
                 playlists = merge(d.playlists, other.playlists) { it.id },
                 qr = merge(d.qr, other.qr) { it.id },
