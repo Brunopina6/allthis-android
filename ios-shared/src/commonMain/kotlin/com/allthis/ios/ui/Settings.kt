@@ -21,6 +21,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -104,6 +105,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                             onCheckedChange = { on ->
                                 if (!on) { store.setReminders(false); message = null }
                                 else Notifier.requestPermission { ok ->
+                                    store.checkNotifyPermission()
                                     if (ok) { store.setReminders(true); message = null }
                                     else message = "El iPhone no deja avisar. Actívalo en Ajustes del iPhone › Notificaciones (si usas LiveContainer, en LiveContainer)."
                                 }
@@ -114,12 +116,11 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                         )
                     }
                     // El interruptor puede estar encendido y iOS no dejar avisar (se quitó el permiso en Ajustes del iPhone después):
-                    // entonces no llega nada y no había forma de saberlo. Se pregunta a iOS al abrir Ajustes (sin pedir nada).
-                    var iosDenied by remember { mutableStateOf(false) }
-                    androidx.compose.runtime.LaunchedEffect(data.remindersOn) {
-                        if (data.remindersOn) Notifier.permission { iosDenied = it == false } else iosDenied = false
-                    }
-                    if (data.remindersOn && iosDenied) {
+                    // entonces no llega nada y no había forma de saberlo. Se pregunta a iOS al abrir Ajustes (sin pedir nada), y la app
+                    // vuelve a preguntar al volver del segundo plano: tras dar el permiso en Ajustes del iPhone, el aviso se va.
+                    val permission by store.notifyPermission.collectAsState()
+                    androidx.compose.runtime.LaunchedEffect(data.remindersOn) { if (data.remindersOn) store.checkNotifyPermission() }
+                    if (data.remindersOn && permission?.allowed == false) {
                         Text(
                             "iOS no deja avisar a AllThis: no te llegará ningún aviso. Actívalo en Ajustes del iPhone › Notificaciones " +
                                 "(si usas LiveContainer, en LiveContainer).",

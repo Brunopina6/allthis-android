@@ -276,6 +276,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             if (com.allthis.ios.data.Prefs.lockOnLeave(store.data.value) && Biometrics.kind() != null) locked = true
         }
         val stopFg = Biometrics.onForeground {
+            // Al volver (p. ej. de Ajustes del iPhone tras dar o quitar el permiso de avisos) se pregunta otra vez a iOS.
+            store.checkNotifyPermission()
             if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
             leftAt = 0L
         }
@@ -293,6 +295,14 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val reminderSync = remember { com.allthis.ios.data.ReminderSync() }
     LaunchedEffect(data) {
         runCatching { reminderSync.apply(ReminderPlan.plan(data, Format.nowLocal())) }
+    }
+    // Permiso de avisos de iOS: al abrir la app y al volver del segundo plano. Si acaba de dejar avisar, se programa todo otra vez
+    // (lo que se programó sin permiso, iOS lo rechazó).
+    val notifyPermission by store.notifyPermission.collectAsState()
+    LaunchedEffect(Unit) { store.checkNotifyPermission() }
+    LaunchedEffect(notifyPermission) {
+        val p = notifyPermission ?: return@LaunchedEffect
+        if (reminderSync.permission(p.allowed)) runCatching { reminderSync.apply(ReminderPlan.plan(store.data.value, Format.nowLocal()), force = true) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
     LaunchedEffect(data.movements, data.records) {

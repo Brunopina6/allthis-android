@@ -211,6 +211,40 @@ class MejorasInicioTest {
         assertTrue(rule.onAllNodesWithTag("avisos-denegados").fetchSemanticsNodes().isEmpty())
     }
 
+    @Test fun sinPermisoNoSeDaPorProgramadoYAlDarloSeReprograma() {
+        val a = LocalDateTime(LocalDate(2026, 12, 9), LocalTime(10, 0))
+        val list = listOf(PlannedReminder("t", "Tarea", "x", a))
+        val sync = ReminderSync()
+        assertFalse(sync.permission(false))
+        // iOS rechaza lo que se programa sin permiso: el mismo plan se vuelve a programar (antes se daba por hecho).
+        assertTrue(sync.apply(list)); assertTrue(sync.apply(list))
+        // Al dar el permiso: hay que programar otra vez; después, sin cambios, ya no.
+        assertTrue(sync.permission(true))
+        assertTrue(sync.apply(list)); assertFalse(sync.apply(list))
+        // Con el permiso ya dado, volver a preguntar no reprograma nada.
+        assertFalse(sync.permission(true))
+        // Si se quita y se vuelve a dar, otra vez.
+        assertFalse(sync.permission(false)); assertTrue(sync.permission(true))
+    }
+
+    @Test fun alVolverDeAjustesDelIphoneSeVaElAvisoYSeReprograma() {
+        Notifier.permissionState = false
+        val store = Store().apply { setReminders(true); addTimer("Pasta", 600) }
+        rule.setContent { AllThisIosApp(store, Screen.Settings) }
+        scrollTo("avisos-denegados")
+        rule.onNodeWithTag("avisos-denegados").assertExists()
+        rule.onNodeWithTag("avisos-abrir-ajustes").performClick()
+        val n = Notifier.schedules
+        // La persona da el permiso en Ajustes del iPhone y vuelve a AllThis (iOS no cierra la app).
+        Notifier.permissionState = true
+        rule.runOnIdle { Biometrics.foreground!!.invoke() }
+        rule.waitForIdle()
+        // Antes el texto rojo seguía y no se volvía a programar nada (el plan no había cambiado).
+        assertTrue(rule.onAllNodesWithTag("avisos-denegados").fetchSemanticsNodes().isEmpty())
+        assertTrue(Notifier.schedules > n)
+        assertTrue(Notifier.scheduled.any { it.id.startsWith("allthis.timer.") })
+    }
+
     // ── 8. Diagnóstico: permiso de iOS y «Reprogramar todos los avisos» (como Android) ──
 
     @Test fun diagnosticoReprogramaYDiceElPermiso() {

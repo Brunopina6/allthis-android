@@ -177,14 +177,30 @@ object ReminderPlan {
  */
 class ReminderSync {
     private var last: List<String>? = null
+    /** iOS no deja avisar (o aún no se ha preguntado): lo que se programe ahora lo rechaza, así que no se da por programado. */
+    private var blocked = false
 
     /** Programa [list] si es distinto del último; devuelve si lo hizo. Con [force] (Diagnóstico), siempre. */
     fun apply(list: List<PlannedReminder>, force: Boolean = false): Boolean {
         val s = signature(list)
         if (!force && s == last) return false
-        last = s
+        // Sin permiso, iOS rechaza cada aviso: no se guarda la firma, para volver a programarlos cuando deje (9-dic).
+        last = if (blocked) null else s
         Notifier.schedule(list)
         return true
+    }
+
+    /**
+     * Lo que iOS dice del permiso de avisos ([Notifier.permission]: true, false o null si aún no se ha preguntado).
+     * Devuelve true si acaba de pasar a dejar avisar: lo programado mientras no dejaba se perdió y hay que volver a programarlo.
+     * Antes la firma se guardaba aunque iOS rechazara los avisos y, al dar el permiso en Ajustes del iPhone, no llegaba nada
+     * hasta que cambiara algún aviso o se cerrara la app.
+     */
+    fun permission(allowed: Boolean?): Boolean {
+        val was = blocked
+        blocked = allowed != true
+        if (blocked) { last = null; return false }
+        return was
     }
 
     internal companion object {
