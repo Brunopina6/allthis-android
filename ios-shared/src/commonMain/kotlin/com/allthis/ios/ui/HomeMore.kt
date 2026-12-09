@@ -195,7 +195,7 @@ private fun WeekBars(w: HomeLogic.Week, today: kotlinx.datetime.LocalDate) {
         w.days.forEachIndexed { i, d ->
             val total = w.total[i]; val done = w.done[i]
             val isToday = d == today
-            Column(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) { contentDescription = "${names[i]}: $done de $total" },
+            Column(Modifier.weight(1f).fillMaxHeight().semantics(mergeDescendants = true) { contentDescription = HomeLogic.dayBarDescription(d, done, total, isToday) },
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
                 val h = if (total == 0) 0.04f else total / max.toFloat()
                 Box(Modifier.fillMaxWidth().fillMaxHeight(h * 0.75f).clip(RoundedCornerShape(8.dp)).background(AllThisColors.SageLight), contentAlignment = Alignment.BottomCenter) {

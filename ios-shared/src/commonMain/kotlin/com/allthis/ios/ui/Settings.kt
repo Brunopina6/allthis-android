@@ -21,6 +21,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +31,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.allthis.core.designsystem.component.AllThisCard
@@ -99,13 +105,28 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                             onCheckedChange = { on ->
                                 if (!on) { store.setReminders(false); message = null }
                                 else Notifier.requestPermission { ok ->
+                                    store.checkNotifyPermission()
                                     if (ok) { store.setReminders(true); message = null }
                                     else message = "El iPhone no deja avisar. Actívalo en Ajustes del iPhone › Notificaciones (si usas LiveContainer, en LiveContainer)."
                                 }
                             },
                             colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent),
-                            modifier = Modifier.testTag("avisos"),
+                            // El texto va en otra columna: sin esto VoiceOver solo decía «interruptor, activado», sin saber de qué.
+                            modifier = Modifier.testTag("avisos").semantics { contentDescription = "Avisar de tareas y cuentas atrás" },
                         )
+                    }
+                    // El interruptor puede estar encendido y iOS no dejar avisar (se quitó el permiso en Ajustes del iPhone después):
+                    // entonces no llega nada y no había forma de saberlo. Se pregunta a iOS al abrir Ajustes (sin pedir nada), y la app
+                    // vuelve a preguntar al volver del segundo plano: tras dar el permiso en Ajustes del iPhone, el aviso se va.
+                    val permission by store.notifyPermission.collectAsState()
+                    androidx.compose.runtime.LaunchedEffect(data.remindersOn) { if (data.remindersOn) store.checkNotifyPermission() }
+                    if (data.remindersOn && permission?.allowed == false) {
+                        Text(
+                            "iOS no deja avisar a AllThis: no te llegará ningún aviso. Actívalo en Ajustes del iPhone › Notificaciones " +
+                                "(si usas LiveContainer, en LiveContainer).",
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.padding(top = 6.dp).testTag("avisos-denegados"),
+                        )
+                        SubtleButton("Abrir Ajustes del iPhone", { Links.open("app-settings:") }, Modifier.testTag("avisos-abrir-ajustes"), icon = AllThisIcons.Settings)
                     }
                     if (data.remindersOn) {
                         Spacer(Modifier.height(10.dp))
@@ -154,7 +175,7 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                             // Para activarlo o quitarlo hay que pasar el Face ID: nadie con el móvil desbloqueado puede cambiarlo sin ti.
                             onCheckedChange = { on -> com.allthis.ios.data.Biometrics.authenticate(if (on) "Activar el bloqueo" else "Quitar el bloqueo") { ok -> if (ok) store.setLock(on) } },
                             colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent),
-                            modifier = Modifier.testTag("bloquear"),
+                            modifier = Modifier.testTag("bloquear").semantics { contentDescription = "Bloquear AllThis" },
                         )
                     }
                     if (data.lockOn && method != null) {
@@ -191,7 +212,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
             item { AndroidImportCard(store) { message = it } }
             item { Section("Tema") }
             items(AppThemes.all, key = { it.key }) { t ->
-                AllThisCard(Modifier.fillMaxWidth().testTag("tema-${t.key}"), onClick = { store.setTheme(t.key) }) {
+                // VoiceOver: los temas son una elección única y dice cuál está elegido.
+                AllThisCard(Modifier.fillMaxWidth().testTag("tema-${t.key}").semantics { role = Role.RadioButton; selected = t.key == data.themeKey }, onClick = { store.setTheme(t.key) }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(t.name + if (t.isDark) " (oscuro)" else "", style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
                         if (t.key == data.themeKey) Icon(AllThisIcons.Check, "Elegido", tint = ThemeState.current.accent)

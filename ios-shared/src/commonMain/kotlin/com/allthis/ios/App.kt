@@ -304,6 +304,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             if (com.allthis.ios.data.Prefs.lockOnLeave(store.data.value) && Biometrics.kind() != null) locked = true
         }
         val stopFg = Biometrics.onForeground {
+            // Al volver (p. ej. de Ajustes del iPhone tras dar o quitar el permiso de avisos) se pregunta otra vez a iOS.
+            store.checkNotifyPermission()
             if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
             leftAt = 0L
         }
@@ -316,11 +318,19 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val lockedNodes = remember(data.lockedNodes, unlockedNodes) { com.allthis.ios.data.NodeLock.locked(data, unlockedNodes, Biometrics.kind() != null) }
     val visible = remember(data, lockedNodes) { com.allthis.ios.data.NodeLock.mask(data, lockedNodes) }
     ApplySystemBars(ThemeState.current.isDark)
-    // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.lockedNodes, data.tasks,data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
-        data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen,
-        data.dailyMinute, data.eveningOn, data.eveningHour, data.eveningMinute, data.summaryOff, data.movements, data.snoozeMinutes) {
-        runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
+    // Avisos: con cada cambio de datos se calcula el plan y se reprograma solo si ha cambiado algún aviso ([ReminderSync]).
+    // Antes dependía de una lista de campos a mano y faltaban algunos (la fecha de la última copia, entre otros).
+    val reminderSync = remember { com.allthis.ios.data.ReminderSync() }
+    LaunchedEffect(data) {
+        runCatching { reminderSync.apply(ReminderPlan.plan(data, Format.nowLocal())) }
+    }
+    // Permiso de avisos de iOS: al abrir la app y al volver del segundo plano. Si acaba de dejar avisar, se programa todo otra vez
+    // (lo que se programó sin permiso, iOS lo rechazó).
+    val notifyPermission by store.notifyPermission.collectAsState()
+    LaunchedEffect(Unit) { store.checkNotifyPermission() }
+    LaunchedEffect(notifyPermission) {
+        val p = notifyPermission ?: return@LaunchedEffect
+        if (reminderSync.permission(p.allowed)) runCatching { reminderSync.apply(ReminderPlan.plan(store.data.value, Format.nowLocal()), force = true) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
     LaunchedEffect(data.movements, data.records) {

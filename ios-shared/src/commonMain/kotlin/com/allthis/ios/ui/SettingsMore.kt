@@ -17,7 +17,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -150,6 +154,11 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit) {
     val now = remember { Format.nowLocal() }
     val planned = remember(data) { runCatching { ReminderPlan.plan(data, now) }.getOrDefault(emptyList()) }
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+    // Como «Notificaciones: sí/NO» del diagnóstico de Android: lo que permite iOS ahora (null = aún no se ha preguntado).
+    var permission by remember { mutableStateOf<Boolean?>(null) }
+    var asked by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { com.allthis.ios.data.Notifier.permission { permission = it; asked = true } }
+    var rescheduled by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Diagnóstico", onBack, icon = AllThisIcons.Diagnostics)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -158,6 +167,8 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit) {
                     Text("Sistema", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
                     Text("Datos v${data.version} · tema ${data.themeKey} · bloqueo ${if (data.lockOn) "sí" else "no"} · secciones protegidas ${data.lockedNodes.size}", style = mono, color = AllThisColors.Ink)
                     Text("Avisos ${if (data.remindersOn) "sí" else "no"} · resumen ${if (data.dailyOn || data.eveningOn) "sí" else "no"} · descanso ${if (data.quietOn) "sí" else "no"}", style = mono, color = AllThisColors.Ink)
+                    if (asked) Text("Permiso de avisos de iOS: " + when (permission) { true -> "sí"; false -> "NO"; null -> "sin pedir" }, style = mono,
+                        color = if (permission == false) AllThisColors.Danger else AllThisColors.Ink, modifier = Modifier.testTag("diagnostico-permiso"))
                     Text("Tareas ${data.tasks.size} · notas ${data.notes.size} · cuentas atrás ${data.events.size} · citas ${data.calendar.size} · registros ${data.records.size}", style = mono, color = AllThisColors.Ink)
                     Text("Datos de ejemplo ${Demo.count(data)} · módulos apagados ${data.disabledModules.size}", style = mono, color = AllThisColors.Ink)
                 }
@@ -171,20 +182,35 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit) {
                         Text("${r.at.date} ${com.allthis.ios.data.HourMin.text(r.at.time)}  ${kindLabel(kind)}${if (r.place != null) " (lugar)" else ""}", style = mono, color = AllThisColors.Ink)
                     }
                     Text("iOS guarda como mucho 64 avisos por app; AllThis deja los más próximos y los vuelve a programar al abrirse.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                    // «Reprogramar todas las alarmas» de Android: borra los avisos pendientes de AllThis y vuelve a programar el plan.
+                    com.allthis.core.designsystem.component.SubtleButton("Reprogramar todos los avisos", {
+                        val list = runCatching { ReminderPlan.plan(data, Format.nowLocal()) }.getOrDefault(emptyList())
+                        rescheduled = runCatching { com.allthis.ios.data.Notifier.schedule(list) }
+                            .fold({ if (list.isEmpty()) "No hay avisos que programar." else "${list.size} aviso${if (list.size == 1) "" else "s"} programado${if (list.size == 1) "" else "s"} de nuevo." }, { "No se pudieron programar los avisos." })
+                    }, Modifier.testTag("reprogramar-avisos"), icon = AllThisIcons.Repeat)
+                    rescheduled?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("reprogramar-mensaje")) }
                 }
             }
         }
     }
 }
 
-private fun kindLabel(kind: String): String = when (kind) {
+/** Tipo de aviso en palabras (antes salían en inglés los que faltaban: «backup», «vault»…). Nunca el título ni el texto. */
+internal fun kindLabel(kind: String): String = when (kind) {
     "task" -> "tarea"
     "event" -> "cuenta atrás"
     "cal" -> "cita"
     "doc" -> "documento"
+    "vault" -> "documento de la bóveda"
     "rec" -> "registro"
     "daily" -> "resumen"
     "timer" -> "temporizador"
     "place" -> "lugar"
-    else -> kind
+    "backup" -> "copia de seguridad"
+    "budget" -> "presupuesto"
+    "warranty" -> "garantía o devolución"
+    "garage" -> "garaje"
+    "parking" -> "aparcamiento"
+    "cycle" -> "ciclo"
+    else -> "otro"
 }

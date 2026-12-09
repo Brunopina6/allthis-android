@@ -70,6 +70,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 
@@ -95,9 +96,8 @@ fun HomeScreen(
     val pending = data.tasks.filter { !it.done }
     val dueToday = pending.filter { it.due != null && it.due <= todayIso }
     val doneToday = data.tasks.count { it.done && it.doneAt != null && Format.dayOf(it.doneAt) == todayIso }
-    val prefix = todayIso.take(7)
-    val month = data.movements.filter { it.date.startsWith(prefix) }
-    val balance = month.sumOf { if (it.income) it.cents else -it.cents }
+    // «Este mes»: con las reglas de Finanzas (sin transferencias propias, anulados ni duplicados).
+    val balance = HomeLogic.monthBalance(data.movements, today)
     val attention = remember(data.events, data.tasks, todayIso) { HomeLogic.attention(data.events, data.tasks, now) }
     val empty = HomeLogic.isEmpty(data, lockedNodes)
     var showAttention by remember { mutableStateOf(false) }
@@ -125,7 +125,7 @@ fun HomeScreen(
         HomeSections.HERO -> item(key = "hero") { if (empty) WelcomeCard(go, onDemo) else TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
         HomeSections.EVENTS -> item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                HomeSectionTitle("Próximos eventos", "Ver todos") { go(Screen.Countdown) }
+                HomeSectionTitle("Próximos eventos", "Ver todos", "Ver todas las cuentas atrás") { go(Screen.Countdown) }
                 // Las destacadas (hasta 2) o, si no hay, la más próxima (las que se repiten cuentan su siguiente fecha).
                 val featured = HomeLogic.featured(data.events, now)
                 Column(Modifier.testTag("inicio-evento"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -159,7 +159,7 @@ fun HomeScreen(
         }
         HomeSections.TODAY -> item(key = "today") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeSectionTitle("Hoy", "Ver todo") { go(Screen.Tasks) }
+                HomeSectionTitle("Hoy", "Ver todo", "Ver todas las tareas") { go(Screen.Tasks) }
                 AllThisCard(Modifier.fillMaxWidth().animateContentSize().testTag("inicio-hoy"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                     val agenda = HomeLogic.agenda(data.tasks, todayIso)
                     // Tareas con casilla y, debajo, los recordatorios con campana (como `TodayCard` de Android).
@@ -184,7 +184,7 @@ fun HomeScreen(
         }
         HomeSections.NOTES -> if (pinned.isNotEmpty()) item(key = "notes") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                HomeSectionTitle("Notas", "Ver todas") { go(Screen.Notes) }
+                HomeSectionTitle("Notas", "Ver todas", "Ver todas las notas") { go(Screen.Notes) }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     pinned.forEach { n ->
                         AllThisCard(Modifier.weight(1f).height(108.dp), onClick = { go(Screen.NoteEdit(n.id)) }, contentPadding = PaddingValues(14.dp)) {
@@ -295,7 +295,7 @@ private fun Header(avatarPath: String, hasAttention: Boolean, onBell: () -> Unit
         Spacer(Modifier.width(6.dp))
         // Con foto de perfil, la foto abre Ajustes (como el avatar del Inicio de Android).
         val photo = rememberAvatar(avatarPath)
-        if (photo != null) Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick = onSettings).semantics { contentDescription = "Ajustes" }) {
+        if (photo != null) Box(Modifier.size(44.dp).clip(CircleShape).pressable(onClick = onSettings).semantics { contentDescription = "Ajustes"; role = Role.Button }) {
             androidx.compose.foundation.Image(photo, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop)
         } else RoundButton(AllThisIcons.Settings, "Ajustes", filled = false, onClick = onSettings)
     }
@@ -338,6 +338,12 @@ private fun Greeting(name: String, summary: String) {
     }
 }
 
+/**
+ * Adónde lleva cada aviso de «Necesita tu atención», como `AttentionItem.open` de Android: una cuenta atrás abre su detalle
+ * (antes, la lista de cuentas atrás) y una tarea vencida, Tareas.
+ */
+internal fun attentionScreen(a: HomeLogic.Attention): Screen = a.eventId?.let { Screen.CountdownEdit(it) } ?: Screen.Tasks
+
 /** «Necesita tu atención» (la campana de Android): lo que llega hoy o mañana y lo vencido. */
 @Composable
 private fun AttentionCard(items: List<HomeLogic.Attention>, go: (Screen) -> Unit, onClose: () -> Unit) {
@@ -347,8 +353,8 @@ private fun AttentionCard(items: List<HomeLogic.Attention>, go: (Screen) -> Unit
             SubtleButton("Cerrar", onClose)
         }
         if (items.isEmpty()) Text("Todo en orden. No hay nada urgente.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
-        items.forEach { a ->
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { onClose(); go(if (a.isTask) Screen.Tasks else Screen.Countdown) }.padding(vertical = 8.dp),
+        items.forEachIndexed { i, a ->
+            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { onClose(); go(attentionScreen(a)) }.padding(vertical = 8.dp).testTag("atencion-fila-$i"),
                 verticalAlignment = Alignment.CenterVertically) {
                 IconBadge(if (a.isTask) AllThisIcons.Reminders else AllThisIcons.Countdown, if (a.isTask) AllThisColors.PinkContainer else AllThisColors.SageContainer,
                     if (a.isTask) AllThisColors.Pink else AllThisColors.SageDark, size = 38.dp)
@@ -488,10 +494,15 @@ private fun Stat(value: String, label: String, icon: ImageVector, container: Col
 }
 
 @Composable
-internal fun HomeSectionTitle(text: String, action: String?, onAction: () -> Unit) {
+internal fun HomeSectionTitle(text: String, action: String?, actionDescription: String? = null, onAction: () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp), color = AllThisColors.Heading, modifier = Modifier.weight(1f))
-        if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = AllThisColors.Sage, modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(onClick = onAction).padding(6.dp))
+        // Para VoiceOver el título es un encabezado (se salta de uno a otro con el rotor).
+        Text(text, style = TextStyle(fontSize = 20.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.3).sp), color = AllThisColors.Heading,
+            modifier = Modifier.weight(1f).semantics { heading() })
+        // «Ver todos» a secas no dice qué abre: VoiceOver lee [actionDescription] («Ver todas las cuentas atrás») y que es un botón.
+        if (action != null) Text(action, style = MaterialTheme.typography.labelLarge, color = AllThisColors.Sage,
+            modifier = Modifier.clip(RoundedCornerShape(8.dp)).pressable(onClick = onAction).padding(6.dp)
+                .semantics { role = Role.Button; if (actionDescription != null) contentDescription = actionDescription })
     }
 }
 
@@ -501,7 +512,7 @@ private fun TaskLine(t: TaskItem, overdue: Boolean, todayIso: String, onToggle: 
         Box(
             Modifier.size(24.dp).clip(CircleShape).background(if (t.done) AllThisColors.Sage else Color.Transparent)
                 .border(2.dp, if (overdue) AllThisColors.Danger else AllThisColors.Sage, CircleShape).pressable(onClick = onToggle)
-                .semantics { contentDescription = if (t.done) "Marcar como pendiente: ${t.title}" else "Marcar como hecha: ${t.title}" },
+                .semantics { role = Role.Checkbox; contentDescription = if (t.done) "Marcar como pendiente: ${t.title}" else "Marcar como hecha: ${t.title}" },
             contentAlignment = Alignment.Center,
         ) { if (t.done) Icon(AllThisIcons.Check, null, tint = AllThisColors.OnAccent, modifier = Modifier.size(16.dp)) }
         Spacer(Modifier.width(12.dp))

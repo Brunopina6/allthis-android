@@ -20,7 +20,8 @@ object HomeLogic {
 
     /** Saludo con el nombre de pila (Android usa la primera palabra del nombre de Ajustes › Tu perfil). */
     fun hello(name: String, hour: Int): String {
-        val first = name.trim().substringBefore(' ')
+        // Cualquier espacio (también un salto de línea o un tabulador pegados desde otra app) separa el nombre de pila.
+        val first = name.trim().split(Regex("\\s+")).first()
         return if (first.isBlank()) greeting(hour) else "${greeting(hour)}, $first"
     }
 
@@ -137,6 +138,17 @@ object HomeLogic {
         return FinanceGlance(spent, FinMath.summary(d.movements, today).firstOrNull(), worst, review)
     }
 
+    /**
+     * Saldo del mes de la cifra «Este mes» del Inicio: ingresos menos gasto neto de todo el mes (también lo apuntado con fecha
+     * posterior a hoy), con las reglas de Finanzas ([FinMath.totals]): las transferencias propias, los anulados y los duplicados
+     * no cuentan, y las devoluciones restan del gasto. Antes se sumaba todo, también lo que no cuenta.
+     */
+    fun monthBalance(movements: List<Movement>, today: LocalDate): Long {
+        val first = LocalDate(today.year, today.month, 1)
+        val last = first.plus(1, DateTimeUnit.MONTH).plus(-1, DateTimeUnit.DAY)
+        return FinMath.totals(movements, first, last).savings
+    }
+
     /** ¿No hay nada que enseñar? (el Inicio vacío de Android ofrece crear la primera cuenta atrás o ver ejemplos). */
     fun isEmpty(d: AppData, lockedNodes: Set<String>): Boolean =
         lockedNodes.isEmpty() && d.tasks.isEmpty() && d.events.isEmpty() && d.notes.isEmpty() && d.movements.isEmpty()
@@ -232,6 +244,20 @@ object HomeLogic {
         val byDay = days.map { d -> tasks.filter { it.due == d.toString() } }
         val iso = today.toString()
         return Week(days, byDay.map { l -> l.count { it.done } }, byDay.map { it.size }, tasks.count { !it.done && it.due != null && it.due < iso })
+    }
+
+    private val dayNames = listOf("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+
+    /**
+     * Lo que lee VoiceOver de cada barra de la semana: el día entero (antes, «L: 1 de 3», que no se entiende hablado) y qué se cuenta.
+     */
+    fun dayBarDescription(day: LocalDate, done: Int, total: Int, isToday: Boolean): String {
+        val name = dayNames[day.dayOfWeek.ordinal] + if (isToday) " (hoy)" else ""
+        return when (total) {
+            0 -> "$name: sin tareas"
+            1 -> "$name: ${if (done == 1) "1 tarea, hecha" else "1 tarea, sin hacer"}"
+            else -> "$name: $done de $total tareas hechas"
+        }
     }
 
     /** Cuentas atrás activas, las que llegan en 30 días y la próxima. */

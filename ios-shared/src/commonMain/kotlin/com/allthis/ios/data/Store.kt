@@ -26,6 +26,17 @@ class Store(private val fileName: String = FILE) {
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data
 
+    /**
+     * Último permiso de avisos que ha dicho iOS (no se guarda; null hasta la primera consulta). Se consulta al abrir la app,
+     * al volver del segundo plano y al abrir Ajustes: así el aviso rojo de Ajustes se va en cuanto se da el permiso en
+     * Ajustes del iPhone, y los avisos se vuelven a programar (App.kt).
+     */
+    private val _notifyPermission = MutableStateFlow<NotifyPermission?>(null)
+    val notifyPermission: StateFlow<NotifyPermission?> = _notifyPermission
+
+    /** Pregunta a iOS qué permite ahora (sin pedir nada). */
+    fun checkNotifyPermission() = Notifier.permission { _notifyPermission.value = NotifyPermission(it) }
+
     private fun load(): AppData {
         val text = try {
             LocalFiles.read(fileName) ?: return AppData()
@@ -552,3 +563,6 @@ class Store(private val fileName: String = FILE) {
         private fun newId(): String = now().toString(36) + Random.nextLong(0, Long.MAX_VALUE).toString(36).take(6)
     }
 }
+
+/** Lo que dijo iOS del permiso de avisos: true si deja, false si no y null si aún no se ha preguntado. */
+data class NotifyPermission(val allowed: Boolean?)

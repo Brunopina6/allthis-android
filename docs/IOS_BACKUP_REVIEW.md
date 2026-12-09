@@ -149,3 +149,14 @@ la importación por «Añadir a este iPhone».
   siguiente paso si hace falta.
 - Google Drive inactivo hasta tener el ID de cliente OAuth de iOS (lo crea la propietaria). Tokens al Llavero cuando se active.
 - La app de Android no abre la copia del iPhone.
+
+## Mejoras del 9-dic (segunda pasada)
+
+Pruebas en `MejorasInicioTest.kt`; cada una falla con el código de antes. Sin campos nuevos en `AppData`.
+
+| Qué | Antes | Ahora | Estado |
+|---|---|---|---|
+| Notificación de copia tras hacerla | Hacer la copia no reprogramaba los avisos (la fecha de la última copia no estaba entre los campos vigilados): «Toca hacer una copia» llegaba igual al día siguiente | Los avisos se reprograman cuando cambia cualquier aviso del plan (`ReminderSync`) | 🆕 9-dic |
+| «Última copia: … (hoy)» | Se contaban periodos de 24 h: una copia de anoche a las 23:00 vista a las 8:00 salía «(hoy)» con la fecha de ayer | Días de calendario (`BackupReminder.daysSince`); «Toca hacer una copia» y la notificación usan la misma cuenta. La fecha del aviso se suma por días (antes, con el cambio de hora de primavera, podía llegar un día tarde) | 🆕 9-dic |
+| «Deshacer la última restauración» | Se miraba una vez al abrir Ajustes: tras traer la copia de Android desde su tarjeta no salía hasta salir y volver | Se vuelve a mirar con cada cambio de datos | 🆕 9-dic |
+| Importar un JSON de otra app | Cualquier `{…}` se tomaba por una copia del iPhone («solo ajustes») y se ofrecía añadirlo | Solo si tiene algún campo de `AppData` (sin contar `version`) y se lee como tal (`IPhoneBackup.looksLikeJson`); si no, «Ese archivo no es una copia de AllThis. No se ha cambiado nada.» | 🆕 9-dic |
