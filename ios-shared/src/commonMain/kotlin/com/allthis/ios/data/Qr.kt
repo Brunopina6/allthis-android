@@ -309,4 +309,11 @@ expect object QrDevice {
 }
 
 /** Portapapeles. */
-expect object Clipboard { fun copy(text: String) }
+expect object Clipboard {
+    fun copy(text: String)
+    /**
+     * Datos sensibles (contraseñas, claves Wi-Fi, texto de un documento): solo en este iPhone (no pasan por el Portapapeles universal
+     * al Mac o al iPad) y se borran solos a los [seconds] segundos (9-dic, 2.ª ronda; como `EXTRA_IS_SENSITIVE` de Android).
+     */
+    fun copySensitive(text: String, seconds: Int)
+}

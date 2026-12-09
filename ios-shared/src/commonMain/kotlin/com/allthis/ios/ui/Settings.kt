@@ -195,6 +195,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                 }
             }
             item { NodeLockSettings(data, store) }
+            // 9-dic (2.ª ronda): cuánto dura en el portapapeles lo sensible que se copia.
+            item { ClipboardSettingsCard(data, store) }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Permisos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)

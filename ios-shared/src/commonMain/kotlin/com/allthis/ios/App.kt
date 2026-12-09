@@ -428,7 +428,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             ) { st ->
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                     val top = st.last()
-                    val guardedAll = screenNodes(top).filter { it in lockedNodes }
+                    // «Hecho hoy» por enlace (9-dic, 2.ª ronda): si el registro es de una sección protegida, también pide Face ID antes.
+                    val doneNode = ((top as? Screen.Incoming)?.item as? com.allthis.ios.data.Incoming.Done)?.let { com.allthis.ios.data.DoneLinks.nodeOf(data, it.recordId) }
+                    val guardedAll = (screenNodes(top) + listOfNotNull(doneNode)).distinct().filter { it in lockedNodes }
                     val guarded = guardedAll.firstOrNull()
                     // Un solo Face ID abre todos los nodos protegidos de la pantalla.
                     if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back, also = guardedAll.drop(1)) else
@@ -547,7 +549,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             RecordEditScreen(spec, data.records.firstOrNull { it.id == s.id },
                                 onSave = { store.saveRec(it) }, onDelete = { s.id?.let(store::deleteRec); back() },
                                 onToggleDone = { s.id?.let(store::toggleRecDone) }, onBack = back,
-                                extra = { com.allthis.ios.ui.RecExtras(it, store, go) }, initialDate = s.date)
+                                extra = { com.allthis.ios.ui.RecExtras(it, store, go); com.allthis.ios.ui.DoneShortcutCard(it) { go(Screen.Shortcuts) } }, initialDate = s.date)
                         }
                         Screen.Settings -> SettingsScreen(data, store, back, go)
                         Screen.CustomizeHome -> com.allthis.ios.ui.CustomizeHomeScreen(data, store, back)

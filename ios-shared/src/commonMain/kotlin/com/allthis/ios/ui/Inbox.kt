@@ -184,6 +184,8 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
         is Incoming.Park -> IncomingPark(item, store, go, onBack)
         // Fichar desde Atajos (9-dic): se aplica al momento, con «Deshacer» (ui/FinanzasNuevas.kt).
         is Incoming.Clock -> IncomingClockScreen(item, store, { onBack(); go(Screen.Clock) }, onBack)
+        // 9-dic (2.ª ronda): «Hecho hoy» desde un atajo o una pegatina NFC; se confirma y se puede deshacer.
+        is Incoming.Done -> IncomingDoneScreen(item, store, go, onBack)
         // Los accesos rápidos no tienen vista previa: App.kt los manda a su sección. Por si acaso, se abre desde aquí.
         is Incoming.Open -> LaunchedEffect(item) { onBack(); go(IosAvailability.screenFor(item)) }
         is Incoming.Invalid -> Column(Modifier.fillMaxSize()) {
@@ -382,6 +384,7 @@ fun ShortcutsScreen(onBack: () -> Unit) {
                     Example(url) { Clipboard.copy(it); copied = "Copiado: $it" }
                 }
             }
+            NfcStickerCard { copied = it }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-livecontainer")) {
                 Text("Si AllThis está dentro de LiveContainer", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                 Hint("iOS solo conoce los enlaces de las apps instaladas de verdad, así que allthis:// no abre nada mientras AllThis vive dentro de LiveContainer. LiveContainer sí reenvía a la app que tiene abierta los enlaces livecontainer://open-url?url= seguidos del enlace de AllThis en Base64: en el atajo, añade «Codificar en Base64» con el enlace allthis:// y abre livecontainer://open-url?url=[resultado]. Ten AllThis abierta en LiveContainer al lanzar el atajo.")

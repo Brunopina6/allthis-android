@@ -52,6 +52,7 @@ import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Clipboard
+import com.allthis.ios.data.SensitiveClip
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.QrCode
@@ -229,7 +230,7 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
             }
             msg?.let { item { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("mensaje-qr")) } }
             current?.let { t ->
-                item { QrPreview(t, asQr, { asQr = !asQr }, keep = { note -> store.captureInbox(t, note); msg = null; current = null }, show = { showing = t }) }
+                item { QrPreview(t, asQr, { asQr = !asQr }, clipSeconds = data.clipboardSeconds, keep = { note -> store.captureInbox(t, note); msg = null; current = null }, show = { showing = t }) }
             }
             val all = data.qr
             if (all.isNotEmpty()) {
@@ -283,10 +284,11 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
 }
 
 @Composable
-private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, keep: (String) -> Unit, show: (() -> Unit)? = null) {
+private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, clipSeconds: Int, keep: (String) -> Unit, show: (() -> Unit)? = null) {
     val p = remember(t) { QrPayload.parse(t) }
     val kind = remember(t) { QrInfo.kindOf(t) }
     var showSecret by remember(t) { mutableStateOf(false) }
+    var copied by remember(t) { mutableStateOf<String?>(null) }
     AllThisCard(Modifier.fillMaxWidth().testTag("vista-qr")) {
         Text(p.kind, style = MaterialTheme.typography.labelLarge, color = ThemeState.current.accent)
         Text(p.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
@@ -302,9 +304,14 @@ private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, keep: (Strin
         Row {
             // Solo enlaces web (http/https): la dirección completa ya se ve arriba antes de pulsar.
             p.url?.takeIf { QrInfo.safeUrl(t) != null }?.let { u -> SubtleButton("Abrir", { Links.open(u) }, Modifier.testTag("abrir-qr")) }
-            SubtleButton("Copiar", { Clipboard.copy(p.secret ?: t) }, Modifier.testTag("copiar-qr"))
+            // 9-dic (2.ª ronda): la clave Wi-Fi se copia solo en este iPhone y se borra sola (Ajustes › Seguridad › Portapapeles).
+            SubtleButton("Copiar", {
+                val s = p.secret
+                if (s != null) copied = SensitiveClip.copy(s, clipSeconds, "Clave copiada") else { Clipboard.copy(t); copied = "Copiado" }
+            }, Modifier.testTag("copiar-qr"))
             if (p.secret == null) SubtleButton("Compartir", { BackupFiles.shareText(t) }, Modifier.testTag("compartir-qr"))
         }
+        copied?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("qr-copiado")) }
         // 9-dic: el código grande, a pantalla completa y con el brillo al máximo (entradas, tarjetas de embarque…).
         if (show != null && QrCode.encode(t) != null) SubtleButton("Enseñar en grande", show, Modifier.testTag("ensenar-qr-leido"), icon = AllThisIcons.Qr)
         Row {

@@ -113,7 +113,10 @@ private fun Field(label: String, value: String, tag: String? = null) {
 @Composable
 fun CyberLabScreen(store: com.allthis.ios.data.Store? = null, onBack: () -> Unit) {
     var tab by remember { mutableStateOf(CyberTab.PASSWORDS) }
-    val reports = store?.data?.collectAsState()?.value?.cyberReports.orEmpty()
+    val appData = store?.data?.collectAsState()?.value
+    val reports = appData?.cyberReports.orEmpty()
+    // Lo sensible (la contraseña generada) se copia con caducidad y solo en este iPhone (9-dic, 2.ª ronda).
+    val clipSeconds = appData?.clipboardSeconds ?: com.allthis.ios.data.SensitiveClip.DEFAULT_SECONDS
     var msg by remember { mutableStateOf<String?>(null) }
 
     // Contraseñas
@@ -162,8 +165,9 @@ fun CyberLabScreen(store: com.allthis.ios.data.Store? = null, onBack: () -> Unit
                         else generator.password(length, classes, avoidAmbiguous)
                         msg = null
                     },
-                    onCopy = { Clipboard.copy(it); msg = "Copiada al portapapeles" },
+                    onCopy = { msg = com.allthis.ios.data.SensitiveClip.copy(it, clipSeconds) },
                     check, { check = it },
+                    store,
                 )
                 CyberTab.URL -> urlItems(
                     url, { url = it; report = null },
@@ -228,6 +232,7 @@ private fun LazyListScope.passwordItems(
     onGenerate: () -> Unit,
     onCopy: (String) -> Unit,
     check: String, onCheck: (String) -> Unit,
+    store: com.allthis.ios.data.Store?,
 ) {
     item { ChoiceChips(listOf(false, true), phrase, { if (it) "Frase de palabras" else "Contraseña" }, onPhrase) }
     item {
@@ -272,9 +277,12 @@ private fun LazyListScope.passwordItems(
                 val bits = PasswordGenerator.estimate(check)
                 Text("Unos ${bits.roundToInt()} bits · ${PasswordGenerator.strength(bits).label}", color = AllThisColors.Ink, modifier = Modifier.testTag("estimacion"))
             }
-            Text("Estimación orientativa. No se guarda ni se envía.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            Text("Estimación orientativa, calculada en el iPhone. No se guarda.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            // 9-dic (2.ª ronda): ¿aparece en filtraciones? Solo se envían 5 caracteres de su SHA-1, y solo al pulsar.
+            if (check.isNotEmpty()) PwnedCheckPanel(check)
         }
     }
+    if (store != null) item { IptvLeakCard(store) }
 }
 
 private fun LazyListScope.urlItems(

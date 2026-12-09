@@ -86,6 +86,17 @@ object TimerMath {
     /** Segundos que faltan, redondeando hacia arriba (con 0,2 s pendientes aún se ve «0:01»). */
     fun remaining(endsAt: Long, now: Long): Int = maxOf(0L, (endsAt - now + 999) / 1000).toInt()
 
+    /**
+     * Aviso bajo «Crear sin empezar» (9-dic, 2.ª ronda). Con una duración escrita y no válida sale siempre; con el campo vacío,
+     * solo después de pulsar el botón ([tried]), para no regañar antes de tiempo. null = no hay nada que avisar.
+     */
+    fun durationWarning(minutes: String, valid: Boolean, tried: Boolean): String? = when {
+        valid -> null
+        minutes.isNotBlank() -> "Elige una duración entre 1 segundo y 24 horas."
+        tried -> "Escribe cuántos minutos: entre 1 segundo y 24 horas."
+        else -> null
+    }
+
     /** 75 → «1:15»; 3725 → «1:02:05». */
     fun format(seconds: Int): String {
         val s = maxOf(0, seconds)

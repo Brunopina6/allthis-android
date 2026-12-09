@@ -280,6 +280,8 @@ class Store(private val fileName: String = FILE) {
             val maint = if (r.id == id && r.kind == "inventory") InventoryMaint.quickToggle(r, Format.today()) else null
             if (r.id != id) r
             else if (maint != null) maint
+            // Medicación: la fecha es «Desde» (el inicio del tratamiento, que usa la etiqueta); la toma solo va al historial.
+            else if (r.kind == "med") r.copy(history = if (today in r.history) r.history - today else r.history + today)
             // Al deshacer, los pasos marcados hoy de una rutina también se desmarcan.
             else if (today in r.history) r.copy(history = r.history - today, date = r.history.filter { it != today }.maxOrNull() ?: r.date.takeIf { it != today },
                 extra = if (r.x(RoutineSteps.DONE).startsWith("$today:")) r.extra - RoutineSteps.DONE else r.extra)

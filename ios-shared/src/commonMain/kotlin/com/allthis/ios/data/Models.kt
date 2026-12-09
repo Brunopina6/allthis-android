@@ -337,6 +337,9 @@ data class AppData(
     val backupVerifiedAt: Long = 0,
     /** Datos del plan «He perdido el iPhone» (compañía, banco, IMEI y número de serie escritos a mano) y cuándo se hizo el PDF. */
     val lostPhone: LostPhoneInfo = LostPhoneInfo(),
+    // ── Herramientas (9-dic, 2.ª ronda) ──
+    /** Segundos que dura en el portapapeles lo sensible que se copia (contraseñas, claves Wi-Fi de un QR, texto de documentos): 30, 60 o 300. */
+    val clipboardSeconds: Int = 60,
 )
 
 @kotlinx.serialization.Serializable

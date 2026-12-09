@@ -95,6 +95,8 @@ fun TimersScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var long by remember { mutableStateOf("15") }
     var rounds by remember { mutableStateOf("4") }
     var warn by remember { mutableStateOf<String?>(null) }
+    // Se pulsó «Crear sin empezar» con una duración no válida (también con el campo vacío).
+    var triedInvalid by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<TimerItem?>(null) }
     var deleting by remember { mutableStateOf<TimerItem?>(null) }
     fun ask() = Notifier.requestPermission { ok -> if (!ok) warn = "Sin permiso de avisos: el temporizador funciona, pero no sonará con la app cerrada." }
@@ -118,8 +120,13 @@ fun TimersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         val secs = Calc.parse(min)?.let { (it * 60).toInt() }?.takeIf { it in 1..TimerMath.MAX_SECONDS }
                         PrimaryButton("Empezar", { add(label, secs!!); label = "" }, Modifier.fillMaxWidth().testTag("empezar"), enabled = secs != null, icon = AllThisIcons.Play)
                         // 9-dic: este botón no se puede desactivar y, con una duración no válida (vacía, 0 o más de 24 h), cerraba la app.
-                        SubtleButton("Crear sin empezar", { secs?.let { add(label, it, start = false); label = "" } }, Modifier.fillMaxWidth().testTag("crear-temporizador"))
-                        if (secs == null && min.isNotBlank()) Text("Elige una duración entre 1 segundo y 24 horas.", color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall)
+                        SubtleButton("Crear sin empezar", {
+                            if (secs == null) triedInvalid = true else { add(label, secs, start = false); label = ""; triedInvalid = false }
+                        }, Modifier.fillMaxWidth().testTag("crear-temporizador"))
+                        // 9-dic (2.ª ronda): con el campo vacío el aviso no salía y el botón parecía no responder; ahora sale al pulsarlo.
+                        TimerMath.durationWarning(min, secs != null, triedInvalid)?.let {
+                            Text(it, color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aviso-duracion"))
+                        }
                         Spacer(Modifier.height(6.dp))
                         ChoiceChips(listOf(1, 3, 5, 10, 15, 20, 30, 45, 60), -1, { "$it min" }, { add("", it * 60) })
                     } else {
