@@ -1,5 +1,47 @@
 # Changelog
 
+## App de iPhone 0.13 (sin publicar, rama ios)
+
+Ronda de mejoras por zonas (9-dic): seis agentes revisaron cada zona contra Android, un revisor escéptico buscó fallos en cada
+cambio y se corrigieron los de gravedad media. Detalle en los docs/IOS_*_REVIEW.md (marca 🆕 9-dic). 815 pruebas en
+Windows (`:ios-shared:desktopTest`); compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Agenda.** Salir de la Grabadora mientras graba para y guarda la nota (antes el micrófono seguía encendido); notas de voz
+  más recientes primero y «Nota de voz guardada». Desmarcar por error una tarea que se repite ya no la duplica. «Todas» enseña
+  las 20 últimas hechas con «Ver las N hechas». Cuentas atrás: «Desactivar repetición» se respeta al guardar, nombres largos
+  en una línea, cápsula legible en Amatista y Neón, sin fotos sueltas al cancelar y aviso de lo que se borra. Calendario con el
+  año al cambiar de año y días que VoiceOver describe. Citas que terminan antes de empezar no se guardan. Hábitos con los
+  últimos 7 días tocables, como Android. Fijar notas desde el editor.
+- **Finanzas y Trabajo.** Categorías sin duplicados por mayúsculas; una de gasto y otra de ingreso pueden llamarse igual y se
+  conservan las dos al restaurar la copia o importar de Android (`CategoriasPropiasCopiaTest`). Borrar el movimiento o el día
+  que se edita deja el formulario limpio. Bruto de la nómina con céntimos exactos y bruto corregido a mano respetado; lector de
+  nóminas con complementos y horas extra editables. Redondeo de horas como Android y CSV de Trabajo igual que el informe.
+  Categorías propias en presupuestos, suscripciones e importación del extracto. Préstamos con «Capital del banco» a 0 €.
+  Vacaciones pasadas en rojo. Flechas de mes con nombre para VoiceOver. Confirmación antes de borrar días, turnos tipo,
+  gastos compartidos, pagos de deudas y apuntes de préstamos. Suscripciones en pausa sin «Próximo cobro». Movimientos de
+  ejemplo con la marca «Ejemplo».
+- **Documentos y Asistente.** La lectura de texto que se cortó al cerrar la app ya no deja la ficha en «Leyendo…» y un fallo
+  al volver a leer no borra el texto anterior. Nota larga de la bóveda que se puede guardar. Enlaces sin la puntuación final.
+  Salir de la ficha con cambios (flecha, gesto de volver o Esc) pregunta antes de perderlos. Buscador con autocompletado,
+  enlaces por su dirección y tareas o cuentas atrás que se abren directamente. El Asistente guarda los enlaces en Documentos ›
+  Enlaces sin repetirlos. Cada dictado de la bandeja es un asunto. «Mover a la bóveda» pide confirmación y cifra también lo
+  no guardado.
+- **Garaje, Movilidad y Compras.** Números con punto («6.5», «45.32») ya no se guardan multiplicados; sin cantidades
+  negativas. Precio por litro (o kWh) en los repostajes, también desde la copia de Android. Editar un mantenimiento sin
+  borrarlo y nombre propio para «Otro». Deshacer «Ya he recogido el coche». Desmarcar en la lista de la compra no deja una
+  compra falsa y los ejemplos no entran en el historial. Recetas y «¿Qué puedo cocinar?» como Android; ingredientes a la lista
+  con su cantidad y sin repetir.
+- **Herramientas.** «Crear sin empezar» un temporizador con duración no válida ya no cierra la app. IPTV: permiso explícito
+  antes de comprobar una lista (como Android), aviso sin conexión, progreso «Comprobando N de M», exportar con «/» en el
+  nombre sin cerrarse, guía de programación conservada y listas antiguas con canales repetidos que abren bien. Niveles de
+  riesgo de CyberLab legibles en los siete temas. Confirmación antes de borrar el historial de CleanThis.
+- **Inicio, Ajustes, avisos y copias.** Los avisos se reprograman al cambiar lo que les afecta y cuando el iPhone vuelve a dar
+  permiso (se comprueba al abrir, al volver a la app y en Ajustes); aviso rojo si iOS no deja avisar con botón a los Ajustes
+  del iPhone. «Este mes» del Inicio sin transferencias, anulados ni duplicados; nada de «−0 €». VoiceOver en el Inicio,
+  Estadísticas y Ajustes. Diagnóstico con «Reprogramar todos los avisos». «Última copia» por días de calendario y aviso de
+  copia sin retraso con el cambio de hora. «Deshacer la última restauración» al momento. Un JSON de otra app ya no se toma por
+  copia de AllThis.
+
 ## App de iPhone 0.12 (rama ios; IPA en `ipa/0.12/`, SHA-256 e892faa8…ef6f)
 
 Últimos huecos 🟡 de paridad con Android que no son límites de iOS (9-dic; detalle en docs/IOS_TOOLS_REVIEW.md,
