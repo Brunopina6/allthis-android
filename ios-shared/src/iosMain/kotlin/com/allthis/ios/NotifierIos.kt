@@ -221,6 +221,8 @@ private class Foreground : NSObject(), platform.UserNotifications.UNUserNotifica
         val id = didReceiveNotificationResponse.notification.request.identifier
         dispatch_async(dispatch_get_main_queue()) {
             runCatching { NotificationActions.handle(AppStore.shared, id, action) }
+            // Tocar el aviso (no un botón): el del repaso semanal abre su pantalla con el mismo enlace allthis:// de siempre.
+            if (action == platform.UserNotifications.UNNotificationDefaultActionIdentifier) NotificationActions.linkFor(id)?.let { link -> runCatching { IncomingLinks.handle(link) } }
             withCompletionHandler()
         }
     }

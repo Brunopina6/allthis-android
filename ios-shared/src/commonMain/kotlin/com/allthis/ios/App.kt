@@ -175,6 +175,8 @@ sealed interface Screen {
     /** Capturas inteligentes: capturas de Fotos → tarea, nota, enlace, gasto o documento. */
     data object Screenshots : Screen
     data class Incoming(val item: com.allthis.ios.data.Incoming) : Screen
+    /** Repaso semanal del domingo (lo hecho, lo que queda y lo que viene); se abre también desde su aviso. */
+    data object WeekReview : Screen
 }
 
 /** Qué hay ya en iPhone y qué no puede existir por los límites de iOS. */
@@ -223,6 +225,7 @@ object IosAvailability {
     fun screenFor(item: com.allthis.ios.data.Incoming): Screen {
         if (item !is com.allthis.ios.data.Incoming.Open) return Screen.Incoming(item)
         if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_SEARCH) return Screen.Search
+        if (item.target == com.allthis.ios.data.WeekReview.TARGET) return Screen.WeekReview
         return ready[item.target] ?: Screen.Incoming(com.allthis.ios.data.Incoming.Invalid(
             impossible[item.target] ?: "Esa sección no existe o todavía no está en el iPhone. Los accesos rápidos están en Bandeja › Desde Atajos."))
     }
@@ -240,6 +243,7 @@ object IosAvailability {
 internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.NoteEdit -> "mind.notes"
     is Screen.TaskEdit -> "agenda.reminders"
+    Screen.WeekReview -> "agenda.reminders"
     is Screen.CountdownEdit -> "agenda.countdown"
     is Screen.EntryEdit -> "agenda.calendar"
     is Screen.Records -> s.nodeId
@@ -306,6 +310,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         val stopFg = Biometrics.onForeground {
             // Al volver (p. ej. de Ajustes del iPhone tras dar o quitar el permiso de avisos) se pregunta otra vez a iOS.
             store.checkNotifyPermission()
+            // Y se pone al día el calendario «AllThis» (lo cambiado mientras tanto, p. ej. desde un aviso).
+            if (store.data.value.ownCalOn) runCatching { com.allthis.ios.data.OwnCalendarSync.run(store) }
             if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
             leftAt = 0L
         }
@@ -339,6 +345,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     }
     // File Finder: versiones nuevas de los favoritos al abrir la app (solo si la persona lo activó; como mucho cada 6 h).
     LaunchedEffect(Unit) { runCatching { com.allthis.ios.data.FinderUpdates.check(store) } }
+    // Calendario «AllThis» en el Calendario de Apple: se pone al día al abrir la app (solo si la persona lo activó).
+    LaunchedEffect(Unit) { if (store.data.value.ownCalOn) runCatching { com.allthis.ios.data.OwnCalendarSync.run(store) } }
     // Enlaces allthis:// (Atajos, otras apps): se abre la vista previa; nada se guarda sin confirmar.
     val incoming by com.allthis.ios.data.IncomingLinks.pending.collectAsState()
     LaunchedEffect(incoming) { incoming?.let { go(IosAvailability.screenFor(it)); com.allthis.ios.data.IncomingLinks.consume() } }
@@ -415,7 +423,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             onDelete = { s.id?.let(store::deleteNote); back() },
                             onBack = back,
                         )
-                        Screen.Tasks -> TasksScreen(data, store, { go(Screen.TaskEdit(it)) }, back)
+                        Screen.Tasks -> TasksScreen(data, store, { go(Screen.TaskEdit(it)) }, back) { go(Screen.WeekReview) }
+                        Screen.WeekReview -> com.allthis.ios.ui.WeekReviewScreen(visible, store, go, back)
                         is Screen.TaskEdit -> TaskEditScreen(data.tasks.firstOrNull { it.id == s.id }, data, store, back)
                         is Screen.CountdownEdit -> CountdownEditScreen(data.events.firstOrNull { it.id == s.id }, data, store, back)
                         is Screen.EntryEdit -> EntryEditScreen(data.calendar.firstOrNull { it.id == s.id }, s.date, data, store, back)

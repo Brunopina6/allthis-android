@@ -58,6 +58,9 @@ data class TaskItem(
     val placeLeave: Boolean = false,
     /** «Dejar de insistir por ahora»: sigue avisando a su hora, pero sin repetir. */
     val nagPaused: Boolean = false,
+    // ── Funciones nuevas de la agenda (9-dic) ──
+    /** Veces que se ha pospuesto (desde la app o desde el aviso); vuelve a 0 al cambiarle la fecha. Ver [TaskPatterns]. */
+    val snoozeCount: Int = 0,
 )
 
 @Serializable
@@ -283,6 +286,31 @@ data class AppData(
     // ── Huecos de paridad (9-dic) ──
     /** Descargar el modelo de IA solo con Wi-Fi (como Android, activado por defecto). */
     val aiWifiOnly: Boolean = true,
+    // ── Funciones nuevas de la agenda (9-dic) ──
+    /** Calendario «AllThis» en el Calendario de Apple ([OwnCalendar]): apagado hasta que la persona lo activa. */
+    val ownCalOn: Boolean = false,
+    /** Identificador del calendario «AllThis» en el iPhone (vacío = aún no se ha creado). */
+    val ownCalId: String = "",
+    /** Qué se pone en el calendario «AllThis» (claves de [OwnCalendar.kinds]). */
+    val ownCalKinds: List<String> = OwnCalendar.defaultKinds,
+    /** Eventos que AllThis puso en su calendario: clave del elemento → identificador del evento. Solo se borran estos. */
+    val ownCalLinks: Map<String, String> = emptyMap(),
+    /** Huella de lo que se escribió en cada evento (para no reescribir lo que no ha cambiado). */
+    val ownCalSigs: Map<String, String> = emptyMap(),
+    /** Última sincronización correcta del calendario «AllThis», en ms (0 = nunca). */
+    val ownCalSyncedAt: Long = 0,
+    /** Repaso semanal del domingo ([WeekReview]): apagado hasta que la persona lo activa. */
+    val weekReviewOn: Boolean = false,
+    val weekReviewHour: Int = 19,
+    val weekReviewMinute: Int = 0,
+    /** Recordatorios de Apple en Tareas y en «Hoy» (solo lectura y marcar hecho; no se copian): apagado por defecto. */
+    val appleRemindersOn: Boolean = false,
+    /** Listas de Recordatorios que se ven (identificadores); vacía = todas. */
+    val appleReminderLists: List<String> = emptyList(),
+    /** Tareas de AllThis enviadas a Recordatorios: id de la tarea → identificador del recordatorio (para no enseñarla dos veces). */
+    val appleReminderLinks: Map<String, String> = emptyMap(),
+    /** Sugerencias de Tareas descartadas con «No volver a sugerir» (claves de [TaskPatterns]). */
+    val taskHintsDismissed: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

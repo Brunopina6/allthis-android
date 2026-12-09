@@ -175,6 +175,8 @@ fun HomeScreen(
                     rows.forEach { t -> TaskLine(t, t.id in agenda.overdue, todayIso) { onToggleTask(t.id) } }
                     if (rows.isNotEmpty() && bells.isNotEmpty()) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = AllThisColors.Outline)
                     bells.forEach { r -> ReminderLine(r, todayIso) { go(Screen.Tasks) } }
+                    // Recordatorios de Apple y Siri de hoy (si se activaron; no con Tareas protegida con Face ID).
+                    if ("agenda.reminders" !in lockedNodes) HomeAppleReminders(data, todayIso)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
                         if (agenda.rows.size > rows.size + bells.size) Text("y ${agenda.rows.size - rows.size - bells.size} más", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
                         SubtleButton("Añadir", { go(Screen.TaskEdit(null)) }, Modifier.testTag("hoy-anadir"), icon = AllThisIcons.Add)

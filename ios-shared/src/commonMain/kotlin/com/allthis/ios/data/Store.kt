@@ -113,18 +113,26 @@ class Store(private val fileName: String = FILE) {
     }
     fun deleteTask(id: String) = update { d -> d.copy(tasks = d.tasks.filterNot { it.id == id }) }
 
-    /** Crea o edita una tarea completa. Si cambian la fecha, la hora o la repetición, se quita lo pospuesto y la serie empieza en la nueva fecha. */
+    /**
+     * Crea o edita una tarea completa. Si cambian la fecha, la hora o la repetición, se quita lo pospuesto; si cambian la fecha o
+     * la repetición, la serie empieza en la nueva fecha.
+     */
     fun saveTask(t: TaskItem): String {
         require(t.title.isNotBlank())
         val id = t.id.ifBlank { newId() }
         update { d ->
             val old = d.tasks.firstOrNull { it.id == id }
             val moved = old == null || old.due != t.due || old.time != t.time || old.repeat != t.repeat || old.every != t.every
+            // La serie solo empieza de nuevo si cambian la fecha o la regla: ponerle una hora no mueve el ancla (si estaba en un
+            // 31 recortado al 28-feb, la serie seguiría en los 28).
+            val reanchor = old == null || old.due != t.due || old.repeat != t.repeat || old.every != t.every
             val clean = t.copy(
                 id = id, title = t.title.trim(), notes = t.notes.trim(), createdAt = old?.createdAt ?: now(),
                 every = t.every.coerceIn(1, 999), nagMax = t.nagMax.coerceIn(1, 10), priority = t.priority.coerceIn(0, 2),
-                anchor = if (moved) t.due?.takeIf { Repeat.isOn(t.repeat) } else old?.anchor ?: t.due?.takeIf { Repeat.isOn(t.repeat) },
+                anchor = if (reanchor) t.due?.takeIf { Repeat.isOn(t.repeat) } else old?.anchor ?: t.due?.takeIf { Repeat.isOn(t.repeat) },
                 snoozeUntil = if (moved) null else t.snoozeUntil,
+                // Con otra fecha, las veces que se pospuso dejan de contar (era la propuesta de «Tareas atascadas»).
+                snoozeCount = if (old != null && old.due != t.due) 0 else old?.snoozeCount ?: t.snoozeCount,
                 repeat = if (t.due == null) Repeat.NONE else t.repeat,
             )
             if (old == null) d.copy(tasks = d.tasks + clean) else d.copy(tasks = d.tasks.map { if (it.id == id) clean else it })

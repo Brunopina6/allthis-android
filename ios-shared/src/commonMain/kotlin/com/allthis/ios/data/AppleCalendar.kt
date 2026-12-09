@@ -16,6 +16,8 @@ data class AppleEvent(
     /** Nombre del calendario («Casa», «Trabajo», «Festivos»…). */
     val calendar: String = "",
     val place: String = "",
+    /** Identificador del calendario (para no enseñar el calendario «AllThis», que ya sale como lo propio). */
+    val calendarId: String = "",
 )
 
 /** Cita de AllThis que se añade al Calendario de Apple. */
@@ -48,6 +50,29 @@ expect object AppleCalendar {
     fun events(from: String, to: String, onResult: (List<AppleEvent>, String?) -> Unit)
     /** Añade una cita al calendario predeterminado. (identificador, motivo si falla). */
     fun add(draft: AppleDraft, onResult: (String?, String?) -> Unit)
+
+    /**
+     * Null si se puede pedir el permiso de calendarios; si no, por qué. Dentro de LiveContainer iOS mira el Info de la app que lo
+     * aloja: si no declara el permiso, pedirlo cerraría la app (lo usa el calendario «AllThis» antes de pedirlo).
+     */
+    fun blocked(): String?
+
+    // ── Calendario «AllThis» ([OwnCalendar]): solo toca ese calendario y los eventos que AllThis apuntó como suyos ──
+    /**
+     * Busca el calendario con [savedId]; si no está (identificador perdido por una sincronización completa de iCloud, otro iPhone
+     * o una reinstalación), busca uno que se llame «AllThis» y se pueda cambiar; si tampoco, lo crea (en iCloud si lo hay; si no,
+     * en el iPhone). Así no se crea un segundo calendario «AllThis».
+     */
+    fun ensureOwnCalendar(savedId: String): OwnCalReady
+    /**
+     * Lo que hay de verdad en el calendario [calendarId]: cuáles de [linked] siguen ahí y qué eventos con la marca de AllThis
+     * ([OwnCalendar.tagUrl]) hay entre [from] y [to] (AAAA-MM-DD). Null si no se pudo leer.
+     */
+    fun ownState(calendarId: String, linked: Set<String>, from: String, to: String): OwnCalState?
+    /** Crea o cambia los eventos de [ops] (con la marca de AllThis) y quita los de [OwnCalOps.removes], todo dentro del calendario [calendarId]. */
+    fun writeOwn(calendarId: String, ops: OwnCalOps): OwnCalWrite
+    /** Borra el calendario «AllThis» (con sus eventos): el de [calendarId] o, si ya no está, el que se llama «AllThis». */
+    fun removeOwnCalendar(calendarId: String): OwnCalRemoved
 }
 
 object AppleMerge {
@@ -64,11 +89,12 @@ object AppleMerge {
      * día y hora con una cita de AllThis. Así nada sale dos veces.
      */
     fun visible(apple: List<AppleEvent>, d: AppData): List<AppleEvent> {
-        val mine = d.appleLinks.values.toSet()
+        val mine = d.appleLinks.values.toSet() + d.ownCalLinks.values
         val own = d.calendar.map { Triple(TextNorm.normalize(it.title), it.date, it.time) }.toSet()
         val seen = mutableSetOf<String>()
         return apple.filter { e ->
-            e.id !in mine && Triple(TextNorm.normalize(e.title), e.date, e.time) !in own && seen.add(e.id + "|" + e.date + "|" + e.time)
+            // Fuera lo del calendario «AllThis»: el apuntado y cualquier otro con ese nombre (uno viejo que se quedó en iCloud).
+            e.id !in mine && (d.ownCalId.isBlank() || e.calendarId != d.ownCalId) && e.calendar != OwnCalendar.TITLE && Triple(TextNorm.normalize(e.title), e.date, e.time) !in own && seen.add(e.id + "|" + e.date + "|" + e.time)
         }
     }
 
