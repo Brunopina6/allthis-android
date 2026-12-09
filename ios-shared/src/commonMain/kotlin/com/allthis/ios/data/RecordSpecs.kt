@@ -299,6 +299,19 @@ object RecordSpecs {
             listOfNotNull("Total: ${Format.money(l.sumOf { it.amountCents ?: 0 })}", cons).joinToString(" · ")
         },
     )
+    /**
+     * Multas de tráfico (9-dic): plazo orientativo del 50 % y de alegaciones ([Fines]). Se apuntan, se leen de la notificación
+     * y se pagan desde la pestaña «Multas» del vehículo; los avisos (3 días antes y el último día) van en [MoreReminders].
+     */
+    val fines = KindSpec(
+        Fines.KIND, "Multas", "Añadir multa",
+        listOf(t("Concepto (p. ej. exceso de velocidad)"), FieldSpec(Field.DATE, "Fecha de notificación", hint = "El día en que la recibiste: el plazo de 20 días naturales empieza al día siguiente."),
+            f(Field.AMOUNT, "Importe (€)"), f(Field.PLACE, "Expediente"), ex(Fines.KEY_AUTHORITY, "Organismo"), ex(Fines.KEY_PLATE, "Matrícula"),
+            FieldSpec(Field.STATUS, "Estado", Fines.statuses), f(Field.NOTE, "Nota", multiline = true)),
+        badge = { r, today -> Fines.badge(r, today) },
+        subtitle = { r -> join(r.date?.let { "Notificada el ${Format.date(it)}" }.orEmpty(), money(r.amountCents), r.place) },
+        sortKey = { r, _ -> (if (Fines.isOpen(r)) "0" else "1") + (Fines.deadline(r)?.toString() ?: "9999") },
+    )
     val drives = KindSpec(
         "drive", "Trayectos", "Añadir trayecto",
         listOf(f(Field.DATE, "Día"), t("De dónde a dónde"), ex("start", "Salida (hh:mm)"), ex("end", "Llegada (hh:mm)", hint = "Si la llegada es antes que la salida, es del día siguiente."),
@@ -614,7 +627,7 @@ object RecordSpecs {
         NodeSpec("finance.lent", "Dinero prestado", listOf(debts), "Quién te debe y a quién debes, con saldo por persona."),
         NodeSpec("finance.subscriptions", "Suscripciones y presupuestos", listOf(subscriptions, budgets, loans), "Lo que pagas cada mes, tus límites por categoría y tus préstamos con su cuadro de amortización."),
         NodeSpec("work.main", "Turnos, horas y nóminas", listOf(shifts, payslips), "Calendario laboral, horas extra, ausencias y nóminas."),
-        NodeSpec("garage.vehicles", "Vehículos", listOf(vehicles, fuel), "Fichas con ITV, seguro y mantenimiento, y repostajes con consumo."),
+        NodeSpec("garage.vehicles", "Vehículos", listOf(vehicles, fuel, fines), "Fichas con ITV, seguro y mantenimiento, repostajes con consumo y multas con su plazo."),
         NodeSpec("garage.parking", "Aparcamiento", listOf(parking), "Apunta dónde aparcaste, la planta y la plaza."),
         NodeSpec("garage.trips", "Trayectos", listOf(drives), "Trayectos con kilómetros, laborales o personales, y resumen del mes."),
         NodeSpec("home.inventory", "Inventario y mantenimiento", listOf(inventory), "Objetos por estancia, garantías, mantenimiento y reparaciones."),

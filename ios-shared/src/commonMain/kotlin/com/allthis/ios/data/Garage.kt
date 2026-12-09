@@ -105,12 +105,22 @@ object GarageCalc {
 
     fun fmtKm(k: Double): String = k.toLong().toString().reversed().chunked(3).joinToString(".").reversed()
 
-    /** Fechas a vigilar de un vehículo: ITV, seguro, impuesto y mantenimientos con fecha. */
-    fun dueDates(v: Rec, ms: List<Maintenance>): List<DueItem> = listOfNotNull(
-        v.date?.let { DueItem(v.id, "ITV", it) },
-        v.endDate?.let { DueItem(v.id, "Seguro", it) },
-        v.extra["tax"]?.let { DueItem(v.id, "Impuesto de circulación", it) },
-    ) + ms.filter { it.vehicleId == v.id }.mapNotNull { m -> nextDate(m)?.let { DueItem(v.id, GarageMore.maintLabel(m.type), it, m.id) } }
+    /**
+     * Fechas a vigilar de un vehículo: ITV, seguro, impuesto y mantenimientos con fecha. Con [records] y [today] (9-dic), los
+     * mantenimientos por km también tienen fecha: la prevista al ritmo de km de [KmPace] («(previsto por km)»), si es más
+     * cercana que la de los meses. La clave del aviso es la misma en los dos casos (el id del mantenimiento).
+     */
+    fun dueDates(v: Rec, ms: List<Maintenance>, records: List<Rec> = emptyList(), today: LocalDate? = null): List<DueItem> {
+        val mine = ms.filter { it.vehicleId == v.id }
+        val pace = if (today != null && mine.any { nextKm(it) != null }) KmPace.of(v, records, ms, today) else null
+        return listOfNotNull(
+            v.date?.let { DueItem(v.id, "ITV", it) },
+            v.endDate?.let { DueItem(v.id, "Seguro", it) },
+            v.extra["tax"]?.let { DueItem(v.id, "Impuesto de circulación", it) },
+        ) + mine.mapNotNull { m ->
+            KmPace.due(m, pace, today)?.let { (day, byKm) -> DueItem(v.id, GarageMore.maintLabel(m.type) + if (byKm) " (previsto por km)" else "", day, m.id) }
+        }
+    }
 
     /** Costes de un año: combustible, mantenimiento, seguro e impuesto (los dos últimos, si tienen importe). */
     fun yearCosts(v: Rec, refuels: List<Rec>, ms: List<Maintenance>, year: Int): List<Pair<String, Long>> {
@@ -123,12 +133,12 @@ object GarageCalc {
     }
 
     /** Avisos por etapas (p. ej. 180, 30, 7 y 0 días antes) de cada fecha a vigilar. */
-    fun reminders(d: AppData, hour: Int): List<PlannedReminder> {
+    fun reminders(d: AppData, hour: Int, today: LocalDate? = null): List<PlannedReminder> {
         val stages = d.garageStages.filter { it >= 0 }.distinct()
         val out = mutableListOf<PlannedReminder>()
         // Los archivados no avisan (como `refreshStages` de Android, que se los salta).
         for (v in d.records.filter { it.kind == "vehicle" && !it.done && !GarageMore.archived(it) }) {
-            for (item in dueDates(v, d.maintenance)) {
+            for (item in dueDates(v, d.maintenance, d.records, today)) {
                 val day = Days.parse(item.date) ?: continue
                 for (s in stages) {
                     val at = day.plus(-s, DateTimeUnit.DAY)

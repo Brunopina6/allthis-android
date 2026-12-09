@@ -116,6 +116,17 @@ casos y resultados que `RecipesSuppliesClockTest` de Android).
 | «Copiar lo que falta» (al portapapeles, para pegarlo en la lista) | «A la compra» y «Copiar N a la lista de la compra» lo añaden directamente. 9-dic: cada línea se lee como lo escrito en la lista («200 g de harina» → Harina · 200 g) y se compara por producto, así «2 huevos» no se añade si ya está «Huevos» (antes se añadía la línea tal cual y se repetía); si no hace falta nada, lo dice («Ya estaba todo en la lista de la compra») | 🆕 9-dic (corrección; `ingredientesALaCompraConCantidadYSinRepetir`, `queCocinarEnPantallaConPorcentajeYMensaje`) |
 | Menú por semanas (lunes a domingo) con flechas y comida/cena por día | Registro «Menú semanal» (día, comida/cena/desayuno, plato) y la compra de los próximos 7 días | 🟡 sin vista de semana con flechas; la compra mira hoy y los 6 días siguientes |
 
+## 🆕 Funciones nuevas (9-dic)
+
+En esta ronda no hay funciones nuevas de Compras (las del encargo eran del garaje: ver docs/IOS_GARAGE_REVIEW.md). Se arregla el
+fallo pendiente de la revisión anterior, con su prueba en `FuncionesGarajeTest.kt`:
+
+| Fallo | Antes | Ahora | Prueba |
+|---|---|---|---|
+| Dos compras del mismo producto el mismo día y deshacer una | `Shop.remember` apuntaba el día una sola vez y `Shop.forget` lo quitaba entero: con «Leche» comprada dos veces el mismo día, desmarcar la segunda dejaba `count = 1`, `dates = []` y `last = 0`, y «Quizá necesites» perdía la compra real | `remember` apunta el día una vez por compra y `forget` quita solo una; `last` pasa al inicio de ese día. Desmarcar también la primera la quita del todo. Al juntar historiales (`ShopHistMerge`, `Shop.mergeDates`) cada día queda tantas veces como en el que más (importar dos veces no duplica). «Quizá necesites» cuenta los días sin repetir, así que no cambia | `dosComprasElMismoDiaYDeshacerUnaConservaLaOtra` |
+
+Sin datos nuevos: `ShopHist.dates` ya existía (ahora puede repetir un día).
+
 ## Límites
 
 - **Aviso al salir de casa:** lo dispara iOS con la app cerrada; no puede aplicar el «no repetir en 3 h» ni el silencio de 23 a 7.

@@ -44,15 +44,18 @@ import com.allthis.ios.data.AppData
 import com.allthis.ios.data.Badge
 import com.allthis.ios.data.Days
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.FuelTicket
 import com.allthis.ios.data.GarageCalc
 import com.allthis.ios.data.GarageMore
 import com.allthis.ios.data.ItvRules
+import com.allthis.ios.data.KmPace
 import com.allthis.ios.data.RecEntry
 import com.allthis.ios.data.VehicleKind
 import com.allthis.ios.data.addVehicleCost
 import com.allthis.ios.data.deleteVehicleCost
 import com.allthis.ios.data.itvPassed
 import com.allthis.ios.data.Maintenance
+import com.allthis.ios.data.MaintInput
 import com.allthis.ios.data.Rec
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Tone
@@ -107,6 +110,8 @@ fun GarageScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -
                     vehicleBadge(v, data.maintenance, today)?.let { Spacer(Modifier.height(6.dp)); BadgePill(it) }
                 }
             }
+            // 9-dic: multas pendientes con su plazo (solo si hay alguna).
+            if (data.records.any(com.allthis.ios.data.Fines::isOpen)) item { PendingFinesCard(data, go) }
             if (archived.isNotEmpty()) item {
                 SubtleButton((if (showArchived) "▾ " else "▸ ") + "Archivados (${archived.size})", { showArchived = !showArchived }, Modifier.testTag("vehiculos-archivados"),
                     color = AllThisColors.InkSoft)
@@ -233,9 +238,9 @@ private fun VehicleForm(v: Rec?, store: Store, onSaved: (String) -> Unit) {
 }
 
 @Composable
-fun VehicleScreen(id: String, data: AppData, store: Store, onBack: () -> Unit) {
+fun VehicleScreen(id: String, data: AppData, store: Store, onBack: () -> Unit, startTab: Int = 0) {
     val v = data.records.firstOrNull { it.id == id && it.kind == "vehicle" }
-    var tab by remember { mutableStateOf(0) }
+    var tab by remember(id, startTab) { mutableStateOf(startTab.coerceIn(0, VEHICLE_TAB_FINES)) }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(v?.title ?: "Vehículo", onBack, icon = AllThisIcons.Car) {
@@ -257,11 +262,13 @@ fun VehicleScreen(id: String, data: AppData, store: Store, onBack: () -> Unit) {
                     SubtleButton("Desarchivar", { store.setVehicleArchived(v.id, false) }, Modifier.testTag("vehiculo-desarchivar"), icon = AllThisIcons.Unarchive)
                 }
             }
-            item { ChoiceChips(listOf(0, 1, 2, 3), tab, { listOf("Ficha", "Mantenimiento", "Repostajes", "Costes")[it] }, { tab = it }) }
+            // 9-dic: pestaña «Multas» (plazo del 50 % y de alegaciones, lectura de la notificación y pago a Finanzas).
+            item { ChoiceChips(listOf(0, 1, 2, 3, VEHICLE_TAB_FINES), tab, { listOf("Ficha", "Mantenimiento", "Repostajes", "Costes", "Multas")[it] }, { tab = it }, Modifier.testTag("vehiculo-pestanas")) }
             when (tab) {
                 0 -> item { VehicleForm(v, store) {} }
                 1 -> maintenanceItems(this, v, data, store)
                 2 -> item { RefuelPanel(v, data, store) }
+                VEHICLE_TAB_FINES -> item { FinesPanel(v, data, store) }
                 else -> item { CostsPanel(v, data, store) }
             }
         }
@@ -271,8 +278,11 @@ fun VehicleScreen(id: String, data: AppData, store: Store, onBack: () -> Unit) {
 
 private fun maintenanceItems(scope: androidx.compose.foundation.lazy.LazyListScope, v: Rec, data: AppData, store: Store) = with(scope) {
     val mine = data.maintenance.filter { it.vehicleId == v.id }
+    // 9-dic: ritmo de km al mes con repostajes, trayectos y gastos con km; convierte los mantenimientos por km en una fecha.
+    val today = Format.today()
+    val pace = if (mine.any { GarageCalc.nextKm(it) != null }) KmPace.of(v, data.records, data.maintenance, today) else null
     item { MaintenanceForm(v, store) }
-    items(mine, key = { it.id }) { m -> MaintenanceCard(m, v, store) }
+    items(mine, key = { it.id }) { m -> MaintenanceCard(m, v, store, pace, data) }
 }
 
 @Composable
@@ -294,22 +304,26 @@ private fun MaintenanceForm(v: Rec, store: Store) {
         })
         if (type == "Otro") AllThisTextField(custom, { custom = it.take(60) }, "¿Qué mantenimiento? (p. ej. «Bujías»)", Modifier.fillMaxWidth().testTag("mant-otro-nombre"))
         DateField("Última vez", last, { last = it }, allowClear = true)
-        AllThisTextField(lastKm, { lastKm = it }, "Km la última vez", Modifier.fillMaxWidth(), number = true, isError = lastKm.isNotBlank() && num(lastKm) == null)
+        AllThisTextField(lastKm, { lastKm = it }, "Km la última vez", Modifier.fillMaxWidth().testTag("mant-ultima-km"), number = true, isError = !MaintInput.kmOk(lastKm))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            AllThisTextField(months, { months = it }, "Cada (meses)", Modifier.weight(1f).testTag("mant-meses"), number = true)
-            AllThisTextField(everyKm, { everyKm = it }, "Cada (km)", Modifier.weight(1f).testTag("mant-km"), number = true)
+            AllThisTextField(months, { months = it }, "Cada (meses)", Modifier.weight(1f).testTag("mant-meses"), number = true, isError = !MaintInput.monthsOk(months))
+            AllThisTextField(everyKm, { everyKm = it }, "Cada (km)", Modifier.weight(1f).testTag("mant-km"), number = true, isError = !MaintInput.kmOk(everyKm))
         }
         Text("Intervalos orientativos: mira el libro de mantenimiento de tu vehículo.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        // 9-dic (segunda ronda): un dato que no se entiende ya no se guarda como vacío; se dice qué corregir.
+        val problem = MaintInput.problem(lastKm, months, everyKm)
+        if (problem != null && (lastKm.isNotBlank() || months.isNotBlank() || everyKm.isNotBlank()))
+            Text(problem, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("mant-error"))
         PrimaryButton("Añadir", {
             val name = if (type == "Otro") custom.trim().ifBlank { type } else type
             store.saveMaintenance(Maintenance("", v.id, name, last, num(lastKm), months.trim().toIntOrNull()?.takeIf { it > 0 }, num(everyKm)?.takeIf { it > 0 }))
             custom = ""
-        }, Modifier.fillMaxWidth().testTag("mant-anadir"), enabled = (months.trim().toIntOrNull() ?: 0) > 0 || (num(everyKm) ?: 0.0) > 0)
+        }, Modifier.fillMaxWidth().testTag("mant-anadir"), enabled = problem == null)
     }
 }
 
 @Composable
-private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store) {
+private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store, pace: KmPace.Pace? = null, data: AppData? = null) {
     val today = Format.today()
     var doing by remember(m.id) { mutableStateOf(false) }
     var km by remember(m.id) { mutableStateOf(numText(v.number)) }
@@ -332,6 +346,12 @@ private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store) {
                     GarageCalc.nextDate(m)?.let { "próximo ${Format.date(it)}" }, GarageCalc.nextKm(m)?.let { "a los ${GarageCalc.fmtKm(it)} km" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 GarageCalc.badge(m, v.number, today)?.let { BadgePill(it) }
+                // Con pocos datos o viejos no hay previsión: solo la insignia.
+                pace?.let { p -> KmPace.text(m, p, today)?.let { t -> p to t } }?.let { (p, t) ->
+                    // Revisión 9-dic: solo promete el aviso si se va a programar (sin archivar, avisos activados y alguna etapa).
+                    Text(t + KmPace.reminderNote(data ?: store.data.value, v, m, p, today), style = MaterialTheme.typography.bodySmall,
+                        color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp).testTag("mant-prevision-${m.type}"))
+                }
             }
             IconButton({ editing = !editing }, Modifier.testTag("mant-editar-${m.type}")) {
                 Icon(AllThisIcons.Edit, "Editar $label", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp))
@@ -346,18 +366,21 @@ private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store) {
             val em = eMonths.trim().toIntOrNull(); val ek = num(eKm)
             AllThisTextField(eName, { eName = it.take(60) }, "Nombre", Modifier.fillMaxWidth().testTag("mant-editar-nombre"))
             DateField("Última vez", eLast, { eLast = it }, allowClear = true)
-            AllThisTextField(eLastKm, { eLastKm = it }, "Km la última vez", Modifier.fillMaxWidth(), number = true, isError = eLastKm.isNotBlank() && num(eLastKm) == null)
+            AllThisTextField(eLastKm, { eLastKm = it }, "Km la última vez", Modifier.fillMaxWidth().testTag("mant-editar-ultima-km"), number = true, isError = !MaintInput.kmOk(eLastKm))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                AllThisTextField(eMonths, { eMonths = it }, "Cada (meses)", Modifier.weight(1f).testTag("mant-editar-meses"), number = true)
-                AllThisTextField(eKm, { eKm = it }, "Cada (km)", Modifier.weight(1f).testTag("mant-editar-km"), number = true)
+                AllThisTextField(eMonths, { eMonths = it }, "Cada (meses)", Modifier.weight(1f).testTag("mant-editar-meses"), number = true, isError = !MaintInput.monthsOk(eMonths))
+                AllThisTextField(eKm, { eKm = it }, "Cada (km)", Modifier.weight(1f).testTag("mant-editar-km"), number = true, isError = !MaintInput.kmOk(eKm))
             }
             Text("Las veces hechas se conservan.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            // 9-dic (segunda ronda): antes «45000a» o «12 meses» se guardaban como vacío y se perdía el dato sin avisar.
+            val problem = MaintInput.problem(eLastKm, eMonths, eKm)
+            if (problem != null) Text(problem, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("mant-editar-error"))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton("Guardar cambios", {
                     // Si el nombre no cambia se guarda la clave de siempre (las de Android, como «oil», siguen siéndolo).
                     val type = if (eName.trim() == label) m.type else eName
                     if (store.editMaintenance(m.id, type, eLast, num(eLastKm), em, ek)) editing = false
-                }, Modifier.weight(1f).testTag("mant-editar-guardar"), enabled = (em ?: 0) > 0 || (ek ?: 0.0) > 0)
+                }, Modifier.weight(1f).testTag("mant-editar-guardar"), enabled = problem == null && ((em ?: 0) > 0 || (ek ?: 0.0) > 0))
                 SubtleButton("Cancelar", { editing = false })
             }
         } else if (!doing) SubtleButton("Hecho hoy", { doing = true }, Modifier.testTag("mant-hecho"))
@@ -397,7 +420,9 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
     var confirm by remember { mutableStateOf<Rec?>(null) }
     // Revisión 9-dic: precio por litro o kWh como Android; sin importe escrito, el importe es cantidad × precio.
     var price by remember { mutableStateOf("") }
-    fun clear() { editing = null; litres = ""; amount = ""; price = ""; km = ""; full = true; station = ""; day = Format.today().toString() }
+    // 9-dic: producto leído del tique («Gasóleo A»…); solo se enseña.
+    var product by remember { mutableStateOf("") }
+    fun clear() { editing = null; litres = ""; amount = ""; price = ""; km = ""; full = true; station = ""; product = ""; day = Format.today().toString() }
     val l = num(litres); val p = RefuelPrice.parse(price); val k = num(km)
     val auto = RefuelPrice.amountCents(l, p)
     val c = Format.parseMoney(amount) ?: auto.takeIf { amount.isBlank() }
@@ -422,6 +447,16 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
         AllThisCard(Modifier.fillMaxWidth()) {
             Text(if (editing != null) "Editar repostaje" else "Añadir repostaje", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
             if (plugIn) ChoiceChips(listOf(false, true), charge, { if (it) "Recarga (kWh)" else "Repostaje (L)" }, { charge = it }, Modifier.testTag("repostaje-tipo"))
+            // 9-dic: rellenar desde la foto del tique y del cuentakilómetros (se revisa antes de guardar).
+            if (!electric && !(plugIn && charge)) RefuelCapture(v, data, editing?.id, onTicket = { t ->
+                t.litres?.let { litres = numText(it) }
+                t.priceMilli?.let { price = RefuelPrice.input(it) }
+                // Si el importe sale de litros × precio, se deja vacío para que se vea el cálculo; si viene del tique, se escribe.
+                if (t.totalCents != null && "total" !in t.derived) amount = Format.money(t.totalCents).removeSuffix(" €") else if (t.priceMilli != null && t.litres != null) amount = ""
+                t.station?.let { station = it }
+                t.product?.let { product = it }
+                t.date?.let { d -> if (Days.parse(d)?.let { it <= Format.today() } == true) day = d }
+            }, onKm = { km = numText(it) })
             DateField("Día", day, { day = it })
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 AllThisTextField(litres, { litres = it }, if (qtyUnit == "kWh") "kWh" else "Litros", Modifier.weight(1f).testTag("repostaje-litros"), number = true, isError = badLitres)
@@ -433,7 +468,8 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("repostaje-importe-auto"))
             if (badLitres) Text("Escribe una cantidad mayor que cero (p. ej. 40,5).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
             AllThisTextField(km, { km = it }, "Km del cuentakilómetros", Modifier.fillMaxWidth().testTag("repostaje-km"), number = true, isError = km.isNotBlank() && k == null)
-            AllThisTextField(station, { station = it }, "Gasolinera", Modifier.fillMaxWidth())
+            AllThisTextField(station, { station = it }, "Gasolinera", Modifier.fillMaxWidth().testTag("repostaje-gasolinera"))
+            if (product.isNotBlank() || editing?.extra?.get(FuelTicket.KEY_PRODUCT) != null) AllThisTextField(product, { product = it.take(40) }, "Producto", Modifier.fillMaxWidth().testTag("repostaje-producto"))
             SwitchRow("Depósito lleno", full, { full = it }, subtitle = "Para calcular el consumo real entre llenos")
             SwitchRow("Apuntar el gasto en Finanzas", toFin, { toFin = it }, subtitle = "Siempre el mismo movimiento: editarlo no lo duplica")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -442,7 +478,8 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
                     store.saveRefuel(base.copy(title = v.title, date = day, number = l, amountCents = c, target = k, place = station.trim(),
                         extra = (base.extra + mapOf("vehicle" to v.id, "full" to if (full) "1" else "0")).let { e ->
                             if (plugIn && charge) e + (GarageMore.KEY_CHARGE to "1") else e - GarageMore.KEY_CHARGE }
-                            .let { e -> if (p != null) e + (RefuelPrice.KEY to p.toString()) else e - RefuelPrice.KEY }), toFin, v.title)
+                            .let { e -> if (p != null) e + (RefuelPrice.KEY to p.toString()) else e - RefuelPrice.KEY }
+                            .let { e -> if (product.isNotBlank()) e + (FuelTicket.KEY_PRODUCT to product.trim()) else e - FuelTicket.KEY_PRODUCT }), toFin, v.title)
                     clear()
                 }, Modifier.weight(1f).testTag("repostaje-guardar"), enabled = day != null && (l != null || c != null) && !badLitres && !badPrice)
                 if (editing != null) SubtleButton("Cancelar", { clear() })
@@ -453,13 +490,14 @@ private fun RefuelPanel(v: Rec, data: AppData, store: Store) {
             AllThisCard(Modifier.fillMaxWidth(), onClick = {
                 editing = r; day = r.date; litres = numText(r.number); amount = r.amountCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
                 km = numText(r.target); full = r.extra["full"] != "0"; station = r.place; toFin = linked || r.extra["movement"] == null
-                charge = r.extra[GarageMore.KEY_CHARGE] == "1"; price = RefuelPrice.input(RefuelPrice.of(r))
+                charge = r.extra[GarageMore.KEY_CHARGE] == "1"; price = RefuelPrice.input(RefuelPrice.of(r)); product = r.extra[FuelTicket.KEY_PRODUCT].orEmpty()
             }) {
                 val u = if (electric || r.extra[GarageMore.KEY_CHARGE] == "1") "kWh" else "L"
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(listOfNotNull(r.date?.let(Format::date), r.number?.let { "${numText(it)} $u" }, r.amountCents?.let(Format::money)).joinToString(" · "), color = AllThisColors.Ink)
                         Text(listOfNotNull(r.target?.let { "${GarageCalc.fmtKm(it)} km" }, if (r.extra["full"] == "0") "no lleno" else "lleno", r.place.takeIf { it.isNotBlank() },
+                            r.extra[FuelTicket.KEY_PRODUCT],
                             if (linked) "en Finanzas" else null, RefuelPrice.text(r, u)).joinToString(" · "),
                             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     }

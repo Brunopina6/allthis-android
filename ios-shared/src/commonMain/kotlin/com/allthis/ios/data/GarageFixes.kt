@@ -80,3 +80,25 @@ internal object RefuelImportFix {
         }
     }
 }
+
+/**
+ * Campos de un mantenimiento (añadir o editar) antes de guardarlo (9-dic, segunda ronda). Antes, un texto que no se podía leer
+ * en «Km la última vez» o «Cada (meses)» se guardaba como vacío y se perdía el dato sin avisar; ahora no se deja guardar hasta
+ * corregirlo. Vacío sí vale (es «sin dato»).
+ */
+object MaintInput {
+    /** Km escritos: vacío (sin dato) o un número válido. */
+    fun kmOk(text: String): Boolean = text.isBlank() || GarageNum.parse(text) != null
+
+    /** Meses escritos: vacío o un entero positivo («12»; «12 meses» o «0» no valen). */
+    fun monthsOk(text: String): Boolean = text.isBlank() || (text.trim().toIntOrNull() ?: 0) > 0
+
+    /** Null si se puede guardar; si no, qué hay que corregir. */
+    fun problem(lastKm: String, months: String, everyKm: String): String? = when {
+        !kmOk(lastKm) -> "Revisa «Km la última vez»: escribe solo el número (p. ej. 45000)."
+        !monthsOk(months) -> "Revisa «Cada (meses)»: escribe solo el número de meses (p. ej. 12)."
+        everyKm.isNotBlank() && (GarageNum.parse(everyKm) ?: 0.0) <= 0.0 -> "Revisa «Cada (km)»: escribe solo el número (p. ej. 15000)."
+        months.isBlank() && everyKm.isBlank() -> "Pon cada cuántos meses o cada cuántos km."
+        else -> null
+    }
+}

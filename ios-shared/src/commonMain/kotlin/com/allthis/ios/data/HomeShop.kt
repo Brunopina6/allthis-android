@@ -9,7 +9,10 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class ShopHist(
     val name: String, val aisle: String = "", val count: Int = 1, val last: Long = 0,
-    /** Días de compra (AAAA-MM-DD, los últimos [Shop.MAX_DATES]): para «Quizá necesites» (revisión de compras, 8-dic). */
+    /**
+     * Días de compra (AAAA-MM-DD, los últimos [Shop.MAX_DATES]): para «Quizá necesites» (revisión de compras, 8-dic). Desde el
+     * 9-dic, un día por compra: dos compras el mismo día lo repiten (los anteriores tienen cada día una vez).
+     */
     val dates: List<String> = emptyList(),
 )
 
@@ -63,11 +66,15 @@ object Shop {
         return hits.sortedByDescending { it.second }.map { it.first }.take(limit)
     }
 
-    /** Anota en el historial un producto comprado. */
+    /**
+     * Anota en el historial un producto comprado. 9-dic (segunda ronda): si se compra dos veces el mismo día, el día se apunta
+     * dos veces (antes una sola), para que deshacer una de las dos ([forget]) no borre la otra, que sí fue real. «Quizá
+     * necesites» cuenta los días sin repetir, así que no cambia.
+     */
     fun remember(h: List<ShopHist>, item: ShoppingItem, now: Long): List<ShopHist> {
         val n = Norm.text(item.title)
         val old = h.firstOrNull { Norm.text(it.name) == n }
-        val dates = ((old?.dates ?: emptyList()) + Format.dayOf(now)).distinct().sorted().takeLast(MAX_DATES)
+        val dates = ((old?.dates ?: emptyList()) + Format.dayOf(now)).sorted().takeLast(MAX_DATES)
         val next = ShopHist(item.title.trim(), item.aisle.ifBlank { old?.aisle.orEmpty() }, (old?.count ?: 0) + 1, now, dates)
         return (listOf(next) + h.filter { Norm.text(it.name) != n }).take(300)
     }
@@ -80,12 +87,24 @@ object Shop {
     fun forget(h: List<ShopHist>, item: ShoppingItem): List<ShopHist> {
         val at = item.doneAt ?: return h
         val n = Norm.text(item.title)
-        val old = h.firstOrNull { Norm.text(it.name) == n && it.last == at } ?: return h
+        val day = Format.dayOf(at)
+        // También vale si ya se deshizo otra compra de ese mismo día (entonces [ShopHist.last] es el inicio de ese día).
+        val old = h.firstOrNull { Norm.text(it.name) == n && (it.last == at || it.last == dayStart(day)) } ?: return h
         if (old.count <= 1) return h.filter { it !== old }
-        val prev = old.dates.filter { it != Format.dayOf(at) }
+        // Se quita UNA vez el día (9-dic, segunda ronda): antes se quitaban todas y, con dos compras el mismo día, se perdía la real.
+        val i = old.dates.lastIndexOf(day)
+        val prev = if (i >= 0) old.dates.filterIndexed { k, _ -> k != i } else old.dates
         // La compra anterior no guarda su hora: se usa el inicio de su día (solo sirve para ordenar).
-        val last = prev.lastOrNull()?.let(Days::parse)?.let { Time.millis(kotlinx.datetime.LocalDateTime(it, kotlinx.datetime.LocalTime(0, 0))) } ?: 0
+        val last = prev.lastOrNull()?.let(::dayStart) ?: 0L
         return h.map { if (it === old) it.copy(count = it.count - 1, dates = prev, last = last) else it }
+    }
+
+    private fun dayStart(iso: String): Long? = Days.parse(iso)?.let { Time.millis(kotlinx.datetime.LocalDateTime(it, kotlinx.datetime.LocalTime(0, 0))) }
+
+    /** Junta los días de compra de dos historiales: cada día, tantas veces como en el que más (sin duplicar al importar dos veces). */
+    internal fun mergeDates(a: List<String>, b: List<String>): List<String> {
+        val ca = a.groupingBy { it }.eachCount(); val cb = b.groupingBy { it }.eachCount()
+        return (ca.keys + cb.keys).sorted().flatMap { d -> List(maxOf(ca[d] ?: 0, cb[d] ?: 0)) { d } }.takeLast(MAX_DATES)
     }
 }
 

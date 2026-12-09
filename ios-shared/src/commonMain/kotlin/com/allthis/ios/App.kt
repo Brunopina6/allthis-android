@@ -172,7 +172,8 @@ sealed interface Screen {
     data object FinanceReport : Screen
     data object Work : Screen
     data object Garage : Screen
-    data class Vehicle(val id: String) : Screen
+    /** [tab]: pestaña con la que se abre (0 ficha … 4 multas). */
+    data class Vehicle(val id: String, val tab: Int = 0) : Screen
     /** Resumen mensual de los trayectos (km, coste, por vehículo y CSV). */
     data object GarageTrips : Screen
     data object CleanThis : Screen
@@ -486,7 +487,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.FinanceReport -> com.allthis.ios.ui.FinanceReportScreen(data, store, back)
                         Screen.Work -> com.allthis.ios.ui.WorkScreen(data, store, back, go)
                         Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
-                        is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back)
+                        is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back, s.tab)
                         Screen.GarageTrips -> com.allthis.ios.ui.GarageTripsScreen(data, store, back, go)
                         Screen.Countdown -> CountdownsScreen(data, store, { go(Screen.CountdownEdit(it)) }, back)
                         Screen.Shopping -> com.allthis.ios.ui.ShoppingListScreen(data, store, back, store::deleteShopping)
@@ -536,7 +537,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))
                                     if (k == "inbox") com.allthis.ios.ui.InboxCaptureCard(store, go)
                                     if (k == "subscription") com.allthis.ios.ui.SubSuggestionsCard(data, store)
-                                    if (k == "vehicle" || k == "refuel") com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
+                                    if (k == "vehicle" || k == "refuel" || k == com.allthis.ios.data.Fines.KIND) com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
                                     if (k == "drive") com.allthis.core.designsystem.component.SubtleButton("Resumen del mes, coste por km y CSV ›", { go(Screen.GarageTrips) }, Modifier.testTag("ir-resumen-trayectos"))
                                 })
                         }
