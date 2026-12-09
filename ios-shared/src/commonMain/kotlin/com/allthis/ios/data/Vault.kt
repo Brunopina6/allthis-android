@@ -314,20 +314,33 @@ object Vault {
      * Copia de la bóveda cifrada con [password] (mismo formato `ALLTHIS1` que las copias de Android: AES-256-GCM con clave
      * PBKDF2-SHA256). Sirve para recuperarla en otro iPhone o si se pierde el Llavero. Nunca se guarda en claro.
      */
-    fun exportBytes(store: Store, password: String, iterations: Int = 600_000, at: Long = Store.now()): ByteArray {
+    fun exportBytes(store: Store, password: String, iterations: Int = 600_000): ByteArray = exportCopy(store, password, iterations).bytes
+
+    /** Copia de la bóveda ya cifrada y cuántos cambios lleva dentro (los que había al empezar a prepararla). */
+    class VaultCopy(val bytes: ByteArray, val changes: Int)
+
+    /**
+     * Prepara la copia **sin anotar nada** (9-dic, revisión): se llama fuera del hilo principal y no escribe en los datos. Que la
+     * copia existe se anota con [markSaved] solo cuando la persona la ha guardado (la hoja de compartir dice que terminó); si cancela,
+     * el contador de cambios y los avisos siguen como estaban.
+     */
+    fun exportCopy(store: Store, password: String, iterations: Int = 600_000): VaultCopy {
         require(password.length >= MIN_PASSWORD) { "La contraseña debe tener al menos $MIN_PASSWORD caracteres." }
         // Los cambios que hay ahora quedan dentro de esta copia; los que lleguen mientras se cifra siguen contando.
-        val changesNow = store.data.value.vaultChangesSinceBackup
+        val snapshot = store.data.value
+        val changesNow = snapshot.vaultChangesSinceBackup
         // Lo que ya no se puede descifrar (clave perdida) no puede ir en la copia.
-        val items = store.data.value.vault.mapNotNull { item ->
+        val items = snapshot.vault.mapNotNull { item ->
             val m = meta(item) ?: return@mapNotNull null
             ExportItem(item.id, item.at, m, item.path?.let { fileBytes(item) ?: throw IllegalStateException("Falta o está dañado el archivo «${m.title}».") }?.let(VaultCrypto::b64))
         }
         val plain = json.encodeToString(Export.serializer(), Export(items = items)).encodeToByteArray()
-        val out = SecureStreamWriter.encrypt(plain, password, SecureBytes::next, iterations)
-        store.update { it.copy(vaultBackupAt = at, vaultChangesSinceBackup = (it.vaultChangesSinceBackup - changesNow).coerceAtLeast(0)) }
-        return out
+        return VaultCopy(SecureStreamWriter.encrypt(plain, password, SecureBytes::next, iterations), changesNow)
     }
+
+    /** La copia [copy] se ha guardado: se anota la fecha y se descuentan los cambios que lleva dentro. En el hilo principal. */
+    fun markSaved(store: Store, copy: VaultCopy, at: Long = Store.now()) =
+        store.update { it.copy(vaultBackupAt = at, vaultChangesSinceBackup = (it.vaultChangesSinceBackup - copy.changes).coerceAtLeast(0)) }
 
     /** Resultado de «Comprobar copia»: cuántos elementos tiene y cuántos no se pueden abrir. [error]: no se pudo abrir la copia. */
     data class Verified(val items: Int, val files: Int, val notes: Int, val broken: Int, val error: String? = null) {
@@ -374,6 +387,13 @@ object Vault {
             noReminder = if (expires != null) false else m.noReminder, category = category ?: m.category)
         val updated = item.copy(meta = sealMeta(item.id, nm), remindOn = remindDay(nm))
         store.update { d -> d.copy(vault = d.vault.map { if (it.id == item.id) updated else it }).changed() }
+    }
+
+    /** «Deshacer lo rellenado»: vuelve a poner (cifrados) los datos de antes de [applyFound]. */
+    fun restoreMeta(store: Store, itemId: String, m: VaultMeta) {
+        val item = store.data.value.vault.firstOrNull { it.id == itemId } ?: return
+        val updated = item.copy(meta = sealMeta(item.id, m), remindOn = remindDay(m))
+        store.update { d -> d.copy(vault = d.vault.map { if (it.id == itemId) updated else it }).changed() }
     }
 
     /** Recupera una copia con contraseña: añade lo que falte (por identificador), cifrado con la clave de este iPhone. Devuelve el mensaje. */

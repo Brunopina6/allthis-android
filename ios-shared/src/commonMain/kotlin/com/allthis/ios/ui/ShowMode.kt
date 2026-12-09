@@ -90,14 +90,15 @@ private fun PagesView(title: String, pages: List<ByteArray>, ink: Color) {
     var page by remember { mutableIntStateOf(0) }
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
-    val bitmaps = remember(pages) { pages.map { runCatching { it.decodeToImageBitmap() }.getOrNull() } }
+    // Solo se descodifica la página que se ve (antes, todas a la vez: con 20 páginas la memoria se disparaba).
+    val current = remember(pages, page) { pages.getOrNull(page)?.let { runCatching { it.decodeToImageBitmap() }.getOrNull() } }
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
         Box(Modifier.weight(1f).fillMaxWidth()
             // Zoom con dos dedos y doble toque para volver al tamaño normal.
             .pointerInput(page) { detectTransformGestures { _, pan, zoom, _ -> scale = (scale * zoom).coerceIn(1f, 6f); offset = if (scale == 1f) Offset.Zero else offset + pan } }
             .pointerInput(page) { detectTapGestures(onDoubleTap = { scale = if (scale > 1f) 1f else 2.5f; offset = Offset.Zero }) },
             contentAlignment = Alignment.Center) {
-            val b = bitmaps.getOrNull(page)
+            val b = current
             if (b != null) Image(b, if (pages.size > 1) "$title, ${ShowMode.pageLabel(page, pages.size)}" else title, Modifier.fillMaxSize().testTag("ensenar-pagina")
                 .graphicsLayer(scaleX = scale, scaleY = scale, translationX = offset.x, translationY = offset.y), contentScale = ContentScale.Fit)
             else Text("No se puede dibujar esta página.", color = ink)

@@ -88,8 +88,10 @@ actual object ScreenShow {
     }
 
     actual fun pages(bytes: ByteArray, mime: String, onResult: (List<ByteArray>?, String?) -> Unit) {
+        // La escala de la pantalla se lee aquí, en el hilo principal (UIKit), antes de pasar al de fondo.
+        val screen = UIScreen.mainScreen.scale
         dispatch_async(dispatch_get_global_queue(0L, 0u)) {
-            val r = runCatching { if (mime == "application/pdf") pdfPages(bytes) else imagePage(bytes) }.getOrNull()
+            val r = runCatching { if (mime == "application/pdf") pdfPages(bytes, screen) else imagePage(bytes) }.getOrNull()
             dispatch_async(dispatch_get_main_queue()) {
                 if (r.isNullOrEmpty()) onResult(null, if (mime == "application/pdf") "No se pudo abrir el PDF (¿tiene contraseña?)." else "No se pudo abrir la imagen.")
                 else onResult(r, null)
@@ -97,16 +99,23 @@ actual object ScreenShow {
         }
     }
 
-    /** Cada página como PNG de unos 2000 px de lado largo (se ve nítido con zoom sin agotar la memoria). */
-    private fun pdfPages(bytes: ByteArray): List<ByteArray>? {
+    /**
+     * Cada página como PNG de unos [ShowMode.PAGE_PIXELS] px de lado largo **en píxeles** (9-dic, revisión). `thumbnailOfSize`
+     * devuelve la imagen a la escala de la pantalla (×3): por eso se pide el tamaño dividido por [screen] ([ShowMode.pageRequest]).
+     * Si una versión de iOS la diera a escala 1 y quedara pequeña, se vuelve a pedir a tamaño completo (nunca por encima del objetivo).
+     */
+    private fun pdfPages(bytes: ByteArray, screen: Double): List<ByteArray>? {
         val doc = PDFDocument(data = bytes.toNSData()) ?: return null
         if (doc.isLocked) return null
         val out = mutableListOf<ByteArray>()
         for (i in 0 until doc.pageCount.toInt().coerceAtMost(ShowMode.MAX_PAGES)) autoreleasepool {
             val page = doc.pageAtIndex(i.toULong()) ?: return@autoreleasepool
             val (w, h) = page.boundsForBox(kPDFDisplayBoxMediaBox).useContents { this.size.width to this.size.height }
-            val scale = (2000.0 / maxOf(w, h, 1.0)).coerceIn(1.0, 4.0)
-            val img = page.thumbnailOfSize(CGSizeMake(w * scale, h * scale), forBox = kPDFDisplayBoxMediaBox)
+            val (rw, rh) = ShowMode.pageRequest(w, h, screen)
+            var img = page.thumbnailOfSize(CGSizeMake(rw, rh), forBox = kPDFDisplayBoxMediaBox)
+            val px = img.size.useContents { maxOf(this.width, this.height) } * img.scale
+            if (screen > 1.0 && px < ShowMode.PAGE_PIXELS * 0.6)
+                img = page.thumbnailOfSize(CGSizeMake(rw * screen, rh * screen), forBox = kPDFDisplayBoxMediaBox)
             UIImagePNGRepresentation(img)?.toByteArray()?.let { out += it }
         }
         return out

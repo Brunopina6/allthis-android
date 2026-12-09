@@ -88,6 +88,11 @@ fun HomeScreen(
     lockedNodes: Set<String> = emptySet(),
     onDemo: () -> Unit = {},
     onUnlock: () -> Unit = {},
+    /**
+     * Aviso del plan «He perdido el iPhone» calculado con los datos completos (App.kt). [data] llega ya sin lo de los nodos
+     * protegidos y, con la Ficha de emergencia bloqueada, sin sus contactos: con eso la huella nunca cuadraba y el aviso salía siempre.
+     */
+    lostPhoneWarn: Boolean? = null,
 ) {
     val theme = ThemeState.current
     val now = Format.nowLocal()
@@ -239,7 +244,7 @@ fun HomeScreen(
             HomeNotice("inicio-copia-boveda", AllThisIcons.Vault, "Copia de la bóveda",
                 com.allthis.ios.data.VaultBackup.text(data, com.allthis.ios.data.Store.now()) + " Toca para hacerla.") { go(Screen.Vault) }
         }
-        if (com.allthis.ios.data.LostPhonePlan.shouldWarn(data, com.allthis.ios.data.Store.now())) item(key = "plan-iphone") {
+        if ((lostPhoneWarn ?: com.allthis.ios.data.LostPhonePlan.shouldWarn(data, com.allthis.ios.data.Store.now())) && "files.documents" !in lockedNodes) item(key = "plan-iphone") {
             HomeNotice("inicio-plan-iphone", AllThisIcons.Lock, "Plan «He perdido el iPhone»",
                 com.allthis.ios.data.LostPhonePlan.stateText(data, com.allthis.ios.data.Store.now())) { go(Screen.LostPhone) }
         }

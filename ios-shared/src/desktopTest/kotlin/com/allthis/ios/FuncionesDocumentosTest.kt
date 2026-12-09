@@ -193,7 +193,7 @@ class FuncionesDocumentosTest {
         assertTrue(VaultBackup.due(store.data.value, Store.now()), "sin copia nunca hecha: se avisa")
         assertTrue(VaultBackup.text(store.data.value, Store.now()).contains("aún no tiene copia"))
         val at = Store.now()
-        Vault.exportBytes(store, pw, iterations = 1000, at = at)
+        Vault.markSaved(store, Vault.exportCopy(store, pw, iterations = 1000), at)
         store.data.value.let { assertEquals(at, it.vaultBackupAt); assertEquals(0, it.vaultChangesSinceBackup) }
         assertFalse(VaultBackup.due(store.data.value, at))
         assertNull(VaultBackup.planned(store.data.value.copy(remindersOn = true), Format.nowLocal()), "al día: sin notificación")
@@ -238,7 +238,7 @@ class FuncionesDocumentosTest {
     @Test fun comprobarCopiaDesdeLaBoveda() {
         val store = abierta(Store())
         Vault.saveNote(store, null, "Wifi", "clave1234")
-        BackupFiles.bytesToPick = Vault.exportBytes(store, pw, iterations = 1000)
+        BackupFiles.bytesToPick = Vault.exportCopy(store, pw, iterations = 1000).also { Vault.markSaved(store, it) }.bytes
         rule.setContent { AllThisIosApp(store, Screen.Vault) }
         scrollTo("boveda-copia-estado"); rule.onNodeWithTag("boveda-copia-estado").assertTextContains("Aún no has comprobado", substring = true)
         // Sin contraseña no se elige archivo.

@@ -269,3 +269,29 @@ Pruebas: `FuncionesDocumentosTest` (26). Nada de este apartado se ha probado tod
 **Hay que probar en el iPhone real:** el brillo y que la pantalla no se apague dentro de LiveContainer; el PDF con contraseña
 (abrirlo en Archivos y que la pida); la segunda lectura de la MRZ con un DNI de verdad; el zoom con dos dedos en «Enseñar»;
 «Llamar» desde LiveContainer.
+
+### Revisión de las funciones nuevas (9-dic, segunda pasada)
+
+Dos revisores repasaron lo anterior. Todo lo que encontraron era real y está corregido. Pruebas: `DocumentosRevisionNueveDicTest`
+(10). Las 8 que usan funciones que ya existían fallaban con el código de antes; las otras 2 no compilaban (usan
+`FileIo.shareBytesThen` y `ShowMode.pageRequest`, que son nuevas).
+
+| Fallo | Arreglo | Prueba |
+|---|---|---|
+| Una nómina o una factura con el NIF del titular salía como «DNI», con categoría «Identidad» y el NIF como número. En Capturas se aplicaba al borrador | `DocFields` solo busca un número de DNI/NIE si el texto ya dice que es un DNI, un NIE/TIE o un carné. Un «DNI:», «NIE» o «TIE» suelto no cuenta en textos con palabras de factura, nómina o extracto | `unaNominaOUnaFacturaConNifNoSonUnDni` |
+| Una TIE con su MRZ salía como «DNI» (`validDni` también acepta X/Y/Z) | Se mira primero si el campo opcional empieza por X, Y o Z | `unaTieConMrzEsNieYNoDni` |
+| Exportar la copia de la bóveda la daba por hecha antes de guardarla: si se cancelaba la hoja de compartir, el contador volvía a cero, desaparecía el aviso y el PDF del plan decía que había copia | `Vault.exportCopy` cifra sin tocar los datos; `Vault.markSaved` anota la copia solo si la hoja de compartir dice que terminó (`FileIo.shareBytesThen`, con `completionWithItemsHandler`). Si se cancela, lo dice en pantalla | `prepararLaCopiaNoTocaLosDatos`, `cancelarLaHojaDeCompartirNoDaLaCopiaPorHecha` |
+| `exportBytes` escribía en los datos (`store.update`) desde el hilo de fondo, a la vez que el principal: podía perderse un cambio | Ya no escribe: la copia se anota en el hilo principal (`markSaved`). Los cambios que llegan mientras se cifra siguen contando | `prepararLaCopiaNoTocaLosDatos` |
+| «Enseñar» un PDF: `thumbnailOfSize` sale a escala de pantalla (×3) y cada página A4 ocupaba unos 6000 px (≈100 MB ya dibujada). Además se descodificaban todas las páginas a la vez | Se pide el tamaño dividido por la escala de la pantalla (`ShowMode.pageRequest`), así la página tiene unos 2000 px de verdad; si iOS la diera a escala 1, se vuelve a pedir a tamaño completo. Solo se descodifica la página que se ve | `lasPaginasDeUnPdfNoSeMultiplicanPorLaEscalaDeLaPantalla` (la parte de PDFKit solo se comprueba al compilar para iPhone) |
+| Con la Ficha de emergencia bloqueada, el Inicio avisaba siempre de que el plan del iPhone estaba desactualizado (la huella se calculaba sin los contactos ocultos) | El aviso se calcula con los datos completos en `App.kt`. No sale con Documentos bloqueado | `elInicioNoAvisaDelPlanPorTenerLaFichaDeEmergenciaBloqueada` |
+| La pantalla del plan del iPhone no pedía Face ID aunque Documentos o la Ficha de emergencia estuvieran protegidos | `screenNodes(Screen.LostPhone)` = Documentos y Ficha de emergencia; un solo Face ID abre los dos | `elPlanDelIphonePideFaceIdSiDocumentosOLaFichaEstanProtegidos` |
+| Sin copia previa, la notificación de la bóveda llegaba al día siguiente y después a diario | Cuenta los días del recordatorio desde lo primero que se guardó en la bóveda. Si ese día pasa sin copia, el siguiente aviso llega a los mismos días, no a diario | `elAvisoDeLaBovedaEsperaLosDiasElegidos` |
+| Corregir el importe de una prima ya pasada a Finanzas dejaba el gasto con el importe viejo y la ficha decía «En Finanzas» | Al corregirla se pone al día su movimiento. Si en Finanzas tiene otro importe, la ficha lo dice con un botón para igualarlo | `corregirUnaPrimaYaEnFinanzasPoneAlDiaElGasto` |
+| En la bóveda, «Rellenar» guardaba y cifraba al momento, sin revisar ni poder deshacer | «Rellenar» enseña cada dato que cambiaría, con el valor de ahora. No se guarda nada hasta «Guardar cambios», y luego se puede pulsar «Deshacer lo rellenado». En Capturas hay un interruptor «Rellenar número y caducidad» que se puede desmarcar antes de guardar | `enLaBovedaRellenarPideConfirmarYSePuedeDeshacer` |
+
+Queda igual: la copia **general** (Ajustes) sigue anotándose con `markBackup` al abrir la hoja de compartir, como antes de esta
+ronda. Esa parte no es de esta zona y no se ha tocado. «Recuperar una copia» de la bóveda sigue escribiendo desde el hilo de
+fondo, como antes del 9-dic. `Store.update` no tiene bloqueo; arreglarlo para toda la app queda pendiente.
+
+**Hay que probar en el iPhone real:** que la hoja de compartir devuelva «terminado» al guardar en Archivos y «cancelado» al cerrarla
+(también dentro de LiveContainer), y que un PDF de 20 páginas se enseñe sin que la app se cierre.

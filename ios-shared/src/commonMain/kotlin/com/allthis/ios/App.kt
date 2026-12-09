@@ -248,12 +248,22 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.EntryEdit -> "agenda.calendar"
     is Screen.Records -> s.nodeId
     is Screen.RecordEdit -> com.allthis.ios.data.NodeLock.nodeOfKind(s.kind)
-    is Screen.Documents, Screen.Insurance -> "files.documents"
+    is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
     Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt -> "finance.main"
     Screen.Payslip -> "work.main"
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
+}
+
+/**
+ * Todos los nodos cuyos datos enseña una pantalla: casi siempre uno ([screenNode]). El plan «He perdido el iPhone» enseña datos de
+ * Documentos (IMEI, número de serie, banco) y los contactos de la Ficha de emergencia: pide Face ID si cualquiera de los dos está
+ * protegido (9-dic, revisión: antes no pedía nada).
+ */
+internal fun screenNodes(s: Screen): List<String> = when (s) {
+    Screen.LostPhone -> listOfNotNull("files.documents", com.allthis.ios.data.NodeLock.nodeOfKind("emergency")).distinct()
+    else -> listOfNotNull(screenNode(s))
 }
 
 /**
@@ -400,15 +410,19 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             ) { st ->
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                     val top = st.last()
-                    val guarded = screenNode(top)?.takeIf { it in lockedNodes }
-                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back) else
+                    val guardedAll = screenNodes(top).filter { it in lockedNodes }
+                    val guarded = guardedAll.firstOrNull()
+                    // Un solo Face ID abre todos los nodos protegidos de la pantalla.
+                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back, also = guardedAll.drop(1)) else
                     when (val s = top) {
                         Screen.Home -> HomeScreen(visible, go, store::toggleTask, lockedNodes, onDemo = { store.addDemo() },
                             onUnlock = {
                                 // Como la tarjeta de Android: un solo Face ID abre lo protegido durante esta sesión.
                                 val toOpen = lockedNodes
                                 Biometrics.authenticate("Mostrar contenido protegido") { ok -> if (ok) toOpen.forEach(com.allthis.ios.data.NodeLock::unlock) }
-                            })
+                            },
+                            // Con los datos completos: los filtrados no tienen los contactos de una Ficha de emergencia bloqueada.
+                            lostPhoneWarn = com.allthis.ios.data.LostPhonePlan.shouldWarn(data, com.allthis.ios.data.Store.now()))
                         Screen.QuickAdd -> com.allthis.ios.ui.QuickAddScreen(data, go, back)
                         Screen.AllAreas -> com.allthis.ios.ui.AllAreasScreen(data, go, back)
                         Screen.HomeStats -> com.allthis.ios.ui.HomeStatsScreen(visible, lockedNodes, go, back)

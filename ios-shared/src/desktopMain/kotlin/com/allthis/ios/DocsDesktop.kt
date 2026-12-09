@@ -19,6 +19,9 @@ actual object FileIo {
     actual fun preview(path: String) { previewed = path }
     actual fun previewBytes(bytes: ByteArray, fileName: String) { previewedBytes = fileName to bytes }
     actual fun shareBytes(bytes: ByteArray, fileName: String) { sharedBytes = fileName to bytes }
+    /** Lo que «hace» la persona en la hoja de compartir: true = la guarda; false = la cierra sin guardar. */
+    var shareCompletes = true
+    actual fun shareBytesThen(bytes: ByteArray, fileName: String, onDone: (Boolean) -> Unit) { sharedBytes = fileName to bytes; onDone(shareCompletes) }
 }
 
 /** En el ordenador no hay Vision: el texto que «lee» se fija en las pruebas. */

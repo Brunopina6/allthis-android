@@ -137,11 +137,16 @@ object Insurance {
         WorkMore.proofCandidates(docs, query, limit = 40).sortedByDescending { it.category == "Seguros" }.take(20)
 }
 
-/** Apunta la prima de un periodo (fecha de inicio y céntimos). Si ya había una ese día, la cambia. */
+/**
+ * Apunta la prima de un periodo (fecha de inicio y céntimos). Si ya había una ese día, la cambia y, si esa ya estaba en Finanzas,
+ * pone al día el importe de su movimiento (antes la ficha seguía diciendo «En Finanzas» con el importe viejo en Finanzas).
+ */
 fun Store.addInsurancePremium(id: String, date: String, cents: Long) {
     val r = data.value.records.firstOrNull { it.id == id && it.kind == Insurance.KIND } ?: return
     if (cents <= 0 || Days.parse(date) == null) return
-    saveRec(r.copy(entries = r.entries.filterNot { it.date == date && (it.cents ?: 0) > 0 } + RecEntry(date, cents, note = "Prima")))
+    val e = RecEntry(date, cents, note = "Prima")
+    saveRec(r.copy(entries = r.entries.filterNot { it.date == date && (it.cents ?: 0) > 0 } + e))
+    if (data.value.movements.any { it.source == Insurance.source(r, e) && it.cents != cents }) insurancePremiumToFinance(id, e)
 }
 
 /** Quita una prima del historial (el movimiento que ya estuviera en Finanzas se queda allí). */

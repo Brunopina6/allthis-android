@@ -19,6 +19,19 @@ expect object ScreenShow {
 
 object ShowMode {
     const val MAX_PAGES = 20
+    /** Píxeles del lado largo de cada página de un PDF: nítida con zoom y unos 11 MB ya dibujada (A4). */
+    const val PAGE_PIXELS = 2000.0
+
+    /**
+     * Tamaño en puntos que se pide a PDFKit (`thumbnailOfSize`) para una página de [w]×[h] puntos. La miniatura sale a la escala de
+     * la pantalla ([screenScale]: ×3 en casi todos los iPhone), así que se divide por ella para que la imagen tenga unos
+     * [PAGE_PIXELS] px de lado largo. Antes se pedían 2000 puntos y salían 6000 px (unos 100 MB por página ya dibujada).
+     */
+    fun pageRequest(w: Double, h: Double, screenScale: Double): Pair<Double, Double> {
+        val perPoint = (PAGE_PIXELS / maxOf(w, h, 1.0)).coerceAtMost(4.0)
+        val s = perPoint / screenScale.coerceAtLeast(1.0)
+        return w * s to h * s
+    }
 
     /** Se puede enseñar a pantalla completa: PDF o imagen. */
     fun canShow(mime: String) = mime == "application/pdf" || mime.startsWith("image/")

@@ -178,15 +178,30 @@ object DocFields {
         return null
     }
 
-    private fun kindFromText(norm: String): String? = when {
-        Regex("pasaporte|passport").containsMatchIn(norm) -> "Pasaporte"
-        Regex("permiso de conduc|carne de conducir|carnet de conducir|driving licen[cs]e|permis de conduire").containsMatchIn(norm) -> "Carné de conducir"
-        Regex("documento nacional de identidad|\\bdni\\b").containsMatchIn(norm) -> "DNI"
-        Regex("tarjeta de identidad de extranjero|permiso de residencia|\\bnie\\b|\\btie\\b").containsMatchIn(norm) -> "NIE / TIE"
-        Regex("tarjeta sanitaria|tarjeta individual sanitaria|sistema nacional de salud|servicio de salud").containsMatchIn(norm) -> "Tarjeta sanitaria"
-        Regex("poliza|aseguradora|tomador del seguro|condiciones particulares").containsMatchIn(norm) -> "Póliza"
-        else -> null
+    /**
+     * Palabras de documentos que llevan el NIF o el DNI del titular sin ser un documento de identidad (facturas, nóminas, extractos,
+     * recibos…). En ellos «DNI: 12345678Z» o «NIE» son una etiqueta, no el tipo de documento.
+     */
+    private val otherDocWords = Regex("\\b(factura|nomina|liquido a percibir|extracto|recibo|iban|base imponible|iva|importe|total a pagar|devengos|deducciones|retenciones)\\b")
+
+    private fun kindFromText(norm: String): String? {
+        val other = otherDocWords.containsMatchIn(norm)
+        return when {
+            Regex("pasaporte|passport").containsMatchIn(norm) -> "Pasaporte"
+            Regex("permiso de conduc|carne de conducir|carnet de conducir|driving licen[cs]e|permis de conduire").containsMatchIn(norm) -> "Carné de conducir"
+            Regex("documento nacional de identidad").containsMatchIn(norm) -> "DNI"
+            Regex("tarjeta de identidad de extranjero|permiso de residencia").containsMatchIn(norm) -> "NIE / TIE"
+            // «DNI», «NIE» o «TIE» sueltos solo cuentan si el texto no es de una factura, una nómina, un extracto…
+            !other && Regex("\\bdni\\b").containsMatchIn(norm) -> "DNI"
+            !other && Regex("\\bnie\\b|\\btie\\b").containsMatchIn(norm) -> "NIE / TIE"
+            Regex("tarjeta sanitaria|tarjeta individual sanitaria|sistema nacional de salud|servicio de salud").containsMatchIn(norm) -> "Tarjeta sanitaria"
+            Regex("poliza|aseguradora|tomador del seguro|condiciones particulares").containsMatchIn(norm) -> "Póliza"
+            else -> null
+        }
     }
+
+    /** Tipos en los que el número que se busca es un DNI o un NIE (el carné de conducir español lleva el del DNI). */
+    private val idKinds = setOf("DNI", "NIE / TIE", "Carné de conducir")
 
     /**
      * Busca en [text] el tipo de documento, el número y la caducidad. La MRZ (si cuadra) manda sobre el resto. Sin fecha clara, la
@@ -203,8 +218,9 @@ object DocFields {
         if (mrz != null) {
             kind = when {
                 mrz.format == "TD3" || mrz.docType.startsWith("P") -> "Pasaporte"
-                mrz.country == "ESP" && validDni(mrz.optional.take(9)) -> "DNI"
+                // Primero el NIE: [validDni] también da por buenos los X/Y/Z (antes una TIE salía como «DNI»).
                 mrz.country == "ESP" && mrz.optional.firstOrNull() in setOf('X', 'Y', 'Z') -> "NIE / TIE"
+                mrz.country == "ESP" && validDni(mrz.optional.take(9)) -> "DNI"
                 else -> kind ?: "DNI"
             }
             // En el DNI español el número del DNI va en el campo opcional; el de la MRZ es el del soporte.
@@ -218,10 +234,12 @@ object DocFields {
             else -> null
         }
         if (number == null) {
-            // DNI o NIE: se prefiere el que tiene la letra correcta.
-            val all = dniLike.findAll(norm).map { (it.groupValues[1] + it.groupValues[2]).uppercase() }.toList()
-            number = all.firstOrNull(::validDni)?.also { notes += "Letra del DNI/NIE correcta." }
-            if (number != null && kind == null) kind = if (number.first() in setOf('X', 'Y', 'Z')) "NIE / TIE" else "DNI"
+            // DNI o NIE, solo si el texto ya dice que es un documento de identidad o un carné: las facturas, las nóminas y los
+            // extractos también llevan el NIF del titular, y eso no los convierte en un DNI (9-dic, revisión). Se prefiere la letra correcta.
+            if (kind in idKinds) {
+                val all = dniLike.findAll(norm).map { (it.groupValues[1] + it.groupValues[2]).uppercase() }.toList()
+                number = all.firstOrNull(::validDni)?.also { notes += "Letra del DNI/NIE correcta." }
+            }
         } else if ((kind == "DNI" || kind == "NIE / TIE") && validDni(number) && mrz == null) notes += "Letra del DNI/NIE correcta."
         if (expires == null) expires = expiryFromText(norm)
         // Una «caducidad» que ya pasó hace más de 20 años, o dentro de más de 30, no es una caducidad real (fecha de nacimiento…).

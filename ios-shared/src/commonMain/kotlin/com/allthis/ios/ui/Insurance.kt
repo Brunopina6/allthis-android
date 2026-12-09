@@ -140,11 +140,17 @@ internal fun InsuranceExtras(r: Rec, store: Store, go: (Screen) -> Unit) {
         val premiums = Insurance.premiums(r)
         if (premiums.isEmpty()) Text("Apunta lo que pagas cada año para ver cuánto sube.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         premiums.reversed().forEach { e ->
-            val inFinance = data.movements.any { it.source == Insurance.source(r, e) }
+            val moved = data.movements.firstOrNull { it.source == Insurance.source(r, e) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${Format.date(e.date)}: ${Format.money(e.cents ?: 0)}", color = AllThisColors.Ink, modifier = Modifier.weight(1f).testTag("prima"))
-                if (inFinance) Text("En Finanzas", style = MaterialTheme.typography.labelSmall, color = AllThisColors.SageDark)
-                else SubtleButton("A Finanzas", { store.insurancePremiumToFinance(r.id, e); msg = "Apuntado en Finanzas como gasto (no se duplica)." }, Modifier.testTag("prima-finanzas"))
+                when {
+                    moved == null -> SubtleButton("A Finanzas", { store.insurancePremiumToFinance(r.id, e); msg = "Apuntado en Finanzas como gasto (no se duplica)." }, Modifier.testTag("prima-finanzas"))
+                    // En Finanzas con otro importe (se cambió allí, o es de antes de poner al día las primas corregidas): se puede igualar.
+                    moved.cents != e.cents -> SubtleButton("En Finanzas: ${Format.money(moved.cents)}. Poner ${Format.money(e.cents ?: 0)}", {
+                        store.insurancePremiumToFinance(r.id, e); msg = "Importe de Finanzas puesto al día."
+                    }, Modifier.testTag("prima-finanzas-actualizar"))
+                    else -> Text("En Finanzas", style = MaterialTheme.typography.labelSmall, color = AllThisColors.SageDark, modifier = Modifier.testTag("prima-en-finanzas"))
+                }
                 SubtleButton("Quitar", { store.removeInsurancePremium(r.id, e) }, color = AllThisColors.InkSoft)
             }
         }

@@ -40,10 +40,11 @@ internal fun nodeName(id: String): String = com.allthis.ios.data.RecordSpecs.byN
 
 /** Pantalla de un nodo protegido: pide Face ID (o el código) al aparecer y con el botón. */
 @Composable
-fun NodeLockScreen(nodeId: String, method: String, onBack: () -> Unit) {
+fun NodeLockScreen(nodeId: String, method: String, onBack: () -> Unit, also: List<String> = emptyList()) {
     val name = nodeName(nodeId)
     var failed by remember { mutableStateOf(false) }
-    fun ask() = Biometrics.authenticate("Abrir $name") { ok -> if (ok) NodeLock.unlock(nodeId) else failed = true }
+    // [also]: otros nodos protegidos que enseña la misma pantalla (se abren con el mismo Face ID).
+    fun ask() = Biometrics.authenticate("Abrir $name") { ok -> if (ok) (listOf(nodeId) + also).forEach(NodeLock::unlock) else failed = true }
     LaunchedEffect(nodeId) { ask() }
     Column(Modifier.fillMaxSize().testTag("nodo-bloqueado")) {
         ScreenTopBar("", onBack)

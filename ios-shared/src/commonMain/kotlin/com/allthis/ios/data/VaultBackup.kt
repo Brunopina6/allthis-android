@@ -46,16 +46,26 @@ object VaultBackup {
     }
 
     /**
-     * Notificación del día que toca (a la hora de los avisos); si ese momento ya pasó, la de mañana. Texto neutro: no dice qué hay
-     * en la bóveda ni qué cambió. Nada si los avisos están apagados, el recordatorio en «Nunca», la bóveda vacía o sin cambios.
+     * Notificación del día que toca (a la hora de los avisos): los días de «Recordarme hacer copia» después de la última copia de la
+     * bóveda o, si nunca se ha hecho, después de guardar en ella lo primero. Si ese día ya pasó, se repite cada tantos días (no a
+     * diario). Texto neutro: no dice qué hay en la bóveda ni qué cambió. Nada si los avisos están apagados, el recordatorio en
+     * «Nunca», la bóveda vacía o sin cambios.
      */
     fun planned(d: AppData, now: LocalDateTime): PlannedReminder? {
         if (!d.remindersOn || d.backupRemindDays <= 0 || d.vault.isEmpty()) return null
         if (d.vaultBackupAt > 0 && d.vaultChangesSinceBackup <= 0) return null
         val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
-        val dueDay = if (d.vaultBackupAt <= 0) now.date else Time.local(d.vaultBackupAt).date.plus(d.backupRemindDays, DateTimeUnit.DAY)
-        var at = LocalDateTime(dueDay, time)
-        if (at <= now) at = LocalDateTime(now.date.plus(1, DateTimeUnit.DAY), time)
+        val every = d.backupRemindDays
+        // Sin copia nunca hecha se cuenta desde lo más antiguo de la bóveda (antes avisaba ya al día siguiente, y luego a diario).
+        val from = if (d.vaultBackupAt > 0) d.vaultBackupAt else d.vault.minOf { it.at }
+        var at = LocalDateTime(Time.local(from).date.plus(every, DateTimeUnit.DAY), time)
+        if (at <= now) {
+            // Pasado el día, el siguiente aviso es a los mismos días del anterior: el primero que aún no ha llegado.
+            val late = at.date.daysUntil(now.date)
+            var next = at.date.plus((late / every) * every, DateTimeUnit.DAY)
+            if (LocalDateTime(next, time) <= now) next = next.plus(every, DateTimeUnit.DAY)
+            at = LocalDateTime(next, time)
+        }
         return PlannedReminder("${ReminderPlan.PREFIX}vault-backup", "Copia de la bóveda",
             "Hay cambios en la bóveda sin copia. Documentos › Bóveda › Copia de la bóveda.", at)
     }

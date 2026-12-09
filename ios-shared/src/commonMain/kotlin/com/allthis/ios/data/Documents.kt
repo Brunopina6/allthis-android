@@ -67,6 +67,11 @@ expect object FileIo {
     fun previewBytes(bytes: ByteArray, fileName: String)
     /** Compartir unos bytes como archivo (copia de la bóveda): temporal que se borra al cerrar la hoja. */
     fun shareBytes(bytes: ByteArray, fileName: String)
+    /**
+     * Como [shareBytes], pero dice cómo acabó: [onDone] recibe true si la persona eligió dónde guardarlo o enviarlo y iOS dice que
+     * terminó, y false si cerró la hoja sin hacer nada (o no se pudo abrir). En el hilo principal.
+     */
+    fun shareBytesThen(bytes: ByteArray, fileName: String, onDone: (Boolean) -> Unit)
 }
 
 /** Reconocimiento de texto (iPhone: Vision, en el propio teléfono). */

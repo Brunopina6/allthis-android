@@ -122,6 +122,15 @@ actual object FileIo {
         if (top == null) removeTemp(p) else top.presentViewController(vc, animated = true, completion = null)
     }
 
+    actual fun shareBytesThen(bytes: ByteArray, fileName: String, onDone: (Boolean) -> Unit) {
+        val p = tempFile(bytes, fileName) ?: return onDone(false)
+        val vc = UIActivityViewController(activityItems = listOf(NSURL.fileURLWithPath(p)), applicationActivities = null)
+        // iOS llama a este bloque en el hilo principal: «completed» es false si se cierra la hoja sin elegir nada o se cancela.
+        vc.completionWithItemsHandler = { _, completed, _, _ -> removeTemp(p); onDone(completed) }
+        val top = BackupFiles.top()
+        if (top == null) { removeTemp(p); onDone(false) } else top.presentViewController(vc, animated = true, completion = null)
+    }
+
     /** Vista previa de iOS (QuickLook) con UIDocumentInteractionController: PDF, imágenes, Office, texto… */
     private fun show(url: NSURL, onEnd: (() -> Unit)?) {
         val c = UIDocumentInteractionController.interactionControllerWithURL(url)
