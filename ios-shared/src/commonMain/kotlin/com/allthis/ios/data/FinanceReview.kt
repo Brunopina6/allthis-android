@@ -44,6 +44,12 @@ object MoveKind {
 @Serializable
 data class UserCategory(val name: String, val income: Boolean = false)
 
+/**
+ * Clave para no repetir categorías propias: el nombre sin distinguir mayúsculas y el tipo. Una de gasto y otra de ingreso
+ * pueden llamarse igual (ver [addUserCategory]), así que al restaurar una copia o importar de Android se conservan las dos.
+ */
+internal fun UserCategory.mergeKey(): String = (if (income) "i:" else "g:") + name.trim().lowercase()
+
 fun AppData.expenseCategories(): List<String> = (Categories.expense + userCategories.filter { !it.income }.map { it.name }).distinct()
 fun AppData.incomeCategories(): List<String> = (Categories.income + userCategories.filter { it.income }.map { it.name }).distinct()
 
@@ -346,11 +352,20 @@ object Transfers {
 
 fun Store.deleteHeldMovement(id: String) =update { d -> d.copy(heldMovements = d.heldMovements.filterNot { it.id == id }) }
 
+/**
+ * Crea una categoría propia y devuelve el nombre que hay que usar: si ya hay una igual sin distinguir mayúsculas (de serie o
+ * propia, del mismo tipo), la que ya existe. Así «comida» no crea una segunda «Comida» ni apunta el gasto en una categoría
+ * fantasma. Una de gasto y otra de ingreso pueden llamarse igual.
+ */
 fun Store.addUserCategory(name: String, income: Boolean): String {
     val n = name.trim().take(40)
     if (n.isBlank()) return n
-    update { d -> if (d.userCategories.any { it.name.equals(n, true) } || (if (income) Categories.income else Categories.expense).any { it.equals(n, true) }) d else d.copy(userCategories = d.userCategories + UserCategory(n, income)) }
-    return n
+    var out = n
+    update { d ->
+        val same = (if (income) d.incomeCategories() else d.expenseCategories()).firstOrNull { it.equals(n, true) }
+        if (same != null) { out = same; d } else d.copy(userCategories = d.userCategories + UserCategory(n, income))
+    }
+    return out
 }
 
 /** Al cambiar a mano la categoría de un gasto con comercio, se recuerda para los próximos (Android `learn`). */

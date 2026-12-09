@@ -60,6 +60,10 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var irpf by remember { mutableStateOf("") }
     var ss by remember { mutableStateOf("") }
     var deductions by remember { mutableStateOf("") }
+    // Devengos (como el revisor de Android): salario base, complementos y horas extra, que también se corrigen a mano.
+    var base by remember { mutableStateOf("") }
+    var complements by remember { mutableStateOf("") }
+    var overtime by remember { mutableStateOf("") }
     var extraPay by remember { mutableStateOf(false) }
 
     fun start(p: ParsedPayslip?, doc: String?) {
@@ -69,6 +73,7 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
         company = p?.company.orEmpty(); nif = p?.companyNif.orEmpty()
         gross = moneyText(p?.grossCents); net = moneyText(p?.netCents); irpf = moneyText(p?.irpfCents)
         ss = moneyText(p?.socialSecurityCents); deductions = moneyText(p?.deductionsCents); extraPay = p?.isExtra == true
+        base = moneyText(p?.baseCents); complements = moneyText(p?.complementsCents); overtime = moneyText(p?.overtimeCents)
         review = true
     }
 
@@ -120,16 +125,24 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Importes (€)", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                     val read = parsed != null
+                    MoneyField("Salario base", base, "nomina-base", read) { base = it }
+                    MoneyField("Complementos", complements, "nomina-complementos", read) { complements = it }
+                    MoneyField("Horas extra", overtime, "nomina-horas-extra", read) { overtime = it }
                     MoneyField("Bruto (total devengado)", gross, "nomina-bruto", read) { gross = it }
                     MoneyField("Neto (líquido a percibir)", net, "nomina-neto", read) { net = it }
                     MoneyField("Retención de IRPF", irpf, "nomina-irpf", read) { irpf = it }
                     MoneyField("Seguridad Social", ss, "nomina-ss", read) { ss = it }
                     MoneyField("Total deducciones", deductions, "nomina-deducciones", read) { deductions = it }
+                    // Aviso mientras se revisa (como Android), no solo después de guardar.
+                    val g = Format.parseMoney(gross); val n = Format.parseMoney(net); val de = Format.parseMoney(deductions)
+                    if (g != null && n != null && de != null && g - de != n) Text("Bruto − deducciones (${Format.money(g - de)}) no coincide con el neto. Revisa los importes.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.padding(top = 6.dp).testTag("nomina-no-cuadra"))
                 }
-                val bad = listOf(gross, net, irpf, ss, deductions).any { it.isNotBlank() && Format.parseMoney(it) == null }
+                val bad = listOf(gross, net, irpf, ss, deductions, base, complements, overtime).any { it.isNotBlank() && Format.parseMoney(it) == null }
                 PrimaryButton("Guardar nómina", {
                     store.savePayslip(PayslipDraft(title, date, company, nif, Format.parseMoney(gross), Format.parseMoney(net), Format.parseMoney(irpf),
-                        Format.parseMoney(ss), Format.parseMoney(deductions), extraPay, docId, baseCents = parsed?.baseCents, overtimeCents = parsed?.overtimeCents))
+                        Format.parseMoney(ss), Format.parseMoney(deductions), extraPay, docId, baseCents = Format.parseMoney(base), overtimeCents = Format.parseMoney(overtime),
+                        complementsCents = Format.parseMoney(complements)))
                     review = false
                     msg = "Nómina «${title.trim()}» guardada" + if (docId != null) " con el archivo en Documentos." else "."
                 }, Modifier.fillMaxWidth().testTag("nomina-guardar"), enabled = title.isNotBlank() && !bad)

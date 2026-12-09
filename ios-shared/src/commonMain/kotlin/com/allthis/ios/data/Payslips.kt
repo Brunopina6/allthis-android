@@ -17,6 +17,8 @@ data class ParsedPayslip(
     val socialSecurityCents: Long?,
     val netCents: Long?,
     val isExtra: Boolean,
+    /** Complementos (pluses): bruto − base − horas extra si se leen bruto y base, o la línea «Complementos»/«Plus», como Android. */
+    val complementsCents: Long? = null,
 ) {
     val foundAnything get() = listOf(year, month, company, baseCents, grossCents, netCents, deductionsCents, irpfCents).any { it != null }
 }
@@ -72,8 +74,11 @@ object PayslipParser {
         val overtime = valueFor(lines, "horas extraordinarias", "horas extra")
         val irpf = valueFor(lines, "irpf", "retencion")
         val ss = listOf("contingencias comunes", "desempleo", "formacion profesional", "mei").mapNotNull { valueFor(lines, it) }.takeIf { it.isNotEmpty() }?.sum()
+        // Como `PayslipParser` de Android: con bruto y base, complementos = bruto − base − horas extra (solo si sale positivo);
+        // sin ellos, la línea «Complementos» o «Plus» si aparece.
+        val complements = if (gross != null && base != null) (gross - base - (overtime ?: 0)).takeIf { it > 0 } else valueFor(lines, "complementos", "plus")
         val isExtra = Regex("\\b(paga extra|paga extraordinaria|gratificacion extraordinaria|extra de (junio|julio|navidad|diciembre|verano))\\b").containsMatchIn(norm)
-        return ParsedPayslip(year?.takeIf { it in 1990..2100 }, month, company, companyNif, base, overtime, gross, deductions, irpf, ss, net, isExtra)
+        return ParsedPayslip(year?.takeIf { it in 1990..2100 }, month, company, companyNif, base, overtime, gross, deductions, irpf, ss, net, isExtra, complements)
     }
 
     fun monthName(m: Int) = months.getOrNull(m - 1)?.replaceFirstChar { it.uppercase() } ?: ""

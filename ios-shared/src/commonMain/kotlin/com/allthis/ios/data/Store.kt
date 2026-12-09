@@ -535,7 +535,9 @@ class Store(private val fileName: String = FILE) {
                 mobilityFavs = MobilityFavs.merge(d.mobilityFavs, other.mobilityFavs),
                 heldMovements = merge(d.heldMovements, other.heldMovements.filter { o -> d.movements.none { it.id == o.id } }) { it.id },
                 shiftTypes = merge(d.shiftTypes, other.shiftTypes) { it.id },
-                userCategories = d.userCategories + other.userCategories.filter { c -> d.userCategories.none { it.name.equals(c.name, ignoreCase = true) } },
+                // Por nombre y tipo: «Propinas» de gasto y «Propinas» de ingreso son dos categorías distintas.
+                userCategories = d.userCategories + other.userCategories
+                    .filter { c -> d.userCategories.none { it.mergeKey() == c.mergeKey() } }.distinctBy { it.mergeKey() },
                 prices = d.prices + other.prices.filter { p -> d.prices.none { it.key == p.key && it.store == p.store && it.date == p.date && it.movementId == p.movementId } },
             )
         }

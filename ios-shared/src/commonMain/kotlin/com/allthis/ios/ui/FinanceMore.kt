@@ -76,6 +76,8 @@ import com.allthis.ios.data.SplitGroup
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Subs
 import com.allthis.ios.data.addDebtPayment
+import com.allthis.ios.data.expenseCategories
+import com.allthis.ios.data.incomeCategories
 import com.allthis.ios.data.addMerchantRule
 import com.allthis.ios.data.addRecEntry
 import com.allthis.ios.data.addSplitExpense
@@ -177,10 +179,10 @@ fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     ChoiceChips(listOf(false, true), byYear, { if (it) "Año" else "Mes" }, { byYear = it })
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-                        SubtleButton("‹", { if (byYear) year-- else if (month == 1) { month = 12; year-- } else month-- })
+                        MonthArrow(false, if (byYear) "Año anterior" else "Mes anterior") { if (byYear) year-- else if (month == 1) { month = 12; year-- } else month-- }
                         Text(if (byYear) "$year" else Format.month(year, month), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = AllThisColors.Ink, modifier = Modifier.weight(1f).testTag("periodo"))
-                        SubtleButton("›", { if (byYear) year++ else if (month == 12) { month = 1; year++ } else month++ })
+                        MonthArrow(true, if (byYear) "Año siguiente" else "Mes siguiente") { if (byYear) year++ else if (month == 12) { month = 1; year++ } else month++ }
                     }
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 6.dp)) {
                         Pill("Ingresos ${Format.money(inSum)}", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
@@ -212,7 +214,11 @@ fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
                             Column {
                                 Text("Total", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                                 Text(Format.money(total), style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.testTag("total-categorias"))
-                                if (!byYear) Text("${period.size} movimientos", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                                // Los movimientos del gráfico (gastos o ingresos que cuentan), no todos los del mes.
+                                if (!byYear) {
+                                    val n = com.allthis.ios.data.FinStats.countIn(period, income)
+                                    Text("$n movimiento${if (n == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("num-movimientos"))
+                                }
                             }
                         }
                         slices.forEachIndexed { i, (cat, c) ->
@@ -382,7 +388,8 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Text((if (p.tx.income) "+" else "−") + Format.money(kotlin.math.abs(p.tx.cents)), color = if (p.tx.income) AllThisColors.SageDeep else AllThisColors.Ink)
                     }
                     if (open == p.source) {
-                        val options = (if (p.tx.income) Categories.income else Categories.expense).let { if (cat in it) it else it + cat }
+                        // También las categorías propias, como en el formulario de Finanzas.
+                        val options = (if (p.tx.income) data.incomeCategories() else data.expenseCategories()).let { if (cat in it) it else it + cat }
                         ChoiceChips(options, cat, { it }, { cats = cats + (p.source to it) })
                         SwitchRow("Usar siempre esta categoría para «${Merchant.key(p.tx.concept).ifBlank { p.tx.concept }}»", p.source in keep,
                             { keep = if (it) keep + p.source else keep - p.source })
@@ -455,6 +462,9 @@ private fun SplitGroupDetail(g: SplitGroup, store: Store) {
     val cents = Format.parseMoney(amount)
     val balances = Split.balances(g)
     val transfers = Split.settle(balances)
+    // Borrar un gasto cambia quién paga a quién: se confirma antes (un toque sin querer no debe perderlo).
+    var askDelete by remember(g.id) { mutableStateOf<SplitExpense?>(null) }
+    askDelete?.let { e -> ConfirmDelete("¿Borrar el gasto «${e.title}» de ${Format.money(e.cents)}?", { store.deleteSplitExpense(g.id, e.id); askDelete = null }, { askDelete = null }) }
     LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             AllThisCard(Modifier.fillMaxWidth().testTag("quien-paga")) {
@@ -490,7 +500,7 @@ private fun SplitGroupDetail(g: SplitGroup, store: Store) {
                         Text("${Format.date(e.date)} · pagó ${e.payer}" + if (e.among.isNotEmpty()) " · entre ${e.among.joinToString(", ")}" else "", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     }
                     Text(Format.money(e.cents), color = AllThisColors.Ink)
-                    IconButton({ store.deleteSplitExpense(g.id, e.id) }) { Icon(AllThisIcons.Delete, "Borrar gasto ${e.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                    IconButton({ askDelete = e }) { Icon(AllThisIcons.Delete, "Borrar gasto ${e.title}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
                 }
             }
         }
@@ -550,7 +560,12 @@ private fun SubscriptionExtras(r: Rec, store: Store) {
     val cents = Format.parseMoney(price)
     AllThisCard(Modifier.fillMaxWidth()) {
         SectionTitle("Cobros")
-        Text(next?.let { "Próximo cobro: ${Format.date(it.toString())} · ${Format.money(Subs.priceAt(r, it.toString()))}" } ?: "Pon la fecha del próximo cobro.", color = AllThisColors.Ink)
+        // Dada de baja o en pausa no hay «próximo cobro» (antes se anunciaba uno que no iba a llegar).
+        Text(when {
+            r.done -> "Dada de baja: no hay más cobros."
+            com.allthis.ios.data.SubMath.paused(r) -> "En pausa: no hay próximos cobros hasta que la reanudes."
+            else -> next?.let { "Próximo cobro: ${Format.date(it.toString())} · ${Format.money(Subs.priceAt(r, it.toString()))}" } ?: "Pon la fecha del próximo cobro."
+        }, color = AllThisColors.Ink, modifier = Modifier.testTag("sub-proximo"))
         Text("${Format.money(Subs.monthly(r))} al mes · ${Format.money(com.allthis.ios.data.SubMath.yearly(r))} al año", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         com.allthis.ios.data.Days.parse(r.extra[com.allthis.ios.data.SubMath.TRIAL])?.takeIf { it >= today }?.let {
             Text("Prueba gratis hasta el ${Format.date(it.toString())}: el primer cobro llega después.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink)
@@ -587,6 +602,8 @@ private fun DebtExtras(r: Rec, store: Store) {
     var amount by remember(r.id) { mutableStateOf("") }
     var day by remember(r.id) { mutableStateOf(Format.today().toString()) }
     val cents = Format.parseMoney(amount)
+    var askDelete by remember(r.id) { mutableStateOf<RecEntry?>(null) }
+    askDelete?.let { e -> ConfirmDelete("¿Quitar el pago de ${Format.money(e.cents ?: 0)} del ${Format.date(e.date)}?", { store.removeRecEntry(r.id, e); askDelete = null }, { askDelete = null }) }
     AllThisCard(Modifier.fillMaxWidth()) {
         SectionTitle("Pagos")
         Text("Pagado ${Format.money(Debts.paid(r))} · queda ${Format.money(Debts.left(r))}", color = AllThisColors.Ink, modifier = Modifier.testTag("deuda-queda"))
@@ -595,7 +612,7 @@ private fun DebtExtras(r: Rec, store: Store) {
         r.entries.sortedBy { it.date }.forEach { e ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${Format.date(e.date)} · ${Format.money(e.cents ?: 0)}", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
-                IconButton({ store.removeRecEntry(r.id, e) }) { Icon(AllThisIcons.Delete, "Quitar pago", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                IconButton({ askDelete = e }) { Icon(AllThisIcons.Delete, "Quitar pago del ${Format.date(e.date)}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
         }
         if (!r.done) {
@@ -619,7 +636,7 @@ private fun LoanExtras(r: Rec, store: Store) {
         if (table == null) { Text("Rellena capital, interés, plazo y primera cuota para ver el cuadro.", color = AllThisColors.InkSoft); return@AllThisCard }
         Text("Cuota: ${Format.money(table.payment)} al mes", style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("cuota"))
         Text("Intereses totales: ${Format.money(table.totalInterest)} · Total a pagar: ${Format.money(table.totalPaid)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-        val pending = table.pending(today, r.amountCents ?: 0)
+        val pending = com.allthis.ios.data.LoanInput.pending(r, table, today)
         Text("Pendiente hoy: ${Format.money(pending)} · Última cuota: ${table.endDate?.toString()?.let(Format::date).orEmpty()}",
             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         Text("Cuotas pagadas: ${table.paidRows(today)} de ${table.rows.size}" + (if (table.fees > 0) " · Comisiones: ${Format.money(table.fees)}" else "") +
@@ -649,6 +666,10 @@ private fun LoanExtras(r: Rec, store: Store) {
     var kind by remember(r.id) { mutableStateOf(com.allthis.ios.data.LoanEvents.EXTRA) }
     var rate by remember(r.id) { mutableStateOf("") }
     val newRate = rate.replace(',', '.').toDoubleOrNull()?.takeIf { it in 0.0..100.0 }
+    // Quitar una amortización o un cambio de tipo rehace el cuadro entero: se confirma antes.
+    var askDelete by remember(r.id) { mutableStateOf<RecEntry?>(null) }
+    askDelete?.let { e -> ConfirmDelete("¿Quitar «${e.note.ifBlank { com.allthis.ios.data.LoanEvents.EXTRA }}» del ${Format.date(e.date)}? El cuadro se recalcula sin él.",
+        { store.removeRecEntry(r.id, e); askDelete = null }, { askDelete = null }) }
     AllThisCard(Modifier.fillMaxWidth()) {
         // Eventos del préstamo, como en Android: amortizaciones (plazo o cuota), cambios de tipo, comisiones y capital del banco.
         SectionTitle("Amortizaciones y cambios")
@@ -657,19 +678,24 @@ private fun LoanExtras(r: Rec, store: Store) {
                 val what = if (e.note == com.allthis.ios.data.LoanEvents.RATE) "${e.note}: ${e.number?.toString()?.removeSuffix(".0")?.replace(".", ",") ?: "?"} %"
                     else "${e.note.ifBlank { com.allthis.ios.data.LoanEvents.EXTRA }}: ${Format.money(e.cents ?: 0)}"
                 Text("${Format.date(e.date)} · $what", color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
-                IconButton({ store.removeRecEntry(r.id, e) }) { Icon(AllThisIcons.Delete, "Quitar apunte", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                IconButton({ askDelete = e }) { Icon(AllThisIcons.Delete, "Quitar apunte del ${Format.date(e.date)}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
         }
         ChoiceChips(com.allthis.ios.data.LoanEvents.kinds, kind, { when (it) {
             com.allthis.ios.data.LoanEvents.EXTRA -> "Amortizar (plazo)"; com.allthis.ios.data.LoanEvents.EXTRA_PAYMENT -> "Amortizar (cuota)"
             com.allthis.ios.data.LoanEvents.CHECK -> "Capital del banco"; else -> it } }, { kind = it })
         if (kind == com.allthis.ios.data.LoanEvents.RATE) AllThisTextField(rate, { rate = it }, "Nuevo interés (%)", Modifier.fillMaxWidth(), number = true, isError = rate.isNotBlank() && newRate == null)
-        else AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth(), number = true, isError = amount.isNotBlank() && cents == null)
+        else {
+            // «Capital del banco» admite 0 € (el banco dice que ya está pagado), como Android.
+            val entered = com.allthis.ios.data.LoanInput.cents(kind, amount)
+            AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth().testTag("prestamo-importe"), number = true, isError = amount.isNotBlank() && entered == null)
+        }
         DateField("Día", day, { if (it != null) day = it })
         SubtleButton("Añadir", {
-            val e = if (kind == com.allthis.ios.data.LoanEvents.RATE) newRate?.let { RecEntry(day, number = it, note = kind) } else cents?.let { RecEntry(day, it, note = kind) }
+            val e = if (kind == com.allthis.ios.data.LoanEvents.RATE) newRate?.let { RecEntry(day, number = it, note = kind) }
+                else com.allthis.ios.data.LoanInput.cents(kind, amount)?.let { RecEntry(day, it, note = kind) }
             if (e != null) { store.addRecEntry(r.id, e); amount = ""; rate = "" }
-        })
+        }, Modifier.testTag("prestamo-anadir"))
         // Simulación sin guardar nada: cuánto se ahorra amortizando ese importe ese día.
         val p = r.amountCents; val months = r.target?.toInt(); val first = com.allthis.ios.data.Days.parse(r.date); val d = com.allthis.ios.data.Days.parse(day)
         if (table != null && p != null && months != null && first != null && d != null && cents != null && cents > 0 &&

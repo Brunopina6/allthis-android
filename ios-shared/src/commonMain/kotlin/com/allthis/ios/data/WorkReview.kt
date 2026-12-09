@@ -125,7 +125,16 @@ object WorkMore {
     val payslipParts = listOf("base" to "Salario base", "complements" to "Complementos", "overtime" to "Horas extra", "irpf" to "IRPF",
         "ss" to "Seguridad Social", "deductions" to "Total deducciones")
 
-    fun payslipGross(r: Rec): Long? = r.extra["gross"]?.toLongOrNull() ?: r.target?.let { kotlin.math.round(it * 100).toLong() }
+    /**
+     * Bruto en céntimos. Manda el «Bruto (€)» de la ficha (lo que la persona ve y corrige); el bruto exacto guardado al leer la
+     * nómina solo se usa si coincide con él o si el campo está vacío. Antes, corregir el bruto en la ficha no servía de nada:
+     * el informe y el aviso «no cuadra» seguían usando el leído.
+     */
+    fun payslipGross(r: Rec): Long? {
+        val exact = r.extra["gross"]?.toLongOrNull()
+        val shown = r.target?.let { kotlin.math.round(it * 100).toLong() } ?: return exact
+        return exact?.takeIf { it == shown } ?: shown
+    }
 
     /** Aviso de Android: bruto − deducciones no coincide con el neto. */
     fun payslipMismatch(r: Rec): Long? {

@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -102,9 +103,9 @@ fun WorkScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> 
                             SubtleButton(if (creating) "Cerrar" else "+ Empleo", { creating = !creating; editJob = false })
                         }
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            SubtleButton("‹", { if (month == 1) { month = 12; year-- } else month-- })
+                            MonthArrow(false) { if (month == 1) { month = 12; year-- } else month-- }
                             Text(Format.month(year, month), style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, modifier = Modifier.weight(1f).testTag("mes-trabajo"))
-                            SubtleButton("›", { if (month == 12) { month = 1; year++ } else month++ })
+                            MonthArrow(true) { if (month == 12) { month = 1; year++ } else month++ }
                         }
                         MonthGrid(year, month, selected, data.workShifts.filter { it.jobId == job.id }) { selected = it }
                     }
@@ -194,7 +195,11 @@ private fun MonthGrid(year: Int, month: Int, selected: String, shifts: List<Work
                                     .background(if (sel) AllThisColors.SageContainer else Color.Transparent)
                                     .then(if (iso == today) Modifier.border(1.dp, ThemeState.current.accent, RoundedCornerShape(10.dp)) else Modifier)
                                     .pressable { onPick(iso) }
-                                    .semantics { contentDescription = "Día ${d.day}" + if (kinds.isNotEmpty()) ": ${kinds.distinct().joinToString(", ")}" else "" },
+                                    // VoiceOver: qué día es hoy y cuál está elegido (antes solo se veía por el color y el borde).
+                                    .semantics {
+                                        contentDescription = "Día ${d.day}" + (if (iso == today) ", hoy" else "") + if (kinds.isNotEmpty()) ": ${kinds.distinct().joinToString(", ")}" else ""
+                                        this.selected = sel
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text("${d.day}", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
@@ -266,6 +271,13 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, 
         overtime = s.overtime; timeOff = s.comp == "time"; settled = s.settled; ownRate = s.rateCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
         reason = s.reason; proof = s.proof; sensitive = s.sensitive; typeId = s.typeId; docId = s.docId; pickDoc = false
     }
+    // Borrar un apunte se confirma; si era el que se estaba editando, el formulario se vacía (antes, «Guardar cambios» lo volvía a crear).
+    var askDelete by remember(day, job.id) { mutableStateOf<WorkShift?>(null) }
+    askDelete?.let { s ->
+        val what = if (s.sensitive) "esta ausencia protegida" else if (s.kind == WorkCalc.WORK) "este apunte de trabajo" else "este día de ${s.kind.lowercase()}"
+        ConfirmDelete("¿Borrar $what" + (if (s.endDate != null && s.endDate != s.date) " (hasta el ${Format.date(s.endDate)})" else "") + "?",
+            { store.deleteShift(s.id); if (editing?.id == s.id) clear(); askDelete = null }, { askDelete = null })
+    }
     AllThisCard(Modifier.fillMaxWidth().testTag("dia-trabajo")) {
         Text(Format.longDate(d), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         here.forEach { s ->
@@ -277,7 +289,7 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, 
                     modifier = Modifier.weight(1f).padding(start = 8.dp).pressable {
                         if (hidden) com.allthis.ios.data.Biometrics.authenticate("Ver la ausencia protegida") { ok -> if (ok) { revealed = true; load(s) } } else load(s)
                     })
-                IconButton({ store.deleteShift(s.id) }) { Icon(AllThisIcons.Delete, "Borrar ${s.kind}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                IconButton({ askDelete = s }) { Icon(AllThisIcons.Delete, "Borrar ${s.kind}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
         }
         if (here.isEmpty()) Text("Nada apuntado este día.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
@@ -384,7 +396,8 @@ private fun ReportCard(data: AppData, job: Job, year: Int, month: Int) {
         if (r.daysByKind.isNotEmpty()) Text(r.daysByKind.entries.joinToString(" · ") { "${it.key}: ${it.value} d" }, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         job.vacationDays?.let { total ->
             val used = WorkCalc.vacationUsed(data.workShifts, job.id, year)
-            Text("Vacaciones de $year: $used de $total días (quedan ${total - used})", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            Text(com.allthis.ios.data.Vacations.text(year, used, total), style = MaterialTheme.typography.bodySmall,
+                color = if (used > total) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.testTag("vacaciones"))
         }
         when {
             r.estimateCents != null -> Text("Estimación: ${Format.money(r.estimateCents)} brutos" + (if (job.baseMonthlyCents != null) " (con el fijo)" else ""),
@@ -393,7 +406,8 @@ private fun ReportCard(data: AppData, job: Job, year: Int, month: Int) {
         }
         Text("Es una estimación con tus tarifas, no tu nómina oficial (no descuenta IRPF ni Seguridad Social).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
         if (pay != null) {
-            val gross = pay.target?.let { (it * 100).toLong() }
+            // Céntimos exactos (antes `target * 100` truncado: 1.024,35 € salía 1.024,34 €).
+            val gross = WorkMore.payslipGross(pay)
             Text("Nómina oficial (${pay.title}): neto ${pay.amountCents?.let(Format::money) ?: "—"}" + (gross?.let { " · bruto ${Format.money(it)}" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.padding(top = 6.dp))
             if (gross != null && r.estimateCents != null) Text("Diferencia con la estimación (bruto): ${Format.money(gross - r.estimateCents)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
@@ -450,12 +464,14 @@ private fun ShiftTypesCard(data: AppData, job: Job, store: Store) {
     var end by remember(job.id) { mutableStateOf("") }
     var brk by remember(job.id) { mutableStateOf("") }
     val a = WorkCalc.parseTime(start); val b = WorkCalc.parseTime(end)
+    var askDelete by remember(job.id) { mutableStateOf<com.allthis.ios.data.ShiftType?>(null) }
+    askDelete?.let { t -> ConfirmDelete("¿Borrar el turno tipo «${t.name}»? Los días ya apuntados con él no cambian.", { store.deleteShiftType(t.id); askDelete = null }, { askDelete = null }) }
     AllThisCard(Modifier.fillMaxWidth().testTag("turnos-tipo")) {
         Text("Turnos tipo", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
         types.forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("${t.name} · ${WorkCalc.clock(t.start)}–${WorkCalc.clock(t.end)}" + (if (t.breakMin > 0) " · pausa ${t.breakMin} min" else ""), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
-                IconButton({ store.deleteShiftType(t.id) }) { Icon(AllThisIcons.Delete, "Borrar turno ${t.name}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
+                IconButton({ askDelete = t }) { Icon(AllThisIcons.Delete, "Borrar turno ${t.name}", tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp)) }
             }
         }
         if (types.isEmpty()) Text("Crea «Mañana», «Noche»… y elígelos al apuntar el día.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
