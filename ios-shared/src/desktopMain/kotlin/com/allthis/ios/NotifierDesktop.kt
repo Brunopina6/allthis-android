@@ -84,6 +84,11 @@ actual object Device {
     actual fun recordingLevel(): Float = if (recording) 0.5f else 0f
     actual fun play(path: String, onEnd: () -> Unit): Boolean { playing = path; return true }
     actual fun stopPlaying() { playing = null }
+    /** Doble determinista: lo fijan las pruebas. */
+    var progress: Float = 0f
+    var volume: Float? = 1f
+    actual fun playbackProgress(): Float? = if (playing != null) progress else null
+    actual fun outputVolume(): Float? = volume
     actual fun transcribe(path: String, onResult: (String?, String?) -> Unit) = onResult(transcript, if (transcript == null) "No se pudo transcribir." else null)
     actual fun scanDocument(path: String, onResult: (Int?, String?) -> Unit) { if (scanPages != null) created += path; onResult(scanPages, null) }
     actual fun pickPdfs(multiple: Boolean, onPicked: (List<String>) -> Unit) = onPicked(if (multiple) pickedPdfs else pickedPdfs.take(1))

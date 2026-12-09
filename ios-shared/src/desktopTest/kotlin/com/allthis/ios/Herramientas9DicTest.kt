@@ -123,7 +123,7 @@ class Herramientas9DicTest {
         File(AppDisk.documents(), rel).apply { parentFile.mkdirs(); writeBytes(bytes); setLastModified(modified) }
 
     @Test fun revisarDuplicadosUnoAUnoYMoverALaPapelera() {
-        val same = ByteArray(4096) { (it % 13).toByte() }
+        val same = ByteArray(70_000) { (it % 13).toByte() } // 9-dic: los duplicados se buscan desde 64 KB, como Android
         put("Descargas/foto.jpg", same, 1_700_000_000_000)
         put("Descargas/foto (1).jpg", same, 1_700_000_100_000)
         put("Descargas/foto (2).jpg", same, 1_700_000_200_000)

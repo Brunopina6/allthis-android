@@ -1,5 +1,28 @@
 # Changelog
 
+## App de iPhone 0.12 (sin publicar, rama ios)
+
+Últimos huecos 🟡 de paridad con Android que no son límites de iOS (9-dic; detalle en docs/IOS_TOOLS_REVIEW.md,
+docs/IOS_DOCUMENTS_REVIEW.md y docs/IOS_FINANCE_REVIEW.md). 702 pruebas en Windows (`:ios-shared:desktopTest`), 13 nuevas en
+`HuecosFinalesTest`; compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **File Finder: buscar archivos.** Chips «Proyectos / Archivos». «Archivos» busca dentro de las publicaciones de GitHub, como
+  Android: repositorios de 4 en 4 con sus 10 últimas publicaciones, o directo a un «usuario/repo» o enlace de GitHub. Los
+  resultados salen según llegan, se puede cancelar y un repositorio que falla da «Resultados parciales». Coincidencia «Todas
+  las palabras», «Exacta» o «Aproximada» (con erratas); filtros por tipo, fecha de publicación (7 días, 30 días, 1 año),
+  versión desde y hasta y prereleases; orden por relevancia, fecha, nombre, versión o tamaño. Las variantes de arquitectura van
+  juntas. «Cargar más» y «Guardar esta búsqueda» con sus filtros y orden (campo nuevo `finderSaved`, entra en la copia del
+  iPhone). Cada archivo se puede descargar comprobado o marcar como favorito.
+- **CleanThis: duplicados como Android.** Solo archivos de 64 KB o más, como mucho 4000 archivos y 8 GB, primero los
+  grandes. Dice cuántos se compararon, cuántos no se pudieron leer y si se llegó al límite. Barra «Comparando contenido: N de
+  M» con «Cancelar». El trabajo va en segundo plano y publica por `MutableStateFlow`.
+- **Grabadora: barra de progreso y aviso de volumen.** Al escuchar una nota sale la barra con «0:20 / 0:40». Si el volumen
+  del iPhone está a cero o muy bajo, lo avisa.
+- **Asistente: palabras clave.** «Preguntar» busca la pregunta entera y cada palabra clave por separado, sin las palabras de
+  pregunta («cuándo», «tiene»…), como Android. Portada la prueba de Android de palabras clave.
+- **Finanzas: sin cambios.** La comisión de apertura de los préstamos y la moneda de los movimientos: Android solo las guarda
+  y las enseña, igual que el iPhone. Las revisiones pasan de 🟡 a ✅.
+
 ## App de iPhone 0.11 (sin publicar, rama ios)
 
 Tres huecos de paridad con Android que las revisiones marcaban como 🟡 (detalle en docs/IOS_GARAGE_REVIEW.md,

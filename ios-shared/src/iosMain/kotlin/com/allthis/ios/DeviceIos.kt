@@ -15,6 +15,7 @@ import platform.AVFAudio.AVFormatIDKey
 import platform.AVFAudio.AVNumberOfChannelsKey
 import platform.AVFAudio.AVSampleRateKey
 import platform.AVFAudio.setActive
+import platform.AVFAudio.outputVolume
 import platform.CoreAudioTypes.kAudioFormatMPEG4AAC
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGPointMake
@@ -153,6 +154,15 @@ actual object Device {
     }
 
     actual fun stopPlaying() { player?.stop(); player = null; playerDelegate = null }
+
+    actual fun playbackProgress(): Float? {
+        val p = player ?: return null
+        val d = p.duration
+        return if (d <= 0.0) 0f else (p.currentTime / d).toFloat().coerceIn(0f, 1f)
+    }
+
+    /** Volumen del iPhone (botones laterales): AVAudioSession.outputVolume, con la sesión ya activa al reproducir. */
+    actual fun outputVolume(): Float? = AVAudioSession.sharedInstance().outputVolume
 
     private class PlayerDelegate(val end: () -> Unit) : NSObject(), AVAudioPlayerDelegateProtocol {
         override fun audioPlayerDidFinishPlaying(player: AVAudioPlayer, successfully: Boolean) = end()

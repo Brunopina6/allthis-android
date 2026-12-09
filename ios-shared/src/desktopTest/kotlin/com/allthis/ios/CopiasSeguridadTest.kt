@@ -182,7 +182,8 @@ class CopiasSeguridadTest {
         val mine = Store().apply { saveNote(null, "Mía", ""); setTheme("blue"); setReminderHour(7) }
         assertFalse(mine.canUndoRestore())
         val other = AppData(themeKey = "neon", reminderHour = 20, dailyMinute = 30, notes = listOf(Note("x", "De la copia", "", createdAt = 1, updatedAt = 1)),
-            finderSeen = mapOf("a/b" to "v2"), summaryOff = listOf("tiempo"))
+            finderSeen = mapOf("a/b" to "v2"), summaryOff = listOf("tiempo"),
+            finderSaved = listOf(com.allthis.ios.data.FinderSavedSearch("player", "player", filter = com.allthis.ios.data.FinderFilter(kinds = listOf("Android")))))
         val before = mine.data.value
         val msg = mine.restoreIPhone(json.encodeToString(AppData.serializer(), other))
         assertTrue(msg.contains("No se ha borrado nada"), msg)
@@ -191,6 +192,7 @@ class CopiasSeguridadTest {
         // Lo cambiado aquí gana; lo que seguía de fábrica se toma de la copia.
         assertEquals("blue", d.themeKey); assertEquals(7, d.reminderHour)
         assertEquals(30, d.dailyMinute); assertEquals(mapOf("a/b" to "v2"), d.finderSeen); assertEquals(listOf("tiempo"), d.summaryOff)
+        assertEquals(listOf("Android"), d.finderSaved.single().filter.kinds) // 9-dic: búsquedas guardadas de File Finder
         // Deshacer vuelve exactamente a lo de antes.
         assertTrue(mine.canUndoRestore())
         assertEquals("Restauración deshecha: has vuelto a los datos de antes.", mine.undoRestore())

@@ -45,6 +45,7 @@ import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Clipboard
+import com.allthis.ios.data.VoicePlayback
 import com.allthis.ios.data.Device
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Format
@@ -98,6 +99,13 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var busy by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(path) { while (path != null) { now = Store.now(); level = Device.recordingLevel(); delay(100) } }
+    // 9-dic: barra de progreso al reproducir y aviso de volumen bajo, como Android.
+    var playProgress by remember { mutableFloatStateOf(0f) }
+    var volumeMsg by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(playing) {
+        playProgress = 0f
+        while (playing != null) { playProgress = Device.playbackProgress() ?: playProgress; delay(200) }
+    }
     fun stop() {
         val p = path ?: return
         path = null
@@ -136,13 +144,19 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 FileRow(f, store) {
                     Row {
                         SubtleButton(if (playing == f.id) "Parar" else "Escuchar", {
-                            if (playing == f.id) { Device.stopPlaying(); playing = null }
-                            else if (Device.play(f.path) { playing = null }) playing = f.id else msg = "No se pudo reproducir."
+                            if (playing == f.id) { Device.stopPlaying(); playing = null; volumeMsg = null }
+                            else if (Device.play(f.path) { playing = null; volumeMsg = null }) { playing = f.id; volumeMsg = VoicePlayback.volumeWarning(Device.outputVolume()) }
+                            else msg = "No se pudo reproducir."
                         }, Modifier.testTag("escuchar"))
                         if (f.text.isBlank()) SubtleButton(if (busy == f.id) "Transcribiendo…" else "Transcribir", {
                             busy = f.id
                             Device.transcribe(f.path) { t, err -> busy = null; if (t != null) store.setFileText(f.id, t) else msg = err }
                         }, Modifier.testTag("transcribir"))
+                    }
+                    if (playing == f.id) {
+                        LinearProgressIndicator(progress = { playProgress }, modifier = Modifier.fillMaxWidth().testTag("progreso-reproduccion"), color = ThemeState.current.accent)
+                        Text(VoicePlayback.position(playProgress, f.seconds), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("posicion-reproduccion"))
+                        volumeMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("aviso-volumen")) }
                     }
                     if (f.text.isNotBlank()) {
                         Text("«${f.text}»", color = AllThisColors.Ink, modifier = Modifier.testTag("transcripcion"))

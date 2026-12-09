@@ -95,7 +95,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | Simular una amortización (intereses y cuotas que se ahorran, cuota nueva) | Línea «Simulación» al escribir importe y día (no guarda nada) | 🆕 (pruebas portadas) |
 | Progreso, cuotas pagadas N de M, fecha de fin, pendiente hasta hoy incluido | Tarjeta del cuadro | 🆕 |
 | Tipo de interés Fijo / Variable / Mixto | Campo «Tipo de interés» (`rateType`) | 🆕 |
-| Comisión de apertura | Se importa a la nota | 🟡 (no suma en el cuadro, como en Android) |
+| Comisión de apertura | Se importa a la nota | ✅ comprobado el 9-dic: Android solo la guarda (`openingFeeCents` en `fin_loans`); no la usa en el cuadro, el coste total ni la pantalla. No se ha cambiado nada |
 | Préstamos cerrados | Se importan como «Cancelado» (antes se perdían) | 🆕 |
 
 ## Finanzas: tiques y precios
@@ -116,7 +116,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | Elegir qué apps de banco se leen, deduplicar avisos repetidos | — | ➖ (depende de lo anterior); los posibles duplicados que vienen de Android se revisan en «No cuentan» |
 | Importar extracto CSV | `CsvImportScreen` | ✅ |
 | Tipos de cambio del BCE | Herramienta de divisas (`data/Tools.kt`) | ✅ |
-| Movimientos en otra moneda | Se importa y se muestra la moneda; el importe no se convierte | 🟡 (igual que Android: guarda el importe tal cual) |
+| Movimientos en otra moneda | Se importa y se muestra la moneda; el importe no se convierte | ✅ comprobado el 9-dic: Android solo guarda la moneda y la enseña (`Money.format(…, currency)`); no convierte ni separa los totales. Lo único más es comparar la moneda al juntar avisos del banco repetidos, que en el iPhone no existe (➖ arriba). No se ha cambiado nada |
 | Gastos compartidos y dinero prestado | `SplitScreen`, registros «debt» | ✅ |
 
 ## Trabajo

@@ -251,9 +251,9 @@ object DataSearch {
 
     /**
      * Busca en todo. Con [requireAll] (buscador universal) quedan primero los que cumplen todos los términos; si ninguno los cumple
-     * todos, se enseñan los que cumplen alguno. Sin él (asistente) se ordena por cuántos términos coinciden. [group] filtra por sección.
+     * todos, se enseñan los que cumplen alguno (salvo con [strictAll]: entonces nada). Sin él se ordena por cuántos términos coinciden. [group] filtra por sección.
      */
-    fun search(d: AppData, query: String, max: Int = 40, group: String? = null, requireAll: Boolean = false): List<Hit> {
+    fun search(d: AppData, query: String, max: Int = 40, group: String? = null, requireAll: Boolean = false, strictAll: Boolean = false): List<Hit> {
         val ts = terms(query)
         if (ts.isEmpty()) return emptyList()
         val scored = items(d).filter { group == null || it.hit.group == group }.mapNotNull { item ->
@@ -262,7 +262,7 @@ object DataSearch {
             if (total == 0) null else Triple(item, per.count { it > 0 }, total)
         }
         val all = scored.filter { it.second == ts.size }
-        val chosen = if (requireAll && all.isNotEmpty()) all else scored
+        val chosen = if (requireAll && (all.isNotEmpty() || strictAll)) all else scored
         return chosen.sortedWith(compareByDescending<Triple<Item, Int, Int>> { it.second }.thenByDescending { it.third }.thenByDescending { it.first.order })
             .take(max).map { (item, _, total) ->
                 val h = item.hit.copy(score = total)

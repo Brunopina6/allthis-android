@@ -84,7 +84,7 @@ significado, y los datos antiguos se leen igual (lo prueba `losDatosAntiguosSeLe
 | Copiar la transcripción | «Copiar texto» | 🆕 |
 | Compartir la transcripción | «Compartir texto» (hoja de iOS) | 🆕 |
 | Volver a transcribir | «Volver a transcribir» | 🆕 |
-| Barra de progreso al reproducir y aviso de volumen bajo | — | 🟡 mejora menor |
+| Barra de progreso al reproducir y aviso de volumen bajo | Barra bajo la nota que suena y «0:20 / 0:40» (`AVAudioPlayer.currentTime` / `duration`, cada 200 ms). Al empezar se mira el volumen del iPhone (`AVAudioSession.outputVolume`): a cero avisa como Android («El volumen está a cero…») y por debajo del 15 % avisa de que está muy bajo; al parar desaparecen. En el ordenador, `Device` es un doble con el avance y el volumen fijados por las pruebas (`VoicePlayback`; `HuecosFinalesTest`) | 🆕 9-dic |
 | Notas de voz en la copia | Android dice «Todavía no entran en las copias» | ➖ no se pueden traer de Android |
 
 ## Buscador universal

@@ -172,6 +172,8 @@ data class AppData(
     val finderCheckedAt: Long = 0,
     /** File Finder: archivos favoritos (como `FinderData.favorites` de Android), los últimos marcados primero. */
     val finderFileFavs: List<FinderFileFav> = emptyList(),
+    /** File Finder: búsquedas de archivos guardadas con su modo, filtros y orden (como `FinderData.saved` de Android). */
+    val finderSaved: List<FinderSavedSearch> = emptyList(),
     /** Asistente: servidor propio compatible con OpenAI (apagado hasta que la persona lo configura). */
     val aiServer: AiServer = AiServer(),
     /** Device Tools: TV y TV Box guardados (alias, IP privada y puerto). Las claves ADB viven solo en el Llavero. */

@@ -124,6 +124,35 @@ object LlmPrompts {
         return out
     }
 
+    /** Palabras vacías de las preguntas (las mismas que `AiText.questionStop` de Android). */
+    private val questionStop = setOf(
+        "que", "cual", "cuales", "cuando", "cuanto", "cuanta", "cuantos", "cuantas", "donde", "como", "quien", "quienes",
+        "tengo", "tiene", "tenia", "hay", "son", "esta", "estan", "para", "por", "con", "sin", "los", "las", "del", "una", "unos", "unas",
+        "mis", "mio", "mia", "este", "esta", "ese", "esa", "dime", "sabes", "puedes", "algo", "todo", "todos", "toca", "proximo", "proxima",
+        "the", "pero", "muy", "mas", "menos", "fue", "era", "ser", "sobre", "entre", "hasta", "desde", "cada", "otro", "otra",
+    )
+
+    /** Palabras de la pregunta que merece la pena buscar (Android: `AiText.keywords`): ≥ 3 letras, sin palabras vacías, 8 como mucho. */
+    fun keywords(question: String): List<String> =
+        TextNorm.words(question).filter { it.length >= 3 && it !in questionStop }.distinct().take(8)
+
+    /**
+     * Resultados para «Preguntar», como `AiAssistant.findSources` de Android: la pregunta entera (entiende meses, años y
+     * fechas) vale 2 y cada palabra clave por separado vale 1; primero lo que más suma. Solo con los datos que recibe
+     * (la pantalla ya quita las secciones protegidas sin desbloquear).
+     */
+    fun askSources(d: AppData, question: String, max: Int = 40): List<DataSearch.Hit> {
+        if (question.isBlank()) return emptyList()
+        val score = LinkedHashMap<String, Pair<DataSearch.Hit, Int>>()
+        fun add(hits: List<DataSearch.Hit>, weight: Int) = hits.forEach { h ->
+            val k = listOf(h.kind, h.id, h.section, h.title).joinToString("\u0000")
+            score[k] = (score[k]?.first ?: h) to ((score[k]?.second ?: 0) + weight)
+        }
+        add(DataSearch.search(d, question, max, requireAll = true, strictAll = true), 2)
+        keywords(question).forEach { add(DataSearch.search(d, it, max), 1) }
+        return score.values.sortedByDescending { it.second }.map { it.first }.take(max)
+    }
+
     fun askPrompt(question: String, facts: List<String>): String = buildString {
         appendLine("DATOS:")
         facts.forEach { appendLine("- $it") }

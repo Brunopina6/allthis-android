@@ -190,7 +190,7 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     item {
                         AllThisTextField(question, { question = it; answer = null }, "¿Qué buscas? (p. ej. «seguro del coche», «Ana»)", Modifier.fillMaxWidth().testTag("pregunta"), leading = AllThisIcons.Search)
                     }
-                    val hits = DataSearch.search(data, question)
+                    val hits = LlmPrompts.askSources(data, question) // 9-dic: pregunta entera y palabras clave, como Android
                     if (st.ready && question.isNotBlank()) item {
                         PrimaryButton(if (running) "La IA está trabajando…" else "Responder con la IA del iPhone", { askAi(hits) },
                             Modifier.fillMaxWidth().testTag("preguntar-ia"), enabled = !st.busy, icon = AllThisIcons.AI)

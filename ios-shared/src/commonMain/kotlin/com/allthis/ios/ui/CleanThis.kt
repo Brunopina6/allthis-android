@@ -17,6 +17,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,7 +73,11 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var items by remember { mutableStateOf<List<CleanItem>?>(null) }
     var scanning by remember { mutableStateOf(false) }
     var dupes by remember { mutableStateOf<List<List<CleanItem>>?>(null) }
-    var hashing by remember { mutableStateOf(false) }
+    // Duplicados como Android (9-dic): ≥ 64 KB, límites, ilegibles y cancelable. El trabajo publica en MutableStateFlow.
+    val dupeSearch = remember { com.allthis.ios.data.DupeSearch(scope) }
+    val hashing by dupeSearch.running.collectAsState()
+    val dupeProgress by dupeSearch.progress.collectAsState()
+    val dupeResult by dupeSearch.result.collectAsState()
     var selected by remember { mutableStateOf(setOf<String>()) }
     var minMb by remember { mutableStateOf(50L) }
     var trash by remember { mutableStateOf(Trash.entries()) }
@@ -96,12 +101,20 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
         scanning = true
         scope.launch {
             val r = withContext(Dispatchers.Default) { CleanThis.scan(inUse) }
-            items = r; dupes = null; scanning = false; review = null
+            items = r; dupes = null; scanning = false; review = null; dupeSearch.clear()
             selected = selected.filter { p -> r.any { it.path == p && it.selectable } }.toSet()
             space = AppDisk.space(); trash = Trash.entries()
         }
     }
     LaunchedEffect(Unit) { space = AppDisk.space(); scan() }
+    // El resultado llega por el StateFlow; aquí (hilo principal) se pasa a la pantalla.
+    LaunchedEffect(dupeResult) {
+        val r = dupeResult ?: return@LaunchedEffect
+        if (r.cancelled) { msg = "Búsqueda de duplicados cancelada."; return@LaunchedEffect }
+        dupes = r.groups
+        selected = selected + r.groups.flatMap { CleanDupes.propose(it, keep) }
+        if (r.groups.isEmpty()) msg = "No hay duplicados."
+    }
 
     val all = items.orEmpty()
     val visible: List<CleanItem> = when (tab) {
@@ -158,19 +171,23 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 }
                 CleanTab.DUPES -> {
                     item {
-                        SubtleButton(if (hashing) "Comparando huellas…" else "Buscar duplicados", {
-                            if (!hashing) {
-                                hashing = true
-                                scope.launch {
-                                    val g = withContext(Dispatchers.Default) { CleanThis.duplicates(all) }
-                                    dupes = g; hashing = false
-                                    selected = selected + g.flatMap { CleanDupes.propose(it, keep) }
-                                    if (g.isEmpty()) msg = "No hay duplicados."
-                                }
-                            }
+                        if (hashing) Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            val p = dupeProgress
+                            Text(if (p == null || p.total == 0) "Comparando huellas…" else "Comparando contenido: ${p.done} de ${p.total}",
+                                color = AllThisColors.Ink, modifier = Modifier.testTag("progreso-duplicados"))
+                            if (p != null && p.total > 0) LinearProgressIndicator(progress = { p.done.toFloat() / p.total }, modifier = Modifier.fillMaxWidth())
+                            else LinearProgressIndicator(Modifier.fillMaxWidth())
+                            SubtleButton("Cancelar", { dupeSearch.cancel() }, Modifier.testTag("cancelar-duplicados"), icon = AllThisIcons.Close)
+                        } else SubtleButton("Buscar duplicados", {
+                            msg = null; dupes = null; review = null
+                            dupeSearch.start(all)
                         }, Modifier.testTag("buscar-duplicados"), icon = AllThisIcons.Duplicate)
                     }
-                    item { Text("Se comparan por tamaño y después por SHA-256. Se propone conservar el más antiguo de cada grupo; puedes desmarcar lo que quieras.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                    item { Text("Se comparan los de 64 KB o más, primero por tamaño y después por SHA-256 (como mucho 4000 archivos y 8 GB). Se propone conservar el más antiguo de cada grupo; puedes desmarcar lo que quieras.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                    dupeResult?.takeIf { !it.cancelled }?.let { r -> item {
+                        Text(r.note + (if (r.tooSmall > 0) " · ${r.tooSmall} de menos de 64 KB sin mirar" else ""), style = MaterialTheme.typography.bodySmall,
+                            color = if (r.unreadable > 0 || r.truncated) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.testTag("nota-duplicados"))
+                    } }
                     dupes?.takeIf { it.isNotEmpty() }?.let { g ->
                         item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("${g.size} grupos · se pueden liberar ${MagicBytes.size(CleanDupes.reclaimable(g))} conservando una copia de cada uno.", color = AllThisColors.Ink, modifier = Modifier.testTag("liberable-duplicados"))

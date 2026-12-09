@@ -68,6 +68,9 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var open by remember { mutableStateOf<String?>(null) }
     var favMsg by remember { mutableStateOf<String?>(null) }
     val favScope = rememberCoroutineScope()
+    // 9-dic: buscar también ARCHIVOS dentro de las publicaciones, como Android (por defecto, proyectos como antes).
+    var what by remember { mutableStateOf("Proyectos") }
+    val files = remember { FileSearchState() }
     fun search(text: String) {
         val t = text.trim()
         if (t.isBlank()) return
@@ -85,7 +88,8 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("File Finder", onBack, icon = nodeStyle("tools.finder").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item {
+            item { ChoiceChips(listOf("Proyectos", "Archivos"), what, { it }, { what = it }, Modifier.testTag("buscar-que")) }
+            if (what == "Archivos") fileSearchItems(files, data, store, favScope) { open = it } else item {
                 AllThisTextField(q, { q = it }, "Programa, proyecto o enlace de GitHub", Modifier.fillMaxWidth().testTag("buscar-github"), leading = AllThisIcons.Search)
                 Spacer(Modifier.height(8.dp))
                 PrimaryButton("Buscar", { search(q) }, Modifier.fillMaxWidth().testTag("buscar"), enabled = q.isNotBlank())
@@ -117,13 +121,13 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             }
             downloadItems(data, store) { com.allthis.ios.data.DownloadQueue.toTrash(store, it) }
             item { FinderSettings(data, store) }
-            if (repos == null && status == null && data.finderHistory.isNotEmpty()) item {
+            if (what == "Proyectos" && repos == null && status == null && data.finderHistory.isNotEmpty()) item {
                 Text("Últimas búsquedas", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                 ChoiceChips(data.finderHistory.take(12), "", { it }, { q = it; search(it) })
                 TextButton(onClick = { store.clearFinderSearches() }, modifier = Modifier.testTag("borrar-busquedas")) { Text("Borrar búsquedas recientes") }
             }
             status?.let { item { AllThisCard(Modifier.fillMaxWidth().testTag("estado-github")) { Text(it, color = AllThisColors.Ink) } } }
-            items(repos.orEmpty(), key = { it.fullName }) { r ->
+            if (what == "Proyectos") items(repos.orEmpty(), key = { it.fullName }) { r ->
                 AllThisCard(Modifier.fillMaxWidth().testTag("repo"), onClick = { open = r.fullName }) {
                     Text(r.fullName, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
                     if (r.description.isNotBlank()) Text(r.description, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 3, overflow = TextOverflow.Ellipsis)
@@ -131,7 +135,7 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }
-            if (repos == null && status == null && data.finderFavs.isEmpty() && data.finderFileFavs.isEmpty() && data.finderHistory.isEmpty()) item {
+            if (what == "Proyectos" && repos == null && status == null && data.finderFavs.isEmpty() && data.finderFileFavs.isEmpty() && data.finderHistory.isEmpty()) item {
                 EmptyState(AllThisIcons.Search, "Busca en GitHub", "Encuentra programas y sus versiones publicadas. También puedes pegar un enlace de GitHub.")
             }
         }

@@ -16,6 +16,30 @@ data class StoredFile(
     val text: String = "",
 )
 
+/**
+ * Reproducción de notas de voz (9-dic), como `RecorderScreen` de Android: barra de progreso mientras suena y aviso si el
+ * volumen no deja oírla. Android avisa con el volumen multimedia a cero; el iPhone además avisa si está muy bajo (por
+ * debajo del 15 %). Sin volumen conocido no se avisa.
+ */
+object VoicePlayback {
+    const val low = 0.15f
+
+    fun volumeWarning(volume: Float?): String? = when {
+        volume == null -> null
+        volume <= 0f -> "El volumen está a cero: súbelo con los botones del lateral para oír la nota."
+        volume < low -> "El volumen está muy bajo: súbelo con los botones del lateral para oír bien la nota."
+        else -> null
+    }
+
+    /** «0:12 / 0:40» a partir del avance (0–1) y la duración en segundos; solo el porcentaje si no se sabe la duración. */
+    fun position(progress: Float, seconds: Double?): String {
+        val p = progress.coerceIn(0f, 1f)
+        if (seconds == null || seconds <= 0) return "${(p * 100).toInt()} %"
+        fun mmss(s: Long) = "${s / 60}:${(s % 60).toString().padStart(2, '0')}"
+        return mmss((seconds * p).toLong()) + " / " + mmss(kotlin.math.round(seconds).toLong())
+    }
+}
+
 object FileKind { const val VOICE = "voz"; const val SCAN = "escaneo"; const val PDF = "pdf"; const val IMAGE = "imagen"; const val OTHER = "archivo" }
 
 /** Funciones del teléfono que trabajan con archivos (micrófono, cámara de documentos, PDF, fotos). */
@@ -28,6 +52,10 @@ expect object Device {
     fun recordingLevel(): Float
     fun play(path: String, onEnd: () -> Unit): Boolean
     fun stopPlaying()
+    /** Por dónde va la reproducción (0–1), o null si no suena nada. */
+    fun playbackProgress(): Float?
+    /** Volumen de salida del sistema (0–1), o null si no se sabe. */
+    fun outputVolume(): Float?
     /** Transcribe en el propio iPhone cuando el sistema lo permite. */
     fun transcribe(path: String, onResult: (String?, String?) -> Unit)
 
