@@ -87,6 +87,33 @@ Los datos nuevos son campos con valor por defecto: los archivos antiguos se sigu
 | Entradas por día, ánimo, línea temporal, «hace 1, 2 y 5 años» | ✅ |
 | Etiquetas | 🆕 campo «Etiquetas» del registro y «#…» en la línea temporal |
 
+## 🆕 9-dic: fallos corregidos y huecos cerrados
+
+Segunda pasada sobre la agenda, los hábitos y las notas de voz, comparando otra vez con el código de Android
+(`RemindersScreen.kt`, `NotesScreens.kt`, `CountdownComponents.kt`, `MindRecords.kt` y `RecorderScreen.kt`). Cada punto tiene
+su prueba en `ios-shared/src/desktopTest/.../MejorasAgendaTest.kt`, que falla con el código anterior. La lógica nueva está en
+`data/AgendaMejoras.kt` (`CalendarText`, `TaskUndo`, `TaskLists`, `HabitWeek`, `VoiceNotesList`) y la pantalla nueva en
+`ui/AgendaMejoras.kt` (`HabitWeekStrip`). No hay campos nuevos en `AppData` (la copia y la importación de Android no cambian).
+
+| Qué pasaba | Ahora |
+|---|---|
+| **Notas de voz:** salir de la Grabadora mientras grababa dejaba el micrófono encendido y la grabación no aparecía en la lista (se quedaba suelta en el iPhone) | 🆕 al salir se para y se guarda, como Android; también deja de sonar la nota que se estaba escuchando, y si se borra la que suena, se para |
+| Notas de voz en orden de grabación (la más antigua arriba) y sin aviso al parar | 🆕 las más recientes primero, como Android, y «Nota de voz guardada (0:04).» |
+| **Tareas que se repiten:** desmarcar por error la copia hecha dejaba dos tareas pendientes (la copia y la serie ya adelantada) | 🆕 si es la última hecha, la serie vuelve a esa fecha y la copia desaparece (`TaskUndo`); una copia antigua se desmarca como antes |
+| En «Todas» salían todas las tareas hechas (una por cada ciclo de las que se repiten) | 🆕 las 20 últimas y «Ver las N hechas ›»; en «Hechas» siguen todas (Android enseña las 50 últimas) |
+| **Cuentas atrás:** «Desactivar repetición» y después «Guardar» volvía a poner la repetición y la fecha antigua | 🆕 el botón cambia también lo que hay en el editor |
+| Un nombre largo sacaba de la cápsula lo que falta y la fecha | 🆕 una línea con «…», como Android (en «Pasados», dos) |
+| **Temas oscuros (Amatista, Neón):** el texto claro sobre el líquido pastel de la cápsula llena no se leía (contraste 1,9:1) | 🆕 velo del color de la tarjeta detrás del texto (más de 3:1 en cualquier fase); en los temas claros no cambia nada |
+| Elegir una foto y salir sin guardar (o cambiarla dos veces) dejaba copias sueltas en la carpeta de la app | 🆕 al salir se borran las copias de esta edición que no se guardaron; la foto guardada y la que ya tenía no se tocan |
+| Al borrar una cuenta atrás no se decía qué más se borraba | 🆕 «Se borran también sus avisos (y su foto). No se puede deshacer.», como Android |
+| **Calendario:** al cambiar de año no se sabía de qué año era el día («Viernes, 1 de enero») y la semana del 28-dic al 3-ene salía como «28 dic – 3 ene 2027» | 🆕 «Viernes, 1 de enero de 2027» (solo si no es este año) y «28 dic 2026 – 3 ene 2027» (`CalendarText`) |
+| VoiceOver leía los días del mes como «Jueves, 10 de diciembre, 2» | 🆕 «…, hoy, elegido, 2 cosas» |
+| Una cita podía guardarse «de 10:00 hasta las 08:00» o terminando un día antes de empezar | 🆕 aviso en rojo y «Guardar» desactivado hasta corregirlo (si termina al día siguiente, se elige el día de fin) |
+| **Hábitos:** solo se podía marcar hoy; un día olvidado rompía la racha sin remedio | 🆕 la tira de Android con los últimos 7 días bajo cada hábito: tocar un día lo marca o lo desmarca; nada en el futuro ni de hace más de una semana. Cada día dice a VoiceOver su fecha y si está hecho |
+| **Notas:** solo se podía fijar desde la lista, y VoiceOver leía una fila de «Fijar» iguales | 🆕 botón «Fijar la nota» en el editor, como Android; en la lista, «Fijar: Compra» |
+
+Sin cambios de iOS por hacer en esta tanda: todo es Compose común y funciona igual dentro de LiveContainer.
+
 ## Importar la copia de Android (pérdidas de datos arregladas)
 
 Nada se borra: los campos nuevos se rellenan, y lo que se importó antes se arregla al abrir la app solo cuando no hay duda.
