@@ -1,6 +1,6 @@
 # Changelog
 
-## App de iPhone 0.10 (sin publicar, rama ios)
+## App de iPhone 0.10 (rama ios; IPA en `ipa/0.10/`, SHA-256 bca901a6…5af6)
 
 Reúne las revisiones de Compras y Pedidos, Inicio, y Copias de seguridad y seguridad (copia cifrada con contraseña en el formato `ALLTHIS1` de Android, con archivos, restauración completa y «Deshacer»). 641 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**
 
