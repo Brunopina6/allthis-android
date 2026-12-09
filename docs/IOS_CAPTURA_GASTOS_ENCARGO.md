@@ -104,3 +104,100 @@ La app se venderá. Cualquier persona tiene que poder configurarlo sin saber de 
      gastos fuera de lo normal, pequeños gastos repetidos que suman mucho, y la previsión de fin de mes con lo que podrías
      ahorrar.
    - Todo calculado en el iPhone y con los gastos capturados ya incluidos.
+
+## Decisión tras contrastar ChatGPT, Gemini y las fuentes (9-dic, noche)
+
+El propietario pasó dos encargos, uno escrito por ChatGPT y otro por Gemini. Se contrastaron con 14 agentes: 7 investigadores y 7 escépticos que abrieron las fuentes. Nada de esto se ha probado aún en el iPhone. Confianza media en todo.
+
+### Lo que dicen las fuentes
+
+**Activador «Notificación» de Atajos (iOS 27)**
+- Se configura por app, con filtros de Título, Subtítulo o Mensaje.
+- El atajo recibe título, subtítulo, cuerpo y fecha, pero no el nombre de la app.
+- No requiere Apple Intelligence.
+- Falla a veces sin dar error:
+  - iOS 27.0.1: se disparó en 7 de 10 avisos ([foro de Apple 852334](https://developer.apple.com/forums/thread/852334)).
+  - Otro desarrollador: 0 de más de 20 avisos de transferencias bancarias.
+  - Abierto en Apple como FB25255777.
+- El filtro de Subtítulo es inestable, así que conviene filtrar dentro del atajo con «Si…».
+- No figura en la lista oficial de automatizaciones que corren sin preguntar, aunque en la práctica corre con el móvil bloqueado.
+
+**Aviso de Wallet tras pagar con Apple Pay** ([WalletPal](https://walletpalapp.github.io/apple-shortcuts-notification-trigger.html), [Tael](https://usetael.com/reads))
+- Formato: título = tarjeta (en iOS 27 solo sale el banco), subtítulo = comercio, cuerpo = importe. Un «+» delante indica devolución.
+- Recoge también los pagos online con Apple Pay ([arc](https://arc.moi/docs/automatic-logging/apple-pay/)).
+- No recoge los pagos con el Apple Watch.
+- Depende de que el banco haga que Wallet avise de cada pago. Para Kutxabank no está documentado.
+
+**Activador «Transacción»/«Wallet» (al acercar la tarjeta)**
+- Está en la lista oficial de automatizaciones que corren solas.
+- Da Importe (texto con símbolo, por ejemplo «12,34 €»), Comercio y Tarjeta.
+- No hay campo de moneda aparte.
+- Solo se dispara con pagos acercando el móvil, no en webs ni apps, y no recoge devoluciones.
+- Puede dispararse también con pagos rechazados ([foro 765516](https://developer.apple.com/forums/thread/765516)).
+- Puede agotar su tiempo si el banco tarda.
+- Si se llama a otro atajo desde la automatización, ese atajo no recibe nada (arc). La lógica tiene que ir dentro del mismo atajo.
+
+**Kutxabank**
+- Su app tiene el aviso push gratuito «Cargos en tarjeta», en tiempo real y a partir del importe que elijas. Se configura en Buzón › Configurar notificaciones › Tarjetas ([Kutxabank, servicio de notificaciones](https://portal.kutxabank.es/)).
+- No hay ningún ejemplo público del texto.
+- Es la única vía que recogería también los pagos con el Apple Watch.
+
+**App Intents** (lo que proponía Gemini)
+- **Dentro de LiveContainer no aparecen en Atajos.** El mantenedor lo cerró como imposible: «intents cannot be dynamically registered» ([LC #1567](https://github.com/LiveContainer/LiveContainer/issues/1567)).
+- Instalada directamente con SideStore y cuenta gratuita, sí deberían aparecer. SideStore, firmado así, expone las suyas. Pero gasta 1 de las 3 apps y hay que renovarla cada 7 días.
+- Riesgo en la CI: comprobar que `Metadata.appintents` está dentro del .app.
+- Hay un riesgo más ([foro 850369](https://developer.apple.com/forums/thread/850369)): con un atajo ya montado, «Permitir siempre» puede volver a preguntar en cada pago.
+
+**Lanzar AllThis desde Atajos**
+- Formato: `livecontainer://livecontainer-launch?bundle-name=<Carpeta.app>&container-folder-name=<opcional>&open-url=<Base64 estándar con «=» y sin saltos de línea>` ([LC #1754](https://github.com/LiveContainer/LiveContainer/issues/1754)).
+- Si el Base64 no es válido, LiveContainer descarta la URL sin avisar. En la acción Base64 de Atajos hay que poner «Saltos de línea: Ninguno».
+- En arranque en frío la URL llega desde mayo de 2026: LiveContainer la mete en las opciones de conexión de la escena. Hay que comprobar que `onOpenURL` la recibe.
+- La alternativa es la acción «Launch App» de LiveContainer. Necesita haber instalado LiveContainer con «Keep All Extensions» o «Use Main Profile».
+- Las dos vías abren la app en primer plano.
+
+**Firmar el atajo en la CI**
+- `shortcuts sign` no funciona en los runners de GitHub, porque exige una sesión de iCloud.
+- HubSign es un servicio de terceros sin condiciones publicadas, así que se descarta.
+- Solución: el propietario firma el atajo una vez en su iPhone (Compartir › Opciones › Archivo › Cualquiera) y saca además un enlace de iCloud.
+- La app lleva dentro el archivo firmado y el enlace. Se abre con `shortcuts://import-shortcut?url=https://www.icloud.com/shortcuts/<id>`, o con la hoja de compartir si no funciona.
+- En iOS 27, las automatizaciones que llegan compartidas vienen **desactivadas**. El comprador tiene que activarlas (el asistente se lo explica en 2 pasos).
+- El atajo no debe usar «Ejecutar JavaScript».
+
+**Alarmas y avisos dentro de LiveContainer**
+- AlarmKit funciona con LiveContainer 3.8.7 o posterior (nightly), pero sin botones propios ([LC #1528](https://github.com/LiveContainer/LiveContainer/issues/1528)).
+- Los avisos locales llegan con LiveContainer cerrado y salen como «LiveContainer».
+- Al tocar un aviso con LiveContainer cerrado se abre LiveContainer, no AllThis.
+
+### Decisión: qué pesa más
+
+1. **Transporte de los datos: buzón de Recordatorios.**
+   - El atajo deja una línea `allthis://gasto?…` en las notas de un recordatorio de la lista «AllThis · Gastos».
+   - AllThis lo recoge al abrirse o al volver a primer plano, lo marca como completado y nunca lo borra.
+   - Es lo único que funciona dentro de LiveContainer sin abrir la app al pagar.
+   - Coinciden ChatGPT (puente por Recordatorios) y las fuentes. Gemini (App Intents) queda como modo secundario.
+2. **Tres fuentes en el mismo atajo, cada una opcional:**
+   - **a)** Aviso de **Kutxabank** «Cargos en tarjeta». Es cargo confirmado e incluye el Watch.
+   - **b)** Aviso de **Wallet**. Recoge también los pagos online.
+   - **c)** Activador **Transacción**. Es la vía oficial y la más fiable, pero solo con pagos en tienda. Se marca como «detectado» hasta que coincida con a) o b), porque puede ser un pago rechazado.
+3. **Conciliación entre las tres:**
+   - Mismo importe y comercio normalizado en 10 minutos: es el mismo pago y se fusionan.
+   - Mismo importe con comercio distinto o dudoso: «posible duplicado» para revisar.
+   - Dos compras reales del mismo importe nunca se borran solas.
+   - Una devolución («+») entra como devolución.
+4. **Lector de avisos por plantillas**, como Tael:
+   - Primero, los formatos conocidos de Wallet.
+   - Después, el de Kutxabank, cuando el propietario capture un aviso real.
+   - Si duda, deja el aviso en «Por revisar» en vez de inventar.
+   - Descarta códigos, OTP y avisos que no sean de pago.
+5. **Opcional, para quien no use LiveContainer:**
+   - App Intents en Swift en el target principal («Registrar gasto en AllThis», en segundo plano), escribiendo en el mismo buzón o directamente en los datos.
+   - Opción «Abrir AllThis al pagar» con el enlace `livecontainer-launch`.
+6. **El atajo lo firma el propietario una vez.** La app trae el archivo y el enlace, y un asistente explica cómo activar la automatización. No se simula que quede instalado solo.
+7. **Sin pre-release en GitHub**, aunque el encargo de Gemini lo pedía: la norma del propietario es que la IPA va solo al PC.
+
+### Lo que tiene que probar el propietario (5 minutos, con un pago real)
+
+1. En la app de Kutxabank: Buzón › Configurar notificaciones › Tarjetas › «Cargos en tarjeta», con el importe mínimo.
+2. En Ajustes › Notificaciones, Wallet y Kutxabank en «Entrega inmediata» y fuera del resumen programado.
+3. Hacer un pago pequeño con Apple Pay y hacer **captura** de los avisos que lleguen (de Wallet y de Kutxabank). Esas capturas fijan el lector.
+4. Mirar si el aviso de Wallet sale y qué pone en cada línea.
