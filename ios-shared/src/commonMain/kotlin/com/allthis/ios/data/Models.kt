@@ -286,7 +286,6 @@ data class AppData(
     // ── Huecos de paridad (9-dic) ──
     /** Descargar el modelo de IA solo con Wi-Fi (como Android, activado por defecto). */
     val aiWifiOnly: Boolean = true,
-<<<<<<< HEAD
     // ── Funciones nuevas de la agenda (9-dic) ──
     /** Calendario «AllThis» en el Calendario de Apple ([OwnCalendar]): apagado hasta que la persona lo activa. */
     val ownCalOn: Boolean = false,
@@ -312,7 +311,6 @@ data class AppData(
     val appleReminderLinks: Map<String, String> = emptyMap(),
     /** Sugerencias de Tareas descartadas con «No volver a sugerir» (claves de [TaskPatterns]). */
     val taskHintsDismissed: List<String> = emptyList(),
-=======
     // ── Funciones nuevas de Finanzas y Trabajo (9-dic) ──
     /** Previsión: saldo de la cuenta que escribió la persona (céntimos) y el día al que se refiere; null = sin saldo. */
     val forecastBalanceCents: Long? = null,
@@ -328,7 +326,6 @@ data class AppData(
     // ── Revisión de Finanzas (9-dic) ──
     /** Cuándo se escribió el saldo de la previsión (ms; 0 = antes de esta versión): lo apuntado ese mismo día después se resta. */
     val forecastBalanceAt: Long = 0,
->>>>>>> worktree-wf_cd3b6461-e49-5
 )
 
 @kotlinx.serialization.Serializable
