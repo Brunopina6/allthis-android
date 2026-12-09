@@ -283,6 +283,9 @@ data class AppData(
     // ── Huecos de paridad (9-dic) ──
     /** Descargar el modelo de IA solo con Wi-Fi (como Android, activado por defecto). */
     val aiWifiOnly: Boolean = true,
+    // ── Herramientas (9-dic, 2.ª ronda) ──
+    /** Segundos que dura en el portapapeles lo sensible que se copia (contraseñas, claves Wi-Fi de un QR, texto de documentos): 30, 60 o 300. */
+    val clipboardSeconds: Int = 60,
 )
 
 @kotlinx.serialization.Serializable

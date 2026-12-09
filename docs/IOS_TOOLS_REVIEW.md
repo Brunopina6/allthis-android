@@ -144,7 +144,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Editar nombre y duración (h/m/s) | `TimerEditScreen` | 🆕 |
 | Pomodoro: concentración, descanso y descanso largo tras la última ronda, con un plan editable | `Pomodoro.next` y `Store.addPomodoro`/`nextPhase`/`resetPomodoro`; aviso «… terminado» | 🆕 |
 | Borrar con confirmación | «Quitar temporizador» | 🆕 |
-| «Crear sin empezar» con una duración no válida | Corregido: con los minutos vacíos, a 0 o de más de 24 h el botón cerraba la app (no se puede desactivar y forzaba un valor nulo). Ahora no hace nada y se ve el aviso (`MejorasHerramientasTest`) | 🆕 9-dic |
+| «Crear sin empezar» con una duración no válida | Corregido: con los minutos vacíos, a 0 o de más de 24 h el botón cerraba la app (no se puede desactivar y forzaba un valor nulo). Ahora no crea nada. Con 0 o más de 24 h se ve «Elige una duración entre 1 segundo y 24 horas.» (`MejorasHerramientasTest`). Con el campo vacío, hasta la 2.ª ronda del 9-dic el toque no enseñaba ningún aviso; ahora sale «Escribe cuántos minutos: entre 1 segundo y 24 horas.» al pulsar (`TimerMath.durationWarning`; `FuncionesHerramientasTest.crearSinEmpezarConMinutosVaciosEnsenaElAviso`, que falló con el código anterior) | 🆕 9-dic |
 | Formato de tiempos (1:02:05, «1 h 30 min») | `TimerMath` | 🆕 |
 
 ## PDF
@@ -269,10 +269,30 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 
 ## Mejoras del 9-dic (resumen)
 
-Lógica nueva en `data/ToolsMejoras.kt` (`ShareNames`, `IptvRules`, `setPlaylistPermission`) y `ui/ToolsColors.kt` (`Contrast`); pruebas en `MejorasHerramientasTest` (11, cada una falla con el código anterior). `OnlineTest.importarComprobarYExportar` marca ahora el permiso antes de comprobar, como en Android. No hay campos nuevos en `AppData`: los dos de `Playlist` tienen valor por defecto, se leen igual en las listas guardadas y viajan en la copia del iPhone (la de Android no lleva listas IPTV).
+Lógica nueva en `data/ToolsMejoras.kt` (`ShareNames`, `IptvRules`, `setPlaylistPermission`) y `ui/ToolsColors.kt` (`Contrast`); pruebas en `MejorasHerramientasTest` (11). Corregido en la 2.ª ronda del 9-dic: antes aquí ponía que las 11 fallaban con el código anterior, pero eso solo se comprobó en 5; las otras 6 cubren funciones que no existían o casos que cerraban la app, y no se vieron fallar una a una. `OnlineTest.importarComprobarYExportar` marca ahora el permiso antes de comprobar, como en Android. No hay campos nuevos en `AppData`: los dos de `Playlist` tienen valor por defecto, se leen igual en las listas guardadas y viajan en la copia del iPhone (la de Android no lleva listas IPTV).
+
+## 🆕 Funciones nuevas (9-dic)
+
+Segunda ronda del 9-dic. Lógica en `data/PwnedCheck.kt`, `data/SensitiveClip.kt` y `data/DoneLinks.kt`; pantallas en
+`ui/ToolsFunciones.kt` (enlazadas desde CyberLab, QR, Documentos, Ajustes, la ficha de los registros y Atajos de Apple);
+pruebas en `FuncionesHerramientasTest` (23, con respuestas grabadas del servicio y recorridos con la regla de Compose).
+
+| Función | Qué hace en el iPhone | Estado |
+|---|---|---|
+| «¿Está filtrada?» en CyberLab › Contraseñas | Bajo «Comprobar una contraseña», el botón `pwned-comprobar` responde «Aparece 12.430 veces en filtraciones: no la uses.», «No aparece en filtraciones conocidas…», «Sin conexión…» o el código de error. Se consulta Have I Been Pwned por rangos (gratuito, sin cuenta): `GET api.pwnedpasswords.com/range/{5 primeros caracteres del SHA-1}` con `Add-Padding: true` y un agente genérico; los otros 35 caracteres se comparan en el iPhone sin distinguir mayúsculas y sin contar las líneas de relleno (cuenta 0). Nada se envía hasta pulsar y la pantalla explica qué se envía. Sin conexión (`NetPath`) no se intenta. **Mejora sobre Android** (allí no existe): falta anotarla en la matriz | 🆕 |
+| Revisión en bloque de las contraseñas IPTV | Tarjeta «Contraseñas de tus listas IPTV» (`iptv-credenciales`) en la misma pestaña, si hay listas. Lee las credenciales de los enlaces como `IptvSecrets` (`usuario:clave@`, rutas Xtream y `username`/`password` en la consulta), marca sin red las repetidas (la misma contraseña en otro servidor o con otro usuario) y, al pulsar «Revisar si están filtradas», consulta cada contraseña distinta una sola vez (40 como mucho), una detrás de otra, con progreso. Solo se enseñan el servidor y el usuario recortado («pe•••»); contraseñas, huellas y resultados viven en memoria y no se guardan | 🆕 |
+| Copiar con caducidad y solo en este iPhone | `Clipboard.copySensitive`: en iOS, `UIPasteboard.setItems` con `UIPasteboardOptionExpirationDate` y `UIPasteboardOptionLocalOnly` (no pasa por el Portapapeles universal al Mac o al iPad). Se usa en la contraseña generada de CyberLab, la clave Wi-Fi de un QR (`qr-copiado`: «Clave copiada; se borrará en 1 min») y el texto leído de un documento. Ajustes › Seguridad › Portapapeles (`ajustes-portapapeles`): 30 s, 1 min (de fábrica) o 5 min. Campo nuevo `AppData.clipboardSeconds = 60` al final de la clase; entra en la copia del iPhone (`CopiasSeguridadTest` lo recorre solo) y la de Android no lo lleva. Equivale a `EXTRA_IS_SENSITIVE` de Android. Los enlaces, huellas y resultados se siguen copiando normal | 🆕 |
+| «Hecho hoy» con un atajo o una pegatina NFC | Enlace nuevo `allthis://hecho?registro=<id>[&nota=…]` (también `done`). Llega a la pantalla «Hecho hoy»: «¿Apuntar «Regada hoy» en «Monstera»?» y solo se apunta al confirmar, con la misma lógica que el botón de la tarjeta (`Store.recAction`); luego «Deshacer» devuelve historial, fecha y datos de la acción a como estaban. Si ya estaba hecho hoy, no lo repite; si el registro no existe o no tiene «Hecho hoy», lo dice y no toca nada. Si la sección está protegida, pide Face ID antes. Vale para rutinas, «última vez», hábitos, mantenimientos del inventario, plantas y pastillas. En su ficha, la tarjeta «Atajo o pegatina NFC» (`atajo-hecho`) copia el enlace para LiveContainer (`crear-atajo-hecho`) o el `allthis://` directo; en Atajos de Apple, la tarjeta `atajo-nfc` explica el botón de la pantalla de inicio y la automatización NFC. Cubre en la práctica el nodo `tools.nfc`, que sigue planeado en Android | 🆕 |
+| Atajos propios, widgets o App Intents para «Hecho hoy» | No: LiveContainer no registra las App Intents ni ejecuta extensiones. Se hace con «Abrir URLs» en Atajos, que sí funciona | ➖ |
+
+Lo que no se ha podido comprobar en el ordenador: que `UIPasteboard` borre de verdad lo copiado al pasar el tiempo y no lo pase al Mac
+(depende de iOS), la petición real a api.pwnedpasswords.com y que LiveContainer reenvíe `allthis://hecho` desde una automatización NFC.
 
 ## Pendiente de probar en el iPhone real
 
+- «¿Está filtrada?» con una contraseña conocida («password») y en modo avión.
+- Copiar la contraseña generada y comprobar que a los 30 s / 1 min / 5 min ya no se puede pegar, y que no aparece en el Mac.
+- Automatización NFC y botón de la pantalla de inicio con `allthis://hecho` dentro de LiveContainer (con AllThis abierta y cerrada).
 - Exportar una lista con «/» en el nombre y con guía (`url-tvg`).
 - Interruptor «Tengo permiso» y comprobar sin conexión (modo avión).
 

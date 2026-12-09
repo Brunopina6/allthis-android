@@ -15,8 +15,8 @@ object IptvSecrets {
         "token", "access_token", "auth", "auth_token", "authtoken", "key", "apikey", "api_key", "secret", "sig", "signature",
         "hash", "session", "sessionid", "sid", "mac", "serial", "sn", "deviceid", "device_id",
     )
-    private val PATH_PREFIXES = setOf("live", "movie", "movies", "series", "timeshift")
-    private val SHORT_FORM_LAST = Regex("""^\d+(\.[A-Za-z0-9]{2,4})?$""")
+    internal val PATH_PREFIXES = setOf("live", "movie", "movies", "series", "timeshift")
+    internal val SHORT_FORM_LAST = Regex("""^\d+(\.[A-Za-z0-9]{2,4})?$""")
     private val URL_IN_TEXT = Regex("""(?i)\b(?:https?|hxxps?|rtmps?|rtsp|udp|rtp|mms)://[^\s"'<>]+""")
     private val LABELLED = Regex("""(?i)\b(?:user(?:name)?|usuario|login|pass(?:word|wd)?|contraseña|contrasena|clave|pwd|token|api[_-]?key)\s*[:=]\s*([^\s,;&"'<>]+)""")
 

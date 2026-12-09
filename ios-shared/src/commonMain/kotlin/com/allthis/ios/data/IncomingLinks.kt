@@ -24,6 +24,12 @@ sealed interface Incoming {
      * [target] es el id de un nodo o «search»; no se guarda nada y las secciones protegidas siguen pidiendo Face ID.
      */
     data class Open(val target: String) : Incoming
+    /**
+     * `allthis://hecho?registro=<id>[&nota=…]` → apuntar «Hecho hoy» («Regada hoy», «Tomada hoy»…) en un registro, desde un botón
+     * de la pantalla de inicio o una pegatina NFC con Atajos (9-dic, 2.ª ronda). Se confirma antes y se puede deshacer; si ya estaba
+     * hecho hoy no se duplica ([DoneLinks]). [receivedAt]: cuándo llegó (distingue dos enlaces iguales; lo pone [IncomingLinks.handle]).
+     */
+    data class Done(val recordId: String, val note: String = "", val receivedAt: Long = 0) : Incoming
     /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
     data class Invalid(val reason: String) : Incoming
 }
@@ -53,7 +59,11 @@ object IncomingLinks {
     /** Lo llama Swift con la URL recibida. Devuelve false si no es un enlace de AllThis (se ignora). */
     fun handle(url: String): Boolean {
         val r = parse(url) ?: return false
-        _pending.value = if (r is Incoming.Park) r.copy(receivedAt = Store.now()) else r
+        _pending.value = when (r) {
+            is Incoming.Park -> r.copy(receivedAt = Store.now())
+            is Incoming.Done -> r.copy(receivedAt = Store.now())
+            else -> r
+        }
         return true
     }
 
@@ -85,6 +95,14 @@ object IncomingLinks {
             }
             "aparcar", "aparcamiento", "parking", "park" ->
                 Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))
+            "hecho", "hecha", "done" -> {
+                val id = get("registro", "id", "record").orEmpty().trim()
+                when {
+                    id.isEmpty() -> Incoming.Invalid("Falta el registro. Copia el enlace desde la ficha de la planta, rutina o pastilla (botón «Crear atajo para esto»).")
+                    !DoneLinks.idShape.matches(id) -> Incoming.Invalid("El enlace no apunta a ningún registro de AllThis; no se ha apuntado nada.")
+                    else -> Incoming.Done(id, clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))
+                }
+            }
             // Accesos rápidos (los del icono en Android y en el iPhone, o un atajo de la pantalla de inicio).
             "buscar", "search" -> Incoming.Open(OPEN_SEARCH)
             "qr", "leerqr", "leer-qr" -> Incoming.Open("tools.qr")
@@ -96,7 +114,7 @@ object IncomingLinks {
                 else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
                 else Incoming.Open(target)
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
         }
     }
 

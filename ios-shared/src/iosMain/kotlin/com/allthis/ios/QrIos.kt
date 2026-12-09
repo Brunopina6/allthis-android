@@ -5,6 +5,8 @@ import kotlinx.cinterop.CValue
 import kotlinx.cinterop.ExperimentalForeignApi
 import kotlinx.cinterop.ObjCAction
 import kotlinx.cinterop.useContents
+import platform.Foundation.NSDate
+import platform.Foundation.dateWithTimeIntervalSinceNow
 import platform.AVFoundation.AVAuthorizationStatusAuthorized
 import platform.AVFoundation.AVAuthorizationStatusNotDetermined
 import platform.AVFoundation.AVCaptureConnection
@@ -190,4 +192,13 @@ actual object QrDevice {
 
 actual object Clipboard {
     actual fun copy(text: String) { UIPasteboard.generalPasteboard.string = text }
+
+    // UIPasteboard con caducidad y «solo local»: iOS lo borra solo y no lo pasa a otros dispositivos.
+    actual fun copySensitive(text: String, seconds: Int) {
+        val expires = NSDate.dateWithTimeIntervalSinceNow(seconds.toDouble())
+        UIPasteboard.generalPasteboard.setItems(
+            listOf(mapOf<Any?, Any?>("public.utf8-plain-text" to text)),
+            options = mapOf<Any?, Any?>(platform.UIKit.UIPasteboardOptionExpirationDate to expires, platform.UIKit.UIPasteboardOptionLocalOnly to true),
+        )
+    }
 }

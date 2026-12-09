@@ -60,7 +60,6 @@ import com.allthis.ios.data.deleteDoc
 import com.allthis.ios.data.saveDoc
 import com.allthis.ios.data.toggleDocFav
 import com.allthis.ios.data.BackupFiles
-import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.saveLinkDoc
 import com.allthis.ios.data.setDocInbox
@@ -379,7 +378,7 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                     Row {
                         if (Docs.canOcr(d.mime) && !reading) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", { Docs.runOcr(store, d.id) { e -> if (e != null) msg = e } }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
                         if (d.ocr.isNotBlank()) SubtleButton(if (showText) "Ocultar" else "Ver texto", { showText = !showText }, Modifier.testTag("ver-texto"))
-                        if (d.ocr.isNotBlank()) SubtleButton("Copiar texto", { Clipboard.copy(d.ocr); msg = "Texto copiado." }, Modifier.testTag("copiar-texto"), icon = AllThisIcons.Copy)
+                        if (d.ocr.isNotBlank()) SubtleButton("Copiar texto", { msg = com.allthis.ios.data.SensitiveClip.copy(d.ocr, store.data.value.clipboardSeconds, "Texto copiado") + ". No pasa al Mac ni al iPad." }, Modifier.testTag("copiar-texto"), icon = AllThisIcons.Copy)
                     }
                     if (showText) SelectionContainer { Text(d.ocr, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("texto-ocr")) }
                     if (d.ocrState == OcrState.DONE) Text("Lectura automática en el iPhone: puede contener errores.", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)

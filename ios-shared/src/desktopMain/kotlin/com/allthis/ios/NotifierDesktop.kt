@@ -65,7 +65,11 @@ actual object QrDevice {
 
 actual object Clipboard {
     var text: String? = null
-    actual fun copy(text: String) { this.text = text }
+    /** En las pruebas: segundos de caducidad de la última copia sensible (null = la última fue normal) y si fue «solo local». */
+    var expiresIn: Int? = null
+    var localOnly = false
+    actual fun copy(text: String) { this.text = text; expiresIn = null; localOnly = false }
+    actual fun copySensitive(text: String, seconds: Int) { this.text = text; expiresIn = seconds; localOnly = true }
 }
 
 /** En el ordenador: simulación para las pruebas (no hay micrófono ni cámara). */
