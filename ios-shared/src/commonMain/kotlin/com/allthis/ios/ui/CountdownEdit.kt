@@ -84,13 +84,25 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
     var custom by remember { mutableStateOf("") }
     var confirmDelete by remember { mutableStateOf(false) }
     var photoMsg by remember { mutableStateOf<String?>(null) }
+    // Fotos copiadas a la app en esta edición. Las que no se quedan (se salió sin guardar o se cambió otra vez) se borran al
+    // salir: antes se acumulaban copias sueltas en la carpeta de la app. La foto guardada y la que ya tenía nunca se tocan.
+    val picked = remember { mutableListOf<String>() }
+    var kept by remember { mutableStateOf<String?>(null) }
+    androidx.compose.runtime.DisposableEffect(Unit) {
+        onDispose { picked.filter { it != kept && it != event?.photo }.forEach { p -> runCatching { Device.delete(p) } } }
+    }
     val now = Format.nowLocal()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (event == null) "Nueva cuenta atrás" else "Editar cuenta atrás", onBack) {
             if (event != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cuenta atrás", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (event != null) CountdownDetail(event, now, data, store)
+            // «Desactivar repetición» cambia también lo que hay en el editor: antes, al pulsar luego «Guardar», volvía la repetición.
+            if (event != null) CountdownDetail(event, now) { e ->
+                val k = Countdowns.keepOnlyCurrent(e, now)
+                store.saveCountdown(k)
+                date = k.date; repeat = k.repeat; every = k.every; start = k.start
+            }
             AllThisTextField(title, { title = it }, "Nombre del acontecimiento", Modifier.fillMaxWidth().testTag("evento-titulo"))
             AllThisCard(Modifier.fillMaxWidth()) {
                 DateField("Fecha", date, { date = it })
@@ -137,8 +149,8 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
                         Device.photoWithoutLocation { p, err ->
                             if (p == null) { photoMsg = err; return@photoWithoutLocation }
                             val bytes = FileIo.readBytes(p)
-                            val rel = "photos/event-${Store.now()}.jpg"
-                            if (bytes != null && Device.writeBytes(rel, bytes)) { photo = rel; photoMsg = null } else photoMsg = "No se pudo usar esa foto."
+                            val rel = "photos/event-${Store.now()}-${picked.size}.jpg"
+                            if (bytes != null && Device.writeBytes(rel, bytes)) { picked += rel; photo = rel; photoMsg = null } else photoMsg = "No se pudo usar esa foto."
                         }
                     }, Modifier.testTag("elegir-foto-evento"))
                 }
@@ -190,16 +202,18 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
                 )
                 // La foto anterior se borra solo si se cambió (como en Android).
                 if (old.isNotBlank() && old != photo) runCatching { Device.delete(old) }
+                kept = photo
                 onBack()
             }, Modifier.fillMaxWidth().testTag("guardar-evento"), enabled = title.isNotBlank() && date != null)
         }
     }
-    if (confirmDelete && event != null) ConfirmDelete("¿Borrar la cuenta atrás «${event.title}»?", { store.deleteEvent(event.id); confirmDelete = false; onBack() }, { confirmDelete = false })
+    // Como Android: dice qué más se borra y que no se puede deshacer.
+    if (confirmDelete && event != null) ConfirmDelete("¿Borrar la cuenta atrás «${event.title}»? Se borran también sus avisos${if (event.photo.isNotBlank()) " y su foto" else ""}. No se puede deshacer.", { store.deleteEvent(event.id); confirmDelete = false; onBack() }, { confirmDelete = false })
 }
 
 /** Detalle de Android: días, horas y minutos que faltan, porcentaje, fase, ciclo e historial de ciclos; y quitar la repetición. */
 @Composable
-private fun CountdownDetail(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, data: AppData, store: Store) {
+private fun CountdownDetail(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, onKeepOnly: (CountdownEvent) -> Unit) {
     val p = Countdowns.progress(e, now)
     AllThisCard(Modifier.fillMaxWidth().testTag("detalle-cuenta")) {
         val parts = Countdowns.parts(e, now)
@@ -223,8 +237,6 @@ private fun CountdownDetail(e: CountdownEvent, now: kotlinx.datetime.LocalDateTi
             Text("Historial de ciclos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
             cycles.forEach { Text(Format.longDate(it), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
         }
-        if (Repeat.isOn(e.repeat)) SubtleButton("Desactivar repetición (mantener solo esta fecha)", {
-            store.saveCountdown(Countdowns.keepOnlyCurrent(e, now))
-        }, Modifier.testTag("quitar-repeticion"), icon = AllThisIcons.Repeat)
+        if (Repeat.isOn(e.repeat)) SubtleButton("Desactivar repetición (mantener solo esta fecha)", { onKeepOnly(e) }, Modifier.testTag("quitar-repeticion"), icon = AllThisIcons.Repeat)
     }
 }

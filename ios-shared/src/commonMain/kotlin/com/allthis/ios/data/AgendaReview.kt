@@ -4,9 +4,13 @@ package com.allthis.ios.data
 // Lógica pura, probada en el ordenador (AgendaRevisionTest).
 
 /** Lo que se edita de una nota además del título y el texto. [tags]: tal como se escriben («hogar, #ideas»). */
-data class NoteMeta(val color: String = "sage", val folder: String = "", val tags: String = "", val favorite: Boolean = false) {
+data class NoteMeta(
+    val color: String = "sage", val folder: String = "", val tags: String = "", val favorite: Boolean = false,
+    /** Fijada (9-dic, como el botón del editor de Android); null = no tocar lo que tenga la nota. */
+    val pinned: Boolean? = null,
+) {
     companion object {
-        fun of(n: Note?): NoteMeta = if (n == null) NoteMeta() else NoteMeta(n.color, n.folder, n.tags.joinToString(", "), n.favorite)
+        fun of(n: Note?): NoteMeta = if (n == null) NoteMeta(pinned = false) else NoteMeta(n.color, n.folder, n.tags.joinToString(", "), n.favorite, n.pinned)
     }
 }
 

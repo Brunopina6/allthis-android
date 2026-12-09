@@ -53,6 +53,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.ios.Screen
 import com.allthis.ios.data.AgendaCalendar
+import com.allthis.ios.data.CalendarText
 import com.allthis.ios.data.AppleCalendar
 import com.allthis.ios.data.AppleEvent
 import com.allthis.ios.data.AppleMerge
@@ -130,7 +131,7 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
                     val start = AgendaCalendar.weekStart(selected)
                     val end = start.plus(6, DateTimeUnit.DAY)
                     item(key = "semana") {
-                        Nav("${start.day} ${Format.date(start.toString()).split(' ')[1]} – ${Format.date(end.toString())}",
+                        Nav(CalendarText.weekTitle(start, end),
                             { selected = selected.minus(7, DateTimeUnit.DAY) }, { selected = selected.plus(7, DateTimeUnit.DAY) })
                     }
                     val all = AgendaCalendar.items(data, start, end, apple).groupBy { it.date }
@@ -145,7 +146,7 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
                 CalMode.DAY -> {
                     item(key = "dia") {
                         Column {
-                            Nav(Format.longDate(selected), { selected = selected.minus(1, DateTimeUnit.DAY) }, { selected = selected.plus(1, DateTimeUnit.DAY) })
+                            Nav(CalendarText.dayTitle(selected, today), { selected = selected.minus(1, DateTimeUnit.DAY) }, { selected = selected.plus(1, DateTimeUnit.DAY) })
                             Text(AgendaCalendar.relative(selected, today), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.fillMaxWidth().testTag("dia-relativo"),
                                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
                         }
@@ -218,7 +219,7 @@ internal fun CalendarScreen(data: AppData, store: Store, go: (Screen) -> Unit, b
 
 private fun androidx.compose.foundation.lazy.LazyListScope.dayItems(data: AppData, day: LocalDate, open: (CalItem) -> Unit, apple: List<AppleEvent>) {
     val list = AgendaCalendar.items(data, day, day, apple)
-    item(key = "titulo-dia") { Text(Format.longDate(day), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp)) }
+    item(key = "titulo-dia") { Text(CalendarText.dayTitle(day, Format.today()), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp)) }
     if (list.isEmpty()) item(key = "dia-vacio") { Text("Nada este día.", color = AllThisColors.InkSoft) }
     items(list, key = { "d-${it.kind}-${it.refId}" }) { ItemRow(it, open) }
 }
@@ -234,7 +235,7 @@ private fun Nav(title: String, prev: () -> Unit, next: () -> Unit) {
 
 @Composable
 private fun DayHeader(day: LocalDate, today: LocalDate, relative: Boolean = false) {
-    Text(Format.longDate(day) + if (relative) " · ${AgendaCalendar.relative(day, today)}" else if (day == today) " · hoy" else "", style = MaterialTheme.typography.titleSmall,
+    Text(CalendarText.dayTitle(day, today) + if (relative) " · ${AgendaCalendar.relative(day, today)}" else if (day == today) " · hoy" else "", style = MaterialTheme.typography.titleSmall,
         color = if (day == today) AllThisColors.SageDeep else AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
 }
 
@@ -262,7 +263,7 @@ private fun MonthGrid(data: AppData, selected: LocalDate, apple: List<AppleEvent
                             .then(if (d == selected) Modifier.background(AllThisColors.SageContainer) else Modifier)
                             .then(if (d == today) Modifier.border(1.5.dp, accent, CircleShape) else Modifier)
                             .pressable { onSelect(d) }
-                            .semantics { contentDescription = "${Format.longDate(d)}${if (n > 0) ", $n" else ""}" },
+                            .semantics { contentDescription = CalendarText.dayDescription(d, today, n, d == selected) },
                         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
                     ) {
                         Text(d.day.toString(), color = if (inMonth) AllThisColors.Ink else AllThisColors.InkMuted, style = MaterialTheme.typography.bodyMedium)
@@ -315,6 +316,8 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
     var confirmDelete by remember { mutableStateOf(false) }
     // Abierta desde un día del calendario: esa es la ocurrencia que se puede borrar sola.
     val occurrence = initialDate?.takeIf { entry != null && isoDate(it) != null }
+    // No se puede terminar antes de empezar (antes se guardaba «de 10:00 hasta las 08:00» sin avisar).
+    val endProblem = CalendarText.endProblem(date, time, endDate, endTime)
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (entry == null) "Nueva cita" else "Cita", onBack) {
             if (entry != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cita", tint = AllThisColors.Danger) }
@@ -330,6 +333,7 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
                 DateField("Termina (día)", endDate, { endDate = it }, allowClear = true)
                 Spacer(Modifier.height(8.dp))
                 TimeField("Termina (hora)", endTime, { endTime = it })
+                endProblem?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.padding(top = 6.dp).testTag("cita-fin-problema")) }
                 Spacer(Modifier.height(8.dp))
                 Text("Repetir", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                 Spacer(Modifier.height(6.dp))
@@ -358,7 +362,7 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
                     ),
                 )
                 onBack()
-            }, Modifier.fillMaxWidth().testTag("guardar-cita"), enabled = title.isNotBlank())
+            }, Modifier.fillMaxWidth().testTag("guardar-cita"), enabled = title.isNotBlank() && endProblem == null)
             if (entry != null) {
                 var appleMsg by remember { mutableStateOf<String?>(null) }
                 if (data.appleLinks[entry.id] != null) Hint("Ya está en el Calendario de Apple (los cambios de aquí no se copian allí).")

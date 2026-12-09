@@ -46,6 +46,7 @@ import com.allthis.ios.data.AppData
 import com.allthis.ios.data.BackupFiles
 import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.VoicePlayback
+import com.allthis.ios.data.VoiceNotesList
 import com.allthis.ios.data.Device
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Format
@@ -98,6 +99,7 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var msg by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf<String?>(null) }
     var copied by remember { mutableStateOf<String?>(null) }
+    var saved by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(path) { while (path != null) { now = Store.now(); level = Device.recordingLevel(); delay(100) } }
     // 9-dic: barra de progreso al reproducir y aviso de volumen bajo, como Android.
     var playProgress by remember { mutableFloatStateOf(0f) }
@@ -110,9 +112,18 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
         val p = path ?: return
         path = null
         val secs = Device.stopRecording()
-        if (secs == null) { Device.delete(p); msg = "La grabación salió vacía." }
-        else store.addFile(StoredFile("", FileKind.VOICE, "Nota de voz ${Format.date(Format.today().toString())} ${Time.hhmm(Store.now())}", p, Store.now(), seconds = secs))
+        if (secs == null) { Device.delete(p); msg = "La grabación salió vacía."; saved = null }
+        else {
+            store.addFile(StoredFile("", FileKind.VOICE, "Nota de voz ${Format.date(Format.today().toString())} ${Time.hhmm(Store.now())}", p, Store.now(), seconds = secs))
+            saved = "Nota de voz guardada (${Time.clock((secs * 1000).toLong())})."
+        }
     }
+    // 9-dic: salir de la pantalla mientras graba guarda la grabación (como Android). Antes el micrófono seguía encendido y la
+    // grabación se quedaba en el iPhone sin aparecer en la lista. También se para lo que esté sonando.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { stop(); if (playing != null) Device.stopPlaying() } }
+    // Si se borra la nota que está sonando, deja de sonar.
+    val voiceIds = data.files.filter { it.kind == FileKind.VOICE }.map { it.id }
+    LaunchedEffect(voiceIds, playing) { if (playing != null && playing !in voiceIds) { Device.stopPlaying(); playing = null } }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Grabadora", onBack, icon = nodeStyle("mind.recorder").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -129,7 +140,7 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             Device.requestMic { ok ->
                                 if (!ok) { msg = "Sin permiso de micrófono. Actívalo en Ajustes del iPhone (en LiveContainer, si lo usas)."; return@requestMic }
                                 val p = store.newFileName("Grabaciones", "m4a")
-                                if (Device.startRecording(p)) { path = p; started = Store.now(); now = started; msg = null } else msg = "No se pudo empezar a grabar."
+                                if (Device.startRecording(p)) { path = p; started = Store.now(); now = started; msg = null; saved = null } else msg = "No se pudo empezar a grabar."
                             }
                         }, Modifier.fillMaxWidth().testTag("grabar"))
                         Text("La grabación se queda en el iPhone. La transcripción se hace en el propio teléfono cuando iOS lo permite.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
@@ -137,7 +148,9 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 }
             }
             msg?.let { item { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("mensaje-grabadora")) } }
-            val voices = data.files.filter { it.kind == FileKind.VOICE }
+            saved?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.SageDeep, modifier = Modifier.testTag("grabacion-guardada")) } }
+            // Las más recientes primero, como en Android.
+            val voices = VoiceNotesList.sorted(data.files)
             if (voices.isEmpty() && path == null) item { EmptyState(AllThisIcons.Search, "Sin notas de voz", "Pulsa «Grabar» para guardar una idea, una lista o un recordatorio.") }
             if (voices.isNotEmpty()) item { Text("Tus notas de voz (${voices.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.testTag("num-notas-voz")) }
             items(voices, key = { it.id }) { f ->

@@ -116,7 +116,8 @@ private fun NoteRow(n: Note, onOpen: () -> Unit, onPin: () -> Unit, onFav: () ->
                     tint = if (n.favorite) AllThisColors.Yellow else AllThisColors.InkMuted)
             }
             IconButton(onPin) {
-                Icon(AllThisIcons.Pin, if (n.pinned) "Desfijar" else "Fijar", tint = if (n.pinned) AllThisColors.SageDark else AllThisColors.InkMuted)
+                // Con el título: VoiceOver ya no lee una lista de «Fijar» iguales.
+                Icon(AllThisIcons.Pin, (if (n.pinned) "Desfijar: " else "Fijar: ") + n.title.ifBlank { "Sin título" }, tint = if (n.pinned) AllThisColors.SageDark else AllThisColors.InkMuted)
             }
         }
     }
@@ -158,6 +159,11 @@ fun NoteEditScreen(
     val pal = EventPalettes.byKey(meta.color)
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (isNew) "Nueva nota" else "Editar nota", onBack) {
+            // Fijar desde el propio editor, como en Android (antes solo se podía desde la lista).
+            val pinned = meta.pinned == true
+            IconButton({ meta = meta.copy(pinned = !pinned) }, Modifier.testTag("nota-fijar")) {
+                Icon(AllThisIcons.Pin, if (pinned) "Desfijar la nota" else "Fijar la nota", tint = if (pinned) AllThisColors.SageDark else AllThisColors.InkMuted)
+            }
             IconButton({ meta = meta.copy(favorite = !meta.favorite) }) {
                 Icon(if (meta.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (meta.favorite) "Quitar de favoritas" else "Marcar como favorita",
                     tint = if (meta.favorite) AllThisColors.Yellow else AllThisColors.InkMuted)

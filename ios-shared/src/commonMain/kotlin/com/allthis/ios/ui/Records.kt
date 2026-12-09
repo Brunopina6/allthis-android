@@ -81,6 +81,8 @@ fun RecordsScreen(
     onAction: (String) -> Unit,
     onBack: () -> Unit,
     onQuickSave: (Rec) -> Unit = {},
+    /** Contenido propio bajo cada tarjeta (la semana de un hábito, 9-dic). */
+    cardExtra: @Composable (Rec) -> Unit = {},
     /** Tarjetas propias de un tipo encima de la lista (qué puedo cocinar, previsión de suministros…). */
     header: @Composable (kind: String) -> Unit = {},
 ) {
@@ -130,13 +132,13 @@ fun RecordsScreen(
                 msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
             }
             if (mine.isEmpty()) item { PrimaryButton(spec.addLabel, { onOpen(spec.kind, null) }, Modifier.fillMaxWidth().testTag("anadir-registro"), icon = AllThisIcons.Add) }
-            items(shown, key = { it.id }) { r -> RecordCard(spec, r, today, { onOpen(spec.kind, r.id) }, { onAction(r.id) }) }
+            items(shown, key = { it.id }) { r -> RecordCard(spec, r, today, { onOpen(spec.kind, r.id) }, { onAction(r.id) }, cardExtra) }
         }
     }
 }
 
 @Composable
-private fun RecordCard(spec: KindSpec, r: Rec, today: kotlinx.datetime.LocalDate, onOpen: () -> Unit, onAction: () -> Unit) {
+private fun RecordCard(spec: KindSpec, r: Rec, today: kotlinx.datetime.LocalDate, onOpen: () -> Unit, onAction: () -> Unit, extra: @Composable (Rec) -> Unit = {}) {
     AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -152,6 +154,7 @@ private fun RecordCard(spec: KindSpec, r: Rec, today: kotlinx.datetime.LocalDate
                 SubtleButton(if (doneToday) "✓ ${spec.action}" else spec.action, onAction, color = if (doneToday) AllThisColors.SageDeep else ThemeState.current.accent)
             }
         }
+        extra(r)
     }
 }
 
