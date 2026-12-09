@@ -84,6 +84,7 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var trashSel by remember { mutableStateOf(setOf<String>()) }
     var confirmMove by remember { mutableStateOf(false) }
     var confirmPurge by remember { mutableStateOf(false) }
+    var confirmHistory by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var keep by remember { mutableStateOf(CleanDupes.Keep.OLDEST) }
     // Revisión de duplicados uno a uno (como `ReviewSwiper` de Android); null = no se está revisando.
@@ -161,7 +162,8 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         items(data.cleanHistory.take(10), key = { "h-${it.at}-${it.kind}" }) { r ->
                             Text("${formatMillis(r.at)} · ${CleanHistory.line(r)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("limpieza"))
                         }
-                        item { SubtleButton("Borrar el historial de limpiezas", { store.clearCleanHistory() }, Modifier.testTag("borrar-historial-limpieza")) }
+                        // 9-dic: se pide confirmación (un toque sin querer borraba todo el historial).
+                        item { SubtleButton("Borrar el historial de limpiezas", { confirmHistory = true }, Modifier.testTag("borrar-historial-limpieza")) }
                     }
                 }
                 CleanTab.LARGE -> {
@@ -260,6 +262,10 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
         msg = "Movidos a la papelera: ${r.moved}" + (if (r.refused > 0) " · protegidos (no se tocan): ${r.refused}" else "") + (if (r.failed > 0) " · no se pudieron mover: ${r.failed}" else "")
         selected = emptySet(); dupes = null; scan()
     }
+    if (confirmHistory) ConfirmDialog(
+        "¿Borrar el historial de limpiezas (${data.cleanHistory.size})? Solo se borran las cifras del historial: no se toca ningún archivo ni la papelera.",
+        "Borrar", { confirmHistory = false },
+    ) { confirmHistory = false; store.clearCleanHistory(); msg = "Historial de limpiezas borrado." }
     if (confirmPurge) ConfirmDialog(
         "¿Borrar definitivamente ${trashSel.size} archivos de la papelera? Esto no se puede deshacer.",
         "Borrar", { confirmPurge = false },

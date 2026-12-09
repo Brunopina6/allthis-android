@@ -129,6 +129,10 @@ data class Playlist(
     val localNetwork: Boolean = false,
     /** Última pasada: cuándo y cuántos se comprobaron. */
     val checkedAt: Long = 0,
+    /** 9-dic: guías de programación (url-tvg) de la cabecera, para exportarlas como Android (`epgUrls`). */
+    val epg: List<String> = emptyList(),
+    /** 9-dic: «Tengo permiso para comprobar esta lista», como Android (`permissionConfirmed`). Sin él no se hace ninguna petición. */
+    val permission: Boolean = false,
 ) {
     override fun toString(): String = "Playlist(id=$id, name=$name, channels=${channels.size})"
 }
@@ -138,7 +142,11 @@ object M3u {
      * [merged]: duplicados por URL fusionados (sus nombres y logotipos se guardan en el canal que se queda);
      * [epg]: guías (url-tvg) de la cabecera; [withSecrets]: canales con usuario, clave o token en el enlace.
      */
-    data class Parsed(val channels: List<Channel>, val skipped: Int, val merged: Int = 0, val epg: List<String> = emptyList(), val withSecrets: Int = 0)
+    data class Parsed(
+        val channels: List<Channel>, val skipped: Int, val merged: Int = 0, val epg: List<String> = emptyList(), val withSecrets: Int = 0,
+        /** 9-dic: el archivo acaba con un #EXTINF sin dirección (parece cortado), como `truncated` de Android. */
+        val truncated: Boolean = false,
+    )
 
     /**
      * Lee #EXTM3U / #EXTINF como Android (revisión de Herramientas, 8-dic): título tras la primera coma fuera de comillas,
@@ -173,7 +181,7 @@ object M3u {
             }
         }
         val merged = IptvNorm.dedupe(IptvNorm.unifyGroups(out))
-        return Parsed(merged.channels, skipped, merged.removed, epg, merged.channels.count { IptvSecrets.hasSecrets(it.url) })
+        return Parsed(merged.channels, skipped, merged.removed, epg, merged.channels.count { IptvSecrets.hasSecrets(it.url) }, truncated = pending != null)
     }
 
     fun isUrl(s: String) = Regex("""^(https?|rtmp|rtsp|udp|rtp)://\S+$""", RegexOption.IGNORE_CASE).matches(s)

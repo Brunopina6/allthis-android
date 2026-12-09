@@ -95,12 +95,8 @@ private fun Stepper(label: String, value: Int, range: IntRange, tag: String, onC
     }
 }
 
-private fun severityColor(s: Severity): Color = when (s) {
-    Severity.HIGH -> AllThisColors.Danger
-    Severity.MEDIUM -> AllThisColors.Peach
-    Severity.LOW -> AllThisColors.Yellow
-    Severity.INFO -> AllThisColors.InkSoft
-}
+/** Legible en los siete temas (9-dic: el melocotón y el amarillo pastel no se leían sobre la tarjeta blanca). */
+private fun severityColor(s: Severity): Color = severityTextColor(s)
 
 @Composable
 private fun Field(label: String, value: String, tag: String? = null) {
@@ -385,7 +381,7 @@ private fun LazyListScope.fileItems(
                 if (r.sha512.isNotEmpty()) Field("SHA-512", r.sha512, "huella-512")
                 if (r.sha1.isNotEmpty()) Field("SHA-1 (débil)", r.sha1, "huella-sha1")
                 if (r.md5.isNotEmpty()) Field("MD5 (débil)", r.md5, "huella-md5")
-                if (r.sha1.isNotEmpty() || r.md5.isNotEmpty()) Text(weakHashWarning, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Peach, modifier = Modifier.testTag("aviso-debiles"))
+                if (r.sha1.isNotEmpty() || r.md5.isNotEmpty()) Text(weakHashWarning, style = MaterialTheme.typography.bodySmall, color = warningTextColor(), modifier = Modifier.testTag("aviso-debiles"))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     SubtleButton("Copiar SHA-256", { onCopy(r.sha256) }, icon = AllThisIcons.Copy)
                     if (r.sha512.isNotEmpty()) SubtleButton("Copiar SHA-512", { onCopy(r.sha512) }, Modifier.testTag("copiar-512"), icon = AllThisIcons.Copy)

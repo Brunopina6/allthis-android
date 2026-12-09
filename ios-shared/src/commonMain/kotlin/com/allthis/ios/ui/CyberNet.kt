@@ -84,12 +84,8 @@ private fun ifaceLabel(n: String) = when {
     else -> n
 }
 
-private fun sevColor(s: Severity) = when (s) {
-    Severity.HIGH -> AllThisColors.Danger
-    Severity.MEDIUM -> AllThisColors.Peach
-    Severity.LOW -> AllThisColors.Yellow
-    Severity.INFO -> AllThisColors.InkSoft
-}
+/** Legible en los siete temas (9-dic). */
+private fun sevColor(s: Severity) = severityTextColor(s)
 
 @Composable
 private fun FindingCard(f: Finding) {

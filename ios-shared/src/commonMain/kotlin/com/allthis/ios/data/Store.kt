@@ -320,10 +320,10 @@ class Store(private val fileName: String = FILE) {
     fun resetPomodoro(id: String) = timer(id) { t, _ -> if (!t.pomodoro) t else t.copy(phase = Pomodoro.WORK, round = 1, totalSec = t.workMin * 60, endsAt = null, leftMs = t.workMin * 60_000L) }
 
     // IPTV
-    fun addPlaylist(name: String, channels: List<Channel>): String {
+    fun addPlaylist(name: String, channels: List<Channel>, epg: List<String> = emptyList()): String {
         require(channels.isNotEmpty())
         val id = newId()
-        update { d -> d.copy(playlists = d.playlists + Playlist(id, name.trim().ifBlank { "Lista ${d.playlists.size + 1}" }, channels, now())) }
+        update { d -> d.copy(playlists = d.playlists + Playlist(id, name.trim().ifBlank { "Lista ${d.playlists.size + 1}" }, channels, now(), epg = epg)) }
         return id
     }
     fun deletePlaylist(id: String) = update { d -> d.copy(playlists = d.playlists.filterNot { it.id == id }) }

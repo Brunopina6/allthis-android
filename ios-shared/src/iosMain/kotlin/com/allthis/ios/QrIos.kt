@@ -104,7 +104,7 @@ actual object QrDevice {
             for (y in matrix.indices) for (x in matrix.indices) if (matrix[y][x]) UIRectFill(CGRectMake((x + margin) * scale, (y + margin) * scale, scale, scale))
         }
         val data = UIImagePNGRepresentation(image) ?: return
-        val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + fileName)
+        val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + ShareNames.safe(fileName)) // 9-dic: una «/» en el nombre impedía escribirlo
         if (!data.writeToURL(url, atomically = true)) return
         BackupFiles.top()?.presentViewController(UIActivityViewController(activityItems = listOf(url), applicationActivities = null), animated = true, completion = null)
     }

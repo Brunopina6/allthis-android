@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -42,13 +43,16 @@ import com.allthis.ios.data.Channel
 import com.allthis.ios.data.IptvHistory
 import com.allthis.ios.data.IptvNorm
 import com.allthis.ios.data.IptvQuery
+import com.allthis.ios.data.IptvRules
 import com.allthis.ios.data.IptvState
 import com.allthis.ios.data.M3u
 import com.allthis.ios.data.Net
+import com.allthis.ios.data.NetPath
 import com.allthis.ios.data.Playlist
 import com.allthis.ios.data.Secrets
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Tone
+import com.allthis.ios.data.setPlaylistPermission
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -70,6 +74,9 @@ internal fun IptvPreviewSummary(pv: M3u.Parsed) {
         pv.channels.count { IptvNorm.group(it.group) == null }.takeIf { it > 0 }?.let { "$it sin categoría" },
     )
     lines.forEach { Text("• $it", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("resumen-iptv")) }
+    // 9-dic, como Android: un #EXTINF al final sin su dirección indica que el archivo llegó cortado.
+    if (pv.truncated) Text("El archivo parece cortado al final: falta la dirección de la última entrada.", style = MaterialTheme.typography.bodySmall,
+        color = AllThisColors.Danger, modifier = Modifier.testTag("iptv-cortado"))
 }
 
 private const val BATCH = 30
@@ -101,18 +108,28 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
         val code = suspendCancellableCoroutine<Int?> { k -> Net.probe(c.url) { code, _ -> if (k.isActive) k.resumeWith(Result.success(code)) } }
         store.setChannelCheck(p.id, c.url, IptvState.of(code), Store.now() - t0)
     }
+    // 9-dic: aviso (sin permiso o sin conexión), confirmación del permiso y progreso de la pasada, como Android.
+    var notice by remember { mutableStateOf<String?>(null) }
+    var askPermission by remember { mutableStateOf(false) }
+    var progress by remember { mutableStateOf(0 to 0) }
     fun check(list: List<Channel>) {
+        // Como Android: sin «Tengo permiso» no se hace ninguna petición, y sin conexión se avisa en vez de marcar todo «No responde».
+        IptvRules.blockReason(p, NetPath.current())?.let { notice = it; return }
+        notice = null
         // Cada pasada comprueba los siguientes 30 sin comprobar (o, si ya están todos, vuelve a empezar), de 4 en 4.
         val todo = list.filter { it.lastState.isBlank() }.ifEmpty { list }.take(BATCH)
+        if (todo.isEmpty()) return
+        progress = 0 to todo.size
         checking = scope.launch {
-            try { todo.chunked(4).forEach { chunk -> coroutineScope { chunk.map { c -> async { probe(c) } }.awaitAll() } } }
+            try { todo.chunked(4).forEach { chunk -> coroutineScope { chunk.map { c -> async { probe(c) } }.awaitAll() }; progress = (progress.first + chunk.size) to todo.size } }
             finally { checking = null }
         }
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(p.name, onBack) {
             IconButton({ renaming = true }) { Icon(AllThisIcons.Edit, "Cambiar el nombre", tint = AllThisColors.SageDark) }
-            IconButton({ BackupFiles.share("${p.name}.m3u", M3u.export(p)) }) { Icon(AllThisIcons.Share, "Exportar sin credenciales", tint = AllThisColors.SageDark) }
+            // Nombre de archivo como Android (sin «/» ni signos que impidan escribirlo) y con la guía de la lista.
+            IconButton({ BackupFiles.share(IptvRules.fileName(p.name), M3u.export(p, epg = p.epg)) }) { Icon(AllThisIcons.Share, "Exportar sin credenciales", tint = AllThisColors.SageDark) }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item { AllThisTextField(q, { q = it }, "Buscar canal o categoría", Modifier.fillMaxWidth().testTag("buscar-canal"), leading = AllThisIcons.Search) }
@@ -132,6 +149,20 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
                     if (checking == null) SubtleButton("Comprobar (hasta $BATCH)", { check(shown) })
                     else SubtleButton("Cancelar", { checking?.cancel(); checking = null }, Modifier.testTag("cancelar-comprobacion"))
                 }
+                if (checking != null) Text("Comprobando ${progress.first} de ${progress.second} (máximo 4 a la vez)", style = MaterialTheme.typography.bodySmall,
+                    color = AllThisColors.InkSoft, modifier = Modifier.testTag("progreso-iptv"))
+                notice?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("aviso-comprobar")) }
+            }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Tengo permiso para comprobar esta lista", color = AllThisColors.Ink)
+                        Text("Es mía, es pública y autorizada o mi proveedor me da acceso legítimo. Sin esto no se conecta con ningún servidor.",
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    }
+                    Switch(p.permission, { on -> if (on) askPermission = true else store.setPlaylistPermission(p.id, false) },
+                        colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent), modifier = Modifier.testTag("permiso-iptv"))
+                }
             }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -142,8 +173,11 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
                     Switch(p.localNetwork, { store.setPlaylistLocal(p.id, it) }, colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent), modifier = Modifier.testTag("red-local"))
                 }
             }
-            items(shown.take(500), key = { it.url + it.name }) { c ->
-                val key = c.url + c.name
+            // Claves únicas aunque una lista antigua tenga dos canales iguales (con claves repetidas la pantalla se cerraba).
+            val page = shown.take(500)
+            val keys = IptvRules.keys(page)
+            itemsIndexed(page, key = { i, _ -> keys[i] }) { i, c ->
+                val key = keys[i]
                 AllThisCard(Modifier.fillMaxWidth().testTag("canal"), onClick = { openChannel = if (openChannel == key) null else key }) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -153,7 +187,7 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
                             if (c.altNames.isNotEmpty()) Text("También: " + c.altNames.take(3).joinToString(", "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         if (c.lastState.isNotBlank()) BadgePill(Badge(IptvState.label(c.lastState), if (c.lastState == IptvState.OK) Tone.GOOD else Tone.BAD))
-                        IconButton({ store.toggleChannelFav(p.id, c.url) }) { Icon(if (c.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (c.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = if (c.favorite) AllThisColors.Yellow else AllThisColors.InkMuted) }
+                        IconButton({ store.toggleChannelFav(p.id, c.url) }) { Icon(if (c.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (c.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = if (c.favorite) favoriteTint() else AllThisColors.InkMuted) }
                     }
                     if (openChannel == key) Column(Modifier.testTag("historial-canal")) {
                         Text("HISTORIAL (últimas ${IptvHistory.max})", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
@@ -165,6 +199,11 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
             }
             if (shown.size > 500) item { Text("Mostrando 500 de ${shown.size}. Usa el buscador o los grupos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
             item { SubtleButton("Exportar con usuario y clave…", { askCreds = true }, Modifier.testTag("exportar-con-credenciales"), color = AllThisColors.InkSoft) }
+            // Como Android: se avisa de que, sin credenciales, esos canales salen con «USUARIO/CLAVE» y no funcionarán tal cual.
+            IptvRules.withSecrets(p).takeIf { it > 0 }?.let { n -> item {
+                Text("$n ${if (n == 1) "canal lleva" else "canales llevan"} usuario, clave o token: al exportar sin credenciales salen con «USUARIO/CLAVE» y no funcionarán en un reproductor hasta que pongas tus datos.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("aviso-exportar"))
+            } }
             item {
                 Text("Comprobar que un enlace responde no garantiza que se pueda ver, ni que tengas derecho a verlo. Usa solo listas legítimas.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
@@ -176,8 +215,20 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
         containerColor = AllThisColors.Surface,
         title = { Text("¿Exportar con credenciales?", color = AllThisColors.Ink) },
         text = { Text("El archivo llevará tu usuario y tu contraseña en claro. Quien lo reciba podrá usar tu cuenta. Compártelo solo con un reproductor o una persona de confianza.", color = AllThisColors.Ink) },
-        confirmButton = { TextButton({ BackupFiles.share("${p.name}.m3u", M3u.export(p, includeCredentials = true)); askCreds = false }, Modifier.testTag("confirmar-credenciales")) { Text("Exportar", color = AllThisColors.Danger) } },
+        confirmButton = { TextButton({ BackupFiles.share(IptvRules.fileName(p.name), M3u.export(p, includeCredentials = true, epg = p.epg)); askCreds = false }, Modifier.testTag("confirmar-credenciales")) { Text("Exportar", color = AllThisColors.Danger) } },
         dismissButton = { TextButton({ askCreds = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+    if (askPermission) AlertDialog(
+        onDismissRequest = { askPermission = false },
+        containerColor = AllThisColors.Surface,
+        title = { Text("¿Tienes permiso?", color = AllThisColors.Ink) },
+        text = {
+            Text("Confirma que esta lista es tuya, es pública y autorizada o que tu proveedor te da acceso legítimo. AllThis solo pedirá a cada servidor la cabecera (HEAD), " +
+                "como mucho 4 a la vez, y nunca probará otros usuarios ni contraseñas. Las direcciones http viajan sin cifrar: quien controle la red podría ver la dirección y los datos de acceso que lleve.",
+                color = AllThisColors.Ink)
+        },
+        confirmButton = { TextButton({ store.setPlaylistPermission(p.id, true); notice = null; askPermission = false }, Modifier.testTag("confirmar-permiso")) { Text("Tengo permiso", color = AllThisColors.SageDark) } },
+        dismissButton = { TextButton({ askPermission = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
     )
     if (renaming) {
         var name by remember { mutableStateOf(p.name) }
