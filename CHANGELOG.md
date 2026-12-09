@@ -1,6 +1,6 @@
 # Changelog
 
-## App de iPhone 0.12 (sin publicar, rama ios)
+## App de iPhone 0.12 (rama ios; IPA en `ipa/0.12/`, SHA-256 e892faa8…ef6f)
 
 Últimos huecos 🟡 de paridad con Android que no son límites de iOS (9-dic; detalle en docs/IOS_TOOLS_REVIEW.md,
 docs/IOS_DOCUMENTS_REVIEW.md y docs/IOS_FINANCE_REVIEW.md). 702 pruebas en Windows (`:ios-shared:desktopTest`), 13 nuevas en
