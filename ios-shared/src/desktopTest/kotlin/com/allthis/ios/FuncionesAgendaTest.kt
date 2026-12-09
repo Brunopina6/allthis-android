@@ -310,8 +310,8 @@ class FuncionesAgendaTest {
         assertEquals(listOf("h1"), r.doneTasks.map { it.id })
         assertEquals(7, r.routinesDue); assertEquals(3, r.routinesDone)
         assertEquals(3000, r.spentCents)
-        // Media de las semanas desde el primer movimiento (24-nov): 40 € y 20 € → 30 €.
-        assertEquals(3000, r.avgWeekCents)
+        // Media de las semanas enteras desde el primer movimiento (martes 24-nov): la de ese día está a medias y no cuenta → 20 €.
+        assertEquals(2000, r.avgWeekCents)
         assertEquals(listOf("v"), r.overdue.map { it.id }); assertEquals(listOf("s"), r.undated.map { it.id })
         val next = r.next.map { it.text }
         assertTrue(next.any { it.contains("Reunión del cole") && it.startsWith("17:00") }, next.toString())
@@ -319,7 +319,7 @@ class FuncionesAgendaTest {
         assertTrue(next.any { it == "ITV de Coche" }, next.toString())
         assertTrue(next.any { it.startsWith("Cobro de Música") }, next.toString())
         assertFalse(next.any { it.contains("Dentista") }, "nada de salud")
-        assertEquals("Has gastado 30,00 € esta semana; tu media es de 30,00 € (más o menos lo mismo).", WeekReview.spendingLine(r))
+        assertEquals("Has gastado 30,00 € esta semana; tu media es de 20,00 € (un 50 % más).", WeekReview.spendingLine(r))
     }
 
     @Test fun elAvisoDelDomingoEsUnoYAbreElRepaso() {
@@ -371,7 +371,7 @@ class FuncionesAgendaTest {
             AppleReminder("r3", "Sin fecha"),
             AppleReminder("r4", "Enviada desde AllThis", t),
         )
-        val d = AppData(appleReminderLinks = mapOf("tarea" to "r4"))
+        val d = AppData(appleReminderLinks = mapOf("tarea" to "r4"), tasks = listOf(TaskItem("tarea", "Enviada desde AllThis", createdAt = 0)))
         val visible = ReminderFeed.visible(all, d)
         assertEquals(listOf("r1", "r2", "r3"), visible.map { it.id })
         assertEquals(listOf("r1", "r3"), ReminderFeed.today(visible, t).map { it.id })

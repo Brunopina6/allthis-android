@@ -57,10 +57,14 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.ios.Screen
 import com.allthis.ios.data.AgendaCalendar
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.AppleCalendar
 import com.allthis.ios.data.AppleReminder
 import com.allthis.ios.data.AppleReminders
 import com.allthis.ios.data.AppleRemindersFeed
+import com.allthis.ios.data.CalAccess
 import com.allthis.ios.data.Feedback
+import com.allthis.ios.data.LAST_REMINDER_LIST
+import com.allthis.ios.data.enableWeekReview
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.HapticKind
 import com.allthis.ios.data.HourMin
@@ -112,10 +116,13 @@ internal fun LazyListScope.agendaAppleSettings(data: AppData, store: Store, go: 
 internal fun OwnCalendarCard(data: AppData, store: Store) {
     var msg by remember { mutableStateOf<String?>(null) }
     var confirmRemove by remember { mutableStateOf(false) }
+    var confirmOn by remember { mutableStateOf(false) }
+    fun turnOn() { store.setOwnCalendar(true); OwnCalendarSync.run(store) { msg = it } }
     AllThisCard(Modifier.fillMaxWidth().testTag("calendario-allthis")) {
         Text("Calendario «AllThis» en el iPhone", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
         SwitchRow("Mantener mi calendario «AllThis»", data.ownCalOn, { on ->
-            if (on) { store.setOwnCalendar(true); OwnCalendarSync.run(store) { msg = it } }
+            // Si iOS va a pedir el permiso, antes se explica qué hará AllThis con él (el texto del permiso de iOS es más general).
+            if (on) { if (AppleCalendar.status() == CalAccess.UNKNOWN && AppleCalendar.blocked() == null) confirmOn = true else turnOn() }
             else { store.setOwnCalendar(false); msg = "Ya no se actualiza. Lo que ya está en Calendario se queda; puedes quitarlo abajo." }
         }, Modifier.testTag("calendario-allthis-on"),
             subtitle = "Un calendario aparte en la app Calendario: sale en su widget, en la pantalla bloqueada, en el Apple Watch y en Siri (LiveContainer no carga widgets propios).")
@@ -133,11 +140,25 @@ internal fun OwnCalendarCard(data: AppData, store: Store) {
             color = AllThisColors.Danger, icon = AllThisIcons.Delete)
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("calendario-allthis-mensaje")) }
     }
+    if (confirmOn) AlertDialog(
+        onDismissRequest = { confirmOn = false },
+        containerColor = AllThisColors.Surface,
+        title = { Text("Antes de pedir el permiso", color = AllThisColors.Ink) },
+        text = {
+            Text("Ahora iOS te pedirá «Acceso total» a Calendarios. Con ese permiso, AllThis creará un calendario llamado «AllThis» " +
+                "(en iCloud si lo usas, y entonces Apple lo copia a tus otros dispositivos) y pondrá, cambiará y quitará en él, cada vez que " +
+                "abras la app, los eventos de lo que elijas abajo: cuentas atrás, turnos y vacaciones, ITV y mantenimientos, documentos que " +
+                "caducan, fin de garantías y cobros de suscripciones. Tus otros calendarios y sus eventos no se tocan.",
+                color = AllThisColors.Ink, modifier = Modifier.testTag("calendario-allthis-explicacion"))
+        },
+        confirmButton = { TextButton({ confirmOn = false; turnOn() }, Modifier.testTag("confirmar-calendario-allthis")) { Text("Seguir", color = AllThisColors.SageDeep) } },
+        dismissButton = { TextButton({ confirmOn = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
     if (confirmRemove) AlertDialog(
         onDismissRequest = { confirmRemove = false },
         containerColor = AllThisColors.Surface,
         text = { Text("Se borra el calendario «AllThis» de la app Calendario, con los eventos que puso AllThis. Tus datos de AllThis y tus otros calendarios no se tocan.", color = AllThisColors.Ink) },
-        confirmButton = { TextButton({ msg = store.removeOwnCalendar() ?: "Calendario «AllThis» quitado del iPhone."; confirmRemove = false }, Modifier.testTag("confirmar-quitar-calendario")) { Text("Quitar", color = AllThisColors.Danger) } },
+        confirmButton = { TextButton({ msg = store.removeOwnCalendar(); confirmRemove = false }, Modifier.testTag("confirmar-quitar-calendario")) { Text("Quitar", color = AllThisColors.Danger) } },
         dismissButton = { TextButton({ confirmRemove = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
     )
 }
@@ -156,7 +177,8 @@ internal fun AppleRemindersCard(data: AppData, store: Store) {
             if (lists.isNotEmpty()) Text("Listas que se ven", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
             lists.forEach { l ->
                 SwitchRow(l.title, data.appleReminderLists.isEmpty() || l.id in data.appleReminderLists, { on ->
-                    store.setAppleReminderList(l.id, on, lists.map { it.id }); AppleRemindersFeed.refresh(store.data.value)
+                    if (store.setAppleReminderList(l.id, on, lists.map { it.id })) { msg = null; AppleRemindersFeed.refresh(store.data.value) }
+                    else msg = LAST_REMINDER_LIST
                 }, Modifier.testTag("recordatorios-lista-${l.id}"))
             }
         }
@@ -166,10 +188,15 @@ internal fun AppleRemindersCard(data: AppData, store: Store) {
 
 @Composable
 internal fun WeekReviewCard(data: AppData, store: Store, go: (Screen) -> Unit) {
+    var warn by remember { mutableStateOf<String?>(null) }
     AllThisCard(Modifier.fillMaxWidth().testTag("repaso-semanal")) {
         val time = HourMin.ofMinutes(data.weekReviewHour * 60 + data.weekReviewMinute)
-        SwitchRow("Repaso semanal del domingo", data.weekReviewOn, store::setWeekReview, Modifier.testTag("repaso-on"),
+        // Encender pide antes el permiso de avisos; sin él se queda apagado y se explica (iOS rechazaría el aviso sin decir nada).
+        SwitchRow("Repaso semanal del domingo", data.weekReviewOn, { on ->
+            if (on) store.enableWeekReview { warn = it } else { store.setWeekReview(false); warn = null }
+        }, Modifier.testTag("repaso-on"),
             subtitle = "Cada domingo a las $time llega «Tu semana»: lo hecho, lo que queda colgando y lo que viene. El aviso no enseña tus datos.")
+        warn?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("repaso-permiso")) }
         if (data.weekReviewOn) TimeField("Hora del aviso", time, { hhmm -> HourMin.parse(hhmm)?.let { store.setWeekReviewTime(it.hour, it.minute) } }, allowClear = false)
         SubtleButton("Abrir el repaso ahora ›", { go(Screen.WeekReview) }, Modifier.testTag("abrir-repaso"))
     }
@@ -209,7 +236,11 @@ internal fun WeekReviewScreen(data: AppData, store: Store, go: (Screen) -> Unit,
                     Text(if (t.due == null) "Sin fecha" else "Vencida · ${Format.date(t.due)}", style = MaterialTheme.typography.bodySmall,
                         color = if (t.due == null) AllThisColors.InkSoft else AllThisColors.Danger)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SubtleButton("Al lunes", { store.moveTask(t.id, monday.toString()); msg = "«${t.title}» pasa al lunes ${Format.date(monday.toString())}." },
+                        SubtleButton("Al lunes", {
+                            store.moveTask(t.id, monday.toString())
+                            msg = "«${t.title}» pasa al lunes ${Format.date(monday.toString())}." +
+                                if (Repeat.isOn(t.repeat)) " Solo esta vez: después sigue ${Repeat.label(t.repeat, t.every).lowercase()} como siempre." else ""
+                        },
                             Modifier.testTag("repaso-lunes-${t.id}"))
                         if (t.due != null && !Repeat.isOn(t.repeat)) SubtleButton("Algún día", { store.moveTask(t.id, null); msg = "«${t.title}» queda sin fecha (en «Sin fecha»)." },
                             Modifier.testTag("repaso-algun-dia-${t.id}"))

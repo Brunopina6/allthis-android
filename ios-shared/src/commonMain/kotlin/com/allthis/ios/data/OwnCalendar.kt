@@ -33,13 +33,33 @@ data class OwnCalItem(
 /** Evento que hay que crear o actualizar: [eventId] es el que AllThis guardó la última vez (null = crearlo). */
 data class OwnUpsert(val item: OwnCalItem, val eventId: String?)
 
-/** Lo que hay que hacer en el calendario «AllThis»: crear o cambiar unos eventos y quitar otros (solo de los que AllThis apuntó como suyos). */
-data class OwnCalOps(val upserts: List<OwnUpsert>, val removes: Map<String, String>)
+/** Evento del calendario «AllThis» que hay que quitar ([key] es de dónde salió). */
+data class OwnRemove(val key: String, val eventId: String)
+
+/**
+ * Lo que hay que hacer en el calendario «AllThis»: crear o cambiar unos eventos y quitar otros (solo de los que puso AllThis).
+ * [links]/[sigs]: los enlaces y huellas que de verdad valen tras compararlos con el calendario ([OwnCalendar.plan]).
+ */
+data class OwnCalOps(
+    val upserts: List<OwnUpsert>,
+    val removes: List<OwnRemove>,
+    val links: Map<String, String> = emptyMap(),
+    val sigs: Map<String, String> = emptyMap(),
+)
+
+/**
+ * Lo que hay ahora en el calendario «AllThis» del iPhone: [alive], los identificadores apuntados que siguen ahí (en ese
+ * calendario), y [tagged], los eventos que llevan la marca de AllThis ([OwnCalendar.tagUrl]): identificador → clave.
+ */
+data class OwnCalState(val alive: Set<String>, val tagged: List<Pair<String, String>>)
+
+/** Resultado de «Quitar el calendario»: [removed] si se borró de verdad; [error] si no se pudo. Ni una cosa ni otra = no estaba. */
+data class OwnCalRemoved(val removed: Boolean, val error: String? = null)
 
 /** Calendario listo: su identificador (null si no se pudo) y si se acaba de crear (entonces se escribe todo otra vez). */
 data class OwnCalReady(val id: String?, val created: Boolean, val error: String? = null)
 
-/** Resultado de escribir: clave → id del evento guardado, claves quitadas y claves que fallaron. */
+/** Resultado de escribir: clave → id del evento guardado, identificadores de los eventos quitados (o que ya no estaban) y claves que fallaron. */
 data class OwnCalWrite(val saved: Map<String, String>, val removed: List<String>, val failed: List<String>, val error: String? = null)
 
 internal object OwnCalendar {
@@ -67,6 +87,61 @@ internal object OwnCalendar {
     const val AHEAD_DAYS = 120
     /** Como mucho estos eventos (EventKit escribe en el hilo principal al abrir la app). */
     const val MAX_ITEMS = 300
+    /**
+     * Días hacia delante en los que se buscan eventos con la marca de AllThis (para encontrar los que se quedaron sin enlace): más
+     * de un año, para que salga al menos una vez lo que se repite cada año.
+     */
+    const val SCAN_AHEAD_DAYS = 400
+
+    /**
+     * Marca que AllThis pone en la URL de cada evento suyo: así se reconocen aunque se pierdan los enlaces guardados (copia
+     * restaurada, «Deshacer la última restauración», otro iPhone o una sincronización completa de iCloud, que cambia los
+     * identificadores). Tocarla en Calendario abre la agenda de AllThis.
+     */
+    private const val TAG = "allthis://abrir?seccion=agenda&evento="
+
+    fun tagUrl(key: String): String = TAG + buildString {
+        for (b in key.encodeToByteArray()) {
+            val c = b.toInt() and 0xff
+            val ch = c.toChar()
+            if (ch in 'a'..'z' || ch in 'A'..'Z' || ch in '0'..'9' || ch == '.' || ch == '-' || ch == '_') append(ch)
+            else append('%').append(c.toString(16).uppercase().padStart(2, '0'))
+        }
+    }
+
+    /** Clave de un evento de AllThis a partir de su URL, o null si no lleva la marca. */
+    fun keyFromUrl(url: String?): String? {
+        if (url == null || !url.startsWith(TAG)) return null
+        val raw = url.removePrefix(TAG)
+        val bytes = ArrayList<Byte>()
+        var i = 0
+        while (i < raw.length) {
+            val c = raw[i]
+            if (c == '%') {
+                if (i + 2 > raw.lastIndex) return null
+                bytes += (raw.substring(i + 1, i + 3).toIntOrNull(16) ?: return null).toByte()
+                i += 3
+            } else {
+                if (c.code > 0x7f) return null
+                bytes += c.code.toByte()
+                i++
+            }
+        }
+        return bytes.toByteArray().decodeToString().takeIf { it.isNotBlank() }
+    }
+
+    /**
+     * Repeticiones que EventKit no hace como AllThis: mensual desde un día 29, 30 o 31, o anual desde el 29 de febrero. AllThis
+     * las pone el último día de los meses (o años) cortos ([Repeat.nth]); la regla de iCalendar se salta esos meses.
+     */
+    fun clamps(date: String, repeat: String): Boolean {
+        val d = Days.parse(date) ?: return false
+        return when (repeat) {
+            Repeat.MONTHLY -> d.day > 28
+            Repeat.YEARLY -> d.month.ordinal == 1 && d.day == 29
+            else -> false
+        }
+    }
 
     /** Lo que iría al calendario «AllThis» hoy. Nada de lo protegido con Face ID ni de salud, ni datos de ejemplo. */
     fun items(d: AppData, today: LocalDate): List<OwnCalItem> {
@@ -80,6 +155,14 @@ internal object OwnCalendar {
         if (COUNTDOWN in on) data.events.filter { !it.isDemo }.forEach { e ->
             val repeats = Repeat.isOn(e.repeat)
             if (!repeats && !inWindow(e.date)) return@forEach
+            if (repeats && clamps(e.date, e.repeat)) {
+                // Una por una, con las mismas fechas que en AllThis (31-ene mensual → 28-feb → 31-mar; 29-feb anual → 28-feb).
+                val start = Days.parse(e.date) ?: return@forEach
+                Series(start, e.repeat, e.every.coerceAtLeast(1), null).between(from, to, 60).forEach { (_, day) ->
+                    out += OwnCalItem("cd.${e.id}.$day", e.title, day.toString(), e.time, note = "Cuenta atrás de AllThis")
+                }
+                return@forEach
+            }
             out += OwnCalItem("cd.${e.id}", e.title, e.date, e.time, note = "Cuenta atrás de AllThis", repeat = if (repeats) e.repeat else Repeat.NONE,
                 every = e.every.coerceAtLeast(1))
         }
@@ -130,24 +213,37 @@ internal object OwnCalendar {
     }
 
     /**
-     * Qué cambiar. Con [rewriteAll] (el calendario se acaba de crear, p. ej. porque la persona lo borró en Calendario) se escribe
-     * todo otra vez. Solo se quitan eventos que AllThis apuntó como suyos en [links].
+     * Qué cambiar. Lo apuntado ([links], [sigs]) se compara con lo que de verdad hay en el calendario ([state]; null = no se pudo
+     * leer y se confía en lo apuntado), porque los enlaces pueden venir de una copia o de «Deshacer la última restauración»:
+     * - un enlace cuyo evento ya no está en el calendario «AllThis» se olvida y el evento se vuelve a crear;
+     * - un evento con la marca de AllThis que no está apuntado se adopta (y se reescribe) o, si su clave ya tiene otro, se quita;
+     * - lo apuntado que ya no corresponde a nada de AllThis se quita.
+     * Nunca se toca un evento sin la marca de AllThis que no esté apuntado (lo que la persona apunte a mano en ese calendario).
      */
-    fun plan(items: List<OwnCalItem>, links: Map<String, String>, sigs: Map<String, String>, rewriteAll: Boolean = false): OwnCalOps {
+    fun plan(items: List<OwnCalItem>, links: Map<String, String>, sigs: Map<String, String>, state: OwnCalState?): OwnCalOps {
         val keys = items.map { it.key }.toSet()
-        val upserts = items.filter { rewriteAll || links[it.key] == null || sigs[it.key] != it.signature() }
-            .map { OwnUpsert(it, if (rewriteAll) null else links[it.key]) }
-        val removes = if (rewriteAll) emptyMap() else links.filterKeys { it !in keys }
-        return OwnCalOps(upserts, removes)
+        val kept = linkedMapOf<String, String>()
+        val keptSigs = mutableMapOf<String, String>()
+        links.forEach { (k, id) -> if (state == null || id in state.alive) { kept[k] = id; sigs[k]?.let { keptSigs[k] = it } } }
+        val removes = mutableListOf<OwnRemove>()
+        state?.tagged?.distinctBy { it.first }?.forEach { (id, k) ->
+            when {
+                kept[k] == id || kept.containsValue(id) -> {}
+                kept[k] == null -> kept[k] = id // sin huella: se reescribe
+                else -> removes += OwnRemove(k, id) // la misma cosa dos veces: sobra
+            }
+        }
+        kept.filterKeys { it !in keys }.forEach { (k, id) -> removes += OwnRemove(k, id) }
+        val upserts = items.filter { kept[it.key] == null || keptSigs[it.key] != it.signature() }.map { OwnUpsert(it, kept[it.key]) }
+        return OwnCalOps(upserts, removes.distinctBy { it.eventId }, kept, keptSigs)
     }
 
-    /** Datos tras escribir: se apunta lo guardado, se olvida lo quitado y lo que ya no existe. */
-    fun apply(d: AppData, calendarId: String, items: List<OwnCalItem>, write: OwnCalWrite, rewriteAll: Boolean, now: Long): AppData {
+    /** Datos tras escribir: se apunta lo guardado y se olvida lo quitado, lo que ya no estaba y lo que no corresponde a nada. */
+    fun apply(d: AppData, calendarId: String, items: List<OwnCalItem>, ops: OwnCalOps, write: OwnCalWrite, now: Long): AppData {
         val sigOf = items.associate { it.key to it.signature() }
-        val baseLinks = if (rewriteAll) emptyMap() else d.ownCalLinks
-        val baseSigs = if (rewriteAll) emptyMap() else d.ownCalSigs
-        val links = (baseLinks - write.removed.toSet()) + write.saved
-        val sigs = (baseSigs - write.removed.toSet()) + write.saved.keys.associateWith { sigOf[it].orEmpty() }
+        val gone = write.removed.toSet()
+        val links = ops.links.filterValues { it !in gone } + write.saved
+        val sigs = ops.sigs + write.saved.keys.associateWith { sigOf[it].orEmpty() }
         return d.copy(ownCalId = calendarId, ownCalLinks = links, ownCalSigs = sigs.filterKeys { it in links },
             ownCalSyncedAt = if (write.error == null && write.failed.isEmpty()) now else d.ownCalSyncedAt)
     }
@@ -189,10 +285,14 @@ internal object OwnCalendarSync {
         val ready = AppleCalendar.ensureOwnCalendar(d.ownCalId)
         val id = ready.id ?: return onDone(ready.error ?: "No se pudo crear el calendario «AllThis».")
         val items = OwnCalendar.items(d, today)
-        val ops = OwnCalendar.plan(items, d.ownCalLinks, d.ownCalSigs, rewriteAll = ready.created)
+        // Lo apuntado se comprueba con lo que hay de verdad en el calendario (uno recién creado está vacío).
+        val state = if (ready.created) OwnCalState(emptySet(), emptyList())
+            else AppleCalendar.ownState(id, d.ownCalLinks.values.toSet(), today.plus(-OwnCalendar.BACK_DAYS - 1, DateTimeUnit.DAY).toString(),
+                today.plus(OwnCalendar.SCAN_AHEAD_DAYS, DateTimeUnit.DAY).toString())
+        val ops = OwnCalendar.plan(items, d.ownCalLinks, d.ownCalSigs, state)
         val write = if (ops.upserts.isEmpty() && ops.removes.isEmpty()) OwnCalWrite(emptyMap(), emptyList(), emptyList())
             else AppleCalendar.writeOwn(id, ops)
-        store.update { OwnCalendar.apply(it, id, items, write, ready.created, Store.now()) }
+        store.update { OwnCalendar.apply(it, id, items, ops, write, Store.now()) }
         onDone(OwnCalendar.summary(write))
     }
 }
@@ -202,10 +302,14 @@ fun Store.setOwnCalendarKind(kind: String, on: Boolean) = update { d ->
     d.copy(ownCalKinds = if (on) (d.ownCalKinds + kind).distinct() else d.ownCalKinds - kind)
 }
 
-/** Quita el calendario «AllThis» del iPhone (solo ese: lo creó AllThis) y olvida sus eventos. Los datos de AllThis no se tocan. */
-internal fun Store.removeOwnCalendar(): String? {
-    val d = data.value
-    val err = if (d.ownCalId.isBlank()) null else AppleCalendar.removeOwnCalendar(d.ownCalId)
-    if (err == null) update { it.copy(ownCalOn = false, ownCalId = "", ownCalLinks = emptyMap(), ownCalSigs = emptyMap(), ownCalSyncedAt = 0) }
-    return err
+/**
+ * Quita el calendario «AllThis» del iPhone (solo ese: lo creó AllThis) y olvida sus eventos. Los datos de AllThis no se tocan.
+ * Devuelve lo que ha pasado: quitado, no estaba (y entonces no se dice que se haya quitado) o por qué no se pudo.
+ */
+internal fun Store.removeOwnCalendar(): String {
+    val r = AppleCalendar.removeOwnCalendar(data.value.ownCalId)
+    if (r.error != null) return r.error
+    update { it.copy(ownCalOn = false, ownCalId = "", ownCalLinks = emptyMap(), ownCalSigs = emptyMap(), ownCalSyncedAt = 0) }
+    return if (r.removed) "Calendario «AllThis» quitado del iPhone."
+    else "No estaba el calendario «AllThis» en este iPhone (puede que ya lo borraras en la app Calendario): no había nada que quitar. AllThis deja de mantenerlo."
 }

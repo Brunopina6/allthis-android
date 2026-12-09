@@ -51,9 +51,13 @@ internal object RemindersText {
 
 /** Lógica pura de los recordatorios de Apple que se enseñan. */
 internal object ReminderFeed {
-    /** Los que se enseñan: sin los que salieron de una tarea de AllThis (esa tarea ya está en la lista), ordenados por fecha y hora. */
+    /**
+     * Los que se enseñan: sin los que salieron de una tarea de AllThis que sigue en la lista (si se borró la tarea, su recordatorio
+     * vuelve a salir: sigue pendiente en Recordatorios), ordenados por fecha y hora.
+     */
     fun visible(all: List<AppleReminder>, d: AppData): List<AppleReminder> {
-        val mine = d.appleReminderLinks.values.toSet()
+        val tasks = d.tasks.mapTo(HashSet()) { it.id }
+        val mine = d.appleReminderLinks.filterKeys { it in tasks }.values.toSet()
         return all.filter { it.id !in mine }.distinctBy { it.id }.sortedWith(compareBy({ it.due ?: "9999" }, { it.time ?: "99" }, { it.title }))
     }
 
@@ -109,12 +113,19 @@ internal fun Store.enableAppleReminders(onResult: (String?) -> Unit) {
 
 fun Store.disableAppleReminders() { update { it.copy(appleRemindersOn = false) }; AppleRemindersFeed.clear() }
 
-fun Store.setAppleReminderList(id: String, on: Boolean, all: List<String>) = update { d ->
-    // Vacía = todas. Al quitar una con «todas» activas, se guardan las demás.
-    val current = d.appleReminderLists.ifEmpty { all }
+/**
+ * Enciende o apaga una lista. Vacía = todas; al quitar una con «todas» activas, se guardan las demás. La última no se puede quitar
+ * (la lista quedaría vacía, que es «todas»): devuelve false y no cambia nada. Para no ver ninguna, se apaga «Ver mis Recordatorios».
+ */
+fun Store.setAppleReminderList(id: String, on: Boolean, all: List<String>): Boolean {
+    val current = data.value.appleReminderLists.ifEmpty { all }
     val next = if (on) (current + id).distinct() else current - id
-    d.copy(appleReminderLists = if (next.toSet() == all.toSet()) emptyList() else next)
+    if (next.isEmpty()) return false
+    update { d -> d.copy(appleReminderLists = if (next.toSet() == all.toSet()) emptyList() else next) }
+    return true
 }
+
+internal const val LAST_REMINDER_LIST = "Tiene que quedar al menos una lista. Para no ver ninguna, apaga «Ver mis Recordatorios en Tareas y en «Hoy»»."
 
 /** Manda una tarea de AllThis a Recordatorios (una sola vez). Devuelve el mensaje para la persona. */
 internal fun Store.sendTaskToReminders(taskId: String, listId: String?, onResult: (String) -> Unit) {

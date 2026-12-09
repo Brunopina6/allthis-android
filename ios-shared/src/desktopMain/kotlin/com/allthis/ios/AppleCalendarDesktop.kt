@@ -22,7 +22,7 @@ actual object AppleCalendar {
 
     fun reset() {
         access = CalAccess.UNKNOWN; grantOnRequest = true; stored = mutableListOf(); added.clear(); requests = 0
-        calendars.clear(); ownEvents.clear(); failKeys.clear(); writes = 0; seq = 0; blockedReason = null
+        calendars.clear(); ownEvents.clear(); tags.clear(); failKeys.clear(); writes = 0; seq = 0; blockedReason = null
     }
 
     actual fun status(): String = access
@@ -50,11 +50,23 @@ actual object AppleCalendar {
 
     actual fun blocked(): String? = blockedReason?.takeIf { access == CalAccess.UNKNOWN }
 
+    /** Marca de AllThis de cada evento (la URL que pone EventKit en iOS): id del evento → URL. Lo apuntado a mano no la lleva. */
+    val tags = linkedMapOf<String, String>()
+
     actual fun ensureOwnCalendar(savedId: String): OwnCalReady {
         if (savedId.isNotBlank() && savedId in calendars) return OwnCalReady(savedId, created = false)
+        // Identificador perdido: el que ya se llama «AllThis», antes que crear otro.
+        calendars.entries.firstOrNull { it.value == OwnCalendar.TITLE }?.let { return OwnCalReady(it.key, created = false) }
         val id = "cal-${++seq}"
         calendars[id] = OwnCalendar.TITLE
         return OwnCalReady(id, created = true)
+    }
+
+    actual fun ownState(calendarId: String, linked: Set<String>, from: String, to: String): OwnCalState? {
+        if (calendarId !in calendars) return null
+        val mine = ownEvents.filterValues { it.first == calendarId }
+        val tagged = mine.keys.mapNotNull { id -> OwnCalendar.keyFromUrl(tags[id])?.let { id to it } }
+        return OwnCalState(linked.filter { it in mine }.toSet(), tagged)
     }
 
     actual fun writeOwn(calendarId: String, ops: OwnCalOps): OwnCalWrite {
@@ -67,16 +79,20 @@ actual object AppleCalendar {
             // Solo se reutiliza un evento si es del calendario «AllThis»; si no, se crea otro (nunca se toca uno ajeno).
             val id = u.eventId?.takeIf { ownEvents[it]?.first == calendarId } ?: "ev-${++seq}"
             ownEvents[id] = calendarId to u.item
+            tags[id] = OwnCalendar.tagUrl(u.item.key)
             saved[u.item.key] = id
         }
-        val removed = ops.removes.filter { (_, id) -> ownEvents[id]?.first.let { it == null || it == calendarId } }.onEach { (_, id) -> ownEvents.remove(id) }.keys.toList()
+        val removed = ops.removes.filter { r -> ownEvents[r.eventId]?.first.let { it == null || it == calendarId } }
+            .onEach { r -> ownEvents.remove(r.eventId); tags.remove(r.eventId) }.map { it.eventId }
         return OwnCalWrite(saved, removed, failed)
     }
 
-    actual fun removeOwnCalendar(calendarId: String): String? {
-        if (calendars[calendarId] != OwnCalendar.TITLE) return "Ese calendario no es el de AllThis."
-        calendars.remove(calendarId)
-        ownEvents.entries.removeAll { it.value.first == calendarId }
-        return null
+    actual fun removeOwnCalendar(calendarId: String): OwnCalRemoved {
+        val id = calendarId.takeIf { calendars[it] != null } ?: calendars.entries.firstOrNull { it.value == OwnCalendar.TITLE }?.key
+            ?: return OwnCalRemoved(removed = false)
+        if (calendars[id] != OwnCalendar.TITLE) return OwnCalRemoved(false, "Ese calendario no es el de AllThis.")
+        calendars.remove(id)
+        ownEvents.entries.removeAll { it.value.first == id }
+        return OwnCalRemoved(removed = true)
     }
 }

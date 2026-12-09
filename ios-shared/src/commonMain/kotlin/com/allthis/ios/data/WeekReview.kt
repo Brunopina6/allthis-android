@@ -20,12 +20,17 @@ data class WeekReviewData(
     val doneTasks: List<TaskItem>,
     val routinesDone: Int,
     val routinesDue: Int,
-    /** Gasto neto de esta semana (hasta hoy) y media semanal de las 8 anteriores (null si no hay movimientos de antes). */
+    /**
+     * Gasto neto de esta semana (de lunes a hoy) y lo que se solía llevar los mismos días (de lunes al mismo día de la semana) en
+     * las 8 semanas anteriores; null si no hay semanas enteras de antes. Con el repaso del domingo, [days] es 7: semanas enteras.
+     */
     val spentCents: Long,
     val avgWeekCents: Long?,
     val overdue: List<TaskItem>,
     val undated: List<TaskItem>,
     val next: List<WeekLine>,
+    /** Días de esta semana que entran en [spentCents] (1 = solo el lunes; 7 = la semana entera). */
+    val days: Int = 7,
 ) {
     val isEmpty: Boolean get() = doneTasks.isEmpty() && routinesDue == 0 && spentCents == 0L && overdue.isEmpty() && undated.isEmpty() && next.isEmpty()
 }
@@ -53,22 +58,27 @@ internal object WeekReview {
             }
         }
         val spent = FinMath.totals(d.movements, from, today).netExpenses
-        val avg = average(d.movements, from)
+        // Si se abre entre semana, se compara con los mismos días de las semanas anteriores (no con semanas enteras).
+        val days = (today.toEpochDays() - from.toEpochDays()).toInt().coerceIn(0, 6) + 1
+        val avg = average(d.movements, from, days)
         val overdue = d.tasks.filter { !it.done && it.due != null && it.due < todayIso }.sortedWith(Tasks.order)
         val undated = d.tasks.filter { !it.done && it.due == null }.sortedBy { it.createdAt }
-        return WeekReviewData(from, to, done, ok, due, spent, avg, overdue, undated, next(d.copy(records = records), today))
+        return WeekReviewData(from, to, done, ok, due, spent, avg, overdue, undated, next(d.copy(records = records), today), days)
     }
 
-    /** Media de gasto de las [AVG_WEEKS] semanas anteriores a [weekStart], contando solo desde el primer movimiento. */
-    fun average(ms: List<Movement>, weekStart: LocalDate): Long? {
+    /**
+     * Media de gasto de las [AVG_WEEKS] semanas anteriores a [weekStart], de su lunes a su día número [days] (7 = semana entera).
+     * Solo cuentan las semanas que empiezan el día del primer movimiento o después: la semana en la que se empezó a apuntar está
+     * a medias (quizá solo con un día) y bajaría la media.
+     */
+    fun average(ms: List<Movement>, weekStart: LocalDate, days: Int = 7): Long? {
         val first = ms.filter { MoveKind.counts(it) }.mapNotNull { Days.parse(it.date) }.minOrNull() ?: return null
-        if (first >= weekStart) return null
         var total = 0L
         var weeks = 0
         for (k in 1..AVG_WEEKS) {
             val a = weekStart.plus(-7 * k, DateTimeUnit.DAY)
-            val b = a.plus(6, DateTimeUnit.DAY)
-            if (b < first) break
+            if (a < first) break
+            val b = a.plus(days.coerceIn(1, 7) - 1, DateTimeUnit.DAY)
             total += FinMath.totals(ms, a, b).netExpenses
             weeks++
         }
@@ -104,7 +114,8 @@ internal object WeekReview {
         val spent = "Has gastado ${Format.money(r.spentCents)} esta semana"
         val avg = r.avgWeekCents ?: return "$spent."
         val diff = FinMath.change(avg, r.spentCents)
-        return "$spent; tu media es de ${Format.money(avg)}" + when {
+        val usual = if (r.days >= 7) "tu media es de ${Format.money(avg)}" else "a estas alturas sueles llevar ${Format.money(avg)}"
+        return "$spent; $usual" + when {
             diff == null -> "."
             diff >= 10 -> " (un $diff % más)."
             diff <= -10 -> " (un ${-diff} % menos)."
@@ -134,11 +145,28 @@ internal object WeekReview {
 }
 
 fun Store.setWeekReview(on: Boolean) = update { it.copy(weekReviewOn = on) }
+
+/**
+ * Enciende el repaso pidiendo antes el permiso de avisos (como el resumen diario): sin él, iOS rechazaría el aviso del domingo sin
+ * decir nada. Si no lo da, se queda apagado y [onResult] recibe por qué; null si se ha encendido.
+ */
+internal fun Store.enableWeekReview(onResult: (String?) -> Unit) = Notifier.requestPermission { ok ->
+    if (ok) { setWeekReview(true); onResult(null) }
+    else onResult("El iPhone no deja avisar a AllThis, así que el repaso del domingo no se enciende. Actívalo en Ajustes del iPhone › Notificaciones › AllThis. Puedes abrir el repaso aquí cuando quieras.")
+}
 fun Store.setWeekReviewTime(hour: Int, minute: Int) = update { it.copy(weekReviewHour = hour.coerceIn(0, 23), weekReviewMinute = minute.coerceIn(0, 59)) }
 
-/** Lleva una tarea a otro día (o a «algún día» con null). Con otra fecha, la serie empieza ahí (ver [Store.saveTask]). */
+/**
+ * Lleva una tarea a otro día (o a «algún día» con null). En una tarea que se repite solo se mueve esta vez: la serie sigue contando
+ * desde su ancla y, al completarla, vuelve a su día («Sacar el contenedor» de los jueves pasa al lunes y la siguiente es jueves).
+ */
 fun Store.moveTask(id: String, due: String?) {
     val t = data.value.tasks.firstOrNull { it.id == id } ?: return
+    if (due != null && Repeat.isOn(t.repeat)) {
+        val anchor = t.anchor ?: t.due
+        update { d -> d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(due = due, anchor = anchor, snoozeUntil = null, snoozeCount = 0) else it }) }
+        return
+    }
     saveTask(if (due == null) t.copy(due = null, time = null, repeat = Repeat.NONE) else t.copy(due = due))
 }
 
