@@ -228,7 +228,7 @@ object RecordSpecs {
         subtitle = { r -> join(r.person, money(r.amountCents), r.number?.let { "${num(it)} %" }.orEmpty(), r.target?.let { "${num(it)} meses" }.orEmpty()) },
         summary = { l, today ->
             val open = l.filter { !it.done }.mapNotNull { r -> LoanCalc.of(r)?.let { r to it } }
-            if (open.isEmpty()) null else "Pendiente: ${Format.money(open.sumOf { (r, t) -> t.pending(today, r.amountCents ?: 0) })} · Cuotas al mes: ${Format.money(open.sumOf { it.second.payment })}"
+            if (open.isEmpty()) null else "Pendiente: ${Format.money(open.sumOf { (r, t) -> LoanInput.pending(r, t, today) })} · Cuotas al mes: ${Format.money(open.sumOf { it.second.payment })}"
         },
     )
 

@@ -54,6 +54,9 @@ object FinStats {
     fun byCategory(ms: List<Movement>, income: Boolean): List<Pair<String, Long>> =
         ms.filter { it.income == income && MoveKind.counts(it) && it.kind != MoveKind.REFUND }.groupBy { it.category }.map { (c, l) -> c to l.sumOf { it.cents } }.sortedByDescending { it.second }
 
+    /** Cuántos movimientos hay en [byCategory] (los mismos que suman en el gráfico de gastos o de ingresos). */
+    fun countIn(ms: List<Movement>, income: Boolean): Int = ms.count { it.income == income && MoveKind.counts(it) && it.kind != MoveKind.REFUND }
+
     /** Gasto (neto de devoluciones) e ingresos de un periodo. */
     fun sums(ms: List<Movement>): Pair<Long, Long> {
         val c = ms.filter { MoveKind.counts(it) }

@@ -456,7 +456,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "drive") com.allthis.core.designsystem.component.SubtleButton("Resumen del mes, coste por km y CSV ›", { go(Screen.GarageTrips) }, Modifier.testTag("ir-resumen-trayectos"))
                                 })
                         }
-                        is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { spec ->
+                        is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { base ->
+                            // Presupuestos y suscripciones ofrecen también las categorías propias (como Android).
+                            val spec = com.allthis.ios.data.FinanceSpecs.adapt(base, data, data.records.firstOrNull { it.id == s.id })
                             RecordEditScreen(spec, data.records.firstOrNull { it.id == s.id },
                                 onSave = { store.saveRec(it) }, onDelete = { s.id?.let(store::deleteRec); back() },
                                 onToggleDone = { s.id?.let(store::toggleRecDone) }, onBack = back,

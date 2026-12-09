@@ -146,7 +146,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | Nómina con OCR (base, horas extra, bruto, IRPF, SS, deducciones, neto, paga extra) | `ui/Payslip.kt`; ahora guarda también base y horas extra | 🆕 (antes se leían pero no se guardaban) |
 | Desglose de la nómina y aviso si bruto − deducciones ≠ neto | En el informe del mes (`nomina-desglose`, `payslipMismatch`) y en la lista de nóminas | 🆕 |
 | Totales de nóminas del año | «Nóminas de AAAA: neto … · bruto …» | 🆕 |
-| Complementos en el OCR | El lector del iPhone no los separa (vienen de Android) | 🟡 |
+| Complementos en el OCR | `PayslipParser` los saca como Android (bruto − base − horas extra, o la línea «Complementos»/«Plus»); al revisar la nómina se ven y corrigen salario base, complementos y horas extra, y avisa en el momento si bruto − deducciones no da el neto (`MejorasFinanzasTest`) | 🆕 9-dic (antes 🟡) |
 | Horas nocturnas automáticas (partir un turno por la noche) | — | 🟡 Android tampoco las parte; se elige la tarifa «Nocturna» |
 
 ## Copia de Android (`AndroidImport`)
@@ -159,11 +159,50 @@ extra, el motivo, justificante y protección de las ausencias y el desglose de l
 igual) e importar dos veces no duplica nada (`mergeIn` ahora también une `heldMovements`, `shiftTypes`, `userCategories` y
 `prices`).
 
+## 🆕 9-dic: errores corregidos y pulido
+
+Cada punto tiene su prueba en `MejorasFinanzasTest.kt` (26 pruebas, pulsando las pantallas reales). Lógica nueva en
+`data/FinanceMejoras.kt` (`FinanceSpecs`, `LoanInput`, `Vacations`); no hay campos nuevos en `AppData` (los complementos de la
+nómina van en `Rec.extra["complements"]`, la clave que ya traía la copia de Android).
+
+**Errores reales**
+- **Categoría nueva igual a otra:** crear «comida» apuntaba el gasto en una categoría fantasma «comida» que no sumaba con
+  «Comida». Ahora `addUserCategory` devuelve la que ya existe (sin distinguir mayúsculas) y el formulario la usa; una de gasto y
+  otra de ingreso sí pueden llamarse igual (antes se negaba sin avisar).
+- **Borrar el movimiento que se está editando:** el formulario seguía en «Editando…» y «Guardar cambios» no guardaba nada. Ahora
+  vuelve a «nuevo».
+- **Borrar el apunte del calendario laboral que se está editando:** «Guardar cambios» lo volvía a crear (el dato borrado
+  reaparecía). Ahora el formulario se vacía y además se pide confirmación antes de borrar.
+- **Bruto de la nómina oficial en el informe:** se truncaba `bruto × 100` en coma flotante (1.024,35 € salía 1.024,34 €). Ahora
+  céntimos exactos. Y si se corrige el «Bruto (€)» en la ficha, manda lo corregido (antes seguía mandando el leído por OCR, también
+  en el aviso «no cuadra»).
+- **Importe de las horas:** redondeo bancario como `WorkMath.amount` de Android (90 min a 1,03 €/h: 1,54 €, no 1,55 €).
+- **CSV del mes de Trabajo:** el importe estimado no usaba el precio propio del apunte y ponía importe a las horas extra que se
+  compensan con descanso; ahora coincide con el informe.
+- **Estadísticas:** «N movimientos» contaba todos los del mes; ahora los del gráfico (gastos o ingresos que cuentan).
+- **Préstamos:** «Capital del banco» admite 0 € (el banco dice que ya está pagado, como Android) y el «Pendiente hoy» de la ficha y
+  del resumen usa el capital que comunicó el banco después de la última cuota (antes enseñaba el de esa cuota).
+- **Vacaciones de más:** decía «quedan −3»; ahora «te has pasado 3 días», en rojo.
+
+**Lo que tenía Android**
+- Presupuestos y categoría del cobro de las suscripciones con las **categorías propias** (antes solo las de serie; un presupuesto de
+  Android de una categoría propia ni se veía marcado). También en la importación del extracto CSV.
+- Nómina: complementos en el lector y salario base, complementos y horas extra editables al revisar (ver la tabla de Trabajo).
+- Movimientos de ejemplo marcados «Ejemplo» en la lista (Android: «Dato de ejemplo»), para no confundirlos con los de verdad.
+
+**Pulido**
+- **VoiceOver:** las flechas de mes de Finanzas, Estadísticas (también «Año anterior/siguiente») y Trabajo se leían «‹» y «›»;
+  ahora «Mes anterior» y «Mes siguiente». El calendario laboral dice qué día es hoy y cuál está elegido.
+- **Confirmar antes de borrar:** apuntes del calendario laboral, turnos tipo, gastos de un grupo compartido, pagos de una deuda y
+  apuntes de un préstamo (amortizaciones, cambios de tipo…). Android tampoco lo pedía; un toque sin querer ya no pierde datos.
+- **Suscripciones en pausa o de baja:** ya no anuncian un «Próximo cobro» que no va a llegar.
+
 ## Límites y lo que queda
 
 - **Avisos del banco:** límite de iOS (ver arriba). No se simula.
-- **Complementos en el OCR del iPhone:** queda como mejora; lo que llega de Android se conserva. (Transferencias a mano y
-  gráfico diario se hicieron el 9-dic; enlazar a mano un justificante a una ausencia, también el 9-dic.)
+- **Complementos en el OCR del iPhone:** hecho el 9-dic (ver arriba); sin probar con nóminas reales en el iPhone. (Transferencias
+  a mano y gráfico diario se hicieron el 9-dic; enlazar a mano un justificante a una ausencia, también el 9-dic.)
+- **Deshacer al borrar:** Android no lo tiene en Finanzas ni en Trabajo; en el iPhone se pide confirmación en su lugar.
 - **Notas cifradas de Android:** las notas protegidas de un movimiento llegan descifradas dentro de la copia (que va cifrada
   entera); en el iPhone se protegen con el bloqueo de sección de Finanzas (Face ID), que ahora también oculta «No cuentan» y
   los turnos tipo.

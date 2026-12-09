@@ -346,11 +346,20 @@ object Transfers {
 
 fun Store.deleteHeldMovement(id: String) =update { d -> d.copy(heldMovements = d.heldMovements.filterNot { it.id == id }) }
 
+/**
+ * Crea una categoría propia y devuelve el nombre que hay que usar: si ya hay una igual sin distinguir mayúsculas (de serie o
+ * propia, del mismo tipo), la que ya existe. Así «comida» no crea una segunda «Comida» ni apunta el gasto en una categoría
+ * fantasma. Una de gasto y otra de ingreso pueden llamarse igual.
+ */
 fun Store.addUserCategory(name: String, income: Boolean): String {
     val n = name.trim().take(40)
     if (n.isBlank()) return n
-    update { d -> if (d.userCategories.any { it.name.equals(n, true) } || (if (income) Categories.income else Categories.expense).any { it.equals(n, true) }) d else d.copy(userCategories = d.userCategories + UserCategory(n, income)) }
-    return n
+    var out = n
+    update { d ->
+        val same = (if (income) d.incomeCategories() else d.expenseCategories()).firstOrNull { it.equals(n, true) }
+        if (same != null) { out = same; d } else d.copy(userCategories = d.userCategories + UserCategory(n, income))
+    }
+    return out
 }
 
 /** Al cambiar a mano la categoría de un gasto con comercio, se recuerda para los próximos (Android `learn`). */

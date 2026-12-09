@@ -107,8 +107,11 @@ object WorkCalc {
 
     fun hours(min: Int): String = "${min / 60} h" + if (min % 60 != 0) " ${min % 60} min" else ""
 
-    /** Importe de [min] minutos a [rateCents] la hora (céntimos, redondeo a la mitad hacia arriba). */
-    fun amount(min: Int, rateCents: Long): Long = (rateCents * min + 30) / 60
+    /**
+     * Importe de [min] minutos a [rateCents] la hora en céntimos, con redondeo bancario (a la mitad, al par) como `WorkMath.amount`
+     * de Android. Antes se redondeaba a la mitad hacia arriba: 90 min a 1,03 €/h daban 1,55 € y en Android 1,54 €.
+     */
+    fun amount(min: Int, rateCents: Long): Long = if (min <= 0 || rateCents <= 0) 0 else LoanCalc.divRound(rateCents * min, 60)
 
     /** Días (dentro del mes) que cubre un apunte, contando los periodos con [WorkShift.endDate]. */
     fun daysIn(s: WorkShift, year: Int, month: Int): List<LocalDate> {
@@ -148,8 +151,9 @@ object WorkCalc {
         for (s in shifts.filter { daysIn(it, year, month).isNotEmpty() }.sortedWith(compareBy({ it.date }, { it.start ?: 0 }))) {
             val job = names[s.jobId]
             val m = minutes(s)
-            val rate = job?.rates?.firstOrNull { it.name == s.rate }?.cents
-            val amount = if (s.kind == WORK && rate != null) Format.money(amount(m, rate)).removeSuffix(" €") else ""
+            // El mismo importe que el informe: manda el precio propio del apunte y las horas que se compensan con descanso no se cobran.
+            val rate = s.rateCents ?: job?.rates?.firstOrNull { it.name == s.rate.ifBlank { "Normal" } }?.cents
+            val amount = if (s.kind == WORK && s.comp != "time" && rate != null) Format.money(amount(m, rate)).removeSuffix(" €") else ""
             val date = if (s.endDate != null && s.endDate != s.date) "${s.date} a ${s.endDate}" else s.date
             appendLine(listOf(date, job?.name.orEmpty(), s.kind, s.start?.let(::clock).orEmpty(), s.end?.let(::clock).orEmpty(), s.breakMin.toString(),
                 m.toString(), if (s.kind == WORK) s.rate else "", amount, s.note.replace(';', ',').replace('\n', ' ')).joinToString(";"))

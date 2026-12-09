@@ -89,8 +89,8 @@ fun FinanceScreen(
     incomeCats: List<String> = Categories.income,
     /** Apuntar una devolución (resta del gasto de su categoría); null = sin la opción. */
     onAddRefund: ((Long, String, String, String) -> Unit)? = null,
-    /** Crear una categoría propia (nombre, ¿de ingreso?). */
-    onNewCategory: ((String, Boolean) -> Unit)? = null,
+    /** Crear una categoría propia (nombre, ¿de ingreso?); devuelve el nombre que se usa (el de la que ya existía, si era igual). */
+    onNewCategory: ((String, Boolean) -> String)? = null,
     /** Al cambiar a mano la categoría de un movimiento con comercio, recordar la regla (comercio, categoría). */
     onLearn: ((String, String) -> Unit)? = null,
     /** Movimientos de Android que no cuentan (duplicados, anulados, transferencias propias). */
@@ -145,9 +145,10 @@ fun FinanceScreen(
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        SubtleButton("‹", { if (month == 1) { month = 12; year-- } else month-- })
-                        Text(Format.month(year, month), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.weight(1f))
-                        SubtleButton("›", { if (month == 12) { month = 1; year++ } else month++ })
+                        MonthArrow(false) { if (month == 1) { month = 12; year-- } else month-- }
+                        Text(Format.month(year, month), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink,
+                            modifier = Modifier.weight(1f).testTag("mes-finanzas"))
+                        MonthArrow(true) { if (month == 12) { month = 1; year++ } else month++ }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                         Pill("Ingresos ${Format.money(inSum)}", container = AllThisColors.SageContainer, content = AllThisColors.SageDeep)
@@ -183,8 +184,10 @@ fun FinanceScreen(
                         val nc = newCat
                         if (nc == null) SubtleButton("+ Nueva categoría", { newCat = "" })
                         else Row(verticalAlignment = Alignment.CenterVertically) {
-                            AllThisTextField(nc, { newCat = it }, "Nombre de la categoría", Modifier.weight(1f))
-                            SubtleButton("Crear", { if (nc.isNotBlank()) { onNewCategory(nc.trim(), income && !refund); category = nc.trim().take(40) }; newCat = null })
+                            AllThisTextField(nc, { newCat = it }, "Nombre de la categoría", Modifier.weight(1f).testTag("nombre-categoria"))
+                            // «comida» con «Comida» ya creada: se elige la que existe en vez de apuntar en una categoría nueva casi igual.
+                            SubtleButton("Crear", { if (nc.isNotBlank()) category = onNewCategory(nc.trim(), income && !refund).ifBlank { category }; newCat = null },
+                                Modifier.testTag("crear-categoria"))
                         }
                     }
                     Spacer(Modifier.height(8.dp))
@@ -227,7 +230,9 @@ fun FinanceScreen(
                             val tags = listOfNotNull(
                                 if (m.kind == com.allthis.ios.data.MoveKind.REFUND || m.kind == com.allthis.ios.data.MoveKind.TRANSFER) com.allthis.ios.data.MoveKind.typeLabel(m) else null,
                                 when (m.status) { com.allthis.ios.data.MoveKind.REVIEW -> "Por revisar"; com.allthis.ios.data.MoveKind.PENDING -> "Pendiente"; else -> null },
-                                m.card.takeIf { it.isNotBlank() }?.let { "Tarjeta ···$it" }, m.currency.takeIf { it.isNotBlank() })
+                                m.card.takeIf { it.isNotBlank() }?.let { "Tarjeta ···$it" }, m.currency.takeIf { it.isNotBlank() },
+                                // Los datos de ejemplo se distinguen de los de verdad (como «Dato de ejemplo» en Android).
+                                if (m.isDemo) "Ejemplo" else null)
                             Text((listOf(Format.date(m.date)) + tags).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                         }
                         Text((if (m.income) "+" else "−") + Format.money(m.cents), style = MaterialTheme.typography.titleMedium, color = if (m.income) AllThisColors.SageDeep else AllThisColors.Ink)
@@ -261,8 +266,19 @@ fun FinanceScreen(
             item { monthCards(year, month) }
         }
     }
-    toDelete?.let { m -> ConfirmDelete("¿Borrar este movimiento de ${Format.money(m.cents)}?", { onDelete(m.id); toDelete = null }, { toDelete = null }) }
+    toDelete?.let { m -> ConfirmDelete("¿Borrar este movimiento de ${Format.money(m.cents)}?", {
+        onDelete(m.id); toDelete = null
+        // Si era el que se estaba editando, el formulario vuelve a «nuevo» (antes seguía «Editando» un movimiento que ya no existe
+        // y «Guardar cambios» no guardaba nada).
+        if (editing?.id == m.id) { editing = null; amount = ""; note = ""; date = today.toString() }
+    }, { toDelete = null }) }
     heldDelete?.let { m -> ConfirmDelete("¿Borrar este movimiento de ${Format.money(m.cents)} que no cuenta?", { onDeleteHeld(m.id); heldDelete = null }, { heldDelete = null }) }
+}
+
+/** Flecha para cambiar de mes (o de año) con su nombre para VoiceOver («‹» solo se leía como un símbolo). */
+@Composable
+internal fun MonthArrow(next: Boolean, label: String = if (next) "Mes siguiente" else "Mes anterior", onClick: () -> Unit) {
+    IconButton(onClick) { Icon(if (next) AllThisIcons.ChevronRight else AllThisIcons.ChevronLeft, label, tint = AllThisColors.Ink) }
 }
 
 // ---------- Ajustes ----------
