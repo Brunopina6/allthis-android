@@ -269,7 +269,7 @@ object AndroidImport {
                 AppData(notes = notes, tasks = tasks, movements = movements, events = events, shopping = shopping, shopHistory = shopHistory, records = records,
                     clock = clock, weeklyHours = weekly ?: 40.0, timers = timers, qr = qr, files = files.first, places = places,
                     splitGroups = splitGroups, jobs = jobs, workShifts = workShifts, maintenance = maintenance, merchantRules = rules,
-                    heldMovements = held, userCategories = userCats.distinctBy { it.name.lowercase() }, shiftTypes = shiftTypes, prices = prices,
+                    heldMovements = held, userCategories = userCats.distinctBy { it.mergeKey() }, shiftTypes = shiftTypes, prices = prices,
                     docs = docs, mobilityFavs = favs, drivePriceMilli = drivePrice),
                 files.second + photoBytes, counts, appVersion,
             ).also { it.vaultDocs = vaultDocs.toList() }

@@ -44,6 +44,12 @@ object MoveKind {
 @Serializable
 data class UserCategory(val name: String, val income: Boolean = false)
 
+/**
+ * Clave para no repetir categorías propias: el nombre sin distinguir mayúsculas y el tipo. Una de gasto y otra de ingreso
+ * pueden llamarse igual (ver [addUserCategory]), así que al restaurar una copia o importar de Android se conservan las dos.
+ */
+internal fun UserCategory.mergeKey(): String = (if (income) "i:" else "g:") + name.trim().lowercase()
+
 fun AppData.expenseCategories(): List<String> = (Categories.expense + userCategories.filter { !it.income }.map { it.name }).distinct()
 fun AppData.incomeCategories(): List<String> = (Categories.income + userCategories.filter { it.income }.map { it.name }).distinct()
 

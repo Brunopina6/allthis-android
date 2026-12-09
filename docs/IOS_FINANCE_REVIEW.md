@@ -36,7 +36,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | Comercio, moneda y últimos 4 de la tarjeta | Se importan y se ven en la fila («Tarjeta ···1234», moneda si no es EUR) | 🆕 (no se editan a mano) |
 | Editar un movimiento | Tocar la fila | ✅ |
 | Categorías de serie | `Categories.expense` / `income` (nombres del iPhone) | ✅ |
-| Categoría nueva («Nueva» en el selector) | «+ Nueva categoría» en el formulario, `userCategories` (no duplica sin distinguir mayúsculas) | 🆕 |
+| Categoría nueva («Nueva» en el selector) | «+ Nueva categoría» en el formulario, `userCategories` (no duplica sin distinguir mayúsculas; una de gasto y otra de ingreso pueden llamarse igual y, desde el 9-dic, las dos se conservan al restaurar una copia del iPhone o importar de Android: se juntan por nombre y tipo, `CategoriasPropiasCopiaTest`) | 🆕 |
 | Aprender la categoría del comercio al cambiarla (`Classifier.learn`) | Al editar con comercio, `learnCategory` crea la regla | 🆕 |
 | Reglas por comercio | `merchantRules` (ya existía) | ✅ |
 | Filtros de la lista | «Todos / Gastos / Ingresos / Por revisar» | 🆕 |
