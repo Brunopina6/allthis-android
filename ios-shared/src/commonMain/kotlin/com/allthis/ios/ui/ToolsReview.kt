@@ -117,7 +117,8 @@ fun TimersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Spacer(Modifier.height(8.dp))
                         val secs = Calc.parse(min)?.let { (it * 60).toInt() }?.takeIf { it in 1..TimerMath.MAX_SECONDS }
                         PrimaryButton("Empezar", { add(label, secs!!); label = "" }, Modifier.fillMaxWidth().testTag("empezar"), enabled = secs != null, icon = AllThisIcons.Play)
-                        SubtleButton("Crear sin empezar", { add(label, secs!!, start = false); label = "" }, Modifier.fillMaxWidth().testTag("crear-temporizador"))
+                        // 9-dic: este botón no se puede desactivar y, con una duración no válida (vacía, 0 o más de 24 h), cerraba la app.
+                        SubtleButton("Crear sin empezar", { secs?.let { add(label, it, start = false); label = "" } }, Modifier.fillMaxWidth().testTag("crear-temporizador"))
                         if (secs == null && min.isNotBlank()) Text("Elige una duración entre 1 segundo y 24 horas.", color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall)
                         Spacer(Modifier.height(6.dp))
                         ChoiceChips(listOf(1, 3, 5, 10, 15, 20, 30, 45, 60), -1, { "$it min" }, { add("", it * 60) })

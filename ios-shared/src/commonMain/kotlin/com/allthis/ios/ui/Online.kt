@@ -220,12 +220,11 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     AllThisCard(Modifier.fillMaxWidth().testTag("vista-previa")) {
                         Text("Vista previa: ${pv.channels.size} canales" + if (pv.skipped > 0) " (${pv.skipped} líneas no válidas ignoradas)" else "", color = AllThisColors.Ink, fontWeight = FontWeight.SemiBold)
                         IptvPreviewSummary(pv)
-                        IptvPreviewSummary(pv)
                         pv.channels.take(8).forEach { Text("• ${it.name} — ${Secrets.mask(it.url)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         Spacer(Modifier.height(8.dp))
                         AllThisTextField(name, { name = it }, "Nombre de la lista", Modifier.fillMaxWidth().testTag("nombre-lista"))
                         Spacer(Modifier.height(8.dp))
-                        PrimaryButton("Guardar lista", { store.addPlaylist(name, pv.channels); preview = null; paste = ""; name = ""; ocrNote = null }, Modifier.fillMaxWidth().testTag("guardar-lista"))
+                        PrimaryButton("Guardar lista", { store.addPlaylist(name, pv.channels, pv.epg); preview = null; paste = ""; name = ""; ocrNote = null }, Modifier.fillMaxWidth().testTag("guardar-lista"))
                         SubtleButton("Descartar", { preview = null })
                     }
                 }
@@ -268,6 +267,8 @@ fun IptvScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(p.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
                             Text("${p.channels.size} canales · ${p.channels.map { it.group }.filter { it.isNotBlank() }.distinct().size} grupos", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            // Como Android: se ve qué listas tienen marcada la comprobación autorizada.
+                            if (p.permission) BadgePill(Badge("Comprobación autorizada", Tone.GOOD))
                         }
                         IconButton({ confirm = p }) { Icon(AllThisIcons.Delete, "Borrar lista", tint = AllThisColors.InkSoft) }
                     }

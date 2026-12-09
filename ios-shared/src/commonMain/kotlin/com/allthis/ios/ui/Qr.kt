@@ -321,7 +321,7 @@ private fun QrRow(q: QrItem, open: () -> Unit, fav: () -> Unit, rename: () -> Un
                 Text(listOfNotNull(QrKinds.label(kind), if (q.origin == "creado") "creado" else q.format.ifBlank { null }, Format.date(Format.dayOf(q.at))).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             }
-            IconButton(fav) { Icon(if (q.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (q.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = if (q.favorite) AllThisColors.Yellow else AllThisColors.InkMuted) }
+            IconButton(fav) { Icon(if (q.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (q.favorite) "Quitar de favoritos" else "Añadir a favoritos", tint = if (q.favorite) favoriteTint() else AllThisColors.InkMuted) }
             IconButton(rename) { Icon(AllThisIcons.Edit, "Poner nombre", tint = AllThisColors.InkSoft) }
             IconButton(delete) { Icon(AllThisIcons.Delete, "Borrar del historial", tint = AllThisColors.InkSoft) }
         }

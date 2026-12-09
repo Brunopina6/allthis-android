@@ -89,7 +89,7 @@ actual object BackupFiles {
     }
 
     actual fun share(fileName: String, text: String) {
-        val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + fileName)
+        val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + ShareNames.safe(fileName)) // 9-dic: una «/» en el nombre impedía escribirlo
         @Suppress("CAST_NEVER_SUCCEEDS")
         val ok = (text as NSString).writeToURL(url, atomically = true, encoding = NSUTF8StringEncoding, error = null)
         if (!ok) throw IllegalStateException("No se pudo preparar la copia")

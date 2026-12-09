@@ -81,7 +81,7 @@ Además, la prueba importa una copia de Android con `qr_history` y `tool_timers`
 | `TimerItem` | `kind` («timer» o «pomodoro»), `workMin`, `breakMin`, `longBreakMin`, `rounds`, `phase`, `round` |
 | `Channel` | `tvgId`, `tvgName`, `altNames`, `altLogos`, `lastState`, `lastAt`, `latencyMs`, `history` (lista de `ChannelCheck`: fecha, estado y latencia, sin la URL; hasta 10) |
 | `CyberSaved` | `markdown` (vacío en los informes de antes, que se exportan con su texto) |
-| `Playlist` | `localNetwork`, `checkedAt` |
+| `Playlist` | `localNetwork`, `checkedAt`; 🆕 9-dic: `epg` (guías de la cabecera, vacío por defecto) y `permission` («Tengo permiso», falso por defecto) |
 | `AppData` | `ecbCache`, `ecbCacheAt`, `cleanHistory` (lista de `CleanRecord`: solo cifras, sin rutas) |
 
 **Copia de Android.**
@@ -144,6 +144,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Editar nombre y duración (h/m/s) | `TimerEditScreen` | 🆕 |
 | Pomodoro: concentración, descanso y descanso largo tras la última ronda, con un plan editable | `Pomodoro.next` y `Store.addPomodoro`/`nextPhase`/`resetPomodoro`; aviso «… terminado» | 🆕 |
 | Borrar con confirmación | «Quitar temporizador» | 🆕 |
+| «Crear sin empezar» con una duración no válida | Corregido: con los minutos vacíos, a 0 o de más de 24 h el botón cerraba la app (no se puede desactivar y forzaba un valor nulo). Ahora no hace nada y se ve el aviso (`MejorasHerramientasTest`) | 🆕 9-dic |
 | Formato de tiempos (1:02:05, «1 h 30 min») | `TimerMath` | 🆕 |
 
 ## PDF
@@ -179,6 +180,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | SHA-1 y MD5; hash por bloques con progreso | `MultiHash.file`: las cuatro huellas en una lectura, a trozos de 1 MB, con progreso y cancelable. SHA-1 y MD5 llevan un aviso de que son débiles y solo sirven para comparar | 🆕 |
 | Informes: 200 guardados, Markdown y «Alcance» | Hasta 200 (si está lleno no se guarda y no se borra ninguno solo). Exportar a `.md` con el formato de Android y el alcance. El informe de URL ya se puede guardar. Los informes antiguos se exportan con su texto | 🆕 |
 | ARP, barrido de la red, SSID, RSSI, puerta de enlace, DNS, ping ICMP e inspección de apps o APK | iOS no da estas API a las apps (el SSID necesita un permiso especial) | ➖ |
+| Niveles de riesgo legibles | Corregido: «Medio» y «Bajo» (y el aviso de huellas débiles) salían en melocotón y amarillo pastel, que sobre la tarjeta blanca de los temas claros se quedaban en 2,7:1 y 3:1. Ahora se oscurecen (o aclaran en Amatista y Neón) lo justo para llegar a 4,5:1 en los siete temas, sin cambiar de color (`ui/ToolsColors.kt`). La estrella de favorito de QR e IPTV llega a 3:1 | 🆕 9-dic |
 
 ## IPTV
 
@@ -201,6 +203,15 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Comprobar la IP real resuelta por DNS antes de conectar (SSRF) | Se decide por el nombre o la IP escrita. iOS no da la IP resuelta antes de abrir la conexión con URLSession | ➖ |
 | Abrir una lista desde otra app («Abrir con» o «Compartir») | Haría falta una extensión de compartir, y LiveContainer no ejecuta extensiones | ➖ |
 | Listas con http | Necesitan la excepción de ATS del contenedor. No se ha cambiado `project.yml` | ➖ |
+| «Tengo permiso para comprobar esta lista»: sin él no se hace ninguna petición | Interruptor en la lista abierta con la confirmación «¿Tienes permiso?» de Android (solo HEAD, 4 a la vez, nunca otros usuarios ni contraseñas, aviso de http sin cifrar). Se guarda en la lista (`Playlist.permission`) y la lista sale marcada «Comprobación autorizada». Antes el iPhone comprobaba sin preguntar. Las listas ya guardadas lo piden una vez | 🆕 9-dic |
+| «Sin conexión: conéctate a una red para comprobar la lista» | Con `NetPath` (sin conexión no se intenta; antes todo quedaba como «No responde») | 🆕 9-dic |
+| Progreso «Comprobando N de M (máximo 4 a la vez)» | Igual, mientras dura la pasada | 🆕 9-dic |
+| Guía (EPG) guardada con la lista y exportada | `Playlist.epg`: antes la guía de la cabecera se perdía al guardar y el M3U exportado salía sin `url-tvg` | 🆕 9-dic |
+| Nombre del archivo exportado | Como Android: solo letras, números, espacios, «_» y «-», 40 como mucho, «lista» si queda vacío (`IptvRules.fileName`). Corregido: una lista llamada «Deportes 1/2» no se podía exportar en el iPhone (la «/» impedía escribir el archivo y la app se cerraba). Además, todo lo que se comparte con nombre (`BackupFiles.share`, imagen del QR) pasa por `ShareNames.safe` | 🆕 9-dic |
+| Aviso al exportar sin credenciales | «N canales llevan usuario, clave o token: al exportar sin credenciales salen con «USUARIO/CLAVE»…», como Android | 🆕 9-dic |
+| «El archivo parece cortado al final» | `M3u.Parsed.truncated` (un `#EXTINF` sin dirección al final), en la vista previa | 🆕 9-dic |
+| Vista previa | Corregido: el resumen (duplicados, guía, credenciales, sin categoría) salía dos veces | 🆕 9-dic |
+| Listas antiguas con canales repetidos | Corregido: dos canales con el mismo enlace y nombre (listas guardadas antes de fusionar duplicados) cerraban la pantalla por claves repetidas. Ahora cada fila tiene una clave única (`IptvRules.keys`) | 🆕 9-dic |
 
 ## File Finder
 
@@ -231,6 +242,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Lo que se libera con los duplicados y qué copia se conserva (la más antigua o la más reciente) | `CleanDupes` | 🆕 |
 | Duplicados con mínimo de 64 KB, máximo de archivos, contador de ilegibles y progreso cancelable | Como `DuplicateFinder` y `DuplicateLimits` de Android: solo archivos de 64 KB o más, como mucho 4000 archivos y 8 GB comparados (primero los tamaños grandes; si se corta, lo dice); un archivo que cambia de tamaño o no se puede leer cuenta como ilegible. La nota dice «N archivos comparados por contenido · N no se pudieron leer · se alcanzó el límite…» y cuántos pequeños no se miran. «Comparando contenido: N de M» con barra y «Cancelar» (para entre archivos y entre bloques). El trabajo va en Dispatchers.Default y solo publica en `MutableStateFlow` (`DupeSearch`); la pantalla lo recoge con `collectAsState` (`CleanDupesScan.kt`; `HuecosFinalesTest`) | 🆕 9-dic |
 | Revisión uno a uno con deshacer | «Revisar uno a uno» en Duplicados (`DupeReview`, como `ReviewSession` de Android): solo las copias que sobran (nunca la que se conserva ni la protegida), «Conservar» o «A la papelera», «Deshacer la última decisión», progreso y bytes elegidos. Nada se mueve hasta «Mover N a la papelera» y la confirmación de siempre; se puede restaurar desde la papelera. Sin deslizar con el dedo (solo botones, que Android también tiene) | 🆕 9-dic |
+| Borrar el historial de limpiezas | Ahora pide confirmación (un toque sin querer lo borraba todo); deja claro que no se toca ningún archivo ni la papelera | 🆕 9-dic |
 
 ## Asistente (IA)
 
@@ -255,7 +267,14 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 
 `docs/IOS.md` sigue diciendo que Device Tools no está disponible en iPhone. No lo he cambiado porque está fuera de mi sección.
 
+## Mejoras del 9-dic (resumen)
+
+Lógica nueva en `data/ToolsMejoras.kt` (`ShareNames`, `IptvRules`, `setPlaylistPermission`) y `ui/ToolsColors.kt` (`Contrast`); pruebas en `MejorasHerramientasTest` (11, cada una falla con el código anterior). `OnlineTest.importarComprobarYExportar` marca ahora el permiso antes de comprobar, como en Android. No hay campos nuevos en `AppData`: los dos de `Playlist` tienen valor por defecto, se leen igual en las listas guardadas y viajan en la copia del iPhone (la de Android no lleva listas IPTV).
+
 ## Pendiente de probar en el iPhone real
+
+- Exportar una lista con «/» en el nombre y con guía (`url-tvg`).
+- Interruptor «Tengo permiso» y comprobar sin conexión (modo avión).
 
 - Pomodoro con avisos.
 - Exportar M3U con y sin credenciales.

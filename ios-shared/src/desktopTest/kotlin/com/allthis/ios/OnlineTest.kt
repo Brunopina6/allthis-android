@@ -30,6 +30,7 @@ class OnlineTest {
     @Before fun limpio() {
         System.setProperty("allthis.ios.dir", kotlin.io.path.createTempDirectory("allthis-ios-online").toFile().path)
         Net.fake = null; Net.fakeProbe = null; Links.opened = null; BackupFiles.toPick = null; BackupFiles.lastShared = null
+        com.allthis.ios.data.NetPath.link = com.allthis.ios.data.NetLink.UNKNOWN
     }
 
     private val search = """{"total_count":1,"items":[{"full_name":"localsend/localsend","description":"Comparte archivos","stargazers_count":60000,"language":"Dart","pushed_at":"2026-12-01T10:00:00Z","html_url":"https://github.com/localsend/localsend","archived":false}]}"""
@@ -119,6 +120,10 @@ class OnlineTest {
         rule.onNodeWithText("Deportes").performClick()
         rule.onAllNodesWithTag("canal").assertCountEquals(1)
         rule.onNodeWithText("Todos").performClick()
+        // 9-dic: como Android, sin «Tengo permiso para comprobar esta lista» no se hace ninguna petición.
+        rule.onNodeWithTag("permiso-iptv").performClick()
+        rule.onNodeWithTag("confirmar-permiso").performClick()
+        rule.waitForIdle()
         rule.onNodeWithText("Comprobar (hasta 30)").performClick()
         rule.waitUntil(3000) { rule.onAllNodesWithTag("diagnostico").fetchSemanticsNodes().isNotEmpty() && store.data.value.playlists.isNotEmpty() }
         rule.waitForIdle()
