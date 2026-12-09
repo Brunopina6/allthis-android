@@ -255,7 +255,9 @@ internal object BackupMerge {
         val merged = json.decodeFromJsonElement(AppData.serializer(), JsonObject(out))
         // «Seguir donde lo dejaste»: como mucho [Recent.MAX], lo más reciente de los dos iPhone.
         val capped = if (merged.recent.size > Recent.MAX) merged.copy(recent = merged.recent.sortedByDescending { it.ms }.take(Recent.MAX)) else merged
-        return Result(capped, items, settings, trashed)
+        // Buzones de Recordatorios (10-dic): como mucho los últimos [Inboxes.MAX_SEEN].
+        val seenCapped = if (capped.inboxSeen.size > Inboxes.MAX_SEEN) capped.copy(inboxSeen = capped.inboxSeen.takeLast(Inboxes.MAX_SEEN)) else capped
+        return Result(seenCapped, items, settings, trashed)
     }
 
     private fun key(e: JsonElement): String = ((e as? JsonObject)?.get("id") as? JsonPrimitive)?.content?.let { "id:$it" } ?: e.toString()

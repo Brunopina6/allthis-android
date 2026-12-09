@@ -353,6 +353,16 @@ data class AppData(
     val lastVaultOpenAt: Long = 0,
     /** Chequeo de seguridad: desbloqueos con Face ID o el código no completados dentro de AllThis (fallidos o cancelados). De este iPhone: no se restaura. */
     val failedUnlocks: Int = 0,
+    // ── Base común (10-dic): LiveContainer, buzones de Recordatorios ──
+    /** «Copy Launch URL» de LiveContainer pegado por la persona (sin open-url): qué app y qué contenedor abrir. Vacío = el detectado. */
+    val lcLaunchUrl: String = "",
+    /**
+     * Recordatorios de los buzones ya procesados ([Inboxes]): los últimos 500, cada uno como «huella del id:huella del contenido»
+     * (resúmenes SHA-256 recortados: nunca el texto, el importe ni el comercio).
+     */
+    val inboxSeen: List<String> = emptyList(),
+    /** Lista de Recordatorios de cada buzón preparado (clave del buzón → `calendarIdentifier`). Sin preparar = no se lee. */
+    val reminderListIds: Map<String, String> = emptyMap(),
 )
 
 @kotlinx.serialization.Serializable

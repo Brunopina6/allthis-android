@@ -12,7 +12,17 @@ actual object AppleReminders {
     var requests = 0
     private var seq = 0
 
+    /** Notas y fecha de creación de cada recordatorio (para los buzones), las notas vaciadas y quién escucha los cambios. */
+    val notesOf = mutableMapOf<String, String>()
+    val createdOf = mutableMapOf<String, Long>()
+    val clearedNotes = mutableListOf<String>()
+    private val changed = mutableListOf<() -> Unit>()
+    /** En las pruebas: lo que dice ensureList si no puede crear la lista (como sin cuenta de Recordatorios). */
+    var createFails: String? = null
+    private var listSeq = 0
+
     fun reset() {
+        notesOf.clear(); createdOf.clear(); clearedNotes.clear(); changed.clear(); createFails = null; listSeq = 0
         access = CalAccess.UNKNOWN; grantOnRequest = true; blockedReason = null; stored.clear(); completed.clear(); requests = 0; seq = 0
         listsStored.clear(); listsStored += listOf(ReminderListInfo("l1", "Recordatorios"), ReminderListInfo("l2", "Compras"))
     }
@@ -46,6 +56,52 @@ actual object AppleReminders {
         val list = listsStored.firstOrNull { it.id == listId } ?: listsStored.first()
         val id = "r-${++seq}"
         stored += AppleReminder(id, title, due, time, list.title, list.id)
+        notesOf[id] = notes; createdOf[id] = Store.now()
         return id to null
     }
+
+    /** Pruebas: un recordatorio que ha dejado un atajo en [listId], con su hora de creación. */
+    fun putInbox(listId: String, title: String, notes: String, createdAt: Long): String {
+        val id = "r-${++seq}"
+        stored += AppleReminder(id, title, null, null, listsStored.firstOrNull { it.id == listId }?.title.orEmpty(), listId)
+        notesOf[id] = notes; createdOf[id] = createdAt
+        return id
+    }
+
+    /** Pruebas: iCloud cambia el identificador de un recordatorio (mismo contenido y misma hora). */
+    fun changeId(old: String): String {
+        val r = stored.first { it.id == old }
+        val id = "r-${++seq}"
+        stored.remove(r); stored += r.copy(id = id)
+        notesOf[id] = notesOf.remove(old).orEmpty(); createdOf[id] = createdOf.remove(old) ?: 0L
+        return id
+    }
+
+    actual fun ensureList(name: String, knownId: String?, create: Boolean): Pair<ReminderListInfo?, String?> {
+        if (access != CalAccess.GRANTED) return null to RemindersText.explain(access)
+        listsStored.firstOrNull { it.id == knownId }?.let { return it to null }
+        listsStored.firstOrNull { it.title == name }?.let { return it to null }
+        if (!create) return null to "No está la lista «$name»."
+        createFails?.let { return null to it }
+        val l = ReminderListInfo("lista-${++listSeq}", name)
+        listsStored += l
+        return l to null
+    }
+
+    actual fun pending(listId: String, onResult: (List<InboxItem>, String?) -> Unit) {
+        if (access != CalAccess.GRANTED) return onResult(emptyList(), RemindersText.explain(access))
+        if (listsStored.none { it.id == listId }) return onResult(emptyList(), "La lista ya no está en Recordatorios.")
+        onResult(stored.filter { it.listId == listId && it.id !in completed }.map { InboxItem(it.id, it.title, notesOf[it.id].orEmpty(), createdOf[it.id] ?: 0L, listId) }, null)
+    }
+
+    actual fun complete(id: String, clearNotes: Boolean): String? {
+        val err = complete(id)
+        if (err == null && clearNotes) { notesOf[id] = ""; clearedNotes += id }
+        return err
+    }
+
+    actual fun onChanged(f: () -> Unit): () -> Unit { changed += f; return { changed.remove(f) } }
+    /** Pruebas: Recordatorios ha cambiado (lo que hace EKEventStoreChangedNotification con la app abierta). */
+    fun fireChanged() { changed.toList().forEach { it() } }
+    val listening: Int get() = changed.size
 }

@@ -219,35 +219,19 @@ actual object Ocr {
     }
 }
 
-/** Clave de la bóveda en el Llavero: solo este dispositivo y solo con el iPhone desbloqueado (no va a iCloud ni a copias). */
-@OptIn(ExperimentalForeignApi::class)
+/**
+ * Clave de la bóveda en el Llavero: solo este dispositivo y solo con el iPhone desbloqueado (no va a iCloud ni a copias). Desde el
+ * 10-dic usa el Llavero genérico ([SecretStore]) con el mismo servicio, cuenta y protección: las claves ya guardadas siguen valiendo.
+ */
 actual object VaultKeys {
     private const val SERVICE = "com.allthis.ios.boveda"
     private const val ACCOUNT = "clave-boveda-1"
 
-    /** Diccionario de Core Foundation para el Llavero; [owned] son valores retenidos que hay que soltar después. */
-    private fun <T> withQuery(pairs: List<Pair<CFStringRef?, CFTypeRef?>>, block: (CFDictionaryRef?) -> T): T {
-        val service = CFBridgingRetain(SERVICE)
-        val account = CFBridgingRetain(ACCOUNT)
-        val all = listOf<Pair<CFStringRef?, CFTypeRef?>>(kSecClass to kSecClassGenericPassword, kSecAttrService to service, kSecAttrAccount to account) + pairs
-        val dict = CFDictionaryCreateMutable(null, all.size.convert(), kCFTypeDictionaryKeyCallBacks.ptr, kCFTypeDictionaryValueCallBacks.ptr)
-        all.forEach { CFDictionaryAddValue(dict, it.first, it.second) }
-        try { return block(dict) } finally { CFRelease(dict); CFRelease(service); CFRelease(account) }
-    }
+    actual fun load(): ByteArray? = SecretStore.load(SERVICE, ACCOUNT)
 
-    actual fun load(): ByteArray? = withQuery(listOf(kSecReturnData to kCFBooleanTrue, kSecMatchLimit to kSecMatchLimitOne)) { q ->
-        memScoped {
-            val out = alloc<CFTypeRefVar>()
-            if (SecItemCopyMatching(q, out.ptr) != errSecSuccess) null
-            else (CFBridgingRelease(out.value) as? NSData)?.toByteArray()
-        }
-    }
-
+    /** Solo la primera vez: si ya hay una clave, no se cambia (se perdería la bóveda). */
     actual fun save(key: ByteArray): Boolean {
         if (load() != null) return false
-        val data = CFBridgingRetain(key.toNSData())
-        try {
-            return withQuery(listOf(kSecValueData to data, kSecAttrAccessible to kSecAttrAccessibleWhenUnlockedThisDeviceOnly)) { q -> SecItemAdd(q, null) == errSecSuccess }
-        } finally { CFRelease(data) }
+        return SecretStore.save(SERVICE, ACCOUNT, key, SecretAccess.WHEN_UNLOCKED, overwrite = false) == null
     }
 }

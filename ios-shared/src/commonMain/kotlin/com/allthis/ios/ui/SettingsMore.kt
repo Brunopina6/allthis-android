@@ -156,7 +156,7 @@ fun ModulesScreen(data: AppData, store: Store, onBack: () -> Unit) {
  * (como el diagnóstico de Android, que tampoco enseña datos personales).
  */
 @Composable
-fun DiagnosticsScreen(data: AppData, onBack: () -> Unit) {
+fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
     val now = remember { Format.nowLocal() }
     val planned = remember(data) { runCatching { ReminderPlan.plan(data, now) }.getOrDefault(emptyList()) }
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
@@ -204,6 +204,12 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit) {
                     rescheduled?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("reprogramar-mensaje")) }
                 }
             }
+            // Base común (10-dic): cómo está instalada, buzones de Recordatorios y registro técnico.
+            if (store != null) {
+                item { InstallModeCard(store) }
+                item { ReminderInboxesCard(store) }
+            }
+            item { TechLogCard() }
         }
     }
 }

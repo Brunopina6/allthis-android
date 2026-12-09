@@ -375,6 +375,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         }
         onDispose { stopBg(); stopFg() }
     }
+    // Base común (10-dic): al abrir, al volver a primer plano y cuando cambia Recordatorios con la app abierta se leen los buzones
+    // y se avisa a los oyentes de cada zona ([com.allthis.ios.data.AppTriggers]).
+    androidx.compose.runtime.DisposableEffect(store) {
+        val stop = com.allthis.ios.data.AppTriggers.start(store)
+        onDispose { stop() }
+    }
     // «Ocultar en el selector de apps» (Ajustes › Seguridad).
     LaunchedEffect(data.hideInSwitcher) { runCatching { com.allthis.ios.data.PrivacyCover.set(data.hideInSwitcher) } }
     // Bloqueo por nodo: lo protegido y aún sin desbloquear pide Face ID al abrirse y no sale en el Inicio, el buscador, el asistente ni el resumen.
@@ -556,7 +562,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
                         Screen.Receipt -> com.allthis.ios.ui.ReceiptScreen(data, store, back)
                         Screen.Payslip -> com.allthis.ios.ui.PayslipScreen(data, store, back)
-                        Screen.Shortcuts -> com.allthis.ios.ui.ShortcutsScreen(back)
+                        Screen.Shortcuts -> com.allthis.ios.ui.ShortcutsScreen(back, store)
                         is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
@@ -598,7 +604,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Settings -> SettingsScreen(data, store, back, go)
                         Screen.CustomizeHome -> com.allthis.ios.ui.CustomizeHomeScreen(data, store, back)
                         Screen.Modules -> com.allthis.ios.ui.ModulesScreen(data, store, back)
-                        Screen.Diagnostics -> com.allthis.ios.ui.DiagnosticsScreen(data, back)
+                        Screen.Diagnostics -> com.allthis.ios.ui.DiagnosticsScreen(data, back, store)
                         Screen.Trash -> com.allthis.ios.ui.TrashScreen(visible, data, store, lockedNodes, back)
                         Screen.SafetyCheck -> com.allthis.ios.ui.SafetyCheckScreen(data, store, go, back)
                         Screen.Electricity -> com.allthis.ios.ui.ElectricityScreen(data, store, back)

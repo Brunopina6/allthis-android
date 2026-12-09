@@ -159,3 +159,111 @@ Cada arreglo tiene una prueba que fallaba con el código anterior y pasa ahora (
 | «Quitar la ubicación» convertía cualquier foto (PNG, TIFF, RAW) a JPEG y borraba la anterior; el aviso no lo decía | En el iPhone se copia la imagen en su mismo formato, sin recomprimir, con `CGImageDestinationCopyImageSource` y `kCGImageMetadataShouldExcludeGPS`. Si iOS no puede con ese formato, solo JPEG y HEIC pasan a JPEG; PNG, TIFF y RAW se dejan como estaban (cuentan como «no se pudo arreglar»). El nombre y el tipo del documento solo cambian si cambia el formato. El aviso de confirmación lo explica | `quitarLaUbicacionNoCambiaElFormatoNiConvierteLoQueNoSePuede` |
 
 Límite: la copia sin GPS en el mismo formato (`CGImageDestinationCopyImageSource`) solo está compilada para el iPhone; **probarla en el iPhone** con una foto JPEG, una HEIC y una PNG que lleven ubicación. Las dos revisiones decían lo mismo sobre la foto de la cuenta atrás en la copia (una «media» y otra «menor»): es un solo arreglo.
+
+## 🆕 Plan completo (10-dic): base común (plan 3.0, B1–B5)
+
+Hecho en código, **sin probar en el iPhone real**. Pruebas en `PlanBaseTest.kt` (24: lógica y recorridos de Diagnóstico, Atajos
+y la apertura de la app con la regla de Compose). Sin Swift nuevo y sin claves nuevas en `iosApp/project.yml`
+(`NSRemindersFullAccessUsageDescription` ya estaba). Lo nativo va detrás de una interfaz en `commonMain`, con la implementación
+real en `iosMain` y un doble determinista en `desktopMain`. Se ha compilado `compileKotlinIosArm64`.
+
+**Campos nuevos en `AppData`** (al final, con valor por defecto; entran en la copia porque `BackupMerge.fill` recorre todos los
+campos; `AndroidImport` no los toca):
+- `lcLaunchUrl`: el «Copy Launch URL» pegado, guardado sin open-url.
+- `inboxSeen`: los últimos 500 recordatorios ya tratados, como «huella del id:huella del contenido». Son SHA-256 recortados, nunca
+  el texto. Al restaurar una copia se juntan y se recortan a 500.
+- `reminderListIds`: buzón → `calendarIdentifier`.
+
+### Modo doble: qué detecta y qué enseña
+
+`HostEnv.info()` (`data/HostEnv.kt`; en iOS, `PlanBaseIos.kt`) decide el modo:
+- **Dentro de LiveContainer:** si existe `LC_HOME_PATH` (LiveContainer lo fija antes de abrir la app invitada) o si el anfitrión
+  aparece entre los paquetes cargados (`HostApp`).
+- **Instalada directamente:** si la app vive en «…/Bundle/Application/…».
+
+Lee también:
+- Versión de LiveContainer: `CFBundleShortVersionString` de su Info.plist.
+- `bundle-name`: la carpeta .app de AllThis.
+- `container-folder-name`: la última parte de `HOME`, solo si es un contenedor `/Data/Application/` distinto de `LC_HOME_PATH`.
+- Qué claves de permiso declara la app que de verdad se ejecuta.
+
+`InstallModes.features` lo traduce a la tarjeta de Diagnóstico **«Cómo está instalada AllThis»** (`diagnostico-instalacion`):
+
+| Función | Dentro de LiveContainer | Instalada directamente |
+|---|---|---|
+| Buzón de Recordatorios | Sí, si LiveContainer declara `NSRemindersFullAccessUsageDescription`; si no, No (y no se pide) | Sí |
+| Avisos | Con condiciones: a nombre de LiveContainer, solo con «Fix Local Notification»; tocar abre LiveContainer | Sí; tocar abre AllThis |
+| Enlaces allthis:// | Con condiciones: hay que usar el enlace de lanzamiento | Sí |
+| Acciones propias en Atajos (App Intents) | No (LiveContainer #1567) | Sí (iOS las registra; esta ronda no añade ninguna) |
+| AlarmKit | No con la 3.8.0 (no declara `NSAlarmKitUsageDescription`); con condiciones si la declara (nightly 3.8.7+) | Sí con iOS 26+ |
+| Segundo plano | No | Con condiciones: sin hora garantizada |
+| Llavero | Sí, separado por contenedor (al cambiar de contenedor o de modo no pasan las claves) | Sí |
+| Widget y «Compartir» propios | No | No en esta ronda (gastan App IDs) |
+| Push, iCloud, Siri propio, FinanceKit | No | No |
+| Renovación | — | SideStore cada 7 días, ocupa 1 de 3 apps |
+
+### Qué hay, dónde y límites
+
+| Función | Qué hace | Dónde | Límites |
+|---|---|---|---|
+| **B1. Enlace de lanzamiento de LiveContainer** | Genera `livecontainer://livecontainer-launch?bundle-name=…&container-folder-name=…&open-url=<Base64>`. El Base64 es estándar, con «=», sin saltos y con `%2B %2F %3D`. Nunca añade `jit`. Abre AllThis aunque esté cerrada. `parseLaunchUrl` lee el «Copy Launch URL» pegado, y también los esquemas `livecontainer2…`, que se conservan. `InstallModes.shortcutLink` elige el enlace: instalada directamente, allthis://; en LiveContainer, el de lanzamiento (el pegado o el detectado); sin la carpeta de la app, el open-url de antes como plan B | `IncomingLinks.viaLiveContainerLaunch`, `parseLaunchUrl`, `Store.setLcLaunchUrl`. Diagnóstico › «Cómo está instalada AllThis» (pegar, ejemplo, Copiar) y «Atajos de Apple» › tarjeta de LiveContainer (`atajo-enlace-lanzamiento`) | `container-folder-name` solo se deduce con un contenedor interno. Con una carpeta de datos externa hay que pegar «Copy Launch URL». `viaLiveContainer` no cambia (lo usan Finanzas, Herramientas y sus pruebas) |
+| **B2. Buzones de Recordatorios** | Un atajo o Siri deja un recordatorio en «AllThis · …» y AllThis lo lee con EventKit. Formatos que entiende, por orden: JSON versionado en las notas `{"v":1,"tipo":…}` (una versión más nueva se deja pendiente), una línea `allthis://…`, un título `AT\|tipo\|…` o texto suelto. Se reparte por tipo: primero al buzón de la lista, luego al primero que acepte ese tipo; el texto suelto solo lo atiende su propia lista. Lo guardado o descartado se marca como completado y **nunca se borra**; si hace falta, se vacían antes las notas. Lo que no se entiende se queda pendiente. No repite: compara el `calendarItemIdentifier` **o** el contenido normalizado más `creationDate`, porque iCloud puede cambiar el id | `data/ReminderInbox.kt` (`InboxParser`, `Inboxes`, `InboxSpec`). `AppleReminders.ensureList / pending / complete(id, clearNotes) / onChanged`, que amplía lo de la agenda sin cambiarlo. Diagnóstico › «Buzones de Recordatorios» (`diagnostico-buzones`: Preparar, Probar, Revisar ahora e historial sin contenido) | El permiso **solo** se pide al pulsar «Preparar». Al abrir o volver solo se lee si ya está concedido. Sin cuenta de Recordatorios no se puede crear la lista y se explica. Si se borra la lista se dice «Preparar otra vez». Tras restaurar una copia en otro iPhone se busca la lista por título, sin crearla. No se usa `reminder.URL` |
+| **Buzón «Bandeja»** (primer usuario de B2) | «Oye Siri, añade comprar pilas a AllThis · Bandeja», o un atajo «Añadir recordatorio nuevo». Al abrir AllThis aparece en «Vaciar mi mente» | `Inboxes.bandeja`; tarjeta `atajo-buzon-bandeja` en «Atajos de Apple» | Va a la bandeja para clasificarlo después, como `allthis://capturar`, pero sin la vista previa de confirmar: el atajo es la confirmación. «Probar» crea un recordatorio `{"v":1,"tipo":"prueba"}`, que no guarda nada y queda completado en Recordatorios |
+| **B3. Disparadores** | Al abrir la ventana, al volver a primer plano y con `EKEventStoreChangedNotification` (app abierta) se leen los buzones. Después se avisa a los oyentes de cada zona, uno a uno y aislados: si uno falla, deja un código en el registro y los demás siguen. Con Recordatorios cambiado se vuelven a leer también los de Tareas e Inicio. `Biometrics.onForeground/onBackground` en el doble de escritorio es ahora una **lista** de oyentes (en iOS ya lo era) | `AppTriggers.start/add/fire` en `data/ReminderInbox.kt`, que `App.kt` arranca con un `DisposableEffect` | Con AllThis cerrada no pasa nada: LiveContainer no la relanza y no hay `BGTask` |
+| **B4. Llavero genérico** | `SecretStore.save/load/delete(servicio, cuenta)`, siempre «ThisDeviceOnly», con `WHEN_UNLOCKED` o `AFTER_FIRST_UNLOCK`. Si ya existe, `SecItemUpdate`. `SecretKeys.saveText/loadText` (servicios `copia` y `drive`) | `data/SecretStore.kt`, `PlanBaseIos.kt`. `VaultKeys` usa ya `SecretStore`, con el mismo servicio, cuenta y protección, así que la clave de la bóveda ya guardada sigue valiendo | Sin control de acceso con Face ID dentro del Llavero: AllThis pide Face ID antes de usarlo, como la bóveda. LiveContainer lo separa por contenedor |
+| **B5. Registro técnico** | Formato «fecha · área · código · detalle», con 300 caracteres por línea, 14 días y 2.000 líneas como mucho. `scrub` quita consultas de enlaces, correos, importes y números de 4 o más cifras. Apunta los enlaces recibidos (tipo y si son válidos), la apertura y la vuelta a primer plano (modo, versión de LiveContainer e iOS), los buzones (recuentos por lista) y los fallos de los oyentes. Cierres: gancho de Kotlin `setUnhandledExceptionHook`, que deja seguir al anterior o a `terminateWithUnhandledException`. Guarda el tipo y la pila **sin el mensaje** en `ultimo-cierre.txt`. Copia en `NSLog("AllThis …")` para `ios syslog` | `data/TechLog.kt`, `TechLogDisk` (`Documents/registro-tecnico.txt` y `ultimo-cierre.txt`, con `CompleteUntilFirstUserAuthentication` y un `NSLock`). Tarjeta `diagnostico-registro` (Copiar, Compartir, Vaciar con confirmación) | No usa `NSSetUncaughtExceptionHandler`, porque LiveContainer lo anula. Los fallos de Objective-C o Swift los enseña LiveContainer en su hoja. Los demás puntos de registro (avisos, copia, Drive, AlarmKit, IA) los ponen sus zonas con `TechLog.event` |
+
+### Cómo se enganchan las zonas siguientes (sin tocar lo mismo)
+
+- **Gastos y coche:** crear un `InboxSpec("gastos", "AllThis · Gastos", …, setOf("gasto", "aviso"))` y añadirlo a
+  `Inboxes.builtIn`, una línea. El buzón recibe `InboxMessage` (tipo, campos, `link` ya leído y `createdAt` real) y devuelve
+  `Saved`, `Discarded(clearNotes = true)` (para lo sensible), `Repeated` o `Keep`. No repetir, completar y el registro los hace
+  la base.
+- **Copia automática y avisos:** `AppTriggers.add("copia") { store, trigger -> … }` (se quita con lo que devuelve).
+- **Contraseña de la copia y tokens de Drive:** `SecretKeys.saveText(SecretKeys.BACKUP, …)` y
+  `SecretKeys.saveText(SecretKeys.DRIVE, …, SecretAccess.AFTER_FIRST_UNLOCK)`.
+- **Enlaces para Atajos:** `InstallModes.shortcutLink(url, HostEnv.info(), data.lcLaunchUrl)`.
+- **Qué permitir en cada modo:** `HostEnv.info().mode` e `InstallModes.features(...)`.
+- **Registro:** `TechLog.event("zona", "codigo", "detalle-sin-datos")`.
+
+### Pendiente de decidir por el propietario
+
+La explicación del permiso de Recordatorios que ya había en `project.yml` dice «No los copia a AllThis». Con el buzón, AllThis
+sí copia lo que se deja en las listas «AllThis · …». No se ha cambiado, porque la regla de esta ronda es no tocar las claves
+existentes. Dentro de LiveContainer, iOS enseña el texto de LiveContainer, así que solo afecta a la instalación directa.
+
+### Cómo probarlo en el iPhone
+
+1. Ajustes › Diagnóstico › «Cómo está instalada AllThis»: debe decir «Dentro de LiveContainer 3.8.0» y «Alarmas…: No».
+2. Pega el «Copy Launch URL» (en LiveContainer, mantén pulsada AllThis › «Add to Home Screen»), pulsa «Copiar» y ponlo en un
+   atajo «Abrir URLs». Con AllThis cerrada, el atajo debe abrir «¿Qué quieres añadir?».
+3. «Buzones de Recordatorios» › Bandeja › «Preparar»: iOS pide Recordatorios y aparece la lista «AllThis · Bandeja». Pulsa
+   «Probar».
+4. Di «Oye Siri, añade comprar pilas a AllThis · Bandeja». Al volver a AllThis, debe estar en «Vaciar mi mente» y completado,
+   sin borrar, en Recordatorios. Repite con AllThis abierta en pantalla: debe entrar sin salir.
+5. «Registro técnico»: debe haber líneas de inicio, primer plano y buzón, sin textos tuyos. Pulsa «Compartir» y mira el
+   archivo. Ver también con `ios syslog | grep AllThis` (go-ios).
+
+### Fuentes
+
+- Formato del enlace de lanzamiento: [LiveContainer #1754](https://github.com/LiveContainer/LiveContainer/issues/1754).
+- Cómo lo lee LiveContainer (`NSURLComponents.queryItems` e `initWithBase64EncodedString:options:0`):
+  [LCSharedUtils.m](https://github.com/LiveContainer/LiveContainer/blob/main/LiveContainer/LCSharedUtils.m) y
+  [UIKit+GuestHooks.m](https://github.com/LiveContainer/LiveContainer/blob/main/TweakLoader/UIKit%2BGuestHooks.m).
+- Cómo construye LiveContainer sus enlaces (`relativeBundlePath`, `folderName`):
+  [LCAppModel.swift](https://github.com/LiveContainer/LiveContainer/blob/main/LiveContainerSwiftUI/Models/LCAppModel.swift).
+- `LC_HOME_PATH` y `HOME` de la app invitada:
+  [LCBootstrap.m](https://github.com/LiveContainer/LiveContainer/blob/main/LiveContainer/LCBootstrap.m).
+- Claves que declara LiveContainer (3.8.15 en main, con `NSAlarmKitUsageDescription` y `NSRemindersFullAccessUsageDescription`):
+  [Info.plist de LiveContainer](https://github.com/LiveContainer/LiveContainer/blob/main/LiveContainer/Info.plist).
+- App Intents imposibles en LiveContainer: [LiveContainer #1567](https://github.com/LiveContainer/LiveContainer/issues/1567).
+- AlarmKit en la nightly: [LiveContainer #1528](https://github.com/LiveContainer/LiveContainer/issues/1528).
+- Gancho de cierres de Kotlin/Native:
+  [setUnhandledExceptionHook](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.native/set-unhandled-exception-hook.html).
+- EventKit:
+  [EKEventStoreChangedNotification](https://developer.apple.com/documentation/eventkit/ekeventstorechangednotification),
+  [predicateForReminders(in:)](https://developer.apple.com/documentation/eventkit/ekeventstore/predicateforreminders(in:)) y
+  [creationDate](https://developer.apple.com/documentation/eventkit/ekcalendaritem/creationdate).
+- Llavero y protección de archivos:
+  [kSecAttrAccessibleWhenUnlockedThisDeviceOnly](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly) y
+  [NSFileProtectionCompleteUntilFirstUserAuthentication](https://developer.apple.com/documentation/foundation/nsfileprotectioncompleteuntilfirstuserauthentication).

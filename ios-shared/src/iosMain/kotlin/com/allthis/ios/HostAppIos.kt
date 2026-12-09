@@ -18,7 +18,7 @@ internal object HostApp {
     private const val INSTALLED = "/Bundle/Application/"
 
     /** Carpeta .app de la app que aloja a AllThis, o null si AllThis está instalada como app propia (o no se encuentra). */
-    private fun hostBundle(): String? {
+    internal fun hostBundle(): String? {
         val own = NSBundle.mainBundle.bundlePath
         if (own.contains(INSTALLED)) return null
         val loaded = (NSBundle.allFrameworks + NSBundle.allBundles).mapNotNull { (it as? NSBundle)?.bundlePath }

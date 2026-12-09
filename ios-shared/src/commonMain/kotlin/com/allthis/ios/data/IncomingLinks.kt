@@ -66,6 +66,8 @@ object IncomingLinks {
     /** Lo llama Swift con la URL recibida. Devuelve false si no es un enlace de AllThis (se ignora). */
     fun handle(url: String): Boolean {
         val r = parse(url) ?: return false
+        // Registro técnico: solo el tipo de enlace y si es válido (nunca importes, comercios ni textos).
+        runCatching { TechLog.link(r) }
         _pending.value = when (r) {
             is Incoming.Park -> r.copy(receivedAt = Store.now())
             is Incoming.Clock -> r.copy(receivedAt = Store.now())
@@ -158,15 +160,18 @@ object IncomingLinks {
         return out
     }
 
-    /** Descodifica %XX (UTF-8) y «+» como espacio. Las secuencias rotas se dejan tal cual; los bytes no válidos se cambian por �. */
-    internal fun decode(s: String): String {
-        if ('%' !in s && '+' !in s) return s
+    /**
+     * Descodifica %XX (UTF-8) y «+» como espacio si [plusIsSpace] (NSURLComponents, que usa LiveContainer, no lo hace). Las
+     * secuencias rotas se dejan tal cual; los bytes no válidos se cambian por �.
+     */
+    internal fun decode(s: String, plusIsSpace: Boolean = true): String {
+        if ('%' !in s && ('+' !in s || !plusIsSpace)) return s
         val bytes = ArrayList<Byte>(s.length)
         var i = 0
         while (i < s.length) {
             val c = s[i]
             when {
-                c == '+' -> { bytes += ' '.code.toByte(); i++ }
+                c == '+' && plusIsSpace -> { bytes += ' '.code.toByte(); i++ }
                 c == '%' && i + 2 < s.length && hex(s[i + 1]) >= 0 && hex(s[i + 2]) >= 0 -> {
                     bytes += ((hex(s[i + 1]) shl 4) or hex(s[i + 2])).toByte(); i += 3
                 }
@@ -200,5 +205,69 @@ object IncomingLinks {
     fun viaLiveContainer(url: String): String {
         val b64 = kotlin.io.encoding.Base64.encode(url.encodeToByteArray())
         return "livecontainer://open-url?url=" + b64.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D")
+    }
+
+    /**
+     * Enlace de lanzamiento de LiveContainer (10-dic): abre AllThis aunque esté cerrada o haya otra app abierta en LiveContainer, y le
+     * entrega [url]. Formato de LiveContainer (`LCSharedUtils.launchToGuestAppWithURL`, `UIKit+GuestHooks.m`):
+     * `livecontainer://livecontainer-launch?bundle-name=…&container-folder-name=…&open-url=<Base64 estándar>`. LiveContainer lee
+     * open-url con `NSURLComponents.queryItems` y `initWithBase64EncodedString:options:0`: Base64 estándar con «=» y sin saltos de
+     * línea; aquí además van escapados «+», «/» y «=» (%2B, %2F, %3D). Nunca se añade `jit=true`.
+     * [viaLiveContainer] (open-url) queda como plan B: entrega el enlace a la app que esté abierta en LiveContainer, sea cual sea.
+     */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    fun viaLiveContainerLaunch(url: String, bundleName: String, containerFolder: String? = null, scheme: String = LcLaunch.SCHEME): String {
+        val b64 = kotlin.io.encoding.Base64.encode(url.encodeToByteArray())
+        val folder = containerFolder?.takeIf { it.isNotBlank() }?.let { "&container-folder-name=" + encodeValue(it) }.orEmpty()
+        return "$scheme://${LcLaunch.HOST}?bundle-name=${encodeValue(bundleName)}$folder&open-url=" +
+            b64.replace("+", "%2B").replace("/", "%2F").replace("=", "%3D")
+    }
+
+    /**
+     * Lee un enlace de lanzamiento pegado (el «Copy Launch URL» de LiveContainer, que no lleva open-url, o uno nuestro). Null si
+     * no lo es. Se aceptan otros esquemas de LiveContainer («livecontainer2»…) y se conservan, para abrir siempre el mismo.
+     */
+    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
+    fun parseLaunchUrl(pasted: String): LcLaunch? {
+        val t = pasted.trim()
+        if (t.length > MAX_URL || t.any { it.isISOControl() || it == ' ' }) return null
+        val colon = t.indexOf("://")
+        if (colon <= 0) return null
+        val scheme = t.substring(0, colon).lowercase()
+        if (!LcLaunch.schemeShape.matches(scheme)) return null
+        val rest = t.substring(colon + 3)
+        if (!rest.substringBefore('?').trim('/').equals(LcLaunch.HOST, ignoreCase = true)) return null
+        val raw = linkedMapOf<String, String>()
+        for (part in rest.substringAfter('?', "").split('&').take(20)) {
+            if (part.isEmpty()) continue
+            val k = decode(part.substringBefore('='), plusIsSpace = false).lowercase()
+            if (k !in raw) raw[k] = decode(part.substringAfter('=', ""), plusIsSpace = false)
+        }
+        val bundle = raw["bundle-name"]?.trim().orEmpty()
+        if (bundle.isEmpty() || bundle.length > 200 || bundle.contains("..") || bundle.any { it.isISOControl() }) return null
+        val folder = raw["container-folder-name"]?.trim()?.takeIf { it.isNotEmpty() && it.length <= 200 && !it.contains("..") && it.none { c -> c.isISOControl() } }
+        val open = raw["open-url"]?.let { v ->
+            runCatching { kotlin.io.encoding.Base64.decode(v).decodeToString(throwOnInvalidSequence = true) }.getOrNull()
+        }
+        return LcLaunch(scheme, bundle, folder, open)
+    }
+
+    /** Escapa un valor de la consulta (todo salvo letras, números y «-._~»). */
+    internal fun encodeValue(s: String): String = buildString {
+        for (b in s.encodeToByteArray()) {
+            val c = b.toInt() and 0xFF
+            val ch = c.toChar()
+            if (ch in 'A'..'Z' || ch in 'a'..'z' || ch in '0'..'9' || ch == '-' || ch == '.' || ch == '_' || ch == '~') append(ch)
+            else append('%').append("0123456789ABCDEF"[c shr 4]).append("0123456789ABCDEF"[c and 15])
+        }
+    }
+}
+
+/** Un enlace de lanzamiento de LiveContainer ya leído ([IncomingLinks.parseLaunchUrl]). */
+data class LcLaunch(val scheme: String, val bundleName: String, val containerFolder: String?, val openUrl: String?) {
+    companion object {
+        internal const val SCHEME = "livecontainer"
+        internal const val HOST = "livecontainer-launch"
+        internal val schemeShape = Regex("^livecontainer[a-z0-9]{0,8}$")
     }
 }

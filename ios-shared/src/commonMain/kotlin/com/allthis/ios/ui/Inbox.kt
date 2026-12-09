@@ -334,7 +334,7 @@ fun QuickExpenseScreen(item: Incoming.Expense?, data: AppData, store: Store, onB
 
 /** Cómo mandar texto, enlaces y gastos a AllThis con Atajos de Apple. */
 @Composable
-fun ShortcutsScreen(onBack: () -> Unit) {
+fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = null) {
     var copied by remember { mutableStateOf<String?>(null) }
     val capture = "allthis://capturar?texto=Llamar%20al%20dentista"
     val expense = "allthis://gasto?importe=12,50&comercio=Panader%C3%ADa"
@@ -353,6 +353,8 @@ fun ShortcutsScreen(onBack: () -> Unit) {
                 ))
                 Example(capture) { Clipboard.copy(it); copied = "Copiado: $it" }
             }
+            // Base común (10-dic): la bandeja también por Recordatorios (Siri, atajos), sin abrir AllThis.
+            if (store != null) BandejaInboxCard(store)
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-gasto")) {
                 Text("Gasto rápido al pagar con Apple Pay", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                 Steps(listOf(
@@ -387,7 +389,11 @@ fun ShortcutsScreen(onBack: () -> Unit) {
             NfcStickerCard { copied = it }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-livecontainer")) {
                 Text("Si AllThis está dentro de LiveContainer", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                Hint("iOS solo conoce los enlaces de las apps instaladas de verdad, así que allthis:// no abre nada mientras AllThis vive dentro de LiveContainer. LiveContainer sí reenvía a la app que tiene abierta los enlaces livecontainer://open-url?url= seguidos del enlace de AllThis en Base64: en el atajo, añade «Codificar en Base64» con el enlace allthis:// y abre livecontainer://open-url?url=[resultado]. Ten AllThis abierta en LiveContainer al lanzar el atajo.")
+                Hint("iOS solo conoce los enlaces de las apps instaladas de verdad, así que allthis:// no abre nada mientras AllThis vive dentro de LiveContainer. " +
+                    "Lo mejor es el enlace de lanzamiento de LiveContainer (livecontainer://livecontainer-launch?…&open-url=), que abre AllThis aunque esté cerrada; AllThis lo prepara abajo. " +
+                    "En un atajo propio: «Codificar en Base64» con el enlace allthis:// y «Saltos de línea: Ninguno».")
+                if (store != null) LaunchLinkHint(store, capture) { copied = it }
+                Hint("Plan B (si no se sabe la carpeta de AllThis): livecontainer://open-url?url=[enlace en Base64]. Solo funciona con AllThis abierta en LiveContainer.")
                 Example(IncomingLinks.viaLiveContainer(capture)) { Clipboard.copy(it); copied = "Copiado el enlace para LiveContainer." }
             }
             copied?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("atajo-copiado")) }

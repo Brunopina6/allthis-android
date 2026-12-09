@@ -37,6 +37,20 @@ expect object AppleReminders {
     fun complete(id: String): String?
     /** Crea un recordatorio en [listId] (null = la lista por defecto). (identificador, motivo si falla). */
     fun add(listId: String?, title: String, due: String?, time: String?, notes: String): Pair<String?, String?>
+
+    // ── Buzones (10-dic): listas en las que Atajos deja mensajes para AllThis ([Inboxes]) ──
+
+    /**
+     * La lista [name]: primero por [knownId] (`calendarIdentifier` guardado), luego por título. Si no existe y [create], la crea
+     * en la cuenta de la lista por defecto de Recordatorios. (lista, motivo si no se pudo).
+     */
+    fun ensureList(name: String, knownId: String?, create: Boolean): Pair<ReminderListInfo?, String?>
+    /** Recordatorios sin completar de la lista [listId], con sus notas y su fecha de creación (los callbacks, en el hilo principal). */
+    fun pending(listId: String, onResult: (List<InboxItem>, String?) -> Unit)
+    /** Marca como completado (nunca borra). Con [clearNotes] vacía antes sus notas (p. ej. si traían algo sensible). */
+    fun complete(id: String, clearNotes: Boolean): String?
+    /** Avisa cuando cambia algo en Recordatorios o Calendario mientras AllThis está abierta; devuelve cómo dejar de escuchar. */
+    fun onChanged(f: () -> Unit): () -> Unit
 }
 
 internal object RemindersText {

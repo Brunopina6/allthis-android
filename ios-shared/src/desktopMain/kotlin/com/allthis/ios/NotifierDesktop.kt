@@ -139,10 +139,16 @@ actual object Biometrics {
     var asked = 0
     actual fun kind(): String? = available
     actual fun authenticate(reason: String, onResult: (Boolean) -> Unit) { asked++; onResult(succeed) }
-    var background: (() -> Unit)? = null
-    actual fun onBackground(f: () -> Unit): () -> Unit { background = f; return { background = null } }
-    var foreground: (() -> Unit)? = null
-    actual fun onForeground(f: () -> Unit): () -> Unit { foreground = f; return { foreground = null } }
+    // Lista de oyentes (10-dic): la app y [AppTriggers] escuchan a la vez y las pruebas no se pisan. [background] y [foreground]
+    // avisan a todos los que escuchan (null si no escucha nadie), como antes.
+    private val bgListeners = mutableListOf<() -> Unit>()
+    private val fgListeners = mutableListOf<() -> Unit>()
+    val background: (() -> Unit)? get() = if (bgListeners.isEmpty()) null else ({ bgListeners.toList().forEach { it() } })
+    actual fun onBackground(f: () -> Unit): () -> Unit { bgListeners += f; return { bgListeners.remove(f) } }
+    val foreground: (() -> Unit)? get() = if (fgListeners.isEmpty()) null else ({ fgListeners.toList().forEach { it() } })
+    actual fun onForeground(f: () -> Unit): () -> Unit { fgListeners += f; return { fgListeners.remove(f) } }
+    /** Pruebas: cuántos escuchan la vuelta a primer plano. */
+    val foregroundListeners: Int get() = fgListeners.size
 }
 
 actual object PrivacyCover {
