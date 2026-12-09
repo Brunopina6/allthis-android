@@ -90,7 +90,7 @@ object DailySummary {
                         .map { if (it.time != null) "${it.time} · ${it.title}" else it.title }
                     (agenda + tasks).take(8)
                 }
-                SummarySection.LIGHT -> if (!d.lightOn) emptyList() else runCatching { Electricity.summaryLines(today) }.getOrDefault(emptyList())
+                SummarySection.LIGHT -> if (!Electricity.active(d)) emptyList() else runCatching { Electricity.summaryLines(today) }.getOrDefault(emptyList())
             }
             if (lines.isNotEmpty()) out += SummaryBlock(s, lines)
         }

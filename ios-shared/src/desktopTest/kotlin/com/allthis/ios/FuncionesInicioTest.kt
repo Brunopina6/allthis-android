@@ -41,7 +41,11 @@ import com.allthis.ios.data.SummaryKind
 import com.allthis.ios.data.SummarySection
 import com.allthis.ios.data.TrashKind
 import com.allthis.ios.data.UndoCenter
+import com.allthis.ios.data.addDemo
 import com.allthis.ios.data.purgeTrashed
+import com.allthis.ios.data.removeDemo
+import com.allthis.ios.data.setLightNotify
+import com.allthis.ios.data.setLightOn
 import com.allthis.ios.data.restoreTrashed
 import com.allthis.ios.data.stripDocLocations
 import com.allthis.ios.data.touchRecent
@@ -344,12 +348,32 @@ class FuncionesInicioTest {
         // Va en el plan de avisos aunque los recordatorios generales estén apagados.
         Electricity.source = { days }
         assertTrue(ReminderPlan.plan(d.copy(remindersOn = false), manana).any { it.id == "allthis.light.2026-12-08" })
-        assertTrue(ReminderPlan.plan(d.copy(lightOn = false), manana).none { it.id.startsWith("allthis.light.") })
+        assertTrue(ReminderPlan.plan(d.copy(lightOn = false, lightNotify = false), manana).none { it.id.startsWith("allthis.light.") })
+        // 9-dic: sin la tarjeta del Inicio el aviso sigue (son independientes).
+        assertTrue(ReminderPlan.plan(d.copy(lightOn = false), manana).any { it.id == "allthis.light.2026-12-08" })
         // Resumen de la mañana.
         val block = DailySummary.build(d, SummaryKind.MORNING, dia).single { it.section == SummarySection.LIGHT }
         assertEquals("Más baratas: 11–12, 12–13, 13–14 (desde 0,171 €/kWh)", block.lines.first())
         assertEquals("Más cara: 20–21 (0,258 €/kWh)", block.lines[1])
-        assertTrue(DailySummary.build(d.copy(lightOn = false), SummaryKind.MORNING, dia).none { it.section == SummarySection.LIGHT })
+        assertTrue(DailySummary.build(d.copy(lightOn = false, lightNotify = false), SummaryKind.MORNING, dia).none { it.section == SummarySection.LIGHT })
+        assertTrue(DailySummary.build(d.copy(lightOn = false), SummaryKind.MORNING, dia).any { it.section == SummarySection.LIGHT })
+    }
+
+    @Test fun quitarLaTarjetaDeLaLuzNoApagaElAviso() {
+        val store = Store()
+        store.setLightOn(true); store.setLightNotify(true)
+        store.setLightOn(false)
+        assertTrue(store.data.value.lightNotify, "quitar la tarjeta no apaga el aviso")
+        Electricity.source = { listOf(diaReal()) }
+        assertTrue(ReminderPlan.plan(store.data.value, LocalDateTime(2026, 12, 8, 7, 0)).any { it.id == "allthis.light.2026-12-08" })
+        assertTrue(DailySummary.build(store.data.value, SummaryKind.MORNING, dia).any { it.section == SummarySection.LIGHT })
+        // El aviso se puede encender sin la tarjeta, y al volver a poner la tarjeta sigue como estaba.
+        store.setLightNotify(false); store.setLightNotify(true)
+        assertTrue(store.data.value.lightNotify)
+        store.setLightOn(true)
+        assertTrue(store.data.value.lightNotify)
+        store.setLightOn(false); store.setLightNotify(false)
+        assertTrue(ReminderPlan.plan(store.data.value, LocalDateTime(2026, 12, 8, 7, 0)).none { it.id.startsWith("allthis.light.") })
     }
 
     @Test fun descargaYGuardaEnCache() {
@@ -534,5 +558,69 @@ class FuncionesInicioTest {
         rule.onNodeWithTag("bloqueo").assertDoesNotExist()
         val n = store.data.value.failedUnlocks
         assertTrue(SafetyCheck.run(store.data.value, todoBien, Store.now(), Format.today()).first { it.key == "fallos" }.detail.startsWith("$n "))
+    }
+
+    // ───────────── Revisión (9-dic) ─────────────
+
+    @Test fun elDiaQueTocaCopiaElChequeoTambienLoDice() {
+        val now = com.allthis.ios.data.Time.millis(LocalDateTime(2026, 12, 9, 12, 0))
+        val d = AppData(backupRemindDays = 7, backupLastAt = com.allthis.ios.data.Time.millis(LocalDateTime(2026, 12, 2, 12, 0)),
+            notes = listOf(com.allthis.ios.data.Note("n", "Piso", "", createdAt = 1, updatedAt = 1)))
+        assertTrue(com.allthis.ios.data.BackupReminder.due(d, now))
+        assertEquals(false, SafetyCheck.run(d, todoBien, now, LocalDate(2026, 12, 9)).first { it.key == "copia" }.ok)
+        // Un día antes, los dos dicen que está en orden.
+        val ayer = com.allthis.ios.data.Time.millis(LocalDateTime(2026, 12, 8, 12, 0))
+        assertFalse(com.allthis.ios.data.BackupReminder.due(d, ayer))
+        assertEquals(true, SafetyCheck.run(d, todoBien, ayer, LocalDate(2026, 12, 8)).first { it.key == "copia" }.ok)
+        // Sin «Recordarme hacer copia», a los 30 días.
+        val sin = d.copy(backupRemindDays = 0, backupLastAt = com.allthis.ios.data.Time.millis(LocalDateTime(2026, 11, 9, 12, 0)))
+        assertEquals(false, SafetyCheck.run(sin, todoBien, now, LocalDate(2026, 12, 9)).first { it.key == "copia" }.ok)
+    }
+
+    @Test fun losEjemplosBorradosSeQuitanConEliminarEjemplos() {
+        val store = Store()
+        store.saveNote(null, "Mía", "texto")
+        store.addDemo()
+        store.deleteNote("demo-note-1")
+        store.deleteNote(store.data.value.notes.first { it.title == "Mía" }.id)
+        assertEquals(2, store.data.value.trash.size)
+        // En la papelera, el ejemplo se marca y lo del usuario no.
+        val demo = store.data.value.trash.first { it.label == "Ideas para el salón" }
+        val mia = store.data.value.trash.first { it.label == "Mía" }
+        abrir(store, Screen.Trash)
+        rule.onNodeWithTag("borrado-ejemplo-${demo.id}").assertExists()
+        rule.onNodeWithTag("borrado-ejemplo-${mia.id}").assertDoesNotExist()
+        store.removeDemo()
+        assertFalse(com.allthis.ios.data.Demo.has(store.data.value), "no queda ningún ejemplo, tampoco en la papelera")
+        assertEquals(listOf("Mía"), store.data.value.trash.map { it.label }, "lo del usuario sigue en la papelera")
+    }
+
+    @Test fun quitarLaUbicacionNoCambiaElFormatoNiConvierteLoQueNoSePuede() {
+        val store = Store()
+        val png = "Documentos/plano.png"
+        val dng = "Documentos/foto.dng"
+        val heic = "Documentos/ticket.heic"
+        listOf(png, dng, heic).forEach { FileIo.fake[it] = "imagen".encodeToByteArray(); SecurityProbe.withGps += it }
+        store.update { it.copy(docs = listOf(
+            DocItem("p", "Plano", "plano.png", png, mime = "image/png"),
+            DocItem("d", "Foto RAW", "foto.dng", dng, mime = "image/x-adobe-dng"),
+            DocItem("h", "Ticket", "ticket.heic", heic, mime = "image/heic"),
+        )) }
+        // iOS puede quitar el GPS sin tocar la imagen: mismo formato, mismo nombre y tipo.
+        assertEquals(3 to 0, store.stripDocLocations())
+        val byId = store.data.value.docs.associateBy { it.id }
+        assertEquals("Documentos/plano-sin-ubicacion.png", byId["p"]!!.path)
+        assertEquals("plano.png", byId["p"]!!.fileName); assertEquals("image/png", byId["p"]!!.mime)
+        assertEquals("foto.dng", byId["d"]!!.fileName); assertEquals("image/x-adobe-dng", byId["d"]!!.mime)
+        // Si iOS no puede: la HEIC pasa a JPEG (y se dice en el tipo); PNG y RAW se quedan como estaban, sin borrar nada.
+        val antes = store.data.value.docs.associateBy { it.id }
+        antes.values.forEach { SecurityProbe.withGps += it.path }
+        SecurityProbe.losslessWorks = false
+        Device.deleted.clear()
+        assertEquals(1 to 2, store.stripDocLocations())
+        val despues = store.data.value.docs.associateBy { it.id }
+        assertEquals(antes["p"], despues["p"]); assertEquals(antes["d"], despues["d"])
+        assertEquals("ticket.jpg", despues["h"]!!.fileName); assertEquals("image/jpeg", despues["h"]!!.mime)
+        assertEquals(listOf(antes["h"]!!.path), Device.deleted.toList())
     }
 }

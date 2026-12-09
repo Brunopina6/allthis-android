@@ -119,9 +119,15 @@ object Electricity {
         day.hours.filter { h -> !d.quietOn || !Quiet.contains(Time.local(h.startMs).time, d.quietFrom, d.quietTo) }
             .minWithOrNull(compareBy<Hour> { it.eurKwh }.thenBy { it.startMs })
 
-    /** Avisos del día (solo con «Precio de la luz» y «Avisarme de la hora más barata» encendidos y los precios ya descargados). */
+    /**
+     * ¿Está en uso? La tarjeta del Inicio ([AppData.lightOn]) y el aviso de la hora más barata ([AppData.lightNotify]) son
+     * independientes (9-dic): con cualquiera de los dos se descargan los precios y sale el apartado del resumen de la mañana.
+     */
+    fun active(d: AppData): Boolean = d.lightOn || d.lightNotify
+
+    /** Avisos del día (solo con «Avisarme de la hora más barata» encendido y los precios ya descargados; no hace falta la tarjeta del Inicio). */
     fun reminders(d: AppData, now: LocalDateTime, days: List<Day> = source()): List<PlannedReminder> {
-        if (!d.lightOn || !d.lightNotify) return emptyList()
+        if (!d.lightNotify) return emptyList()
         val nowMs = Time.millis(now)
         return days.mapNotNull { day ->
             val h = notifyHour(d, day) ?: return@mapNotNull null
@@ -221,6 +227,10 @@ internal object ElectricityCache {
     fun clear() = AppDisk.list(dir()).forEach { AppDisk.delete(it.path) }
 }
 
-/** «Precio de la luz en el Inicio»: al encenderlo se descarga de REE (solo la fecha); al apagarlo no se borra nada. */
-fun Store.setLightOn(on: Boolean) = update { it.copy(lightOn = on, lightNotify = it.lightNotify && on) }
-fun Store.setLightNotify(on: Boolean) = update { it.copy(lightNotify = on && it.lightOn) }
+/**
+ * «Mostrar en el Inicio»: solo la tarjeta. Al encenderlo se descarga de REE (solo la fecha); al apagarlo no se borra nada ni se
+ * apaga el aviso (9-dic: antes lo apagaba sin decirlo y al volver a encender la tarjeta el aviso no volvía).
+ */
+fun Store.setLightOn(on: Boolean) = update { it.copy(lightOn = on) }
+/** «Avisarme de la hora más barata»: independiente de la tarjeta; también descarga los precios (solo la fecha). */
+fun Store.setLightNotify(on: Boolean) = update { it.copy(lightNotify = on) }

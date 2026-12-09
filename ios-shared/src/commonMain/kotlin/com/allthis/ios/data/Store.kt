@@ -440,19 +440,26 @@ class Store(private val fileName: String = FILE) {
             // Foto del aparcamiento: si su archivo no llegó, el aparcamiento se trae igual, sin foto.
             records = other.records.map { r -> ParkingPhoto.of(r).let { p -> if (r.kind != "parking" || p.isBlank() || here(p)) r else r.copy(extra = r.extra - ParkingPhoto.KEY) } },
             finderDownloads = other.finderDownloads.filter { here(it.path) },
+            // 9-dic: lo de «Eliminados recientemente» con foto (cuenta atrás, aparcamiento) también: sin su archivo, se trae sin foto.
+            trash = other.trash.map { t -> DeletedItems.withoutMissingPhoto(t, ::here) },
         )
         val added = mergeIn(filtered)
         val rest = BackupMerge.fill(_data.value, filtered)
         if (rest.data != _data.value) update { rest.data }
         val items = added + rest.items
         val undo = _data.value != before && runCatching { LocalFiles.write(undoFile, snapshot) }.isSuccess
+        val trashed = rest.trashed
+        val pl = if (trashed == 1) "" else "s"
+        val trashText = "$trashed elemento$pl borrado$pl en «Eliminados recientemente» (por si quieres recuperarlo$pl)"
+        val trashTail = if (trashed == 0) "" else " Además, $trashText."
         val head = when {
-            items == 0 && rest.settings == 0 -> "La copia no tenía nada nuevo: ya estaba todo."
+            items == 0 && rest.settings == 0 && trashed == 0 -> "La copia no tenía nada nuevo: ya estaba todo."
+            items == 0 && rest.settings == 0 -> "Importado: $trashText. No se ha borrado nada."
             items == 0 -> "Importado${if (rest.settings == 1) "" else "s"} ${rest.settings} ajuste${if (rest.settings == 1) "" else "s"} que aquí seguía${if (rest.settings == 1) "" else "n"} como de fábrica. No se ha borrado nada."
             else -> "Importado: $items elemento${if (items == 1) "" else "s"} nuevo${if (items == 1) "" else "s"}. No se ha borrado nada." +
                 if (rest.settings > 0) " También ${rest.settings} ajuste${if (rest.settings == 1) "" else "s"} que aquí seguía${if (rest.settings == 1) "" else "n"} como de fábrica." else ""
         }
-        return head + (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
+        return head + (if (items == 0 && rest.settings == 0) "" else trashTail) + (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
             (if (_data.value != before && !undo) " (No se pudo guardar el estado anterior para deshacer.)" else "")
     }
 
@@ -470,7 +477,8 @@ class Store(private val fileName: String = FILE) {
         val text = runCatching { LocalFiles.read(undoFile) }.getOrNull()
         if (text.isNullOrBlank()) return "No hay ninguna restauración que deshacer."
         val old = runCatching { json.decodeFromString(AppData.serializer(), text) }.getOrNull() ?: return "No se pudo leer el estado anterior. No se ha cambiado nada."
-        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck) }
+        // Lo de este iPhone (bóveda y datos del chequeo de seguridad) no viene de ninguna copia: se queda como está.
+        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck, failedUnlocks = cur.failedUnlocks, lastVaultOpenAt = cur.lastVaultOpenAt) }
         runCatching { LocalFiles.write(undoFile, "") }
         return "Restauración deshecha: has vuelto a los datos de antes."
     }

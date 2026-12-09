@@ -104,6 +104,9 @@ fun TrashScreen(visible: AppData, all: AppData, store: Store, locked: Set<String
                             Text(DeletedItems.shownLabel(t), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text("${DeletedItems.what(t.kind)} · ${t.section} · borrado ${DeletedItems.whenText(t.at, now)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            // 9-dic: los datos de ejemplo se marcan (no son tuyos; «Eliminar ejemplos» también los quita de aquí).
+                            if (t.isDemo) Text("Dato de ejemplo", style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkMuted,
+                                modifier = Modifier.testTag("borrado-ejemplo-${t.id}"))
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {

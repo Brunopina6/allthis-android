@@ -340,7 +340,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             store.checkNotifyPermission()
             if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
             leftAt = 0L
-            if (store.data.value.lightOn) com.allthis.ios.data.Electricity.refresh(Format.nowLocal())
+            if (com.allthis.ios.data.Electricity.active(store.data.value)) com.allthis.ios.data.Electricity.refresh(Format.nowLocal())
         }
         onDispose { stopBg(); stopFg() }
     }
@@ -360,7 +360,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         runCatching { reminderSync.apply(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Se descargan al abrir la app (y al volver a ella) si la persona lo activó; como mucho una vez por día y fecha ([Electricity.refresh]).
-    LaunchedEffect(data.lightOn) { if (data.lightOn) com.allthis.ios.data.Electricity.refresh(Format.nowLocal()) }
+    val lightActive = com.allthis.ios.data.Electricity.active(data)
+    LaunchedEffect(lightActive) { if (lightActive) com.allthis.ios.data.Electricity.refresh(Format.nowLocal()) }
     // Deshacer al borrar (9-dic): agitar el iPhone devuelve lo último borrado en esta sesión.
     // Lo de antes de abrir esta ventana no cuenta (ni los agitados ni la barra de deshacer).
     val shakeBase = remember { com.allthis.ios.data.UndoCenter.reset(); com.allthis.ios.data.ShakeBridge.shakes.value }

@@ -166,12 +166,17 @@ fun ElectricityScreen(data: AppData, store: Store, onBack: () -> Unit) {
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     SwitchRow("Mostrar en el Inicio", data.lightOn, { store.setLightOn(it); if (it) Electricity.refresh(Format.nowLocal()) }, Modifier.testTag("luz-inicio"),
-                        subtitle = "Tarjeta con el precio de ahora y las horas más baratas")
+                        subtitle = "Tarjeta con el precio de ahora y las horas más baratas. Quitarla no apaga el aviso")
+                    // 9-dic: el aviso ya no depende de la tarjeta (antes, al quitarla del Inicio, se apagaba también el aviso sin decirlo).
                     SwitchRow("Avisarme de la hora más barata", data.lightNotify, { on ->
                         if (!on) store.setLightNotify(false)
-                        else Notifier.requestPermission { ok -> if (ok) { store.setLightNotify(true); permissionMsg = null } else permissionMsg = "iOS no deja avisar a AllThis: actívalo en Ajustes del iPhone." }
-                    }, Modifier.testTag("luz-aviso"), enabled = data.lightOn,
-                        subtitle = "Un aviso al empezar la hora más barata de cada día, fuera de tus horas de descanso. Solo con los precios ya descargados (al abrir la app)")
+                        else Notifier.requestPermission { ok ->
+                            if (ok) { store.setLightNotify(true); permissionMsg = null; Electricity.refresh(Format.nowLocal()) }
+                            else permissionMsg = "iOS no deja avisar a AllThis: actívalo en Ajustes del iPhone."
+                        }
+                    }, Modifier.testTag("luz-aviso"),
+                        subtitle = "Un aviso al empezar la hora más barata de cada día, fuera de tus horas de descanso, aunque no tengas la tarjeta en el Inicio. " +
+                            "Solo con los precios ya descargados de Red Eléctrica al abrir la app (solo se envía la fecha)")
                     permissionMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger) }
                 }
             }

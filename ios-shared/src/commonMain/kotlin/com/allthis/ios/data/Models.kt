@@ -290,11 +290,11 @@ data class AppData(
     val recent: List<RecentRef> = emptyList(),
     /** Precio de la luz (PVPC de REE): tarjeta en el Inicio. Apagado hasta que la persona lo activa (descarga de la red). */
     val lightOn: Boolean = false,
-    /** Avisar cuando empieza la hora más barata de cada día (con los precios ya descargados). */
+    /** Avisar cuando empieza la hora más barata de cada día (con los precios ya descargados). Independiente de la tarjeta ([lightOn]). */
     val lightNotify: Boolean = false,
-    /** Chequeo de seguridad: última vez que se abrió la bóveda (ms; 0 = nunca en este iPhone). */
+    /** Chequeo de seguridad: última vez que se abrió la bóveda (ms; 0 = nunca en este iPhone). De este iPhone: no se restaura ([BackupMerge.never]). */
     val lastVaultOpenAt: Long = 0,
-    /** Chequeo de seguridad: desbloqueos con Face ID o el código no completados dentro de AllThis (fallidos o cancelados). */
+    /** Chequeo de seguridad: desbloqueos con Face ID o el código no completados dentro de AllThis (fallidos o cancelados). De este iPhone: no se restaura. */
     val failedUnlocks: Int = 0,
 )
 

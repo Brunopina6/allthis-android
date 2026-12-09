@@ -24,6 +24,8 @@ data class TrashedItem(
     val label: String,
     val at: Long,
     val node: String = "",
+    /** Era un dato de ejemplo («Añadir ejemplos»): «Eliminar ejemplos» también lo quita de aquí y la pantalla lo marca (9-dic). */
+    val isDemo: Boolean = false,
 )
 
 object TrashKind {
@@ -68,8 +70,20 @@ object DeletedItems {
 
     private fun <T> enc(s: KSerializer<T>, v: T) = json.encodeToString(s, v)
 
-    /** Crea la entrada de la papelera de [id] (null si ya no está). */
-    internal fun entry(d: AppData, kind: String, id: String, now: Long, newId: String): TrashedItem? = when (kind) {
+    /** Crea la entrada de la papelera de [id] (null si ya no está). Los datos de ejemplo llevan [TrashedItem.isDemo]. */
+    internal fun entry(d: AppData, kind: String, id: String, now: Long, newId: String): TrashedItem? =
+        build(d, kind, id, now, newId)?.let { t -> if (isDemoItem(d, kind, id)) t.copy(isDemo = true) else t }
+
+    private fun isDemoItem(d: AppData, kind: String, id: String): Boolean = when (kind) {
+        TrashKind.NOTE -> d.notes.any { it.id == id && it.isDemo }
+        TrashKind.TASK -> d.tasks.any { it.id == id && it.isDemo }
+        TrashKind.MOVEMENT -> d.movements.any { it.id == id && it.isDemo }
+        TrashKind.SHOP -> d.shopping.any { it.id == id && it.isDemo }
+        TrashKind.EVENT -> d.events.any { it.id == id && it.isDemo }
+        else -> false
+    }
+
+    private fun build(d: AppData, kind: String, id: String, now: Long, newId: String): TrashedItem? = when (kind) {
         TrashKind.NOTE -> d.notes.firstOrNull { it.id == id }?.let { n ->
             TrashedItem(newId, kind, enc(Note.serializer(), n), "Notas", n.title.ifBlank { n.body.lineSequence().firstOrNull { it.isNotBlank() }.orEmpty().take(60) }, now, "mind.notes")
         }
@@ -126,9 +140,34 @@ object DeletedItems {
         }
     }
 
-    /** Foto de una cuenta atrás en la papelera (se borra del disco solo al borrarla definitivamente). */
-    internal fun photoOf(t: TrashedItem): String? =
-        if (t.kind != TrashKind.EVENT) null else runCatching { json.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull()?.photo?.takeIf { it.isNotBlank() }
+    /**
+     * Foto de lo que está en la papelera: la de una cuenta atrás o la de un aparcamiento. Se queda en el iPhone (y va en la copia de
+     * seguridad, [IPhoneBackup.filePaths]) hasta que se borra definitivamente.
+     */
+    internal fun photoOf(t: TrashedItem): String? = when (t.kind) {
+        TrashKind.EVENT -> runCatching { json.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull()?.photo
+        TrashKind.REC -> runCatching { json.decodeFromString(Rec.serializer(), t.json) }.getOrNull()?.takeIf { it.kind == "parking" }?.let(ParkingPhoto::of)
+        else -> null
+    }?.takeIf { it.isNotBlank() }
+
+    /** Fotos de todo lo que hay en la papelera (las lleva la copia de seguridad). */
+    internal fun photoPaths(trash: List<TrashedItem>): List<String> = trash.mapNotNull(::photoOf)
+
+    /**
+     * Al restaurar una copia: si la foto de [t] no ha llegado a este iPhone ([here] da false), la entrada se queda sin foto (como las
+     * cuentas atrás y los aparcamientos de las listas), para que «Recuperar» no traiga una referencia a un archivo que no existe.
+     */
+    internal fun withoutMissingPhoto(t: TrashedItem, here: (String) -> Boolean): TrashedItem {
+        val p = photoOf(t) ?: return t
+        if (here(p)) return t
+        return when (t.kind) {
+            TrashKind.EVENT -> runCatching { json.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull()
+                ?.let { t.copy(json = enc(CountdownEvent.serializer(), it.copy(photo = ""))) } ?: t
+            TrashKind.REC -> runCatching { json.decodeFromString(Rec.serializer(), t.json) }.getOrNull()
+                ?.let { t.copy(json = enc(Rec.serializer(), it.copy(extra = it.extra - ParkingPhoto.KEY))) } ?: t
+            else -> t
+        }
+    }
 
     /** «hace 5 min», «hoy a las 10:30», «ayer», «el 3 dic 2026». */
     fun whenText(at: Long, now: Long): String {
@@ -212,13 +251,15 @@ fun Store.undoLastDeletion(): Boolean {
     return restoreTrashed(id)
 }
 
-/** «Borrar definitivamente» (la pantalla lo confirma antes). La foto de una cuenta atrás se borra entonces, si nadie más la usa. */
+/**
+ * «Borrar definitivamente» (la pantalla lo confirma antes). La foto de una cuenta atrás o de un aparcamiento se borra entonces, si
+ * nada más la usa (ni las listas, ni Documentos, ni otra entrada de la papelera: nada de lo que lleva la copia de seguridad).
+ */
 fun Store.purgeTrashed(trashId: String) {
     val t = data.value.trash.firstOrNull { it.id == trashId } ?: return
     update { d -> d.copy(trash = d.trash.filterNot { it.id == trashId }) }
     DeletedItems.photoOf(t)?.let { p ->
-        val d = data.value
-        if (d.events.none { it.photo == p } && d.trash.none { DeletedItems.photoOf(it) == p }) runCatching { Device.delete(p) }
+        if (p !in IPhoneBackup.filePaths(data.value)) runCatching { Device.delete(p) }
     }
 }
 

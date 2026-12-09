@@ -109,9 +109,13 @@ object IPhoneBackup {
     /** Datos de la copia: todo [AppData] menos la bóveda (tiene su propia copia con contraseña). */
     fun dataJson(d: AppData): String = json.encodeToString(AppData.serializer(), d.copy(vault = emptyList(), vaultCheck = ""))
 
-    /** Archivos de la app a los que apuntan los datos (rutas relativas a la carpeta de la app). Las descargas de File Finder no: se vuelven a bajar. */
+    /**
+     * Archivos de la app a los que apuntan los datos (rutas relativas a la carpeta de la app). Las descargas de File Finder no: se vuelven a bajar.
+     * También las fotos de lo que está en «Eliminados recientemente» (cuentas atrás y aparcamientos): se conservan hasta borrarlo definitivamente.
+     */
     fun filePaths(d: AppData): List<String> =
-        (d.files.map { it.path } + d.docs.filterNot(Docs::isLink).map { it.path } + d.events.map { it.photo } + d.avatarPath + ParkingPhoto.paths(d.records))
+        (d.files.map { it.path } + d.docs.filterNot(Docs::isLink).map { it.path } + d.events.map { it.photo } + d.avatarPath + ParkingPhoto.paths(d.records) +
+            DeletedItems.photoPaths(d.trash))
             .filter { it.isNotBlank() }.distinct()
 
     /** Ruta relativa sin «..», sin barra inicial ni invertida: lo único que se guarda y se restaura. */
@@ -202,10 +206,19 @@ internal object BackupMerge {
         "docs", "finderFavs", "splitGroups", "jobs", "workShifts", "maintenance", "merchantRules", "shopFavs", "shopHistory", "mobilityFavs",
         "heldMovements", "shiftTypes", "userCategories", "prices",
     )
-    /** Nunca se restauran: la versión del formato y la bóveda (va en su propia copia). */
-    val never = setOf("version", "vault", "vaultCheck")
+    /**
+     * Nunca se restauran: la versión del formato, la bóveda (va en su propia copia) y lo que es de este iPhone (9-dic): los desbloqueos
+     * no completados y la última vez que se abrió la bóveda, que cuenta el chequeo de seguridad de ESTE iPhone.
+     */
+    val never = setOf("version", "vault", "vaultCheck", "failedUnlocks", "lastVaultOpenAt")
 
-    class Result(val data: AppData, val items: Int, val settings: Int)
+    /** Listas que se juntan pero no cuentan como «elementos nuevos» (no salen en ninguna lista de la app): lo último abierto. */
+    private val quiet = setOf("recent")
+    /** «Eliminados recientemente»: se juntan y se cuentan aparte ([Result.trashed]). */
+    private const val TRASH = "trash"
+
+    /** [items]: elementos nuevos en las listas; [settings]: ajustes tomados; [trashed]: entradas nuevas en «Eliminados recientemente». */
+    class Result(val data: AppData, val items: Int, val settings: Int, val trashed: Int = 0)
 
     fun fill(local: AppData, backup: AppData): Result {
         val def = json.encodeToJsonElement(AppData.serializer(), AppData()).jsonObject
@@ -213,7 +226,8 @@ internal object BackupMerge {
         val theirs = json.encodeToJsonElement(AppData.serializer(), backup).jsonObject
         val desc = AppData.serializer().descriptor
         val out = LinkedHashMap(mine)
-        var items = 0; var settings = 0
+        var items = 0; var settings = 0; var trashed = 0
+        fun added(name: String, n: Int) { when (name) { TRASH -> trashed += n; in quiet -> Unit; else -> items += n } }
         for (i in 0 until desc.elementsCount) {
             val name = desc.getElementName(i)
             if (name in typed || name in never) continue
@@ -222,14 +236,14 @@ internal object BackupMerge {
             if (b == def[name] || b == m) continue
             if (m == null || m == def[name]) {
                 out[name] = b
-                if (b is JsonArray) items += b.count { it is JsonObject } else settings++
+                if (b is JsonArray) added(name, b.count { it is JsonObject }) else settings++
                 continue
             }
             when {
                 m is JsonArray && b is JsonArray -> {
                     val have = m.map(::key).toSet()
                     val extra = b.filter { key(it) !in have }
-                    if (extra.isNotEmpty()) { out[name] = JsonArray(m + extra); items += extra.count { it is JsonObject } }
+                    if (extra.isNotEmpty()) { out[name] = JsonArray(m + extra); added(name, extra.count { it is JsonObject }) }
                 }
                 m is JsonObject && b is JsonObject && desc.getElementDescriptor(i).kind == StructureKind.MAP -> {
                     val extra = b.filterKeys { it !in m }
@@ -238,7 +252,10 @@ internal object BackupMerge {
                 else -> Unit // Lo de aquí ya se cambió: se queda.
             }
         }
-        return Result(json.decodeFromJsonElement(AppData.serializer(), JsonObject(out)), items, settings)
+        val merged = json.decodeFromJsonElement(AppData.serializer(), JsonObject(out))
+        // «Seguir donde lo dejaste»: como mucho [Recent.MAX], lo más reciente de los dos iPhone.
+        val capped = if (merged.recent.size > Recent.MAX) merged.copy(recent = merged.recent.sortedByDescending { it.ms }.take(Recent.MAX)) else merged
+        return Result(capped, items, settings, trashed)
     }
 
     private fun key(e: JsonElement): String = ((e as? JsonObject)?.get("id") as? JsonPrimitive)?.content?.let { "id:$it" } ?: e.toString()

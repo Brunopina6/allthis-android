@@ -117,8 +117,10 @@ fun SafetyCheckScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack:
         AlertDialog(
             onDismissRequest = { askGps = false },
             containerColor = AllThisColors.Surface,
-            text = { Text("Se guardará una copia sin ubicación ni datos de la cámara de ${gps ?: 0} foto${if (gps == 1) "" else "s"} de Documentos y se quitará la copia anterior de AllThis. " +
-                "Los originales de Fotos o Archivos no se tocan.", color = AllThisColors.Ink) },
+            text = { Text("Se guardará una copia sin ubicación de ${gps ?: 0} foto${if (gps == 1) "" else "s"} de Documentos, en su mismo formato y sin volver a " +
+                "comprimirla, y se quitará la copia anterior de AllThis. Si iOS no puede hacerlo así, las JPEG y HEIC se guardan como JPEG (algo menos de " +
+                "calidad); las PNG, TIFF y RAW se dejan como están, para no perder transparencia, páginas ni datos RAW. Los originales de Fotos o Archivos no se tocan.",
+                color = AllThisColors.Ink, modifier = Modifier.testTag("aviso-quitar-ubicacion")) },
             confirmButton = { TextButton({
                 askGps = false
                 val (fixed, failed) = store.stripDocLocations()

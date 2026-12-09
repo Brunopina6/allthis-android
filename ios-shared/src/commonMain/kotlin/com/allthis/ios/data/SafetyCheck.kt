@@ -12,11 +12,16 @@ expect object SecurityProbe {
     /** ¿La imagen guardada en [path] (relativa a la carpeta de la app) lleva ubicación? null si no se puede leer o no es una imagen. */
     fun photoHasLocation(path: String): Boolean?
     /**
-     * Guarda una copia de la imagen [path] sin ubicación ni datos de la cámara (JPEG) y devuelve su ruta relativa, o null si no se
-     * pudo. No borra nada: eso lo decide quien llama ([Store.stripDocLocations]).
+     * Guarda una copia de la imagen [path] sin ubicación y devuelve su ruta relativa, o null si no se pudo. Primero, en su mismo
+     * formato y sin volver a comprimirla (solo se quita el GPS). Si iOS no sabe hacerlo con ese formato, las JPEG y HEIC se guardan
+     * como JPEG ([lossyFallback]); PNG, TIFF y RAW (DNG) no se convierten nunca: se pierde transparencia, páginas o datos RAW (null).
+     * No borra nada: eso lo decide quien llama ([Store.stripDocLocations]).
      */
     fun stripLocation(path: String): String?
 }
+
+/** Extensiones que, si no se puede quitar el GPS sin tocar la imagen, se pueden guardar como JPEG sin perder nada más que algo de calidad. */
+internal val lossyFallback = setOf("jpg", "jpeg", "heic", "heif")
 
 object Previews {
     const val ALWAYS = "siempre"
@@ -109,7 +114,8 @@ object SafetyCheck {
             Fix.SECURITY.takeIf { open.isNotEmpty() }, "Protegerlas", Severity.MEDIUM)
         val days = BackupReminder.daysSince(d, now)
         val limit = if (d.backupRemindDays in 1 until BACKUP_DAYS) d.backupRemindDays else BACKUP_DAYS
-        val backupOk = !BackupReminder.hasData(d) || (days != null && days <= limit)
+        // Igual que [BackupReminder.due]: el día que se cumplen los días elegidos ya toca copia (antes aquí aún salía «en orden»).
+        val backupOk = !BackupReminder.hasData(d) || (days != null && days < limit)
         out += Check("copia", "Copia de seguridad reciente", backupOk,
             when { !BackupReminder.hasData(d) -> "Aún no hay datos que copiar."; days == null -> "Todavía no has hecho ninguna copia en este iPhone."
                 days == 0 -> "La última copia es de hoy."; days == 1 -> "La última copia es de ayer."; else -> "La última copia es de hace $days días." },
@@ -182,8 +188,12 @@ fun Store.stripDocLocations(): Pair<Int, Int> {
             if (newPath != null && newPath != doc.path) runCatching { Device.delete(newPath) }
             continue
         }
-        val name = doc.fileName.substringBeforeLast('.', doc.fileName) + ".jpg"
-        update { d -> d.copy(docs = d.docs.map { if (it.id == doc.id) it.copy(path = newPath, fileName = name, mime = "image/jpeg", size = bytes.size.toLong(), sha256 = Docs.sha256(bytes), updatedAt = Store.now()) else it }) }
+        // 9-dic: la copia mantiene el formato siempre que iOS puede; solo si ha pasado a JPEG cambian la extensión y el tipo.
+        val ext = newPath.substringAfterLast('.', "").lowercase()
+        val sameFormat = ext == doc.path.substringAfterLast('.', "").lowercase()
+        val name = if (sameFormat) doc.fileName else doc.fileName.substringBeforeLast('.', doc.fileName) + ".$ext"
+        val mime = if (sameFormat) doc.mime else if (ext == "jpg" || ext == "jpeg") "image/jpeg" else doc.mime
+        update { d -> d.copy(docs = d.docs.map { if (it.id == doc.id) it.copy(path = newPath, fileName = name, mime = mime, size = bytes.size.toLong(), sha256 = Docs.sha256(bytes), updatedAt = Store.now()) else it }) }
         val d = data.value
         if (newPath != doc.path && d.docs.none { it.path == doc.path } && d.files.none { it.path == doc.path }) runCatching { Device.delete(doc.path) }
         fixed++
