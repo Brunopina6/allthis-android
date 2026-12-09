@@ -403,6 +403,7 @@ class FuncionesHerramientasTest {
         val store = storeConPlanta()
         rule.setContent { AllThisIosApp(store, Screen.RecordEdit("plant", "a-plants-7")) }
         scrollTo("atajo-hecho")
+        rule.onNodeWithTag("atajo-hecho-livecontainer").assertExists()
         rule.onNodeWithTag("crear-atajo-hecho").performClick()
         assertEquals(DoneLinks.liveContainerLink("a-plants-7"), Clipboard.text)
         assertNull(Clipboard.expiresIn, "el enlace no es un secreto")
@@ -419,5 +420,138 @@ class FuncionesHerramientasTest {
         rule.setContent { AllThisIosApp(store, Screen.RecordEdit("pantry", "n1")) }
         rule.waitForIdle()
         rule.onNodeWithTag("atajo-hecho").assertDoesNotExist()
+    }
+
+    // ───────────── Revisión del 9-dic: resumen IPTV honesto y «Deshacer» que respeta lo cambiado después ─────────────
+
+    @Test fun resumenIptvConErroresNoDiceQueEstanLimpias() {
+        // El servicio responde 429 a todo: no se ha comprobado ninguna y el resumen no puede decir que ninguna está filtrada.
+        Http.handler = { _, _, _, _ -> 429 to null }
+        val store = Store()
+        store.update { it.copy(playlists = listas) }
+        rule.setContent { CyberLabScreen(store) {} }
+        rule.onNodeWithTag("cyberlab-lista").performScrollToNode(hasTestTag("iptv-revisar"))
+        rule.onNodeWithTag("iptv-revisar").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("cyberlab-lista").performScrollToNode(hasTestTag("iptv-resumen"))
+        val t = textOf("iptv-resumen")
+        assertFalse(t.startsWith("Ninguna aparece"), "con 429 no se ha comprobado nada: $t")
+        assertTrue(t.startsWith("No se ha podido comprobar ninguna"), t)
+        assertTrue("demasiadas consultas" in t, t)
+        rule.onNodeWithTag("cyberlab-lista").performScrollToNode(hasTestTag("iptv-filtrada-0"))
+        assertTrue(textOf("iptv-filtrada-0").startsWith("El servicio está recibiendo demasiadas consultas"))
+    }
+
+    @Test fun pantallaIptvSinConexionMarcaLasQueFaltan() {
+        NetPath.link = NetLink.OFFLINE
+        val store = Store()
+        store.update { it.copy(playlists = listas) }
+        rule.setContent { CyberLabScreen(store) {} }
+        rule.onNodeWithTag("cyberlab-lista").performScrollToNode(hasTestTag("iptv-revisar"))
+        rule.onNodeWithTag("iptv-revisar").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("cyberlab-lista").performScrollToNode(hasTestTag("iptv-resumen"))
+        assertEquals("No se ha podido comprobar ninguna: sin conexión; conéctate a internet y vuelve a revisar.", textOf("iptv-resumen"))
+        rule.onNodeWithTag("cyberlab-lista").performScrollToNode(hasTestTag("iptv-sin-comprobar-2"))
+        rule.onNodeWithTag("iptv-sin-comprobar-2").assertExists()
+        assertTrue(Http.log.isEmpty())
+    }
+
+    @Test fun resumenIptvCuentaLasQueNoSeConsultan() {
+        // 45 contraseñas distintas, todas limpias: las 5 últimas no se consultan (límite de 40) y el resumen lo dice.
+        Http.handler = { _, _, _, _ -> 200 to "".encodeToByteArray() }
+        val muchas = listOf(lista("Grande", *Array(45) { i -> "http://srv$i.ejemplo.org/live/u$i/clave$i/1.ts" }))
+        val e = IptvLeakReview.collect(muchas)
+        assertEquals(45, e.size)
+        var res: Map<Int, PwnedCheck.Result>? = null
+        IptvLeakReview.run(e, { _, _ -> }) { res = it }
+        assertEquals(40, Http.log.size)
+        val t = IptvLeakReview.summary(e, res!!)
+        assertFalse(t.startsWith("Ninguna aparece"), t)
+        assertEquals("Ninguna de las 40 comprobadas aparece en filtraciones conocidas. 5 sin comprobar: solo se consultan 40 contraseñas distintas cada vez.", t)
+        // Todo comprobado y limpio: ahora sí.
+        assertEquals("Ninguna aparece en filtraciones conocidas.", IptvLeakReview.summary(e.take(3), mapOf(0 to PwnedCheck.Result.Clean, 1 to PwnedCheck.Result.Clean, 2 to PwnedCheck.Result.Clean)))
+        // Una filtrada y otra con error: se dice la filtrada y que falta una.
+        assertEquals("1 filtrada: cámbiala con tu proveedor. 1 sin comprobar: el servicio no respondió bien; prueba más tarde.",
+            IptvLeakReview.summary(e.take(3), mapOf(0 to PwnedCheck.Result.Leaked(3), 1 to PwnedCheck.Result.Clean, 2 to PwnedCheck.Result.Failed(503))))
+        // Sin conexión a mitad: lo comprobado hasta entonces y cuántas faltan.
+        assertEquals("La única comprobada no aparece en filtraciones conocidas. 2 sin comprobar: sin conexión; conéctate a internet y vuelve a revisar.",
+            IptvLeakReview.summary(e.take(3), mapOf(0 to PwnedCheck.Result.Clean, 1 to PwnedCheck.Result.Offline)))
+    }
+
+    private fun recDe(store: Store, id: String) = store.data.value.records.first { it.id == id }
+
+    @Test fun tomadaHoyNoCambiaLaFechaDeInicio() {
+        val store = Store()
+        store.update { it.copy(records = listOf(Rec("p1", "med", "Ibuprofeno", date = "2026-12-01", endDate = "2026-12-31", extra = mapOf("times" to "8, 20")))) }
+        val done = DoneLinks.apply(store, "p1")!!
+        assertEquals(listOf(today), recDe(store, "p1").history)
+        assertEquals("2026-12-01", recDe(store, "p1").date, "«Desde» es la fecha de inicio del tratamiento, no la última toma")
+        // El botón de la tarjeta (otra vez el mismo día deshace) tampoco la toca.
+        store.recAction("p1")
+        assertEquals(emptyList(), recDe(store, "p1").history); assertEquals("2026-12-01", recDe(store, "p1").date)
+        store.recAction("p1")
+        assertEquals("2026-12-01", recDe(store, "p1").date)
+        assertEquals(done.before.date, "2026-12-01")
+    }
+
+    @Test fun deshacerRespetaLoQueSeCambioDespuesEnLaFicha() {
+        val store = Store()
+        store.update { it.copy(records = listOf(Rec("p1", "med", "Ibuprofeno", date = "2026-12-01", extra = mapOf("times" to "8, 20", "notify" to "Sí")))) }
+        val done = DoneLinks.apply(store, "p1")!!
+        // Desde «Ver» se cambian las horas, el aviso y la fecha de inicio, y se guarda.
+        store.update { d -> d.copy(records = d.records.map { it.copy(date = "2026-12-03", extra = mapOf("times" to "8, 14, 20", "notify" to "No")) }) }
+        val kept = DoneLinks.undo(store, done)
+        val r = recDe(store, "p1")
+        assertEquals(emptyList(), r.history, "lo apuntado se deshace")
+        assertEquals("8, 14, 20", r.extra["times"]); assertEquals("No", r.extra["notify"]); assertEquals("2026-12-03", r.date)
+        assertFalse(kept, "la acción no tocó esos campos: no hay nada que avisar")
+    }
+
+    @Test fun deshacerPlantaRespetaElRiegoCambiadoAMano() {
+        val store = storeConPlanta()
+        val done = DoneLinks.apply(store, "a-plants-7")!!
+        store.update { d -> d.copy(records = d.records.map { if (it.id == "a-plants-7") it.copy(date = "2026-01-05") else it }) }
+        assertTrue(DoneLinks.undo(store, done), "avisa de que se ha mantenido lo cambiado")
+        val r = recDe(store, "a-plants-7")
+        assertEquals(listOf("2026-01-02"), r.history); assertEquals("2026-01-05", r.date)
+        // Sin cambios entre medias, vuelve todo.
+        val s2 = storeConPlanta()
+        val d2 = DoneLinks.apply(s2, "a-plants-7")!!
+        assertFalse(DoneLinks.undo(s2, d2))
+        assertEquals("2026-01-02", recDe(s2, "a-plants-7").date)
+    }
+
+    @Test fun deshacerMantenimientoNoPierdeLosAnadidosDespues() {
+        val store = Store()
+        val base = com.allthis.ios.data.InventoryMaint.withList(Rec("c1", "inventory", "Caldera"),
+            listOf(com.allthis.ios.data.Maint("m1", "Revisión", every = 12, last = "2025-01-10", history = listOf("2025-01-10"))))
+        store.update { it.copy(records = listOf(base)) }
+        val done = DoneLinks.apply(store, "c1")!!
+        assertEquals(today, com.allthis.ios.data.InventoryMaint.list(recDe(store, "c1")).single().last)
+        // Entre medias se añade otro mantenimiento en la ficha.
+        store.update { d -> d.copy(records = d.records.map { r ->
+            com.allthis.ios.data.InventoryMaint.withList(r, com.allthis.ios.data.InventoryMaint.list(r) + com.allthis.ios.data.Maint("m2", "Purgar radiadores", every = 12)) }) }
+        DoneLinks.undo(store, done)
+        val l = com.allthis.ios.data.InventoryMaint.list(recDe(store, "c1"))
+        assertEquals(listOf("m1", "m2"), l.map { it.id }, "el mantenimiento añadido después se queda")
+        assertEquals("2025-01-10", l[0].last); assertEquals(listOf("2025-01-10"), l[0].history)
+        assertEquals(emptyList(), recDe(store, "c1").history)
+    }
+
+    @Test fun pantallaDeshacerAvisaSiSeMantieneLoCambiado() {
+        val store = storeConPlanta()
+        rule.setContent { AllThisIosApp(store, Screen.Home) }
+        rule.waitForIdle()
+        rule.runOnIdle { IncomingLinks.handle("allthis://hecho?registro=a-plants-7") }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("hecho-confirmacion").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("hecho-confirmar").performClick()
+        rule.waitForIdle()
+        rule.runOnIdle { store.update { d -> d.copy(records = d.records.map { if (it.id == "a-plants-7") it.copy(date = "2026-01-05") else it }) } }
+        rule.onNodeWithTag("hecho-deshacer").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("hecho-deshecho").assertExists()
+        rule.onNodeWithTag("hecho-deshecho-mantenido").assertExists()
+        assertEquals("2026-01-05", recDe(store, "a-plants-7").date)
     }
 }

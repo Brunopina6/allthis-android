@@ -178,6 +178,38 @@ object IptvLeakReview {
         next(0)
     }
 
+    private fun checked(r: PwnedCheck.Result?) = r is PwnedCheck.Result.Leaked || r == PwnedCheck.Result.Clean
+
+    /** Credenciales que no se han podido comprobar (error del servicio, sin conexión o fuera del límite de [MAX_CHECKS]). */
+    fun unchecked(entries: List<Entry>, results: Map<Int, PwnedCheck.Result>): Int = entries.indices.count { !checked(results[it]) }
+
+    /**
+     * Resumen de la revisión. Solo se dice que no aparecen en filtraciones las que se han comprobado de verdad; las que
+     * fallaron (429, 5xx…), las que faltan por quedarse sin conexión y las que pasan del límite se cuentan aparte, con el motivo.
+     */
+    fun summary(entries: List<Entry>, results: Map<Int, PwnedCheck.Result>): String {
+        val leaked = entries.indices.count { results[it] is PwnedCheck.Result.Leaked }
+        val clean = entries.indices.count { results[it] == PwnedCheck.Result.Clean }
+        val missing = entries.indices.filter { !checked(results[it]) }
+        val leakedText = if (leaked == 1) "1 filtrada: cámbiala con tu proveedor." else "$leaked filtradas: cámbialas con tu proveedor."
+        if (missing.isEmpty()) return if (leaked > 0) leakedText else "Ninguna aparece en filtraciones conocidas."
+        val consulted = entries.map { it.cred.password }.distinct().take(MAX_CHECKS).toSet()
+        val got = missing.mapNotNull { results[it] }
+        val reasons = buildList {
+            if (PwnedCheck.Result.Offline in got) add("sin conexión; conéctate a internet y vuelve a revisar")
+            if (got.any { it is PwnedCheck.Result.Failed && it.code == 429 }) add("el servicio está recibiendo demasiadas consultas; prueba dentro de un rato")
+            if (got.any { it is PwnedCheck.Result.Failed && it.code != 429 }) add("el servicio no respondió bien; prueba más tarde")
+            if (missing.any { entries[it].cred.password !in consulted }) add("solo se consultan $MAX_CHECKS contraseñas distintas cada vez")
+        }.ifEmpty { listOf("vuelve a revisar") }.joinToString("; y ")
+        val n = missing.size
+        return when {
+            leaked > 0 -> "$leakedText $n sin comprobar: $reasons."
+            clean == 0 -> "No se ha podido comprobar ninguna: $reasons."
+            clean == 1 -> "La única comprobada no aparece en filtraciones conocidas. $n sin comprobar: $reasons."
+            else -> "Ninguna de las $clean comprobadas aparece en filtraciones conocidas. $n sin comprobar: $reasons."
+        }
+    }
+
     private fun firstOf(s: String, from: Int, vararg chars: Char): Int {
         for (k in from until s.length) if (s[k] in chars) return k
         return s.length

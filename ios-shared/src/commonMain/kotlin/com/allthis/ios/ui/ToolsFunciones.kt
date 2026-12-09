@@ -104,13 +104,14 @@ internal fun IptvLeakCard(store: Store) {
         Hint("Por cada contraseña distinta se envían a api.pwnedpasswords.com solo los 5 primeros caracteres de su huella SHA-1 " +
             "(como mucho ${IptvLeakReview.MAX_CHECKS}). Ni las contraseñas ni los servidores salen del iPhone, y nada se guarda.")
         res?.let { r ->
-            val leaked = r.values.count { it is PwnedCheck.Result.Leaked }
-            val offline = r.values.any { it == PwnedCheck.Result.Offline }
-            Text(when {
-                offline -> PwnedCheck.message(PwnedCheck.Result.Offline)
-                leaked == 0 -> "Ninguna aparece en filtraciones conocidas."
-                else -> "$leaked ${if (leaked == 1) "filtrada" else "filtradas"}: cámbialas con tu proveedor."
-            }, color = if (leaked > 0) AllThisColors.Danger else AllThisColors.Ink, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("iptv-resumen"))
+            // Solo se da por limpia la que se ha comprobado: los errores, la falta de conexión y el límite se cuentan aparte.
+            val leaked = r.values.any { it is PwnedCheck.Result.Leaked }
+            val unchecked = IptvLeakReview.unchecked(entries, r) > 0
+            Text(IptvLeakReview.summary(entries, r), color = when {
+                leaked -> AllThisColors.Danger
+                unchecked -> warningTextColor()
+                else -> AllThisColors.Ink
+            }, fontWeight = FontWeight.SemiBold, modifier = Modifier.testTag("iptv-resumen"))
         }
         entries.forEachIndexed { i, e ->
             Column(Modifier.padding(top = 8.dp).testTag("iptv-credencial-$i")) {
@@ -119,6 +120,7 @@ internal fun IptvLeakCard(store: Store) {
                 if (e.repeated) Text("Repetida: la misma contraseña en ${e.sameElsewhere} ${if (e.sameElsewhere == 1) "credencial más" else "credenciales más"}",
                     style = MaterialTheme.typography.bodySmall, color = warningTextColor(), modifier = Modifier.testTag("iptv-repetida-$i"))
                 res?.get(i)?.let { r -> Text(PwnedCheck.message(r), style = MaterialTheme.typography.bodySmall, color = resultColor(r), modifier = Modifier.testTag("iptv-filtrada-$i")) }
+                    ?: res?.let { Hint("Sin comprobar en esta revisión.", Modifier.testTag("iptv-sin-comprobar-$i")) }
             }
         }
     }
@@ -154,7 +156,8 @@ internal fun DoneShortcutCard(rec: Rec, onHowTo: () -> Unit) {
             copied = "Copiado: ${DoneLinks.link(rec.id)} (sirve si AllThis está instalada como app normal)."
         }, Modifier.testTag("copiar-enlace-hecho"), icon = AllThisIcons.Copy)
         copied?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, modifier = Modifier.testTag("atajo-hecho-copiado")) }
-        Hint("Con LiveContainer, AllThis tiene que estar abierta en LiveContainer cuando uses el atajo.")
+        Hint("Con LiveContainer, AllThis tiene que estar abierta en LiveContainer cuando uses el atajo. Si al usarlo solo se abre " +
+            "LiveContainer y no aparece la pregunta de AllThis, no se ha apuntado nada.", Modifier.testTag("atajo-hecho-livecontainer"))
         SubtleButton("Cómo crear el atajo y la pegatina ›", onHowTo, Modifier.testTag("como-atajo-hecho"))
     }
 }
@@ -181,8 +184,11 @@ internal fun NfcStickerCard(onCopied: (String) -> Unit) {
 /** Lo que ya se hizo con cada enlace `allthis://hecho` (por si se vuelve a esta pantalla: no se apunta dos veces). */
 internal object DoneLinkStates {
     sealed interface State {
-        data class Applied(val before: Rec) : State
-        data object Undone : State
+        data class Applied(val done: DoneLinks.Applied) : State {
+            val before: Rec get() = done.before
+        }
+        /** [kept]: algo que tocó el apunte se cambió después en la ficha y se ha mantenido. */
+        data class Undone(val kept: Boolean = false) : State
         data object Discarded : State
     }
     val states = MutableStateFlow<Map<Incoming.Done, State>>(emptyMap())
@@ -206,11 +212,15 @@ internal fun IncomingDoneScreen(item: Incoming.Done, store: Store, go: (Screen) 
                         Text(st.before.title.ifBlank { "Sin nombre" }, color = AllThisColors.InkSoft)
                     }
                     PrimaryButton("Ver", { open(DoneLinks.nodeOf(data, item.recordId)) }, Modifier.fillMaxWidth().testTag("hecho-ver"))
-                    SubtleButton("Deshacer", { DoneLinks.undo(store, st.before); DoneLinkStates.put(item, DoneLinkStates.State.Undone) },
+                    SubtleButton("Deshacer", { DoneLinkStates.put(item, DoneLinkStates.State.Undone(DoneLinks.undo(store, st.done))) },
                         Modifier.testTag("hecho-deshacer"), icon = AllThisIcons.Undo)
                 }
-                DoneLinkStates.State.Undone -> {
-                    AllThisCard(Modifier.fillMaxWidth().testTag("hecho-deshecho")) { Text("Deshecho: no queda nada apuntado hoy por este enlace.", color = AllThisColors.Ink) }
+                is DoneLinkStates.State.Undone -> {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("hecho-deshecho")) {
+                        Text("Deshecho: no queda nada apuntado hoy por este enlace.", color = AllThisColors.Ink)
+                        if (st.kept) Hint("La fecha o los datos que cambiaste después en la ficha se han mantenido.",
+                            Modifier.testTag("hecho-deshecho-mantenido"))
+                    }
                     SubtleButton("Volver", onBack)
                 }
                 DoneLinkStates.State.Discarded -> {
@@ -237,8 +247,8 @@ internal fun IncomingDoneScreen(item: Incoming.Done, store: Store, go: (Screen) 
                             Hint("Llegó desde un atajo o una pegatina NFC. No se apunta nada hasta que lo confirmes.")
                         }
                         PrimaryButton(c.action, {
-                            val before = DoneLinks.apply(store, item.recordId)
-                            if (before != null) DoneLinkStates.put(item, DoneLinkStates.State.Applied(before))
+                            val done = DoneLinks.apply(store, item.recordId)
+                            if (done != null) DoneLinkStates.put(item, DoneLinkStates.State.Applied(done))
                         }, Modifier.fillMaxWidth().testTag("hecho-confirmar"), icon = AllThisIcons.Check)
                         SubtleButton("Descartar", { DoneLinkStates.put(item, DoneLinkStates.State.Discarded) }, Modifier.testTag("hecho-descartar"))
                     }
