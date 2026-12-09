@@ -41,14 +41,23 @@ actual object NetProbe {
         }
     }
 
-    actual fun tcp(host: String, port: Int, timeoutMs: Int, onResult: (TcpOutcome) -> Unit) {
+    actual fun tcp(host: String, port: Int, timeoutMs: Int, bannerWaitMs: Int, onResult: (TcpOutcome) -> Unit) {
         tcpLog += host to port
         fakeTcp?.let { onResult(it(host, port)); return }
         bg {
             val t0 = System.nanoTime()
             val r = try {
-                Socket().use { it.connect(InetSocketAddress(host, port), timeoutMs) }
-                TcpOutcome(true, (System.nanoTime() - t0) / 1_000_000, null)
+                Socket().use { s ->
+                    s.connect(InetSocketAddress(host, port), timeoutMs)
+                    val ms = (System.nanoTime() - t0) / 1_000_000
+                    val banner = if (bannerWaitMs > 0) runCatching {
+                        s.soTimeout = bannerWaitMs
+                        val buf = ByteArray(Banner.MAX_BYTES)
+                        val n = s.getInputStream().read(buf)
+                        if (n > 0) Banner.clean(buf.copyOf(n)) else null
+                    }.getOrNull() else null
+                    TcpOutcome(true, ms, null, banner)
+                }
             } catch (e: java.net.SocketTimeoutException) { TcpOutcome(false, null, "Sin respuesta") } catch (e: Exception) { TcpOutcome(false, null, "Rechazada") }
             main { onResult(r) }
         }
@@ -109,6 +118,14 @@ actual object Downloader {
         File(dest).apply { parentFile.mkdirs() }.writeBytes(bytes)
         progress(bytes.size.toLong(), bytes.size.toLong())
         done(null)
+    }
+
+    /** Pruebas: descargas pedidas «solo con Wi-Fi». */
+    val unmetered = mutableSetOf<String>()
+
+    actual fun startUnmetered(id: String, url: String, dest: String, maxBytes: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit) {
+        unmetered += id
+        start(id, url, dest, maxBytes, progress, done)
     }
 
     actual fun cancel(id: String) {

@@ -52,6 +52,8 @@ import com.allthis.ios.data.NetPolicy
 import com.allthis.ios.data.NetProbe
 import com.allthis.ios.data.PortAdvice
 import com.allthis.ios.data.PortCheck
+import com.allthis.ios.data.PortState
+import com.allthis.ios.data.Subnet
 import com.allthis.ios.data.PublicIp
 import com.allthis.ios.data.Severity
 import com.allthis.ios.data.Store
@@ -253,6 +255,9 @@ fun CyberNetPanel(store: Store?, onMsg: (String) -> Unit) {
                 Line(if (r.expired) "Caducado hace ${-r.daysLeft} días" else "Quedan ${r.daysLeft} días", "tls-dias", if (r.daysLeft <= 14) AllThisColors.Danger else AllThisColors.Ink)
                 Line(if (r.nameOk) "El nombre coincide con «${r.host}»" else "El nombre NO coincide con «${r.host}»", "tls-nombre", if (r.nameOk) AllThisColors.Ink else AllThisColors.Danger)
                 Line(if (r.trusted) "De confianza para iOS" else "No es de confianza para iOS", "tls-confianza", if (r.trusted) AllThisColors.Ink else AllThisColors.Danger)
+                if (r.cert.signatureAlgorithm.isNotBlank() || r.cert.publicKey.isNotBlank())
+                    Line(listOfNotNull(r.cert.signatureAlgorithm.takeIf { it.isNotBlank() }?.let { "Firma: $it" }, r.cert.publicKey.takeIf { it.isNotBlank() }?.let { "Clave: $it" }).joinToString(" · "),
+                        "tls-firma", if (r.cert.weakSignature || (r.cert.rsaBits ?: 4096) < 2048) AllThisColors.Danger else AllThisColors.Ink)
                 if (r.cert.dnsNames.isNotEmpty()) Note("Nombres: " + r.cert.dnsNames.take(8).joinToString(", ") + if (r.cert.dnsNames.size > 8) "…" else "")
                 val f = r.findings(Store.now())
                 f.forEach { FindingCard(it) }
@@ -311,7 +316,7 @@ fun CyberNetPanel(store: Store?, onMsg: (String) -> Unit) {
                         portJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                             try {
                                 PortCheck.run(t, onEach = { results += it })
-                                portMsg = "Terminado: ${results.count { it.open }} abiertos de ${results.size}."
+                                portMsg = "Terminado: ${PortCheck.summary(results)} (de ${results.size})."
                             } finally { portJob = null }
                         }
                         portJob?.start()
@@ -322,13 +327,25 @@ fun CyberNetPanel(store: Store?, onMsg: (String) -> Unit) {
                 LinearProgressIndicator(progress = { results.size / PortAdvice.common.size.toFloat() }, modifier = Modifier.fillMaxWidth(), color = ThemeState.current.accent)
                 SubtleButton("Cancelar", { portJob?.cancel(); portJob = null; portMsg = "Cancelado: ${results.size} de ${PortAdvice.common.size} comprobados." }, Modifier.testTag("cancelar-puertos"), color = AllThisColors.Danger)
             }
+            // Como Android: aviso si la IP no está en la subred de la Wi-Fi actual (puede ser otra red de casa, pero que sea tuya).
+            val outside = remember(checkedIp) { checkedIp?.let { Subnet.outside(it, NetProbe.interfaces()) } == true }
+            if (outside) Text("Esta IP no está en la subred de tu Wi-Fi actual. Asegúrate de que es un equipo tuyo (p. ej. otra red de casa).",
+                color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("fuera-subred"))
             portMsg?.let { Note(it, "puertos-mensaje") }
             results.filter { it.open }.sortedBy { it.port }.forEach { r ->
                 Column(Modifier.testTag("puerto-abierto")) {
                     Text("${r.port} abierto · ${r.info.service}", color = sevColor(r.info.severity), fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Default)
+                    r.banner?.let { Note("Se presentó así: «$it»", "puerto-banner") }
                     Note(r.info.advice)
                 }
             }
+            // Cerrados (el equipo contestó que no) y sin respuesta (filtrados por un cortafuegos o el equipo no está).
+            if (portJob == null) PortState.entries.filter { it != PortState.OPEN }.forEach { s ->
+                val ports = results.filter { it.state == s }.map { it.port }.sorted()
+                if (ports.isNotEmpty()) Note("${s.label} (${ports.size}): ${ports.joinToString(", ")}", "puertos-${s.name.lowercase()}")
+            }
+            if (portJob == null && results.isNotEmpty() && results.none { it.state == PortState.CLOSED } && results.none { it.open })
+                Note("Ningún puerto contestó: puede que el equipo esté apagado, no exista o tenga un cortafuegos que no responde.", "puertos-sin-respuesta")
             val done = checkedIp
             if (portJob == null && done != null && results.isNotEmpty()) {
                 SaveShare(store, "Puertos de un equipo propio", NetPolicy.mask(done), PortCheck.findings(results),

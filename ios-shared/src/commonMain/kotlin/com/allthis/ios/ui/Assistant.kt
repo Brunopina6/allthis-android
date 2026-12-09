@@ -129,7 +129,7 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
         ScreenTopBar("Asistente", onBack, icon = nodeStyle("ai.assistant").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item { ChoiceChips(listOf("Organizar", "Preguntar", "Mi día", "Mi servidor"), tab, { it }, { tab = it; msg = null; answer = null; partial = "" }) }
-            if (tab != "Mi servidor") item { LocalAiCard(st) }
+            if (tab != "Mi servidor") item { LocalAiCard(st, data.aiWifiOnly, { on -> store.update { it.copy(aiWifiOnly = on) } }) }
             when (tab) {
                 "Organizar" -> {
                     item {

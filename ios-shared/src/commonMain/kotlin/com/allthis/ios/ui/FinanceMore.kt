@@ -236,6 +236,25 @@ fun FinanceStatsScreen(data: AppData, onBack: () -> Unit) {
                     }
                 }
             }
+            // Gasto de cada día del mes (Android `FinanceStats.daily`), solo en la vista por mes.
+            if (!byYear) item {
+                val days = com.allthis.ios.data.FinMath.daily(data.movements, year, month)
+                val withSpend = days.count { it.second > 0 }
+                AllThisCard(Modifier.fillMaxWidth().testTag("gasto-diario")) {
+                    Text("Gasto por día", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+                    if (withSpend == 0) Text("No hay gastos este mes.", color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                    else {
+                        DailyBars(days.map { it.second }, AllThisColors.Peach, Modifier.fillMaxWidth().height(110.dp).padding(top = 10.dp))
+                        Row(Modifier.fillMaxWidth()) {
+                            Text("1", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+                            Text("${days.size}", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
+                        }
+                        val top = days.maxBy { it.second }
+                        Text("Día con más gasto: ${Format.date(top.first.toString())} (${Format.money(top.second)}). Días con gasto: $withSpend.",
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp).testTag("gasto-diario-resumen"))
+                    }
+                }
+            }
             item {
                 val months = FinStats.monthly(data.movements, year)
                 AllThisCard(Modifier.fillMaxWidth()) {
@@ -285,6 +304,20 @@ private fun Bars(months: List<Pair<Long, Long>>, outColor: Color, inColor: Color
             val ho = size.height * out / max; val hi = size.height * inc / max
             drawRoundRect(outColor, Offset(x, size.height - ho), Size(bar, ho), androidx.compose.ui.geometry.CornerRadius(bar / 2))
             drawRoundRect(inColor, Offset(x + bar + 2f, size.height - hi), Size(bar, hi), androidx.compose.ui.geometry.CornerRadius(bar / 2))
+        }
+    }
+}
+
+@Composable
+private fun DailyBars(values: List<Long>, color: Color, modifier: Modifier) {
+    val max = values.maxOrNull()?.coerceAtLeast(1)?.toFloat() ?: 1f
+    Canvas(modifier.semantics { contentDescription = "Gráfico de gasto por día del mes" }) {
+        val slot = size.width / values.size.coerceAtLeast(1)
+        val bar = slot * 0.6f
+        values.forEachIndexed { i, v ->
+            if (v <= 0) return@forEachIndexed
+            val h = (size.height * v / max).coerceAtLeast(2f)
+            drawRoundRect(color, Offset(i * slot + (slot - bar) / 2, size.height - h), Size(bar, h), androidx.compose.ui.geometry.CornerRadius(bar / 2))
         }
     }
 }

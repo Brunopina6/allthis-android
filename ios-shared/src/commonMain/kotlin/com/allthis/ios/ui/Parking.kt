@@ -31,6 +31,14 @@ import com.allthis.ios.data.ParkingMeter
 import com.allthis.ios.data.Places
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Time
+import com.allthis.ios.data.Device
+import com.allthis.ios.data.ParkingPhoto
+import com.allthis.ios.data.removeParkingPhoto
+import com.allthis.ios.data.setParkingPhoto
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import com.allthis.ios.data.clearParkingMeter
 import com.allthis.ios.data.pickUpParking
 import com.allthis.ios.data.setParkingMeter
@@ -45,6 +53,7 @@ fun ParkingPanel(data: AppData, store: Store) {
     // Reloj de la tarjeta (cada 30 s), como Countdowns: sin depender del ciclo de vida.
     var now by remember { mutableStateOf(Store.now()) }
     androidx.compose.runtime.LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(30_000); now = Store.now() } }
+    var photoMsg by remember { mutableStateOf<String?>(null) }
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ParkingMap(data)
         val p = ParkingMeter.current(data.records) ?: return@Column
@@ -59,9 +68,22 @@ fun ParkingPanel(data: AppData, store: Store) {
             if (lat != null && lon != null) Text(Places.coords(LatLon(lat, lon)) + (p.extra["accuracy"]?.let { " · ±$it m" } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             if (p.note.isNotBlank()) Text(p.note, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp))
+            // Foto del sitio (planta, columna, calle), como Android. Se elige del carrete sin ubicación ni datos de la cámara.
+            val photo = ParkingPhoto.of(p)
+            val img = rememberAvatar(photo)
+            if (img != null) androidx.compose.foundation.Image(img, "Foto del aparcamiento",
+                Modifier.fillMaxWidth().height(160.dp).padding(top = 6.dp).clip(RoundedCornerShape(14.dp)).testTag("foto-aparcamiento"), contentScale = ContentScale.Crop)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SubtleButton("Ya he recogido el coche", { store.pickUpParking(p.id) }, Modifier.testTag("recoger-coche"))
+                SubtleButton(if (photo.isBlank()) "Añadir foto del sitio" else "Cambiar foto", {
+                    Device.photoWithoutLocation { path, err ->
+                        photoMsg = if (path == null) err else store.setParkingPhoto(p.id, path)
+                    }
+                }, Modifier.testTag("foto-aparcar"))
+                if (photo.isNotBlank()) SubtleButton("Quitar foto", { store.removeParkingPhoto(p.id) }, Modifier.testTag("quitar-foto-aparcar"), color = AllThisColors.Danger)
             }
+            if (photo.isBlank()) Text("Para hacerla en el momento, sácala con la Cámara y elígela aquí.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+            photoMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger) }
         }
         MeterCard(p.id, ParkingMeter.endsAt(p), ParkingMeter.warn(p), now, store)
     }

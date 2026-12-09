@@ -45,6 +45,7 @@ import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.addRefund
+import com.allthis.ios.data.addTransfer
 import com.allthis.ios.data.addUserCategory
 import com.allthis.ios.data.deleteHeldMovement
 import com.allthis.ios.data.expenseCategories
@@ -392,6 +393,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             onNewCategory = { n, inc -> store.addUserCategory(n, inc) },
                             onLearn = { mer, cat -> store.learnCategory(mer, cat) },
                             held = data.heldMovements, onKeepHeld = { store.keepHeldMovement(it) }, onDeleteHeld = { store.deleteHeldMovement(it) },
+                            onAddTransfer = { c, n, d -> store.addTransfer(c, n, d) },
                             monthCards = { y, m ->
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     com.allthis.ios.ui.BudgetCards(data, y, m) { go(Screen.Records("finance.subscriptions", 1)) }

@@ -103,6 +103,11 @@ expect object Downloader {
      * total anunciado o lo recibido supera [maxBytes]. [done] recibe null si fue bien o el motivo del fallo.
      */
     fun start(id: String, url: String, dest: String, maxBytes: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit)
+    /**
+     * Como [start], pero sin usar nunca datos móviles ni redes «caras» (compartir internet): si se pierde la Wi-Fi, la descarga
+     * falla en vez de seguir por datos («Descargar solo con Wi-Fi»; Android `setAllowedOverMetered(false)`).
+     */
+    fun startUnmetered(id: String, url: String, dest: String, maxBytes: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit)
     fun cancel(id: String)
 }
 

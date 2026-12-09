@@ -27,6 +27,7 @@ private class DownloadDelegate(
     private val maxBytes: Long,
     private val progress: (Long, Long) -> Unit,
     private val done: (String?) -> Unit,
+    private val unmetered: Boolean = false,
 ) : NSObject(), NSURLSessionDownloadDelegateProtocol {
     var userCancelled = false
     private var tooBig = false
@@ -56,6 +57,7 @@ private class DownloadDelegate(
         val err = when {
             tooBig -> "Supera el límite de tamaño: se ha cancelado."
             userCancelled -> DownloadQueue.CANCELLED
+            didCompleteWithError != null && unmetered -> "No se pudo descargar: sin Wi-Fi o se cortó (con «Solo con Wi-Fi» no se usan los datos móviles)."
             didCompleteWithError != null -> "No se pudo descargar (sin conexión o se cortó)."
             saveError != null -> saveError
             else -> null
@@ -72,11 +74,20 @@ actual object Downloader {
 
     internal fun forget(d: NSObject) { tasks.entries.removeAll { it.value.second === d } }
 
-    actual fun start(id: String, url: String, dest: String, maxBytes: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit) {
+    actual fun start(id: String, url: String, dest: String, maxBytes: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit) =
+        begin(id, url, dest, maxBytes, false, progress, done)
+
+    actual fun startUnmetered(id: String, url: String, dest: String, maxBytes: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit) =
+        begin(id, url, dest, maxBytes, true, progress, done)
+
+    private fun begin(id: String, url: String, dest: String, maxBytes: Long, unmetered: Boolean, progress: (Long, Long) -> Unit, done: (String?) -> Unit) {
         if (!url.startsWith("https://")) return done("Solo se descargan enlaces https.")
         val u = NSURL.URLWithString(url) ?: return done("Dirección no válida.")
-        val d = DownloadDelegate(dest, maxBytes, progress, done)
-        val session = NSURLSession.sessionWithConfiguration(NSURLSessionConfiguration.defaultSessionConfiguration, delegate = d, delegateQueue = NSOperationQueue.mainQueue)
+        val d = DownloadDelegate(dest, maxBytes, progress, done, unmetered)
+        val config = NSURLSessionConfiguration.defaultSessionConfiguration
+        // «Solo con Wi-Fi»: ni datos móviles ni redes caras (compartir internet). Si se pierde la Wi-Fi, falla en vez de seguir por datos.
+        if (unmetered) { config.allowsCellularAccess = false; config.allowsExpensiveNetworkAccess = false }
+        val session = NSURLSession.sessionWithConfiguration(config, delegate = d, delegateQueue = NSOperationQueue.mainQueue)
         val task = session.downloadTaskWithURL(u)
         tasks[id] = task to d
         task.resume()

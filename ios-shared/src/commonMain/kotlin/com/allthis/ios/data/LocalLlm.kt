@@ -168,6 +168,8 @@ object LocalAiModel {
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var downloadId: String? = null
     private var stopDownload = false
+    /** La descarga en curso es «solo con Wi-Fi». */
+    private var unmetered = false
     private var attempt = 0
     private var ticket = 0
     private val meter = SpeedMeter()
@@ -207,9 +209,13 @@ object LocalAiModel {
         }
     }
 
-    /** Empieza (o continúa) la descarga. Devuelve el motivo si no se puede. */
-    fun download(space: DiskSpace? = AppDisk.space()): String? {
-        refusal(space)?.let { state.update { s -> s.copy(message = it) }; return it }
+    /**
+     * Empieza (o continúa) la descarga. Devuelve el motivo si no se puede. Con [wifiOnly] (Android: «Descargar solo con Wi-Fi»,
+     * activado por defecto) no empieza con datos móviles y la descarga nunca los usa: si se pierde la Wi-Fi, se para con un aviso.
+     */
+    fun download(space: DiskSpace? = AppDisk.space(), wifiOnly: Boolean = false, link: NetLink = NetPath.current()): String? {
+        (refusal(space) ?: WifiRule.refusal(wifiOnly, link))?.let { state.update { s -> s.copy(message = it) }; return it }
+        unmetered = wifiOnly
         stopDownload = false
         attempt++
         state.update { it.copy(phase = LlmPhase.DOWNLOADING, message = null, received = 0, total = spec.totalBytes, bytesPerSecond = 0.0) }
@@ -238,7 +244,8 @@ object LocalAiModel {
         val before = doneBytes()
         AppDisk.delete(part(f))
         state.update { it.copy(phase = LlmPhase.DOWNLOADING, file = f.name, received = before) }
-        Downloader.start(id, spec.url(f), part(f), f.size, { r, _ ->
+        val begin: (String, String, String, Long, (Long, Long) -> Unit, (String?) -> Unit) -> Unit = if (unmetered) Downloader::startUnmetered else Downloader::start
+        begin(id, spec.url(f), part(f), f.size, { r, _ ->
             val total = before + r
             state.update { it.copy(received = total, bytesPerSecond = meter.add(total, Store.now())) }
         }) { err ->

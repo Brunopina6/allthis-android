@@ -129,7 +129,7 @@ Ahora `ui/CarCalc.kt` (`Screen.TripCalc`) tiene lo de `CalculatorTab`:
 | Parquímetro: 30/60/90/120/180 min u otro, aviso 5/10/15 min antes, tiempo que queda | `ParkingMeter` (los mismos cálculos y mensajes que Android), aviso del iPhone aunque la app esté cerrada | 🆕 |
 | Quitar el parquímetro | «Quitar el parquímetro» (quita el aviso) | 🆕 |
 | Dirección del sitio (geocodificación inversa) | La que llega de Android se enseña como título | 🟡 el iPhone no la busca (las coordenadas sí) |
-| Foto del sitio | — | 🟡 las fotos de Android no vienen en la copia de este registro; queda como mejora |
+| Foto del sitio («Hacer foto», «Foto de la galería», «Quitar foto») | «Añadir foto del sitio», «Cambiar foto» y «Quitar foto» en la tarjeta del coche: se elige con el selector de fotos de iOS (`Device.photoWithoutLocation`, el mismo de las cuentas atrás y el perfil; se vuelve a codificar sin ubicación ni datos de la cámara), se guarda en `photos/parking-…` (`Rec.extra["photo"]`) y entra en la copia del iPhone; al restaurar sin el archivo, el aparcamiento se trae sin foto (`ParidadNueveDicTest`) | 🆕 9-dic / 🟡 la app no tiene cámara propia (el selector de iOS no la ofrece): la foto se hace con la Cámara y se elige. Las fotos de Android siguen sin venir en su copia |
 
 ## Trayectos
 

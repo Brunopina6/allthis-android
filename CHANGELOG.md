@@ -16,6 +16,25 @@ docs/IOS_FINANCE_REVIEW.md y docs/IOS_DOCUMENTS_REVIEW.md). 651 pruebas en Windo
 - **Buscador: «Quizá quisiste decir: X».** Sale cuando una palabra no está tal cual y se parece a una de tus datos, y con la
   corrección hay un resultado exacto. Al tocarlo, busca la corrección. No usa la bóveda ni las secciones protegidas cerradas.
 
+Segunda tanda de huecos (9-dic; detalle en docs/IOS_FINANCE_REVIEW.md, docs/IOS_GARAGE_REVIEW.md y docs/IOS_TOOLS_REVIEW.md).
+670 pruebas en Windows, 19 nuevas en `ParidadNueveDicTest`; compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Finanzas: transferencias entre tus cuentas a mano.** Chip «Transferencia» en el formulario, como el editor de Android. Se
+  guarda en «No cuentan» (categoría «Transferencias propias», la nota dice de qué cuenta a cuál): no suma en gastos, ingresos,
+  presupuestos ni gráficos.
+- **Finanzas: «Gasto por día».** Barras de cada día del mes en Estadísticas (vista por mes) y el día con más gasto, con el
+  mismo cálculo que `FinanceStats.daily` de Android.
+- **Garaje: foto del aparcamiento.** «Añadir foto del sitio», «Cambiar foto» y «Quitar foto» en la tarjeta del coche. Se elige
+  con el selector de fotos de iOS y se guarda sin ubicación. Entra en la copia del iPhone. La app no tiene cámara propia: la
+  foto se hace con la Cámara y después se elige.
+- **IA: «Descargar solo con Wi-Fi»,** activado por defecto como en Android. Con datos móviles no empieza (framework Network). La
+  descarga va por una sesión que no usa datos móviles: si se pierde la Wi-Fi, se para con un aviso y se reintenta sin repetir
+  lo ya comprobado. Es un campo nuevo de `AppData` con valor por defecto.
+- **CyberLab: certificados y puertos.** El certificado avisa si es autofirmado, si la firma es débil (SHA-1, MD5) o si la
+  clave RSA es corta (menos de 2048 bits), como Android. Los puertos se separan en abiertos, cerrados y sin respuesta. Se lee
+  lo que el servicio manda solo al conectar (banner; nunca se le envía nada). Y se avisa si la IP está fuera de la subred de
+  tu Wi-Fi.
+
 ## App de iPhone 0.10 (rama ios; IPA en `ipa/0.10/`, SHA-256 bca901a6…5af6)
 
 Reúne las revisiones de Compras y Pedidos, Inicio, y Copias de seguridad y seguridad (copia cifrada con contraseña en el formato `ALLTHIS1` de Android, con archivos, restauración completa y «Deshacer»). 641 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**

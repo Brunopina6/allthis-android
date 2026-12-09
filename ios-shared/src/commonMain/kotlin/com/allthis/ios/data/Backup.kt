@@ -110,7 +110,7 @@ object IPhoneBackup {
 
     /** Archivos de la app a los que apuntan los datos (rutas relativas a la carpeta de la app). Las descargas de File Finder no: se vuelven a bajar. */
     fun filePaths(d: AppData): List<String> =
-        (d.files.map { it.path } + d.docs.filterNot(Docs::isLink).map { it.path } + d.events.map { it.photo } + d.avatarPath)
+        (d.files.map { it.path } + d.docs.filterNot(Docs::isLink).map { it.path } + d.events.map { it.photo } + d.avatarPath + ParkingPhoto.paths(d.records))
             .filter { it.isNotBlank() }.distinct()
 
     /** Ruta relativa sin «..», sin barra inicial ni invertida: lo único que se guarda y se restaura. */

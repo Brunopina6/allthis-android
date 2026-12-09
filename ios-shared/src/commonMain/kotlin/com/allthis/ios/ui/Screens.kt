@@ -97,6 +97,8 @@ fun FinanceScreen(
     held: List<Movement> = emptyList(),
     onKeepHeld: (String) -> Unit = {},
     onDeleteHeld: (String) -> Unit = {},
+    /** Apuntar una transferencia entre cuentas propias (importe, nota, fecha); null = sin la opción. No cuenta en los totales. */
+    onAddTransfer: ((Long, String, String) -> Unit)? = null,
 ) {
     val today = Format.today()
     var editing by remember { mutableStateOf<Movement?>(null) }
@@ -106,6 +108,7 @@ fun FinanceScreen(
     var month by remember { mutableStateOf(today.month.ordinal + 1) }
     var income by remember { mutableStateOf(false) }
     var refund by remember { mutableStateOf(false) }
+    var transfer by remember { mutableStateOf(false) }
     var amount by remember { mutableStateOf("") }
     var category by remember { mutableStateOf(expenseCats.first()) }
     var note by remember { mutableStateOf("") }
@@ -161,19 +164,22 @@ fun FinanceScreen(
                         SubtleButton("Cancelar", { editing = null; amount = ""; note = ""; date = today.toString() })
                     }
                     if (ed != null) com.allthis.ios.data.MoveKind.statusLabel(ed)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
-                    val types = if (onAddRefund != null || ed?.kind == com.allthis.ios.data.MoveKind.REFUND) listOf("Gasto", "Ingreso", "Devolución") else listOf("Gasto", "Ingreso")
-                    ChoiceChips(types, if (refund) "Devolución" else if (income) "Ingreso" else "Gasto", { it }, {
-                        refund = it == "Devolución"; income = it != "Gasto"
+                    val types = (if (onAddRefund != null || ed?.kind == com.allthis.ios.data.MoveKind.REFUND) listOf("Gasto", "Ingreso", "Devolución") else listOf("Gasto", "Ingreso")) +
+                        (if (onAddTransfer != null && ed == null) listOf("Transferencia") else emptyList())
+                    ChoiceChips(types, if (transfer) "Transferencia" else if (refund) "Devolución" else if (income) "Ingreso" else "Gasto", { it }, {
+                        transfer = it == "Transferencia"; refund = it == "Devolución"; income = it == "Ingreso" || refund
                         category = (if (income && !refund) incomeCats else expenseCats).first()
                     })
                     if (refund) Text("Una devolución resta del gasto de su categoría; no cuenta como ingreso.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    if (transfer) Text("Entre tus propias cuentas (por ejemplo, de la cuenta de la nómina a la de ahorro): no cuenta como gasto ni como ingreso y se guarda en «No cuentan». Pon en la nota de qué cuenta a cuál.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     Spacer(Modifier.height(8.dp))
                     AllThisTextField(amount, { amount = it }, "Importe (€)", Modifier.fillMaxWidth().testTag("importe"), number = true, isError = amount.isNotBlank() && cents == null,
                         supporting = if (amount.isNotBlank() && cents == null) "Escribe un importe como 12,50" else null)
                     Spacer(Modifier.height(8.dp))
                     val cats = (if (income && !refund) incomeCats else expenseCats).let { base -> if (category in base) base else base + category }
-                    ChoiceChips(cats, category, { it }, { category = it })
-                    if (onNewCategory != null) {
+                    if (!transfer) ChoiceChips(cats, category, { it }, { category = it })
+                    if (onNewCategory != null && !transfer) {
                         val nc = newCat
                         if (nc == null) SubtleButton("+ Nueva categoría", { newCat = "" })
                         else Row(verticalAlignment = Alignment.CenterVertically) {
@@ -182,7 +188,7 @@ fun FinanceScreen(
                         }
                     }
                     Spacer(Modifier.height(8.dp))
-                    AllThisTextField(note, { note = it }, "Nota (opcional)", Modifier.fillMaxWidth())
+                    AllThisTextField(note, { note = it }, "Nota (opcional)", Modifier.fillMaxWidth().testTag("nota-movimiento"))
                     Spacer(Modifier.height(8.dp))
                     DateField("Fecha", date, { if (it != null) date = it })
                     Spacer(Modifier.height(8.dp))
@@ -193,6 +199,8 @@ fun FinanceScreen(
                                 kind = if (refund) com.allthis.ios.data.MoveKind.REFUND else if (ed.kind == com.allthis.ios.data.MoveKind.REFUND) "" else ed.kind,
                                 status = if (ed.status == com.allthis.ios.data.MoveKind.REVIEW) "" else ed.status))
                             if (category != ed.category && ed.merchant.isNotBlank()) onLearn?.invoke(ed.merchant, category)
+                        } else if (transfer && onAddTransfer != null) {
+                            if (cents!! > 0) { onAddTransfer(cents, note, validDate!!); showHeld = true }
                         } else if (refund && onAddRefund != null) onAddRefund(cents!!, category, note, validDate!!)
                         else onAdd(cents!!, income, category, note, validDate!!)
                         editing = null; amount = ""; note = ""; focus.clearFocus()
@@ -206,7 +214,7 @@ fun FinanceScreen(
             if (ofMonth.isEmpty()) item { EmptyState(AllThisIcons.Finances, if (allOfMonth.isEmpty()) "Sin movimientos este mes" else "Nada con este filtro", if (allOfMonth.isEmpty()) "Apunta arriba un gasto o un ingreso." else "Elige «Todos» para verlos todos.") }
             items(ofMonth, key = { it.id }) { m ->
                 val open = if (onUpdate == null) null else ({
-                    editing = m; income = m.income; refund = m.kind == com.allthis.ios.data.MoveKind.REFUND; category = m.category; note = m.note; date = m.date
+                    editing = m; transfer = false; income = m.income; refund = m.kind == com.allthis.ios.data.MoveKind.REFUND; category = m.category; note = m.note; date = m.date
                     amount = Format.money(m.cents).removeSuffix(" €")
                     // Sube hasta el formulario (los enlaces y el mes van antes).
                     scope.launch { listState.animateScrollToItem(if (links.isNotEmpty()) 2 else 1) }

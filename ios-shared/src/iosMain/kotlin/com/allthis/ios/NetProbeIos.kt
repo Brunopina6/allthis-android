@@ -82,6 +82,8 @@ import platform.darwin.ifaddrs
 import platform.darwin.inet_ntop
 import platform.posix.memset
 import platform.posix.poll
+import platform.posix.recv
+import platform.posix.POLLIN
 import platform.posix.pollfd
 import platform.posix.setsockopt
 import platform.posix.sockaddr
@@ -221,7 +223,23 @@ actual object NetProbe {
         }
     }
 
-    private fun connectOnce(host: String, port: Int, timeoutMs: Int): TcpOutcome = memScoped {
+    /**
+     * Con la conexión ya abierta, espera como mucho [waitMs] a que el servicio mande algo por su cuenta y lee hasta
+     * [Banner.MAX_BYTES] bytes (nunca se envía nada). Null si no manda nada.
+     */
+    private fun readBanner(fd: Int, waitMs: Int): String? = memScoped {
+        if (waitMs <= 0) return@memScoped null
+        val pfd = alloc<pollfd>()
+        pfd.fd = fd
+        pfd.events = POLLIN.toShort()
+        pfd.revents = 0
+        if (poll(pfd.ptr, 1u, waitMs) <= 0) return@memScoped null
+        val buf = allocArray<ByteVar>(Banner.MAX_BYTES)
+        val n = recv(fd, buf, Banner.MAX_BYTES.convert(), 0).toInt()
+        if (n <= 0) null else Banner.clean(buf.readBytes(n))
+    }
+
+    private fun connectOnce(host: String, port: Int, timeoutMs: Int, bannerWaitMs: Int = 0): TcpOutcome = memScoped {
         val hints = alloc<addrinfo>()
         memset(hints.ptr, 0, sizeOf<addrinfo>().convert())
         hints.ai_family = AF_UNSPEC
@@ -238,7 +256,10 @@ actual object NetProbe {
                 setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, one.ptr, sizeOf<IntVar>().convert())
                 fcntl(fd, F_SETFL, fcntl(fd, F_GETFL, 0) or O_NONBLOCK)
                 val t0 = TimeSource.Monotonic.markNow()
-                if (connect(fd, ai.ai_addr, ai.ai_addrlen) == 0) return@memScoped TcpOutcome(true, t0.elapsedNow().inWholeMilliseconds, null)
+                if (connect(fd, ai.ai_addr, ai.ai_addrlen) == 0) {
+                    val ms = t0.elapsedNow().inWholeMilliseconds
+                    return@memScoped TcpOutcome(true, ms, null, readBanner(fd, bannerWaitMs))
+                }
                 if (errno != EINPROGRESS) return@memScoped TcpOutcome(false, null, if (errno == ECONNREFUSED) "Rechazada" else "Sin respuesta")
                 val pfd = alloc<pollfd>()
                 pfd.fd = fd
@@ -249,14 +270,17 @@ actual object NetProbe {
                 val len = alloc<socklen_tVar>()
                 len.value = sizeOf<IntVar>().convert()
                 getsockopt(fd, SOL_SOCKET, SO_ERROR, err.ptr, len.ptr)
-                if (err.value == 0) TcpOutcome(true, t0.elapsedNow().inWholeMilliseconds, null)
-                else TcpOutcome(false, null, if (err.value == ECONNREFUSED) "Rechazada" else "Sin respuesta")
+                if (err.value == 0) {
+                    val ms = t0.elapsedNow().inWholeMilliseconds
+                    TcpOutcome(true, ms, null, readBanner(fd, bannerWaitMs))
+                }
+                else TcpOutcome(false, null, if (err.value == ECONNREFUSED) TcpOutcome.REFUSED else "Sin respuesta")
             } finally { close(fd) }
         } finally { freeaddrinfo(res.value) }
     }
 
-    actual fun tcp(host: String, port: Int, timeoutMs: Int, onResult: (TcpOutcome) -> Unit) {
-        bg { val r = connectOnce(host, port, timeoutMs); main { onResult(r) } }
+    actual fun tcp(host: String, port: Int, timeoutMs: Int, bannerWaitMs: Int, onResult: (TcpOutcome) -> Unit) {
+        bg { val r = connectOnce(host, port, timeoutMs, bannerWaitMs); main { onResult(r) } }
     }
 
     private fun session(delegate: NSURLSessionDelegateProtocol?): NSURLSession {

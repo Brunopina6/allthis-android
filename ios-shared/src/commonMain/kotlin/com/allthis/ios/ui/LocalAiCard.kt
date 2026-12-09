@@ -25,14 +25,18 @@ import com.allthis.ios.data.LlmFormat
 import com.allthis.ios.data.LlmPhase
 import com.allthis.ios.data.LlmStatus
 import com.allthis.ios.data.LocalAiModel
+import com.allthis.ios.data.NetPath
+import com.allthis.core.designsystem.component.SwitchRow
 
 /**
  * «IA en el iPhone»: estado del modelo local, descarga (tamaño a la vista y confirmación antes), progreso, cancelación,
  * liberar memoria y borrar. Sin motor (ordenador, iPhone simulado) solo lo explica.
  */
 @Composable
-fun LocalAiCard(st: LlmStatus) {
+fun LocalAiCard(st: LlmStatus, wifiOnly: Boolean = true, onWifiOnly: ((Boolean) -> Unit)? = null) {
     val spec = LocalAiModel.spec
+    // Pone en marcha el monitor de red antes de que se pulse «Descargar» (la primera respuesta llega enseguida).
+    androidx.compose.runtime.LaunchedEffect(Unit) { NetPath.current() }
     var confirmDownload by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-ia")) {
@@ -57,12 +61,15 @@ fun LocalAiCard(st: LlmStatus) {
                     "${spec.name} · ${LlmFormat.mb(spec.totalBytes)} · ${spec.license}. Se descarga una sola vez de Hugging Face (mejor con Wi-Fi) y se comprueba con SHA-256. Después el texto se procesa en el iPhone: no se envía nada a la nube.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("estado-ia"),
                 )
+                // Como Android: «Descargar solo con Wi-Fi», activado por defecto. La descarga no usa los datos móviles aunque se pierda la Wi-Fi.
+                if (onWifiOnly != null) SwitchRow("Descargar solo con Wi-Fi", wifiOnly, onWifiOnly, Modifier.testTag("ia-wifi"),
+                    subtitle = "Recomendado: el modelo ocupa mucho. Con datos móviles no empieza y, si se pierde la Wi-Fi, se para (lo ya comprobado se conserva).")
                 if (!confirmDownload) {
                     PrimaryButton("Descargar el modelo (${LlmFormat.mb(spec.totalBytes)})", { LocalAiModel.clearMessage(); confirmDownload = true }, Modifier.fillMaxWidth().testTag("descargar-ia"), icon = AllThisIcons.Download)
                 } else {
-                    Text("¿Descargar ${LlmFormat.mb(spec.totalBytes)} ahora? Si no estás con Wi-Fi, gastará datos móviles.", color = AllThisColors.Ink)
+                    Text("¿Descargar ${LlmFormat.mb(spec.totalBytes)} ahora? " + if (wifiOnly) "Solo se usará la Wi-Fi." else "Si no estás con Wi-Fi, gastará datos móviles.", color = AllThisColors.Ink)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        PrimaryButton("Sí, descargar", { confirmDownload = false; LocalAiModel.download() }, Modifier.testTag("confirmar-descarga-ia"))
+                        PrimaryButton("Sí, descargar", { confirmDownload = false; LocalAiModel.download(wifiOnly = wifiOnly) }, Modifier.testTag("confirmar-descarga-ia"))
                         SubtleButton("Ahora no", { confirmDownload = false })
                     }
                 }

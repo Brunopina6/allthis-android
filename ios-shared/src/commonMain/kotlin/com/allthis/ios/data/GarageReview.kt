@@ -268,6 +268,38 @@ fun Store.clearParkingMeter(id: String) {
     saveRec(r.copy(extra = r.extra - ParkingMeter.KEY_END - ParkingMeter.KEY_WARN))
 }
 
+/**
+ * Foto del sitio donde está aparcado el coche (Android `ParkingScreen`: «Hacer foto», «Foto de la galería», «Quitar foto»).
+ * En el iPhone se elige con el selector de fotos del sistema (`Device.photoWithoutLocation`, el mismo de las cuentas atrás y el
+ * perfil): se vuelve a codificar sin ubicación ni datos de la cámara y se guarda en la carpeta de la app.
+ */
+object ParkingPhoto {
+    internal const val KEY = "photo"
+    fun of(r: Rec): String = r.extra[KEY].orEmpty()
+    /** Fotos de aparcamientos que hay que llevar en la copia. */
+    fun paths(records: List<Rec>): List<String> = records.filter { it.kind == "parking" }.map(::of).filter { it.isNotBlank() }
+}
+
+/** Guarda la foto [tempPath] (ruta absoluta, ya sin ubicación) en el aparcamiento. Devuelve el error o null si fue bien. */
+fun Store.setParkingPhoto(id: String, tempPath: String, now: Long = Store.now()): String? {
+    val r = data.value.records.firstOrNull { it.id == id && it.kind == "parking" } ?: return "Este aparcamiento ya no existe"
+    val bytes = runCatching { FileIo.readBytes(tempPath) }.getOrNull()?.takeIf { it.isNotEmpty() } ?: return "No se pudo usar esa foto."
+    val rel = "photos/parking-$now.jpg"
+    if (!Device.writeBytes(rel, bytes)) return "No se pudo guardar la foto."
+    val old = ParkingPhoto.of(r)
+    saveRec(r.copy(extra = r.extra + (ParkingPhoto.KEY to rel)))
+    if (old.isNotBlank() && old != rel) runCatching { Device.delete(old) }
+    return null
+}
+
+/** Quita la foto del aparcamiento (y su archivo, que solo usaba él). */
+fun Store.removeParkingPhoto(id: String) {
+    val r = data.value.records.firstOrNull { it.id == id } ?: return
+    val old = ParkingPhoto.of(r).takeIf { it.isNotBlank() } ?: return
+    saveRec(r.copy(extra = r.extra - ParkingPhoto.KEY))
+    runCatching { Device.delete(old) }
+}
+
 /** «Ya he recogido el coche»: pasa al historial (no se borra). */
 fun Store.pickUpParking(id: String) {
     val r = data.value.records.firstOrNull { it.id == id } ?: return

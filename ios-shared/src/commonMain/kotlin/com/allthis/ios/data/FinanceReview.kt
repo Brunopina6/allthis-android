@@ -140,6 +140,18 @@ object FinMath {
             val t = totals(ms, first, lastDay(first.year, first.month.ordinal + 1))
             Triple(first, t.netExpenses, t.income)
         }
+
+    /**
+     * Gasto de cada día del mes (Android `FinanceStats.daily`): solo gastos que cuentan (sin transferencias, anulados ni
+     * duplicados); las devoluciones no se restan, igual que en Android.
+     */
+    fun daily(ms: List<Movement>, year: Int, month: Int): List<Pair<LocalDate, Long>> {
+        val byDay = ms.filter(::expense).groupBy { it.date }
+        return (1..lastDay(year, month).day).map { d ->
+            val day = LocalDate(year, month, d)
+            day to (byDay[day.toString()]?.sumOf { it.cents } ?: 0L)
+        }
+    }
 }
 
 /** Umbrales de aviso de un presupuesto («Avisar al (%)»), como `Budgets.parseThresholds` de Android. */
@@ -314,6 +326,22 @@ fun Store.keepHeldMovement(id: String) = update { d ->
 /** Devolución: entra dinero en una categoría de gasto y le resta (Android `TxType.REFUND`). */
 fun Store.addRefund(cents: Long, category: String, note: String, date: String) = update { d ->
     d.copy(movements = d.movements + Movement(newKey(), cents, true, category, note.trim(), date, Store.now(), kind = MoveKind.REFUND))
+}
+
+/**
+ * Transferencia entre cuentas propias apuntada a mano (Android: tipo «Transferencia propia» en el editor, categoría
+ * «transferencias»). No cuenta como gasto ni como ingreso: se guarda con las demás que no cuentan, como las de Android.
+ */
+fun Store.addTransfer(cents: Long, note: String, date: String): String {
+    require(cents > 0 && Format.parseDate(date) != null)
+    val id = newKey()
+    update { d -> d.copy(heldMovements = d.heldMovements + Movement(id, cents, false, Transfers.CATEGORY, note.trim(), date, Store.now(), kind = MoveKind.TRANSFER)) }
+    return id
+}
+
+object Transfers {
+    /** Nombre de la categoría de Android (`Categories.TRANSFER`, «Transferencias propias»). */
+    internal const val CATEGORY = "Transferencias propias"
 }
 
 fun Store.deleteHeldMovement(id: String) =update { d -> d.copy(heldMovements = d.heldMovements.filterNot { it.id == id }) }

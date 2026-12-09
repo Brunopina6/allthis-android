@@ -276,6 +276,9 @@ data class AppData(
     val backupLastAt: Long = 0,
     /** Recordar hacer copia cada tantos días (aviso en el Inicio y, con los avisos activados, notificación); 0 = nunca. */
     val backupRemindDays: Int = 7,
+    // ── Huecos de paridad (9-dic) ──
+    /** Descargar el modelo de IA solo con Wi-Fi (como Android, activado por defecto). */
+    val aiWifiOnly: Boolean = true,
 )
 
 @kotlinx.serialization.Serializable

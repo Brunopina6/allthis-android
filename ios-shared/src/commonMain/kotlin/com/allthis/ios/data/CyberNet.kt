@@ -17,7 +17,46 @@ import kotlinx.serialization.Serializable
 data class NetInterface(val name: String, val address: String, val prefix: Int?, val v6: Boolean)
 
 /** Resultado de abrir una conexión TCP: [ok] = aceptada en [ms]; si no, [error] dice si se rechazó o no respondió. */
-data class TcpOutcome(val ok: Boolean, val ms: Long?, val error: String?)
+data class TcpOutcome(val ok: Boolean, val ms: Long?, val error: String?, val banner: String? = null) {
+    /** El equipo contestó que no (RST): el puerto está cerrado. Si no contestó, está filtrado o el equipo no está. */
+    val refused: Boolean get() = !ok && error == REFUSED
+    internal companion object { const val REFUSED = "Rechazada" }
+}
+
+/** Estado de un puerto, como `PortState` de Android. */
+enum class PortState(val label: String) { OPEN("Abierto"), CLOSED("Cerrado"), FILTERED("Sin respuesta") }
+
+/** Lo que un servicio manda solo al conectar (Android `Banner.clean`): texto imprimible, una línea, 80 caracteres como mucho. */
+object Banner {
+    internal const val WAIT_MS = 400
+    internal const val MAX_BYTES = 128
+    fun clean(bytes: ByteArray): String? {
+        val s = buildString { bytes.forEach { b -> val c = b.toInt() and 255; append(if (c in 32..126) c.toChar() else ' ') } }
+            .replace(Regex("\\s+"), " ").trim()
+        return s.take(80).ifEmpty { null }
+    }
+}
+
+/** Subred IPv4 de la Wi-Fi del teléfono, para avisar si la IP que se comprueba está fuera (Android `outsideSubnet`). */
+object Subnet {
+    fun contains(network: String, prefix: Int, ip: String): Boolean {
+        val n = IpLiteral.parseV4(network) ?: return false
+        val a = IpLiteral.parseV4(ip.trim()) ?: return false
+        if (prefix !in 0..32) return false
+        val mask = if (prefix == 0) 0 else (-1 shl (32 - prefix))
+        return (n and mask) == (a and mask)
+    }
+
+    /**
+     * true si [ip] es IPv4 y el teléfono está en una Wi-Fi IPv4 (en0) cuya subred no la contiene. Sin Wi-Fi conocida o con
+     * IPv6 no se avisa (no se sabe).
+     */
+    fun outside(ip: String, ifaces: List<NetInterface>): Boolean {
+        if (IpLiteral.parseV4(ip.trim()) == null) return false
+        val wifi = ifaces.firstOrNull { it.name == "en0" && !it.v6 && it.prefix != null } ?: return false
+        return !contains(wifi.address, wifi.prefix!!, ip)
+    }
+}
 
 /** Certificados que presentó el servidor (DER, el primero es el del propio servidor) y si iOS confía en ellos. */
 class TlsRaw(val chain: List<ByteArray>, val trusted: Boolean, val trustError: String?)
@@ -30,8 +69,11 @@ expect object NetProbe {
     fun interfaces(): List<NetInterface>
     /** Resuelve un nombre con el sistema (getaddrinfo); devuelve las IP o null y el motivo. */
     fun resolve(host: String, onResult: (List<String>?, String?) -> Unit)
-    /** Abre y cierra una conexión TCP (sin enviar nada) con un tiempo de espera corto. */
-    fun tcp(host: String, port: Int, timeoutMs: Int, onResult: (TcpOutcome) -> Unit)
+    /**
+     * Abre y cierra una conexión TCP (sin enviar nada) con un tiempo de espera corto. Con [bannerWaitMs] > 0, antes de cerrar
+     * lee como mucho [Banner.MAX_BYTES] bytes de lo que el servicio mande solo en ese tiempo (nunca se le envía nada).
+     */
+    fun tcp(host: String, port: Int, timeoutMs: Int, bannerWaitMs: Int = 0, onResult: (TcpOutcome) -> Unit)
     /** Petición HEAD; devuelve el código HTTP o null y el motivo. */
     fun httpHead(url: String, timeoutMs: Int, onResult: (Int?, String?) -> Unit)
     /** Saludo TLS con [host] para leer su certificado (no se descarga nada). */
@@ -40,8 +82,8 @@ expect object NetProbe {
     fun browse(types: List<String>, onFound: (BonjourService) -> Unit, onError: (String) -> Unit): () -> Unit
 }
 
-suspend fun NetProbe.tcpAwait(host: String, port: Int, timeoutMs: Int): TcpOutcome =
-    suspendCancellableCoroutine { c -> tcp(host, port, timeoutMs) { if (c.isActive) c.resumeWith(Result.success(it)) } }
+suspend fun NetProbe.tcpAwait(host: String, port: Int, timeoutMs: Int, bannerWaitMs: Int = 0): TcpOutcome =
+    suspendCancellableCoroutine { c -> tcp(host, port, timeoutMs, bannerWaitMs) { if (c.isActive) c.resumeWith(Result.success(it)) } }
 
 suspend fun NetProbe.headAwait(url: String, timeoutMs: Int): Pair<Int?, String?> =
     suspendCancellableCoroutine { c -> httpHead(url, timeoutMs) { code, err -> if (c.isActive) c.resumeWith(Result.success(code to err)) } }
@@ -221,13 +263,28 @@ object PortCheck {
     internal const val CONCURRENCY = 4
     internal const val TIMEOUT_MS = 1500
 
-    data class Result(val port: Int, val open: Boolean, val ms: Long?, val info: PortInfo)
+    data class Result(
+        val port: Int, val open: Boolean, val ms: Long?, val info: PortInfo,
+        /** Abierto, cerrado (el equipo dijo que no) o sin respuesta (filtrado o apagado), como Android. */
+        val state: PortState = if (open) PortState.OPEN else PortState.FILTERED,
+        /** Lo que el servicio mandó solo al conectar, ya limpio ([Banner.clean]). */
+        val banner: String? = null,
+    )
+
+    fun result(port: Int, o: TcpOutcome) = Result(port, o.ok, o.ms, PortAdvice.of(port),
+        when { o.ok -> PortState.OPEN; o.refused -> PortState.CLOSED; else -> PortState.FILTERED }, o.banner?.takeIf { o.ok })
+
+    /** «3 abiertos · 20 cerrados · 10 sin respuesta». */
+    fun summary(results: List<Result>): String = PortState.entries.mapNotNull { s ->
+        val n = results.count { it.state == s }
+        if (n == 0) null else "$n " + when (s) { PortState.OPEN -> if (n == 1) "abierto" else "abiertos"; PortState.CLOSED -> if (n == 1) "cerrado" else "cerrados"; PortState.FILTERED -> "sin respuesta" }
+    }.joinToString(" · ")
 
     /** [connect] abre una conexión TCP; [onEach] recibe cada resultado. Se cancela cancelando la corrutina. */
     suspend fun run(
         target: NetPolicy.Target.Allowed,
         ports: List<Int> = PortAdvice.common,
-        connect: suspend (String, Int, Int) -> TcpOutcome = { h, p, t -> NetProbe.tcpAwait(h, p, t) },
+        connect: suspend (String, Int, Int) -> TcpOutcome = { h, p, t -> NetProbe.tcpAwait(h, p, t, Banner.WAIT_MS) },
         onEach: (Result) -> Unit = {},
     ): List<Result> = coroutineScope {
         // Solo puertos de la lista corta: nunca rangos.
@@ -237,14 +294,21 @@ object PortCheck {
             async {
                 gate.withPermit {
                     val o = connect(target.ip, p, TIMEOUT_MS)
-                    Result(p, o.ok, o.ms, PortAdvice.of(p)).also(onEach)
+                    result(p, o).also(onEach)
                 }
             }
         }.map { it.await() }.sortedBy { it.port }
     }
 
-    fun findings(results: List<Result>): List<Finding> = results.filter { it.open }.map {
-        Finding("Puerto ${it.port} abierto · ${it.info.service}", "Servicio probable (no comprobado).", it.info.severity, confirmed = true, recommendation = it.info.advice)
+    /** Como Android `PortScanner.findings`: el puerto abierto es confirmado; el servicio, una suposición por el número. */
+    fun findings(results: List<Result>): List<Finding> {
+        val open = results.filter { it.open }
+        if (open.isEmpty()) return listOf(Finding("Ningún puerto abierto de los comprobados", "${results.size} puertos comprobados (${summary(results)}).", Severity.INFO, true))
+        return open.map {
+            Finding("Puerto ${it.port} abierto · ${it.info.service}",
+                "Servicio probable (no comprobado)" + (it.banner?.let { b -> ". El servicio se presentó solo: «$b»" } ?: "") + ".",
+                it.info.severity, confirmed = true, recommendation = it.info.advice)
+        }
     }
 }
 
@@ -272,7 +336,18 @@ data class CertInfo(
     val notAfter: Long,
     val dnsNames: List<String>,
     val ipNames: List<String>,
-)
+    /** Algoritmo de firma con el nombre de Java/Android («SHA256withRSA», «SHA1withRSA»…) o el OID si no se conoce. */
+    val signatureAlgorithm: String = "",
+    /** Clave pública: «RSA 2048 bits», «EC 256 bits», «Ed25519»… */
+    val publicKey: String = "",
+    /** Emisor y sujeto iguales (Android: `subjectX500Principal == issuerX500Principal`). */
+    val selfSigned: Boolean = false,
+) {
+    /** Bits de la clave RSA, o null si no es RSA. */
+    val rsaBits: Int? get() = Regex("^RSA (\\d+) bits$").find(publicKey)?.groupValues?.get(1)?.toIntOrNull()
+    /** Firma con SHA-1, MD5 o MD2 (ya no son seguras para firmar). */
+    val weakSignature: Boolean get() = signatureAlgorithm.uppercase().let { "SHA1" in it || "MD5" in it || "MD2" in it }
+}
 
 /** Lector DER mínimo (solo lo necesario para X.509). */
 internal class Der(private val b: ByteArray) {
@@ -337,8 +412,66 @@ object X509 {
                 }
             }
         }
-        CertInfo(subject[CN_KEY], subject[O_KEY], issuer[CN_KEY], issuer[O_KEY], time(d, validity[0]), time(d, validity[1]), dns, ips)
+        // Firma (el AlgorithmIdentifier de fuera, el que de verdad firma) y clave pública (SubjectPublicKeyInfo).
+        val sigOid = oid(d.bytes(d.children(d.children(cert)[1])[0]))
+        val key = runCatching { publicKey(d, f[5]) }.getOrDefault("")
+        CertInfo(subject[CN_KEY], subject[O_KEY], issuer[CN_KEY], issuer[O_KEY], time(d, validity[0]), time(d, validity[1]), dns, ips,
+            signatureAlgorithm = SIG_NAMES[sigOid] ?: sigOid, publicKey = key, selfSigned = d.bytes(f[2]).contentEquals(d.bytes(f[4])))
     }.getOrNull()
+
+    /** OID en DER → «1.2.840.113549.1.1.11». */
+    internal fun oid(b: ByteArray): String {
+        if (b.isEmpty()) return ""
+        val out = ArrayList<Long>()
+        val first = b[0].toInt() and 255
+        out += (first / 40).coerceAtMost(2).toLong(); out += (first - 40 * out[0]).toLong()
+        var v = 0L
+        for (i in 1 until b.size) {
+            val x = b[i].toInt() and 255
+            v = (v shl 7) or (x and 0x7f).toLong()
+            if (x and 0x80 == 0) { out += v; v = 0 }
+        }
+        return out.joinToString(".")
+    }
+
+    private val SIG_NAMES = mapOf(
+        "1.2.840.113549.1.1.2" to "MD2withRSA", "1.2.840.113549.1.1.4" to "MD5withRSA", "1.2.840.113549.1.1.5" to "SHA1withRSA",
+        "1.2.840.113549.1.1.14" to "SHA224withRSA", "1.2.840.113549.1.1.11" to "SHA256withRSA", "1.2.840.113549.1.1.12" to "SHA384withRSA",
+        "1.2.840.113549.1.1.13" to "SHA512withRSA", "1.2.840.113549.1.1.10" to "RSASSA-PSS",
+        "1.2.840.10045.4.1" to "SHA1withECDSA", "1.2.840.10045.4.3.1" to "SHA224withECDSA", "1.2.840.10045.4.3.2" to "SHA256withECDSA",
+        "1.2.840.10045.4.3.3" to "SHA384withECDSA", "1.2.840.10045.4.3.4" to "SHA512withECDSA",
+        "1.2.840.10040.4.3" to "SHA1withDSA", "2.16.840.1.101.3.4.3.2" to "SHA256withDSA", "1.3.101.112" to "Ed25519", "1.3.101.113" to "Ed448",
+    )
+
+    private val CURVE_BITS = mapOf("1.2.840.10045.3.1.7" to 256, "1.3.132.0.34" to 384, "1.3.132.0.35" to 521, "1.3.132.0.10" to 256)
+
+    /** «RSA 2048 bits», «EC 256 bits», «Ed25519»… (como `CertInspector.summarize` de Android). */
+    private fun publicKey(d: Der, spki: Der.Tlv): String {
+        val parts = d.children(spki)
+        val alg = d.children(parts[0])
+        return when (val keyOid = oid(d.bytes(alg[0]))) {
+            "1.2.840.113549.1.1.1" -> {
+                // BIT STRING: un byte de bits sobrantes y luego SEQUENCE { módulo, exponente }.
+                val bits = d.bytes(parts[1])
+                val inner = Der(bits.copyOfRange(1, bits.size))
+                val modulus = inner.bytes(inner.children(inner.read(0))[0])
+                "RSA ${bitLength(modulus)} bits"
+            }
+            "1.2.840.10045.2.1" -> alg.getOrNull(1)?.takeIf { it.tag == 0x06 }?.let { CURVE_BITS[oid(d.bytes(it))] }?.let { "EC $it bits" } ?: "EC"
+            "1.3.101.112" -> "Ed25519"
+            "1.3.101.113" -> "Ed448"
+            "1.2.840.10040.4.1" -> "DSA"
+            else -> keyOid
+        }
+    }
+
+    /** Bits de un entero DER sin signo (se quitan los ceros de delante). */
+    private fun bitLength(b: ByteArray): Int {
+        var i = 0
+        while (i < b.size - 1 && b[i].toInt() == 0) i++
+        val top = b[i].toInt() and 255
+        return (b.size - i - 1) * 8 + (32 - top.countLeadingZeroBits())
+    }
 
     private const val CN_KEY = "CN"
     private const val O_KEY = "O"
@@ -403,6 +536,11 @@ data class TlsReport(val host: String, val cert: CertInfo, val daysLeft: Long, v
         if (!nameOk) out += Finding("El nombre no coincide", "El certificado no es para «$host».", Severity.HIGH, true, "Puede ser un error de configuración o una suplantación.")
         out += if (trusted) Finding("De confianza para el sistema", "La cadena llega a una autoridad reconocida.", Severity.INFO, true)
         else Finding("No es de confianza para el sistema", trustError ?: "La cadena no llega a una autoridad reconocida (o es autofirmado).", Severity.HIGH, true, "No introduzcas contraseñas en ese sitio salvo que sea un equipo tuyo con certificado propio.")
+        // Como Android `CertInspector.assess`: autofirmado, firma débil y RSA corto (del certificado del servidor).
+        if (cert.selfSigned) out += Finding("Autofirmado", "Normal en routers y NAS de casa; en una web pública es mala señal.", Severity.MEDIUM, true)
+        if (cert.weakSignature) out += Finding("Firma débil (${cert.signatureAlgorithm})", "SHA-1 y MD5 ya no son seguros para firmar.", Severity.HIGH, true,
+            "Si el equipo o el sitio es tuyo, genera un certificado nuevo firmado con SHA-256 o mejor.")
+        cert.rsaBits?.let { if (it < 2048) out += Finding("Clave RSA corta ($it bits)", "Se recomiendan 2048 bits o más.", Severity.MEDIUM, true) }
         return out
     }
 

@@ -30,7 +30,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 |---|---|---|
 | Gasto e ingreso con importe, categoría, nota y fecha | `FinanceScreen` | ✅ |
 | Tipo **Devolución** (resta del gasto, no es ingreso) | Chip «Devolución», `Store.addRefund`, `kind = refund` | 🆕 |
-| Tipo **Transferencia** entre cuentas propias (no cuenta) | Llega de Android a «No cuentan»; no se crea a mano | 🟡 (en Android solo la crean los avisos del banco) |
+| Tipo **Transferencia** entre cuentas propias (no cuenta) | Llega de Android a «No cuentan». Además, chip «Transferencia» en el formulario (Android también la deja elegir a mano en el editor, `TxType.TRANSFER`, categoría «Transferencias propias»): `Store.addTransfer` la guarda en «No cuentan», sin categoría que elegir y con la nota para «de qué cuenta a cuál»; no suma en gastos, ingresos, presupuestos ni gráficos (`ParidadNueveDicTest`) | 🆕 9-dic (antes 🟡: la revisión decía que Android solo la creaba desde los avisos del banco, pero su editor la ofrece) |
 | Estados Confirmado / Pendiente / Por revisar | `status`; etiqueta en la fila y en la edición; filtro «Por revisar (N)»; guardar a mano confirma | 🆕 |
 | Anulado y Posible duplicado (no cuentan) | `heldMovements`, tarjeta «No cuentan» con «Es distinto: que cuente» (`keepAsDistinct`) y «Borrar» con confirmación | 🆕 |
 | Comercio, moneda y últimos 4 de la tarjeta | Se importan y se ven en la fila («Tarjeta ···1234», moneda si no es EUR) | 🆕 (no se editan a mano) |
@@ -52,7 +52,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | `monthly` | `FinStats.monthly` (barras del año) y `FinMath.monthly` | ✅ (ahora con gasto neto) |
 | `summary` («18 % menos en gasolineras…») | `FinMath.summary`, tarjeta «Cómo vas» | 🆕 (prueba portada) |
 | `annualForecast` (media de 90 días, mínimo 30) | `FinMath.annualForecast`, marcada como ESTIMACIÓN | 🆕 |
-| `daily` (gasto por día del mes) | — | 🟡 no hay gráfico diario; las barras son por mes |
+| `daily` (gasto por día del mes) | `FinMath.daily` (mismos criterios: solo gastos que cuentan, sin restar devoluciones) y tarjeta «Gasto por día» en Estadísticas (vista por mes) con el día de más gasto. Android tiene el cálculo pero no lo dibuja | 🆕 9-dic |
 | Donut por categoría y barras | `Donut`, `Bars` | ✅ |
 
 ## Finanzas: presupuestos
