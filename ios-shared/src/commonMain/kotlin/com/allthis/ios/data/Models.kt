@@ -283,10 +283,26 @@ data class AppData(
     // ── Huecos de paridad (9-dic) ──
     /** Descargar el modelo de IA solo con Wi-Fi (como Android, activado por defecto). */
     val aiWifiOnly: Boolean = true,
+    // ── Funciones nuevas de Finanzas y Trabajo (9-dic) ──
+    /** Previsión: saldo de la cuenta que escribió la persona (céntimos) y el día al que se refiere; null = sin saldo. */
+    val forecastBalanceCents: Long? = null,
+    val forecastBalanceDate: String = "",
+    /** Recibos e ingresos habituales silenciados ([ExpectedCharge.key]): no avisan ni cuentan en la previsión. */
+    val expectedDismissed: List<String> = emptyList(),
+    /** Marcas de gasto fuera de lo normal y de subida de precio descartadas ([SpendFlag.key]). */
+    val anomalyDismissed: List<String> = emptyList(),
+    /** Avisos de Finanzas ya decididos (falta un recibo, vas camino de pasarte): cada clave se avisa una sola vez. */
+    val financeNotices: List<FinanceNotice> = emptyList(),
+    /** Aviso el día 1 para ver el informe del mes anterior (apagado hasta que la persona lo activa). */
+    val monthReportNotice: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable
-data class ClockEntry(val id: String, val start: Long, val end: Long? = null, val pauseMinutes: Int = 0, val note: String = "")
+data class ClockEntry(
+    val id: String, val start: Long, val end: Long? = null, val pauseMinutes: Int = 0, val note: String = "",
+    /** Pausa en curso desde (ms), empezada con «allthis://fichar?accion=pausa» o con «Empezar pausa»; null = sin pausa abierta. */
+    val pauseFrom: Long? = null,
+)
 
 object Categories {
     val expense = listOf("Comida", "Casa", "Transporte", "Ocio", "Salud", "Ropa", "Regalos", "Suscripciones", "Préstamos", "Otros")

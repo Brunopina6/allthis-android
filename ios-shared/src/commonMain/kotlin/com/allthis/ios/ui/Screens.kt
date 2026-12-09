@@ -99,6 +99,8 @@ fun FinanceScreen(
     onDeleteHeld: (String) -> Unit = {},
     /** Apuntar una transferencia entre cuentas propias (importe, nota, fecha); null = sin la opción. No cuenta en los totales. */
     onAddTransfer: ((Long, String, String) -> Unit)? = null,
+    /** Marcas de los movimientos del mes (id → «Fuera de lo normal», «Subida de precio»), 9-dic. */
+    rowFlags: (year: Int, month: Int) -> Map<String, String> = { _, _ -> emptyMap() },
 ) {
     val today = Format.today()
     var editing by remember { mutableStateOf<Movement?>(null) }
@@ -123,6 +125,7 @@ fun FinanceScreen(
     val validDate = Format.parseDate(date)
     val prefix = "$year-${month.toString().padStart(2, '0')}"
     val allOfMonth = movements.filter { it.date.startsWith(prefix) }.sortedWith(compareByDescending<Movement> { it.date }.thenByDescending { it.createdAt })
+    val flags = rowFlags(year, month)
     val toReview = allOfMonth.count { it.status == com.allthis.ios.data.MoveKind.REVIEW || it.status == com.allthis.ios.data.MoveKind.PENDING }
     val ofMonth = when (filter) {
         "Por revisar" -> allOfMonth.filter { it.status == com.allthis.ios.data.MoveKind.REVIEW || it.status == com.allthis.ios.data.MoveKind.PENDING }
@@ -234,6 +237,7 @@ fun FinanceScreen(
                                 // Los datos de ejemplo se distinguen de los de verdad (como «Dato de ejemplo» en Android).
                                 if (m.isDemo) "Ejemplo" else null)
                             Text((listOf(Format.date(m.date)) + tags).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            flags[m.id]?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("marca-mov-${m.id}")) }
                         }
                         Text((if (m.income) "+" else "−") + Format.money(m.cents), style = MaterialTheme.typography.titleMedium, color = if (m.income) AllThisColors.SageDeep else AllThisColors.Ink)
                         IconButton({ toDelete = m }) { Icon(AllThisIcons.Delete, "Borrar movimiento", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }

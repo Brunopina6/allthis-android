@@ -158,6 +158,26 @@ object FinMath {
             day to (byDay[day.toString()]?.sumOf { it.cents } ?: 0L)
         }
     }
+
+    /**
+     * Movimientos de [from]..[to] en CSV para Excel o el gestor (9-dic): separador «;», importe con coma decimal y signo (gastos en
+     * negativo), y las celdas de texto protegidas contra fórmulas como en [Trips.csv]. Van todos, también los que no cuentan
+     * (transferencias, anulados y duplicados), con la columna «cuenta»; nunca los de ejemplo. Se puede volver a leer con [BankCsv].
+     */
+    fun csv(movements: List<Movement>, held: List<Movement>, from: LocalDate, to: LocalDate): String = buildString {
+        appendLine("fecha;importe;tipo;categoria;concepto;nota;estado;cuenta;moneda;tarjeta")
+        (movements + held).filter { !it.isDemo && it.date >= from.toString() && it.date <= to.toString() }
+            .sortedWith(compareBy({ it.date }, { it.createdAt })).forEach { m ->
+                val signed = if (m.income) m.cents else -m.cents
+                val amount = (if (signed < 0) "-" else "") + "${abs(signed) / 100},${(abs(signed) % 100).toString().padStart(2, '0')}"
+                val state = when (m.status) {
+                    MoveKind.PENDING -> "Pendiente"; MoveKind.REVIEW -> "Por revisar"; MoveKind.CANCELLED -> "Anulado"; MoveKind.DUPLICATE -> "Posible duplicado"
+                    else -> "Confirmado"
+                }
+                appendLine(listOf(m.date, amount, Trips.cell(MoveKind.typeLabel(m)), Trips.cell(m.category), Trips.cell(Merchant.display(merchantOf(m))),
+                    Trips.cell(m.note), state, if (MoveKind.counts(m)) "sí" else "no", Trips.cell(m.currency), Trips.cell(m.card)).joinToString(";"))
+            }
+    }
 }
 
 /** Umbrales de aviso de un presupuesto («Avisar al (%)»), como `Budgets.parseThresholds` de Android. */

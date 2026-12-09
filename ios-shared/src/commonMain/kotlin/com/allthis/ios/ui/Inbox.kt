@@ -182,6 +182,8 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
         is Incoming.Capture -> IncomingCapture(item, store, onBack)
         is Incoming.Expense -> QuickExpenseScreen(item, data, store, onBack)
         is Incoming.Park -> IncomingPark(item, store, go, onBack)
+        // Fichar desde Atajos (9-dic): se aplica al momento, con «Deshacer» (ui/FinanzasNuevas.kt).
+        is Incoming.Clock -> IncomingClockScreen(item, store, { onBack(); go(Screen.Clock) }, onBack)
         // Los accesos rápidos no tienen vista previa: App.kt los manda a su sección. Por si acaso, se abre desde aquí.
         is Incoming.Open -> LaunchedEffect(item) { onBack(); go(IosAvailability.screenFor(item)) }
         is Incoming.Invalid -> Column(Modifier.fillMaxSize()) {

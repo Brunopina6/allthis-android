@@ -384,6 +384,10 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
                                 CsvPreview.Status.MAYBE_DUPLICATE -> BadgePill(com.allthis.ios.data.Badge("¿Ya apuntado a mano?", com.allthis.ios.data.Tone.WARN))
                                 else -> {}
                             }
+                            // Gasto fuera de lo normal frente a lo que ya tienes apuntado de ese comercio (9-dic).
+                            if (p.status != CsvPreview.Status.ALREADY) com.allthis.ios.data.SpendAnomaly.forCandidate(data, p.tx.concept, p.tx.cents, p.tx.date)?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("csv-marca-${p.tx.line}"))
+                            }
                         }
                         Text((if (p.tx.income) "+" else "−") + Format.money(kotlin.math.abs(p.tx.cents)), color = if (p.tx.income) AllThisColors.SageDeep else AllThisColors.Ink)
                     }

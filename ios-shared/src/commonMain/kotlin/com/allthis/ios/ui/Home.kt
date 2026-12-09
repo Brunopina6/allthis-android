@@ -473,6 +473,9 @@ private fun FinanceGlanceCard(g: HomeLogic.FinanceGlance, onOpen: () -> Unit) {
             if (g.toReview > 0) com.allthis.core.designsystem.component.Pill("${g.toReview} por revisar", container = AllThisColors.PeachContainer, content = AllThisColors.Peach)
         }
         g.sentence?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+        // Previsión del mes (estimación por el ritmo de los últimos 90 días y los pagos que se repiten).
+        if (g.forecast.isNotEmpty()) Text("Previsión: " + g.forecast.joinToString(" "), Modifier.padding(top = 8.dp).testTag("inicio-prevision"),
+            style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         g.budget?.let { b ->
             Text("Presupuesto · ${g.budgetName} · ${b.percent} %", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
             // Verde hasta el 75 %, amarillo hasta el 100 % y melocotón al pasarse (pasteles, como Android).

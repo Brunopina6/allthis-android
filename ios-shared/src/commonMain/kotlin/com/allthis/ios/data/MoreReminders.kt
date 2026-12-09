@@ -22,6 +22,9 @@ internal object MoreReminders {
             out += PlannedReminder("${ReminderPlan.PREFIX}warranty.${r.id}.30", "Garantía", "La garantía de ${r.title} acaba en un mes", LocalDateTime(end.plus(-30, DateTimeUnit.DAY), time))
             out += PlannedReminder("${ReminderPlan.PREFIX}warranty.${r.id}.0", "Garantía", "Hoy acaba la garantía de ${r.title}", LocalDateTime(end, time))
         }
+        // Finanzas (9-dic): recibos que faltan, «vas camino de pasarte», el día antes de un recibo grande y el informe del mes.
+        // Con Finanzas apagado en Módulos no hay avisos de Finanzas.
+        if (com.allthis.core.common.modules.ModuleIds.FINANCES !in d.disabledModules) out += Forecast.reminders(d, now)
         return out
     }
 }

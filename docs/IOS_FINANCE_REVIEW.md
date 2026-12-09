@@ -197,6 +197,45 @@ nómina van en `Rec.extra["complements"]`, la clave que ya traía la copia de An
   apuntes de un préstamo (amortizaciones, cambios de tipo…). Android tampoco lo pedía; un toque sin querer ya no pierde datos.
 - **Suscripciones en pausa o de baja:** ya no anuncian un «Próximo cobro» que no va a llegar.
 
+## 🆕 Funciones nuevas (9-dic)
+
+Cinco funciones que no existían ni en Android. Lógica en `data/` (pura, con pruebas), pantallas en `ui/FinanzasNuevas.kt`,
+pruebas en `FuncionesFinanzasTest.kt` (lógica y recorridos de pantalla). Ninguna crea movimientos por su cuenta ni usa los de
+ejemplo (`isDemo`).
+
+- **Previsión del mes y de 60 días** (`data/Forecast.kt`; Finanzas › «Previsión» y tarjeta del Inicio): ritmo de gasto del día a
+  día de los últimos 90 días (sin préstamos, suscripciones ni recibos habituales, que se suman aparte en su fecha) → «Si sigues
+  así acabarás el mes gastando X € (tu media: Y €)» y «Te quedan unos Z € al día hasta la nómina del 28». Línea de 60 días con
+  cuotas de préstamos, suscripciones, recibos e ingresos habituales y pagas extra de Trabajo (marcadas «estimada»). Campo
+  opcional «Saldo de hoy» (solo se guarda en el iPhone; se pone al día con lo apuntado después) → gráfico del saldo y «el día
+  que vas más justa». Aviso único «Vas camino de pasarte» a mitad de mes (día 12 hasta 3 días antes de acabar).
+- **Recibos y nómina que todavía no aparecen** (`data/ExpectedCharges.kt`): aprende los cargos e ingresos que se repiten (3 meses
+  o más, importe ±40 %, día mediano) y la nómina (con el neto de la última nómina guardada si la hay). «Falta» solo si hay
+  movimientos importados del banco posteriores al día esperado; si no, «importa el extracto para comprobarlo». Aviso único por
+  recibo y mes, y «Mañana se cargará X» el día antes de los cargos de 100 € o más. «Silenciar» por recibo (`expectedDismissed`).
+- **Gastos fuera de lo normal y subidas de precio** (`data/SpendAnomaly.kt`): mediana por comercio (5 compras o más) y por
+  categoría y semana (5 semanas con gasto o más). Marca en la fila del movimiento, tarjeta «Para echar un vistazo» del mes y
+  en la vista previa del extracto. Subidas de precio de suscripciones y recibos («Movistar te cobra 4,50 € más que antes»); en
+  una suscripción, «Actualizar el precio» con un toque (guarda el precio anterior en su historial). «Descartar» no toca datos
+  (`anomalyDismissed`).
+- **Fichar con Atajos** (`data/ClockLinks.kt`): `allthis://fichar?accion=entrada|salida|pausa|alternar` ficha al momento con la
+  hora real y enseña «Deshacer». Una entrada repetida no hace nada; una salida a menos de 2 minutos de la entrada se ignora;
+  salir con una pausa abierta la cierra (`ClockEntry.pauseFrom`, nuevo). Fichaje › «Fichar al llegar y al salir» copia el
+  enlace ya preparado para LiveContainer y explica la automatización «Al llegar a / Al salir de / NFC» de Atajos.
+- **Informe del mes y exportar** (Finanzas › «Informe y exportar»): CSV de los movimientos del mes o del año (`FinMath.csv`,
+  separador «;», protegido contra fórmulas, se vuelve a leer con el importador del extracto) e informe del mes (gasto frente
+  al mes anterior, categorías, subidas, suscripciones, horas extra, coche) en PDF (`PdfRender`, UIKit) para guardar en
+  Documentos › Banco o compartir. Sin salud (va en «Otras categorías»), sin bóveda, sin secciones protegidas con Face ID (salvo
+  Finanzas, que es lo que se pide) y sin datos de ejemplo. Aviso opcional el día 1 «Tu noviembre en AllThis».
+
+Campos nuevos de `AppData` (al final, con valor por defecto, entran solos en la copia): `forecastBalanceCents`,
+`forecastBalanceDate`, `expectedDismissed`, `anomalyDismissed`, `financeNotices`, `monthReportNotice`; y `ClockEntry.pauseFrom`.
+
+**Límites:** todo son estimaciones con lo apuntado o importado (AllThis no se conecta al banco). El enlace de fichar depende
+de que LiveContainer pase el `allthis://` a AllThis, y las automatizaciones de Atajos solo abren apps con el iPhone
+desbloqueado; no hay App Intents, widgets ni Live Activities en LiveContainer. Sin probar en el iPhone real: el PDF (UIKit),
+compartirlo, el enlace de fichar desde Atajos y los avisos nuevos.
+
 ## Límites y lo que queda
 
 - **Avisos del banco:** límite de iOS (ver arriba). No se simula.

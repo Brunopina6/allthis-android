@@ -109,6 +109,8 @@ fun ClockScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            // Pausa en curso y fichar con Atajos al llegar y al salir (9-dic, ui/FinanzasNuevas.kt).
+            item { ClockShortcutsCard(data, store) }
             item {
                 val week = ClockMath.weekMinutes(data.clock, today, now)
                 val bal = ClockMath.weekBalance(data.clock, today, data.weeklyHours, now)

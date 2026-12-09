@@ -156,7 +156,7 @@ object ReminderPlan {
         timed += RecordReminders.plan(d, now) { node, text -> body(node, text) }
         MoreReminders.plan(d, now).forEach { r ->
             val key = r.id.removePrefix(PREFIX)
-            val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; else -> null }
+            val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; key.startsWith("fin.") -> "finance.main"; else -> null }
             timed += key to r.copy(body = body(node, r.body))
         }
         return done()
