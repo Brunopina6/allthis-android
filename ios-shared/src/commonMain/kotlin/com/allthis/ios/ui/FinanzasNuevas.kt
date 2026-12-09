@@ -94,8 +94,10 @@ fun ForecastScreen(data: AppData, store: Store, onBack: () -> Unit) {
     val today = Format.today()
     val r = remember(data, today) { Forecast.build(data, today) }
     val charges = remember(data, today) { ExpectedCharges.detect(data, today) }
-    var balance by remember { mutableStateOf(data.forecastBalanceCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()) }
-    val parsed = Format.parseMoney(balance)
+    var balance by remember { mutableStateOf(data.forecastBalanceCents?.let { Format.money(kotlin.math.abs(it)).removeSuffix(" €") }.orEmpty()) }
+    // El teclado numérico del iPhone no tiene signo menos: «En números rojos» lo pone (también vale escribir «-120»). 0 € también vale.
+    var negative by remember { mutableStateOf((data.forecastBalanceCents ?: 0) < 0) }
+    val parsed = Forecast.parseBalance(balance)?.let { if (negative && it > 0) -it else it }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Previsión", onBack, icon = AllThisIcons.Trend)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -121,13 +123,15 @@ fun ForecastScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Soft("Opcional. Escribe lo que tienes hoy en la cuenta y verás qué día vas más justa. Solo se guarda en este iPhone; AllThis no se conecta a tu banco.")
                     AllThisTextField(balance, { balance = it }, "Saldo de hoy (€)", Modifier.fillMaxWidth().padding(top = 6.dp).testTag("prevision-saldo"), number = true,
                         isError = balance.isNotBlank() && parsed == null)
+                    SubtleButton(if (negative) "En números rojos (−): sí" else "En números rojos (−): no", { negative = !negative },
+                        Modifier.testTag("prevision-saldo-negativo"))
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         PrimaryButton("Guardar saldo", { store.setForecastBalance(parsed, today) }, Modifier.testTag("prevision-guardar-saldo"), enabled = parsed != null)
-                        if (data.forecastBalanceCents != null) SubtleButton("Quitar saldo", { store.setForecastBalance(null, today); balance = "" }, Modifier.testTag("prevision-quitar-saldo"))
+                        if (data.forecastBalanceCents != null) SubtleButton("Quitar saldo", { store.setForecastBalance(null, today); balance = ""; negative = false }, Modifier.testTag("prevision-quitar-saldo"))
                     }
                     r.balanceToday?.let { b ->
                         Text("Saldo estimado hoy: ${Format.money(b)}", color = AllThisColors.Ink, modifier = Modifier.padding(top = 6.dp).testTag("prevision-saldo-hoy"))
-                        if (data.forecastBalanceDate.isNotBlank() && data.forecastBalanceDate != today.toString())
+                        if (data.forecastBalanceDate.isNotBlank() && b != data.forecastBalanceCents)
                             Soft("El que escribiste el ${Format.date(data.forecastBalanceDate)} más lo apuntado desde entonces.")
                     }
                     r.lowest?.let { (day, cents) ->
@@ -211,8 +215,11 @@ fun FinanceFlagsCard(data: AppData, store: Store, year: Int, month: Int, onForec
     val today = Format.today()
     val flags = remember(data, year, month) { SpendAnomaly.ofMonth(data, year, month, today) }
     val current = today.year == year && today.month.ordinal + 1 == month
-    val missing = if (!current) emptyList() else ExpectedCharges.active(data, today).map { ExpectedCharges.status(data, it, today) }
-        .filter { it.state == ChargeState.MISSING || it.state == ChargeState.UNCHECKED }
+    // Con remember: la pantalla de Finanzas se recompone con cada tecla y la detección de recibos recorre todos los movimientos.
+    val missing = remember(data, year, month, today) {
+        if (!current) emptyList() else ExpectedCharges.active(data, today).map { ExpectedCharges.status(data, it, today) }
+            .filter { it.state == ChargeState.MISSING || it.state == ChargeState.UNCHECKED }
+    }
     if (flags.isEmpty() && missing.isEmpty()) return
     AllThisCard(Modifier.fillMaxWidth().testTag("finanzas-marcas")) {
         Title("Para echar un vistazo")
@@ -341,6 +348,8 @@ fun ClockShortcutsCard(data: AppData, store: Store) {
             "enlace copiado aquí y desactiva «Preguntar antes de ejecutar». AllThis ficha con la hora real y enseña «Deshacer».")
         Soft("Como AllThis va dentro de LiveContainer, el enlace abre LiveContainer y este abre AllThis: el iPhone tiene que estar desbloqueado " +
             "(con el iPhone bloqueado iOS puede pedir que lo desbloquees antes). Pruébalo una vez antes de fiarte.", Modifier.padding(top = 4.dp))
+        if ("work.clock" in data.lockedNodes) Soft("Fichaje está protegido con Face ID: el enlace también lo pide antes de fichar.",
+            Modifier.padding(top = 4.dp).testTag("fichaje-atajos-faceid"))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf(ClockAction.IN to "Entrada", ClockAction.OUT to "Salida", ClockAction.PAUSE to "Pausa", ClockAction.TOGGLE to "Alternar").forEach { (a, label) ->
                 SubtleButton("Copiar «$label»", {

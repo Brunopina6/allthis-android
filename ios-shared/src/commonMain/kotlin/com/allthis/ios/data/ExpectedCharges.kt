@@ -94,7 +94,7 @@ object ExpectedCharges {
             .mapNotNull { m -> Days.parse(m.date)?.takeIf { it in from..today }?.let { day -> Triple(keyOf(m), day, m) } }
             .filter { it.first.isNotEmpty() }
             .groupBy { it.first }
-            .filterKeys { k -> k == PAYROLL || k.substring(2).let { mk -> subs.none { it == mk || it.startsWith("$mk ") || mk.startsWith("$it ") } } }
+            .filterKeys { k -> k == PAYROLL || k.substring(2).let { mk -> subs.none { sameMerchant(it, mk) } } }
             .mapNotNull { (key, l) -> pattern(key, l.map { it.second to it.third }, today, payslips) }
             .sortedWith(compareBy({ !it.isPayroll }, { it.day }))
             .toList()
@@ -126,6 +126,35 @@ object ExpectedCharges {
         val label = if (key == PAYROLL) "Nómina" else Merchant.display(FinMath.merchantOf(m)).take(40).ifBlank { key.substring(2) }
         return ExpectedCharge(key, label, m.income, typical, day, byMonth.size, last.first.toString(), m.category)
     }
+
+    /** ¿Es el mismo comercio? «movistar» y «movistar fibra» lo son (uno empieza por el otro). */
+    internal fun sameMerchant(a: String, b: String): Boolean = a.isNotBlank() && b.isNotBlank() && (a == b || a.startsWith("$b ") || b.startsWith("$a "))
+
+    /**
+     * ¿Es la cuota de un préstamo o hipoteca guardado? El banco la carga con su propio concepto («PRESTAMO HIPOTECARIO 1234»), que
+     * no se parece al nombre de la ficha, así que se mira el cuadro: una cuota (de 200 días atrás a 60 días adelante) con el
+     * importe dentro de un ±10 % y el día del mes a 6 días o menos, o el comercio igual que el nombre del préstamo. La previsión ya
+     * cuenta esa cuota con el cuadro (no se suma dos veces). Cada préstamo se queda solo con el recibo que más se le parece (así
+     * un alquiler parecido no se toma también por la cuota).
+     */
+    fun loanCharge(r: Rec, charges: List<ExpectedCharge>, today: LocalDate): ExpectedCharge? {
+        val from = today.plus(-LOOKBACK_DAYS, DateTimeUnit.DAY)
+        val to = today.plus(60, DateTimeUnit.DAY)
+        val rows = LoanCalc.of(r)?.rows.orEmpty().filter { it.date in from..to && it.payment > 0 }
+        val name = Merchant.key(r.title)
+        val out = charges.filter { !it.income }
+        out.firstOrNull { sameMerchant(name, it.key.substring(2)) }?.let { return it }
+        return out.mapNotNull { c ->
+            rows.filter { row ->
+                val diff = abs(row.date.day - c.day).let { minOf(it, 31 - it) }
+                abs(row.payment - c.typicalCents) * 100 <= 10 * row.payment && diff <= 6
+            }.minOfOrNull { abs(it.payment - c.typicalCents) }?.let { c to it }
+        }.minByOrNull { it.second }?.first
+    }
+
+    /** Los recibos que son la cuota de algún préstamo guardado (sin terminar), con su préstamo. */
+    fun loanCharges(d: AppData, charges: List<ExpectedCharge>, today: LocalDate): Map<String, ExpectedCharge> =
+        d.records.filter { it.kind == "loan" && !it.done }.mapNotNull { r -> loanCharge(r, charges, today)?.let { r.id to it } }.toMap()
 
     /** Los que no están silenciados. */
     fun active(d: AppData, today: LocalDate): List<ExpectedCharge> = detect(d, today).filter { it.key !in d.expectedDismissed }

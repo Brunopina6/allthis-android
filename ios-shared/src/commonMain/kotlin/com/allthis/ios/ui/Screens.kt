@@ -125,7 +125,9 @@ fun FinanceScreen(
     val validDate = Format.parseDate(date)
     val prefix = "$year-${month.toString().padStart(2, '0')}"
     val allOfMonth = movements.filter { it.date.startsWith(prefix) }.sortedWith(compareByDescending<Movement> { it.date }.thenByDescending { it.createdAt })
-    val flags = rowFlags(year, month)
+    // Con remember: esta pantalla se recompone con cada tecla y las marcas recorren todos los movimientos. La lambda cambia
+    // cuando cambian los datos (App la crea de nuevo), así que se recalcula entonces.
+    val flags = remember(rowFlags, movements, year, month) { rowFlags(year, month) }
     val toReview = allOfMonth.count { it.status == com.allthis.ios.data.MoveKind.REVIEW || it.status == com.allthis.ios.data.MoveKind.PENDING }
     val ofMonth = when (filter) {
         "Por revisar" -> allOfMonth.filter { it.status == com.allthis.ios.data.MoveKind.REVIEW || it.status == com.allthis.ios.data.MoveKind.PENDING }

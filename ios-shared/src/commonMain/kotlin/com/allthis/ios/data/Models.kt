@@ -295,6 +295,9 @@ data class AppData(
     val financeNotices: List<FinanceNotice> = emptyList(),
     /** Aviso el día 1 para ver el informe del mes anterior (apagado hasta que la persona lo activa). */
     val monthReportNotice: Boolean = false,
+    // ── Revisión de Finanzas (9-dic) ──
+    /** Cuándo se escribió el saldo de la previsión (ms; 0 = antes de esta versión): lo apuntado ese mismo día después se resta. */
+    val forecastBalanceAt: Long = 0,
 )
 
 @kotlinx.serialization.Serializable

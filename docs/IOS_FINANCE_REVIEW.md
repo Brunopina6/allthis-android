@@ -236,6 +236,29 @@ de que LiveContainer pase el `allthis://` a AllThis, y las automatizaciones de A
 desbloqueado; no hay App Intents, widgets ni Live Activities en LiveContainer. Sin probar en el iPhone real: el PDF (UIKit),
 compartirlo, el enlace de fichar desde Atajos y los avisos nuevos.
 
+### Revisión de las funciones nuevas (9-dic)
+
+Dos revisores encontraron estos fallos; cada arreglo tiene una prueba en `FinanzasRevisionTest.kt` que fallaba antes.
+
+- **Cuotas de préstamo contadas dos veces:** el cargo del banco de la cuota se aprendía también como recibo habitual. Ahora
+  `ExpectedCharges.loanCharge` lo reconoce (cuota del cuadro con importe ±10 % y día a 6 días o menos, o el mismo nombre; un solo recibo por préstamo, el más parecido) y
+  la previsión solo cuenta la cuota del préstamo; si el banco ya la cargó esa semana, no se resta otra vez.
+- **Suscripciones cobradas por el banco:** sus cargos importados ya no entran en el gasto del día a día, y el cobro del mes que
+  ya llegó por el banco (en la semana antes del día) no se resta otra vez.
+- **Subida de precio repetida:** solo se marca el cobro en el que sube; los siguientes con el precio nuevo ya no salen.
+- **Semana rara:** hacen falta 5 semanas con gasto (no 5 compras); así no se marca una semana normal en lo que se gasta una
+  semana sí y otra no.
+- **Aviso del informe del día 1:** si se abre AllThis el día 1 antes de la hora de avisos, el de hoy ya no se pierde.
+- **Finanzas protegida con Face ID:** los avisos de Finanzas llevan el título neutro «Finanzas» (antes el título decía el
+  comercio: «Mañana se cargará Clínica X»).
+- **Saldo de 0 € o en números rojos:** ahora se puede guardar (botón «En números rojos», porque el teclado numérico del iPhone no
+  tiene signo menos; también vale escribir «-120»).
+- **Lo apuntado el mismo día después de escribir el saldo** se resta (campo nuevo `forecastBalanceAt`, al final de `AppData`;
+  los saldos de antes, sin hora, siguen como estaban).
+- **`allthis://fichar` y Face ID:** con Fichaje protegido, el enlace pide Face ID antes de fichar o enseñar nada.
+- **Rendimiento:** las marcas de la lista de Finanzas, los recibos que faltan y la tarjeta del Inicio se calculan con `remember`
+  (antes se recalculaban con cada tecla).
+
 ## Límites y lo que queda
 
 - **Avisos del banco:** límite de iOS (ver arriba). No se simula.

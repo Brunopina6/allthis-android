@@ -58,8 +58,10 @@ object Forecast {
         val end = today.plus(DAYS - 1, DateTimeUnit.DAY)
         val items = items(d, today, end, charges, payroll).sortedBy { it.date }
 
-        // Ritmo del gasto del día a día: últimos 90 días (mínimo 30), sin lo fijo que ya va en la línea de tiempo.
+        // Ritmo del gasto del día a día: últimos 90 días (mínimo 30), sin lo fijo que ya va en la línea de tiempo: recibos
+        // habituales, cuotas y suscripciones (también sus cargos importados del banco, que no llevan «sub:»).
         val fixedKeys = charges.filter { !it.income }.map { it.key }.toSet()
+        val subKeys = subMerchants(d)
         val first = ms.filter { counted(it) && !it.income }.mapNotNull { Days.parse(it.date) }.minOrNull()
         val span = first?.daysUntil(today)?.plus(1) ?: 0
         val pace = if (span < 30) null else {
@@ -67,7 +69,8 @@ object Forecast {
             val from = today.plus(-(window - 1), DateTimeUnit.DAY).toString()
             val inWindow = ms.filter { counted(it) && it.date >= from && it.date <= today.toString() }
             val variable = inWindow.filter { m ->
-                !m.income && !m.source.startsWith("sub:") && m.category !in fixedCategories && ExpectedCharges.keyOf(m) !in fixedKeys
+                !m.income && !m.source.startsWith("sub:") && m.category !in fixedCategories && ExpectedCharges.keyOf(m) !in fixedKeys &&
+                    SubDetect.keyOf(m).let { k -> subKeys.none { ExpectedCharges.sameMerchant(it, k) } }
             }.sumOf { it.cents } - inWindow.filter { it.income && it.kind == MoveKind.REFUND }.sumOf { it.cents }
             val daily = FinMath.roundHalfUp(variable.coerceAtLeast(0), window.toLong())
             val monthStart = LocalDate(today.year, today.month, 1)
@@ -116,36 +119,75 @@ object Forecast {
         return ForecastResult(today, pace, payday, perDay, if (available == null) null else until, basis, items, balance, curve, curve.minByOrNull { it.second })
     }
 
-    /** Saldo estimado hoy: el que escribió la persona y, si es de un día anterior, lo apuntado desde entonces (lo que cuenta). */
+    /**
+     * Saldo escrito por la persona: también 0 € y en números rojos («-120», «−120,50»). Null si no es un importe.
+     * ([Format.parseMoney] solo admite importes positivos.)
+     */
+    fun parseBalance(text: String): Long? {
+        val t = text.trim()
+        val neg = t.startsWith("-") || t.startsWith("−")
+        val body = (if (neg) t.drop(1) else t).trim()
+        if (body.isEmpty()) return null
+        val cents = Format.parseMoney(body)
+            ?: body.replace(" ", "").removeSuffix("€").takeIf { s -> s.any { it == '0' } && s.all { it == '0' || it == ',' || it == '.' } }?.let { 0L }
+            ?: return null
+        return if (neg) -cents else cents
+    }
+
+    /** Comercios de las suscripciones que cuentan (ni en pausa ni de baja): la previsión ya las suma en su fecha. */
+    private fun subMerchants(d: AppData): List<String> =
+        d.records.filter { it.kind == "subscription" && SubMath.counts(it) }.map { Merchant.key(it.title) }.filter { it.isNotBlank() }
+
+    /**
+     * Saldo estimado hoy: el que escribió la persona más lo apuntado desde entonces (lo que cuenta): lo de los días siguientes y lo
+     * del mismo día apuntado después de escribirlo ([AppData.forecastBalanceAt]; en los saldos de antes, sin hora, solo los días
+     * siguientes).
+     */
     fun balanceToday(d: AppData, today: LocalDate): Long? {
         val b = d.forecastBalanceCents ?: return null
         val since = Days.parse(d.forecastBalanceDate) ?: return b
-        if (since >= today) return b
-        val l = d.movements.filter { counted(it) && it.date > since.toString() && it.date <= today.toString() }
+        if (since > today) return b
+        val sinceIso = since.toString()
+        val at = d.forecastBalanceAt
+        val l = d.movements.filter { counted(it) && it.date <= today.toString() && (it.date > sinceIso || (at > 0 && it.date == sinceIso && it.createdAt > at)) }
         return b + l.filter { it.income }.sumOf { it.cents } - l.filter { !it.income }.sumOf { it.cents }
     }
 
     private fun items(d: AppData, today: LocalDate, end: LocalDate, charges: List<ExpectedCharge>, payroll: ExpectedCharge?): List<FlowItem> {
         val out = mutableListOf<FlowItem>()
-        // Cuotas de préstamos e hipotecas (el cuadro, con amortizaciones y cambios de tipo).
+        // Cuotas de préstamos e hipotecas (el cuadro, con amortizaciones y cambios de tipo). Si el banco ya ha cargado la cuota
+        // (un recibo habitual que es esta cuota, en la semana antes del día previsto), no se vuelve a restar.
+        val ms = d.movements.filter { counted(it) && !it.income }
+        val byLoan = ExpectedCharges.loanCharges(d, charges, today)
+        val loanCharges = byLoan.values.toSet()
         d.records.filter { it.kind == "loan" && !it.done }.forEach { r ->
-            LoanCalc.of(r)?.rows?.filter { it.date in today..end }?.forEach { out += FlowItem(it.date, -it.payment, "Cuota de ${r.title}", FlowKind.LOAN) }
+            val key = byLoan[r.id]?.key
+            val paid = if (key == null) emptyList() else ms.filter { ExpectedCharges.keyOf(it) == key }.mapNotNull { Days.parse(it.date) }
+            LoanCalc.of(r)?.rows?.filter { it.date in today..end }?.forEach { row ->
+                if (paid.none { it >= row.date.plus(-7, DateTimeUnit.DAY) && it <= today }) out += FlowItem(row.date, -row.payment, "Cuota de ${r.title}", FlowKind.LOAN)
+            }
         }
         // Suscripciones que cuentan (ni en pausa ni de baja), sin las ya apuntadas y sin los cobros durante la prueba gratis.
         d.records.filter { it.kind == "subscription" && SubMath.counts(it) }.forEach { r ->
             val start = Days.parse(r.date) ?: return@forEach
             val trial = Days.parse(r.extra[SubMath.TRIAL])
             val charged = d.movements.filter { it.source.startsWith("sub:${r.id}:") }.map { it.source.substringAfterLast(':') }.toSet()
+            // Cobros que llegan por el banco (extracto): el de la semana antes del día previsto ya es ese cobro.
+            val k = Merchant.key(r.title)
+            val bankPaid = if (k.isBlank()) emptyList() else ms.filter { !it.source.startsWith("sub:") && ExpectedCharges.sameMerchant(k, SubDetect.keyOf(it)) }.mapNotNull { Days.parse(it.date) }
             var n = 0
             var day = start
             while (day <= end && n < 2000) {
-                if (day >= today && (trial == null || day > trial) && day.toString() !in charged) out += FlowItem(day, -Subs.priceAt(r, day.toString()), r.title, FlowKind.SUBSCRIPTION)
+                val viaBank = bankPaid.any { it >= day.plus(-7, DateTimeUnit.DAY) && it <= today }
+                if (day >= today && (trial == null || day > trial) && day.toString() !in charged && !viaBank) out += FlowItem(day, -Subs.priceAt(r, day.toString()), r.title, FlowKind.SUBSCRIPTION)
                 n++
                 day = Subs.nth(start, r.status, n)
             }
         }
-        // Recibos e ingresos de cada mes (sin los de este mes que ya han llegado).
+        // Recibos e ingresos de cada mes (sin los de este mes que ya han llegado, ni los que son la cuota de un préstamo guardado:
+        // esa ya va arriba con su cuadro).
         for (c in charges) {
+            if (c in loanCharges) continue
             var m = LocalDate(today.year, today.month, 1)
             while (m <= end) {
                 val day = c.dateIn(m.year, m.month.ordinal + 1)
@@ -229,10 +271,17 @@ object Forecast {
                 "Unos ${Format.moneyShort(c.typicalCents)}, como los meses anteriores (estimación).", at)
         }
         if (d.monthReportNotice) {
-            val next = LocalDate(today.year, today.month, 1).plus(1, DateTimeUnit.MONTH)
-            val name = ExpectedCharges.monthName(today.month.ordinal + 1)
-            out += PlannedReminder("${ReminderPlan.PREFIX}fin.report.${today.year}-${today.month.ordinal + 1}", "Tu $name en AllThis",
-                "Ya puedes ver el informe de $name: Finanzas › Informe y exportar.", LocalDateTime(next, time))
+            // El del día 1 de este mes (si aún no ha llegado su hora: abrir AllThis el día 1 antes de la hora no lo quita) y el del
+            // mes que viene. Cada uno habla del mes que acaba de terminar.
+            val first = LocalDate(today.year, today.month, 1)
+            listOf(first, first.plus(1, DateTimeUnit.MONTH)).forEach { day ->
+                val at = LocalDateTime(day, time)
+                if (at <= now) return@forEach
+                val month = day.plus(-1, DateTimeUnit.MONTH)
+                val name = ExpectedCharges.monthName(month.month.ordinal + 1)
+                out += PlannedReminder("${ReminderPlan.PREFIX}fin.report.${month.year}-${month.month.ordinal + 1}", "Tu $name en AllThis",
+                    "Ya puedes ver el informe de $name: Finanzas › Informe y exportar.", at)
+            }
         }
         return out
     }
@@ -246,6 +295,8 @@ fun Store.checkFinanceNotices(today: LocalDate, now: Long = Store.now()): List<F
 }
 
 /** Saldo de la cuenta para la previsión ([cents] null = quitarlo). Solo se usa en la previsión; no crea ningún movimiento. */
-fun Store.setForecastBalance(cents: Long?, day: LocalDate) = update { it.copy(forecastBalanceCents = cents, forecastBalanceDate = if (cents == null) "" else day.toString()) }
+fun Store.setForecastBalance(cents: Long?, day: LocalDate, now: Long = Store.now()) = update {
+    it.copy(forecastBalanceCents = cents, forecastBalanceDate = if (cents == null) "" else day.toString(), forecastBalanceAt = if (cents == null) 0 else now)
+}
 
 fun Store.setMonthReportNotice(on: Boolean) = update { it.copy(monthReportNotice = on) }

@@ -475,7 +475,8 @@ class FuncionesFinanzasTest {
         to("informe-pdf").performClick()
         rule.waitForIdle()
         to("informe-guardar").performClick()
-        rule.waitUntil(10_000) { store.data.value.docs.isNotEmpty() }
+        // Se importa y luego se le pone la categoría y el título: se espera a lo segundo (con la suite completa va más lento).
+        rule.waitUntil(10_000) { store.data.value.docs.firstOrNull()?.category == "Banco" }
         val doc = store.data.value.docs.single()
         assertEquals("Banco", doc.category)
         assertTrue(doc.title.startsWith("Informe de "), doc.title)
@@ -496,8 +497,8 @@ class FuncionesFinanzasTest {
         val cafe = (0 until 60).map { mv(1_000, today.plus(-it, DateTimeUnit.DAY).toString(), note = "Café") }
         val store = Store().apply { update { AppData(movements = cafe) } }
         abrir(store, Screen.Forecast)
-        assertTrue(text("prevision-mes").isNotEmpty() || true)
-        rule.onNodeWithTag("prevision-mes").assertExists()
+        // La tarjeta lleva la frase de la previsión (60 días de 10 € de café: hay ritmo).
+        rule.onNode(androidx.compose.ui.test.hasText("Si sigues así acabarás el mes gastando", substring = true) and hasAnyAncestor(hasTestTag("prevision-mes"))).assertExists()
         rule.onNodeWithTag("prevision-saldo").performTextInput("500")
         rule.onNodeWithTag("prevision-guardar-saldo").performClick()
         rule.waitForIdle()

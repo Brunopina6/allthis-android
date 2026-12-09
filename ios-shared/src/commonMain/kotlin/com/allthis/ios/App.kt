@@ -254,6 +254,8 @@ internal fun screenNode(s: Screen): String? = when (s) {
     Screen.GarageTrips -> "garage.trips"
     Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport -> "finance.main"
     Screen.Payslip -> "work.main"
+    // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
+    is Screen.Incoming -> if (s.item is com.allthis.ios.data.Incoming.Clock) "work.clock" else null
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
 }
 

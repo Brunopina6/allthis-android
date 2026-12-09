@@ -77,7 +77,7 @@ object SpendAnomaly {
 
     /**
      * Categorías con un gasto esta semana (lunes a [today]) de al menos el doble de lo normal (mediana de las 8 semanas anteriores,
-     * con al menos [MIN] gastos en ellas) y 20 € más. «Esta semana llevas 95 € en comida; lo normal son 40 €».
+     * con gasto en al menos [MIN] de ellas) y 20 € más. «Esta semana llevas 95 € en comida; lo normal son 40 €».
      */
     fun categoryWeek(d: AppData, today: LocalDate): List<SpendFlag> {
         val ws = ClockMath.weekStart(today)
@@ -88,7 +88,9 @@ object SpendAnomaly {
                 val a = ws.plus(-7 * k, DateTimeUnit.DAY).toString(); val b = ws.plus(-7 * k + 6, DateTimeUnit.DAY).toString()
                 l.filter { it.category == cat && it.date >= a && it.date <= b }
             }
-            if (weeks.sumOf { it.size } < MIN) return@mapNotNull null
+            // Semanas con gasto (no compras): en lo que se gasta una semana sí y otra no, la mediana con las semanas a 0 € saldría a
+            // la mitad y una semana normal parecería «el doble».
+            if (weeks.count { it.isNotEmpty() } < MIN) return@mapNotNull null
             val normal = median(weeks.map { w -> w.sumOf { it.cents } })
             val sum = cur.sumOf { it.cents }
             if (normal <= 0 || sum < normal * 2 || sum - normal < MIN_WEEK_EXTRA_CENTS) null
@@ -118,6 +120,12 @@ object SpendAnomaly {
             }
             val diff = last.cents - base
             if (diff < MIN_RISE_CENTS || diff * 100 < base * MIN_RISE_PCT) return
+            // Solo el cobro en el que sube: si el anterior ya era igual de caro, esa subida ya se marcó (la mediana sigue con el
+            // precio viejo unos meses y cada cobro nuevo daría otra marca, que ni «Descartar» ni «Actualizar el precio» quitan).
+            sorted.dropLast(1).lastOrNull()?.let { before ->
+                val step = last.cents - before.cents
+                if (step < MIN_RISE_CENTS || step * 100 < before.cents * MIN_RISE_PCT) return
+            }
             val pct = FinMath.roundHalfUp(diff * 100, base)
             val against = if (prev.size >= 3) "que antes" else "que el precio que tienes apuntado"
             val canUpdate = sub != null && stored != last.cents

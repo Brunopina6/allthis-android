@@ -154,7 +154,9 @@ fun HomeScreen(
                     Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f).testTag("ir-finanzas")) { go(Screen.Finance) }
                 }
                 // «Tus finanzas» de Android: gasto neto del mes, cómo vas, el presupuesto más gastado y lo que está por revisar.
-                HomeLogic.finance(data, today, financeHidden = "finance.main" in lockedNodes)?.let { g -> FinanceGlanceCard(g) { go(Screen.Finance) } }
+                // Con remember: la previsión detecta los recibos recorriendo todos los movimientos.
+                val financeHidden = "finance.main" in lockedNodes
+                remember(data, today, financeHidden) { HomeLogic.finance(data, today, financeHidden = financeHidden) }?.let { g -> FinanceGlanceCard(g) { go(Screen.Finance) } }
             }
         }
         HomeSections.TODAY -> item(key = "today") {
