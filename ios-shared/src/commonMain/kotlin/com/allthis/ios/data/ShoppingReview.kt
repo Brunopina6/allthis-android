@@ -406,7 +406,8 @@ internal object ShopHistMerge {
     fun merge(mine: List<ShopHist>, theirs: List<ShopHist>): List<ShopHist> {
         val out = mine.map { m ->
             val t = theirs.firstOrNull { Norm.text(it.name) == Norm.text(m.name) } ?: return@map m
-            val dates = (m.dates + t.dates).distinct().sorted().takeLast(Shop.MAX_DATES)
+            // Un día con dos compras sigue con dos (9-dic, segunda ronda: [Shop.remember] apunta cada compra).
+            val dates = Shop.mergeDates(m.dates, t.dates)
             m.copy(dates = dates, count = maxOf(m.count, t.count, dates.size), last = maxOf(m.last, t.last), aisle = m.aisle.ifBlank { t.aisle })
         }
         return out + theirs.filter { t -> mine.none { Norm.text(it.name) == Norm.text(t.name) } }

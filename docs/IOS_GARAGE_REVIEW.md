@@ -57,7 +57,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | Cada N meses o N km, próximo por fecha y por km | Igual, con insignia (vencido / pronto) | ✅ |
 | «Hecho» con km, coste e historial | «Hecho hoy» con km y coste, a Finanzas sin duplicar | ✅ |
 | Nombres internos («oil», «brake_fluid») | Se enseñan en español (`maintLabel`), también en la insignia del vehículo | 🆕 |
-| Aviso cuando faltan menos de 500 km (`checkKmDue` al actualizar los km) | Solo la insignia «pronto» en la ficha y en Mi garaje | 🟡 iOS no puede despertar la app al cambiar un dato; el aviso por fecha sí llega |
+| Aviso cuando faltan menos de 500 km (`checkKmDue` al actualizar los km) | Insignia «pronto» y, desde el 9-dic, **fecha prevista por km**: con el ritmo de km al mes de los repostajes, trayectos y gastos con km, el mantenimiento por km pasa a ser una fecha («Al ritmo actual (1.160 km/mes) llegarás a los 60.000 km de Aceite hacia el…») que se avisa con las etapas de la ITV (`KmPace`) | 🟡 iOS no puede despertar la app al cambiar los km: el aviso es por la fecha prevista, no en el momento de pasar de los km |
 | Editar un mantenimiento (`LogEditor`) | Lápiz «Editar …» en la tarjeta: nombre, última vez, km y cada cuántos meses o km (`Store.editMaintenance`). El historial de veces hechas se conserva (antes había que borrarlo y crearlo de nuevo, y se perdía); si el nombre no cambia se guarda la clave de siempre («oil» de Android sigue siéndolo) | 🆕 9-dic |
 | «Qué se hizo» en un mantenimiento personalizado | Con «Otro», campo «¿Qué mantenimiento?» (p. ej. «Bujías»); antes todos se llamaban «Otro» | 🆕 9-dic |
 | Nombre del mantenimiento en Finanzas y en el historial | «Aceite · Coche» (antes «oil · Coche» con los importados de Android); VoiceOver dice «Borrar Aceite» y «Editar Aceite» (antes «Borrar oil») | 🆕 9-dic (corrección) |
@@ -202,12 +202,71 @@ falla con el código anterior:
   prueba de otra área); deshacer un «Hecho hoy» del mantenimiento (habría que recordar la fecha y los km anteriores, que no
   se guardan: se puede corregir con «Editar»).
 
+## 🆕 Funciones nuevas (9-dic)
+
+Lógica en `data/GarageKmPace.kt` (`KmPace`), `data/FuelTicket.kt` (`FuelTicket`, `ParsedFuelTicket`), `data/Fines.kt` (`Fines`,
+`FineParser`, `Store.payFine`) y `data/GarageFixes.kt` (`MaintInput`); pantallas en `ui/Garage.kt` y `ui/GarageCapture.kt`
+(`RefuelCapture`, `FinesPanel`, `PendingFinesCard`). Pruebas en `FuncionesGarajeTest.kt` (15, lógica y recorridos con la regla de
+Compose). Lo nativo es lo que ya había: Vision (`Ocr`) para leer el texto, el escáner y el selector de fotos (`Device`) y los
+avisos locales (`Notifier`); nada nuevo de iOS, sin permisos nuevos y sin red.
+
+### Mantenimiento por km con fecha prevista
+
+| Qué | Cómo | Estado |
+|---|---|---|
+| Ritmo de km al mes por vehículo | `KmPace.pace`: lecturas del cuentakilómetros del último año (repostajes con km, trayectos con km iniciales y finales, otros gastos y mantenimientos hechos con km). Primera y última lectura; hace falta que estén separadas al menos 60 días y que la última sea de los últimos 90 | 🆕 |
+| Saltos del cuentakilómetros | Una lectura que supone más de 1.000 km al día (cifra mal escrita) no cuenta; si el cuentakilómetros baja (cuadro cambiado), se cuenta desde ahí (`unSaltoDelCuentakilometrosNoEstropeaElRitmo`) | 🆕 |
+| Fecha prevista | `KmPace.projectedDate`: última lectura + km que faltan ÷ km al día. En la tarjeta: «Al ritmo actual (1.160 km/mes) llegarás a los 60.000 km de Aceite hacia el 21 nov 2027» (`mant-prevision-…`) | 🆕 |
+| Fecha o km, la que llegue antes | `GarageCalc.dueDates` usa la más cercana; si es la de los km, se llama «Aceite (previsto por km)» | 🆕 |
+| Aviso | Con las mismas etapas que la ITV (6 meses, 1 mes, 1 semana, el día antes, el mismo día) y la misma clave del mantenimiento, por el bucle de siempre de `GarageCalc.reminders` (`ritmoConstanteDaLaFechaPrevistaYAvisa`) | 🆕 |
+| Pocos datos o viejos | Sin previsión ni aviso por km: solo la insignia (`sinDatosOConDatosViejosNoHayPrevision`) | 🆕 |
+
+### Repostaje desde la foto del tique y del cuentakilómetros
+
+| Qué | Cómo | Estado |
+|---|---|---|
+| «Leer tique» en el formulario del repostaje | Cámara (escáner de iOS), Foto o Archivo (PDF o imagen), con `CaptureButtons`; el texto lo lee Vision en el iPhone. La foto **no se guarda** (se borra la copia temporal) | 🆕 |
+| Litros, €/L, importe, producto, gasolinera y día | `FuelTicket.parse`: «LITROS», «42,15 L», «€/L», «PRECIO/L», «TOTAL» (no la base ni el IVA), «IMPORTE»; Gasóleo A, Gasóleo premium, Sin plomo 95/98, GLP; marcas (Repsol, Cepsa/Moeve, BP, Ballenoil, Plenoil, Galp, Shell…) o la línea «E.S.»; NIF. Probado con tiques de Repsol, Cepsa, BP, Ballenoil y Plenoil (`tiquesDeGasolineras`) | 🆕 |
+| Comprobación | Litros × precio = total (±2 céntimos): «coincide» o «Ojo: … no coincide con el total del tique: revísalo». Con dos de los tres datos se calcula el tercero y se dice | 🆕 |
+| «Leer cuentakilómetros» | `FuelTicket.odometer`: se quitan horas, temperaturas y parciales con decimales; solo vale una lectura mayor que la última conocida y con menos de 2.000 km de diferencia (`cuentakilometrosSoloSiSuperaLaUltimaLecturaYSubeMenosDe2000`). Sin lectura anterior se propone avisando de que no se ha podido comprobar | 🆕 |
+| Revisar antes de guardar y a Finanzas | Lo leído rellena el formulario; se guarda con «Añadir», por el camino de siempre (`saveRefuel`, un solo movimiento). El producto va en `Rec.extra["productName"]` y se ve en la lista (`repostajeDesdeLaFotoDelTiqueYDelCuentakilometros`) | 🆕 |
+| Eléctricos y recargas | No se ofrece (los tiques de recarga no tienen un formato común) | ➖ |
+
+### Multas de tráfico
+
+| Qué | Cómo | Estado |
+|---|---|---|
+| Multa ligada al vehículo | Pestaña «Multas» de la ficha (registro `fine` de `RecordSpecs`, en el nodo de vehículos): concepto, fecha de notificación, importe, expediente, organismo, matrícula y estado (Pendiente, Pagada, Recurrida). Aviso si la matrícula no es la del vehículo | 🆕 |
+| Leerla de la notificación | Foto, escaneo o PDF → Vision → `FineParser` («Fecha de notificación», «Fecha de la denuncia», «Importe», «reducción 50 %», «Expediente», «Boletín», matrícula 1234BCD o M-1234-AB, Jefatura, Ayuntamiento, Servei Català de Trànsit…). Se revisa antes de guardar; la notificación queda en Documentos, categoría «Coche», enlazada a la multa (`multaDesdeLaNotificacionHastaPagarla`) | 🆕 |
+| Plazo del 50 % y de alegaciones | `Fines.deadline`: 20 días naturales desde el día siguiente a la notificación; si el último es sábado, domingo o festivo nacional (con Viernes Santo), pasa al siguiente hábil. «Quedan 12 días (hasta el 21 dic 2026) · pagas 100,00 € en vez de 200,00 €» (`plazoDelCincuentaPorCientoYDeAlegaciones`) | 🆕 / 🟡 orientativo: no conoce los festivos de cada comunidad ni de cada municipio; la pantalla pide comprobarlo en la notificación o en miDGT |
+| Avisos | 3 días antes y el último día, mientras esté pendiente (`Fines.reminders`, en `MoreReminders`) | 🆕 |
+| «Pagada» | Propone el 50 % dentro del plazo y el importe completo fuera; apunta el pago en la multa, lo suma a los gastos del vehículo («Multa: …») y lo pasa a Finanzas sin duplicar (`addVehicleCost`) (`pagarUnaMultaVaAFinanzasUnaVez`) | 🆕 |
+| En Mi garaje | Tarjeta «Multas pendientes» con el plazo y «Ver multas de …» (abre la pestaña) | 🆕 |
+| Conexión con la DGT o pago en línea | — | ➖ no hay servicio gratuito y sin cuenta; no se simula |
+
+### Fallos pendientes de la revisión anterior (arreglados, cada uno con su prueba)
+
+- **Editar un mantenimiento con un dato ilegible borraba el dato:** «45000a» en «Km la última vez» o «12 meses» en «Cada (meses)»
+  se guardaban como vacío. Ahora «Guardar cambios» (y «Añadir») se desactiva y se dice qué corregir (`MaintInput`;
+  `editarMantenimientoConDatoIlegibleNoBorraNada`).
+- **Reimportar la copia de Android que solo completa precios decía «nada nuevo»:** ahora cuenta los registros traídos antes que se
+  completan o arreglan («No había elementos nuevos, pero 1 registro traído antes se ha completado…») (`reimportarQueSoloCompletaPreciosLoDice`).
+- (Compras) **Dos compras del mismo producto el mismo día:** ver docs/IOS_SHOPPING_REVIEW.md.
+
+**Datos:** nada nuevo en `AppData`. Claves nuevas en `Rec.extra`: `productName` (repostaje); en la multa (`kind = "fine"`):
+`vehicle`, `authority`, `plate`, `infraction`, `doc`, `paidOn`, `paidCents`. Todo va en los registros, así que entra solo en la copia
+del iPhone; la copia de Android no tiene multas (no cambia `AndroidImport`).
+
+**Sin probar en el iPhone real:** la lectura con Vision de tiques y notificaciones reales (la calidad del OCR del tablero, con
+reflejos, es la parte más incierta) y los avisos de la fecha prevista y de las multas.
+
 ## Límites y lo que queda
 
 - **Bluetooth del coche:** iOS no permite detectar la conexión o desconexión en segundo plano. Alternativas: automatización
   de Atajos con `allthis://aparcar` y trayectos de Movimiento (ya existentes).
 - **Aviso por km del mantenimiento, enfriamiento y horas de silencio del aviso al salir de casa:** no se pueden
-  aplicar sin que la app se despierte; quedan la insignia y el aviso por fecha.
+  aplicar sin que la app se despierte. Para el mantenimiento por km, desde el 9-dic hay fecha prevista con el ritmo de km
+  (ver «Funciones nuevas»); el aviso en el momento exacto de pasar de los km sigue sin ser posible.
 - **20 geovallas como mucho** (iOS).
 - **Fotos y dirección del aparcamiento, número de conectores y caché en disco de precios:** mejoras
   pendientes; lo que llega de Android se conserva.

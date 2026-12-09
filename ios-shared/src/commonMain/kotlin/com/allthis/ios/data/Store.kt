@@ -493,7 +493,11 @@ class Store(private val fileName: String = FILE) {
         // Documentos con archivo: solo si su archivo se ha guardado (los enlaces no tienen archivo).
         val savedPaths = saved.map { it.path }.toSet()
         val docs = r.data.docs.filter { Docs.isLink(it) || it.path in savedPaths }
+        val recordsBefore = _data.value.records.associateBy { it.id }
         val added = mergeIn(r.data.copy(files = saved, events = events, docs = docs))
+        // 9-dic (segunda ronda): lo ya traído antes que se completa o se arregla al volver a importar (precio por litro de los
+        // repostajes, trayectos, aparcamientos y pedidos mal importados). Antes no contaba y el mensaje decía «nada nuevo».
+        val completed = _data.value.records.count { n -> recordsBefore[n.id]?.let { it != n } == true }
         if (data.value.weeklyHours == 40.0 && r.data.weeklyHours != 40.0) update { it.copy(weeklyHours = r.data.weeklyHours) }
         // Precio por km de los trayectos: el de Android solo si aquí aún no hay uno.
         if (data.value.drivePriceMilli == null && r.data.drivePriceMilli != null) update { it.copy(drivePriceMilli = r.data.drivePriceMilli) }
@@ -502,7 +506,12 @@ class Store(private val fileName: String = FILE) {
         r.prefs?.let { p -> if (AndroidPrefs.apply(data.value, p).second > 0) update { d -> AndroidPrefs.apply(d, p).also { prefs = it.second }.first } }
         // Como al restaurar una copia del iPhone: se puede deshacer.
         if (_data.value != before) runCatching { LocalFiles.write(undoFile, snapshot) }
-        val head = if (added == 0) "Ya estaba todo: la copia de Android no tenía nada nuevo." else "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada."
+        val fixed = if (completed == 0) "" else "$completed registro${if (completed == 1) "" else "s"} traído${if (completed == 1) "" else "s"} antes se ha${if (completed == 1) "" else "n"} completado con datos que faltaban (p. ej. el precio por litro)."
+        val head = when {
+            added == 0 && completed == 0 -> "Ya estaba todo: la copia de Android no tenía nada nuevo."
+            added == 0 -> "No había elementos nuevos, pero $fixed No se ha borrado nada."
+            else -> "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada." + if (completed > 0) " Además, $fixed" else ""
+        }
         return head + (if (prefs > 0) " También $prefs ajuste${if (prefs == 1) "" else "s"} de Android (los que aquí no habías cambiado)." else "") +
             (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
             (if (r.vaultDocs.isNotEmpty()) " La copia trae ${r.vaultDocs.size} documento${if (r.vaultDocs.size == 1) "" else "s"} de la bóveda: no se han guardado sin cifrar; pulsa «Guardar en la bóveda» para cifrarlos aquí." else "")

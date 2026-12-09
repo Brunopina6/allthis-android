@@ -14,8 +14,10 @@ internal object MoreReminders {
         d.budgetAlerts.forEach { a ->
             out += PlannedReminder("${ReminderPlan.PREFIX}budget.${Norm.text(a.key).replace(' ', '-')}", "Presupuesto", Budgets.text(a), Time.local(a.at))
         }
-        // Garaje: ITV, seguro, impuesto y mantenimientos por etapas.
-        out += GarageCalc.reminders(d, d.reminderHour)
+        // Garaje: ITV, seguro, impuesto y mantenimientos por etapas (los de km, con la fecha prevista a tu ritmo de km: 9-dic).
+        out += GarageCalc.reminders(d, d.reminderHour, now.date)
+        // Multas: 3 días antes y el último día del plazo del 50 % y de alegaciones (9-dic).
+        out += Fines.reminders(d, d.reminderHour)
         // Pedidos: fin de la garantía (un mes antes y el día).
         d.records.filter { it.kind == "order" && it.status != Orders.RETURNED && it.status != Orders.CANCELLED }.forEach { r ->
             val end = Days.parse(r.endDate) ?: return@forEach
