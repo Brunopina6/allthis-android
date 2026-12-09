@@ -201,3 +201,23 @@ El propietario pasó dos encargos, uno escrito por ChatGPT y otro por Gemini. Se
 2. En Ajustes › Notificaciones, Wallet y Kutxabank en «Entrega inmediata» y fuera del resumen programado.
 3. Hacer un pago pequeño con Apple Pay y hacer **captura** de los avisos que lleguen (de Wallet y de Kutxabank). Esas capturas fijan el lector.
 4. Mirar si el aviso de Wallet sale y qué pone en cada línea.
+
+### Tercera opinión (ChatGPT, 9-dic, noche) y lo que cambia
+
+Coincide con la decisión anterior en lo esencial: Recordatorios como puente dentro de LiveContainer, App Intents solo con instalación directa, el atajo firmado una vez en el iPhone y AlarmKit sin botones propios.
+
+Comprobado:
+- El Info.plist de LiveContainer 3.8.15 (main) incluye `NSRemindersFullAccessUsageDescription`, `NSAlarmKitUsageDescription` y los dos permisos de Calendarios.
+- Hay que comprobar en el iPhone que la versión instalada de LiveContainer es esa o posterior. Hoy no se pudo: el iPhone no estaba conectado al PC.
+
+Se adopta:
+- **Formato del buzón: JSON versionado en las notas**, por ejemplo `{"v":1,"tipo":"gasto","fuente":"wallet-aviso","titulo":…,"subtitulo":…,"cuerpo":…,"importe":…,"comercio":…,"fecha":…}`.
+  - En Atajos se monta con la acción «Diccionario», que escapa comas, «&» y comillas sin tener que codificar la URL.
+  - Se siguen aceptando las líneas `allthis://gasto?…` por compatibilidad.
+- **`EKEventStoreChangedNotification`**: si AllThis está abierta, el gasto entra en cuanto el atajo crea el recordatorio, sin esperar a volver a primer plano.
+- **Coche:** CarPlay conectar/desconectar; Bluetooth conectar (la desconexión hay que probarla en el iPhone). Como alternativa, el modo de concentración «Conducción».
+- Usar identificadores de aviso propios de AllThis, porque con «Fix Local Notification» comparten el bundle de LiveContainer.
+
+Se descarta por ahora:
+- **`BGAppRefreshTask`:** dentro de LiveContainer la app invitada no registra sus propias tareas y LiveContainer no la relanza.
+- **«AllThis Bridge»**, una segunda app con App Intents instalada con SideStore. Para los gastos no aporta: Atajos ya crea el recordatorio sin ayuda. Además gasta una de las 3 apps y obliga a renovar cada 7 días. Queda como plan B si el buzón falla en el iPhone.
