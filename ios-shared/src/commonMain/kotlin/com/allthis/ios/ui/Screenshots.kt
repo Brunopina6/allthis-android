@@ -195,7 +195,13 @@ private fun ShotCard(i: Int, item: ShotItem, onSave: (ShotDraft, Boolean) -> Uni
                     ChoiceChips(Categories.expense, category, { it }, { category = it })
                 }
                 ShotTarget.LINK -> AllThisTextField(url, { url = it.trim() }, "Dirección web", Modifier.fillMaxWidth().testTag("captura-url-$i"))
-                ShotTarget.DOCUMENT -> ChoiceChips(Docs.categories, docCategory, { it }, { docCategory = it })
+                ShotTarget.DOCUMENT -> {
+                    ChoiceChips(Docs.categories, docCategory, { it }, { docCategory = it })
+                    // 9-dic: lo leído en el documento se rellena en su ficha (se puede cambiar después).
+                    listOfNotNull(d.docReference.ifBlank { null }?.let { "número $it" }, d.docExpires?.let { "caducidad ${Format.date(it)}" }).takeIf { it.isNotEmpty() }?.let {
+                        Hint("Se rellenará ${it.joinToString(" y ")}. Revísalo luego en Documentos.")
+                    }
+                }
                 ShotTarget.NOTE -> Hint("Se guarda una nota con todo el texto leído.")
             }
             SwitchRow("Guardar también la imagen en Documentos", keepImage || target == ShotTarget.DOCUMENT, { keepImage = it },

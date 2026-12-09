@@ -154,9 +154,20 @@ actual object Ocr {
         }
     }
 
-    private fun read(abs: String, languages: List<String>): String? {
+    actual fun recognizeExact(path: String, onResult: (String?, String?) -> Unit) {
+        val abs = appPath(path)
+        dispatch_async(dispatch_get_global_queue(0L, 0u)) {
+            val r = runCatching { read(abs, listOf("en-US"), correct = false) }
+            dispatch_async(dispatch_get_main_queue()) {
+                val text = r.getOrNull()
+                if (text == null) onResult(null, "No se pudo leer el texto de este archivo.") else onResult(text, null)
+            }
+        }
+    }
+
+    private fun read(abs: String, languages: List<String>, correct: Boolean = true): String? {
         val url = NSURL.fileURLWithPath(abs)
-        if (!abs.lowercase().endsWith(".pdf")) return vision(VNImageRequestHandler(uRL = url, options = emptyMap<Any?, Any?>()), languages)
+        if (!abs.lowercase().endsWith(".pdf")) return vision(VNImageRequestHandler(uRL = url, options = emptyMap<Any?, Any?>()), languages, correct)
         val doc = PDFDocument(uRL = url) ?: return null
         if (doc.isLocked) return null
         val pages = mutableListOf<String>()
@@ -169,20 +180,20 @@ actual object Ocr {
             val scale = (2200.0 / maxOf(w, h, 1.0)).coerceIn(1.0, 4.0)
             val img = page.thumbnailOfSize(CGSizeMake(w * scale, h * scale), forBox = kPDFDisplayBoxMediaBox)
             val png = UIImagePNGRepresentation(img) ?: return@autoreleasepool
-            vision(VNImageRequestHandler(data = png, options = emptyMap<Any?, Any?>()), languages)?.takeIf { it.isNotBlank() }?.let { pages += it }
+            vision(VNImageRequestHandler(data = png, options = emptyMap<Any?, Any?>()), languages, correct)?.takeIf { it.isNotBlank() }?.let { pages += it }
         }
         return pages.joinToString("\n\n")
     }
 
     private class Line(val top: Double, val left: Double, val height: Double, val text: String)
 
-    private fun vision(handler: VNImageRequestHandler, languages: List<String>): String? {
+    private fun vision(handler: VNImageRequestHandler, languages: List<String>, correct: Boolean = true): String? {
         val req = VNRecognizeTextRequest()
         req.recognitionLevel = VNRequestTextRecognitionLevelAccurate
         // Solo los idiomas que esta versión de iOS sabe leer (si no, Vision falla entera).
         val supported = req.supportedRecognitionLanguagesAndReturnError(null)?.mapNotNull { it as? String }.orEmpty()
         req.recognitionLanguages = languages.filter { it in supported }.ifEmpty { listOf("en-US") }
-        req.usesLanguageCorrection = true
+        req.usesLanguageCorrection = correct
         if (!handler.performRequests(listOf(req), error = null)) return null
         val lines = req.results.orEmpty().mapNotNull { it as? VNRecognizedTextObservation }.mapNotNull { o ->
             val text = (o.topCandidates(1u).firstOrNull() as? VNRecognizedText)?.string ?: return@mapNotNull null

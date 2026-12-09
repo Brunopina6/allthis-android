@@ -34,6 +34,7 @@ import com.allthis.ios.data.IPhoneBackup
 import com.allthis.ios.data.OpenedBackup
 import com.allthis.ios.data.SecureStreamReader
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.markBackupVerified
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -75,6 +76,9 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
         )
         Spacer(Modifier.height(6.dp))
         Text(BackupReminder.status(data, Store.now()), style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("copia-estado"))
+        // 9-dic: para comprobar una copia, «Importar copia», abrirla con su contraseña y «Cancelar» (no se añade nada).
+        Text(com.allthis.ios.data.VaultBackup.generalVerified(data) ?: "Para comprobar una copia sin tocar nada: «Importar copia», ábrela con su contraseña y pulsa «Cancelar».",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("copia-comprobada"))
         Spacer(Modifier.height(10.dp))
         AllThisTextField(password, { password = it; error = null }, "Contraseña de la copia", Modifier.fillMaxWidth().testTag("copia-clave"), password = true,
             isError = error != null, supporting = error ?: "Al menos ${BackupPassword.MIN_LENGTH} caracteres (puede ser la misma que en Android). Sin ella nadie puede abrir la copia, tampoco AllThis.")
@@ -136,6 +140,8 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
                 }
                 Text(what, color = AllThisColors.Ink, modifier = Modifier.testTag("importar-resumen"))
                 Text("Se añade lo que falta y los ajustes que aquí siguen como vienen de fábrica. No se borra nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                if (o is OpenedBackup.IPhone) Text("La copia se ha abierto bien y está entera. Si solo querías comprobarla, pulsa «Cancelar»: no se añade nada.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDark, modifier = Modifier.testTag("copia-comprobada-ok"))
                 PrimaryButton("Añadir a este iPhone", {
                     onMessage(when (o) { is OpenedBackup.Android -> store.importAndroid(o.result); is OpenedBackup.IPhone -> store.restoreIPhone(o.json, o.files) })
                     opened = null
@@ -156,7 +162,9 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
                             catch (e: Throwable) { Result.failure(AndroidImportException("No se pudo leer la copia.")) }
                         }
                         busy = null
-                        r.onSuccess { opened = it; locked = null; openPassword = "" }.onFailure { openError = it.message }
+                        // 9-dic: una copia del iPhone que se abre bien ya está comprobada (contraseña y huellas de todo lo que lleva),
+                        // aunque luego se cancele: se anota la fecha.
+                        r.onSuccess { opened = it; locked = null; openPassword = ""; if (it is OpenedBackup.IPhone) store.markBackupVerified() }.onFailure { openError = it.message }
                     }
                 }, Modifier.fillMaxWidth().testTag("importar-abrir"))
                 SubtleButton("Elegir otro archivo", { locked = null; openPassword = ""; openError = null }, modifier = Modifier.fillMaxWidth())

@@ -516,6 +516,8 @@ fun RecExtras(r: Rec, store: Store, go: (com.allthis.ios.Screen) -> Unit) {
         "subscription" -> SubscriptionExtras(r, store)
         "inbox" -> if (r.id.isNotBlank() && store.data.value.records.any { it.id == r.id }) InboxConvertCard(r, store)
         "debt" -> DebtExtras(r, store)
+        // Seguros (9-dic): primas de cada año, «Llamar» y la póliza enlazada.
+        com.allthis.ios.data.Insurance.KIND -> InsuranceExtras(r, store, go)
         "loan" -> LoanExtras(r, store)
         "order" -> { OrderExtras(r, store); if (r.status != com.allthis.ios.data.Orders.CANCELLED) ToFinanceExtras(r, store) }
         "inventory" -> { InventoryMaintCard(r, store); ToFinanceExtras(r, store) }

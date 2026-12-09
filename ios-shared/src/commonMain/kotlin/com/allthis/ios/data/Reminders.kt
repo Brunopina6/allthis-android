@@ -84,6 +84,10 @@ object ReminderPlan {
         if (!d.remindersOn) return done()
         // Recordatorio de copia (lo posible en iOS frente a la copia automática de Android).
         BackupReminder.planned(d, now)?.let { timed += "backup" to it }
+        // Copia de la bóveda con cambios sin guardar (9-dic): texto neutro, sin nada de su contenido.
+        VaultBackup.planned(d, now)?.let { timed += "vault-backup" to it }
+        // Seguros: el plazo orientativo para decir que no renuevas (a 45 y a 30 días del vencimiento).
+        Insurance.reminders(d, now.date, d.reminderHour).forEach { r -> timed += r.id.removePrefix(PREFIX) to r.copy(body = body("files.documents", r.body)) }
         val time =LocalTime(d.reminderHour.coerceIn(0, 23), 0)
         d.tasks.filter { !it.done && it.remind }.forEach { t ->
             val at = Tasks.reminderAt(t, d.reminderHour) ?: return@forEach

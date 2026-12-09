@@ -119,6 +119,9 @@ fun QrGenScreen(store: Store, onBack: () -> Unit, initial: String? = null) {
             else QrMake.event(a, LocalDate.parse(iso), if (allDay) null else st, if (allDay) null else en, b, allDay)
         }
     }
+    // 9-dic: modo «Enseñar» del código creado (los datos del formulario se conservan al volver).
+    var showing by remember { mutableStateOf<String?>(null) }
+    showing?.let { t -> ShowScreen("Código QR", ShowContent.Code(t)) { showing = null }; return }
     // Nombre con el que se guarda (se puede cambiar luego en el historial), como propone Android.
     val defaultLabel = when (type) { "Wi-Fi" -> "Wi-Fi ${a.trim()}"; "Contacto", "Evento" -> a.trim(); else -> "" }
     val matrix = remember(payload) { payload?.takeIf { it.length <= QrMake.MAX_CHARS }?.let { QrCode.encode(it) } }
@@ -185,6 +188,7 @@ fun QrGenScreen(store: Store, onBack: () -> Unit, initial: String? = null) {
                         SubtleButton("Compartir imagen", { QrDevice.shareImage(matrix, "QR-${Format.today()}.png") }, icon = AllThisIcons.Share)
                         SubtleButton(if (saved) "Guardado" else "Guardar en el historial", { store.addQr(payload, "creado", defaultLabel); saved = true }, Modifier.testTag("guardar-qr"))
                     }
+                    SubtleButton("Enseñar a pantalla completa", { showing = payload }, Modifier.testTag("ensenar-qr"), icon = AllThisIcons.Visibility)
                 } else if (hint == null) Text("Rellena los datos y el código aparece aquí.", color = AllThisColors.InkSoft)
             }
             item {
@@ -209,6 +213,9 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var renaming by remember { mutableStateOf<QrItem?>(null) }
     var deleting by remember { mutableStateOf<QrItem?>(null) }
     var clearing by remember { mutableStateOf(false) }
+    // 9-dic: modo «Enseñar» del código que se está viendo.
+    var showing by remember { mutableStateOf<String?>(null) }
+    showing?.let { t -> ShowScreen(QrPayload.parse(t).title, ShowContent.Code(t)) { showing = null }; return }
     fun got(text: String?, err: String?) {
         if (text != null) { current = text; msg = null; asQr = false; if (data.qrHistory) store.addQr(text, "leído") } else msg = err
     }
@@ -222,7 +229,7 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
             }
             msg?.let { item { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("mensaje-qr")) } }
             current?.let { t ->
-                item { QrPreview(t, asQr, { asQr = !asQr }, keep = { note -> store.captureInbox(t, note); msg = null; current = null }) }
+                item { QrPreview(t, asQr, { asQr = !asQr }, keep = { note -> store.captureInbox(t, note); msg = null; current = null }, show = { showing = t }) }
             }
             val all = data.qr
             if (all.isNotEmpty()) {
@@ -276,7 +283,7 @@ fun QrReadScreen(data: AppData, store: Store, onBack: () -> Unit) {
 }
 
 @Composable
-private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, keep: (String) -> Unit) {
+private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, keep: (String) -> Unit, show: (() -> Unit)? = null) {
     val p = remember(t) { QrPayload.parse(t) }
     val kind = remember(t) { QrInfo.kindOf(t) }
     var showSecret by remember(t) { mutableStateOf(false) }
@@ -298,6 +305,8 @@ private fun QrPreview(t: String, asQr: Boolean, toggle: () -> Unit, keep: (Strin
             SubtleButton("Copiar", { Clipboard.copy(p.secret ?: t) }, Modifier.testTag("copiar-qr"))
             if (p.secret == null) SubtleButton("Compartir", { BackupFiles.shareText(t) }, Modifier.testTag("compartir-qr"))
         }
+        // 9-dic: el código grande, a pantalla completa y con el brillo al máximo (entradas, tarjetas de embarque…).
+        if (show != null && QrCode.encode(t) != null) SubtleButton("Enseñar en grande", show, Modifier.testTag("ensenar-qr-leido"), icon = AllThisIcons.Qr)
         Row {
             if (kind != "PRODUCT" && QrCode.encode(t) != null) SubtleButton(if (asQr) "Ocultar QR" else "Ver como QR", toggle)
             if (p.secret == null) SubtleButton("Guardar en la bandeja", { keep(if (QrInfo.safeUrl(t) != null) "Enlace leído de un código" else "Texto leído de un código") }, Modifier.testTag("bandeja-qr"))

@@ -76,6 +76,12 @@ expect object Ocr {
      * usa ese texto; en los escaneados, cada página se pasa por OCR. [onResult] recibe (texto, null) o (null, motivo) en el hilo principal.
      */
     fun recognize(path: String, languages: List<String>, onResult: (String?, String?) -> Unit)
+
+    /**
+     * Segunda lectura para la zona MRZ del pasaporte o del reverso del DNI (9-dic): precisa y **sin corrección de idioma**, para
+     * que Vision no «arregle» los `<<<` ni los números como si fueran palabras. Mismo formato de respuesta que [recognize].
+     */
+    fun recognizeExact(path: String, onResult: (String?, String?) -> Unit)
 }
 
 object Docs {
@@ -210,8 +216,8 @@ object Docs {
     fun runOcr(store: Store, id: String, onDone: (String?) -> Unit = {}) {
         val d = store.data.value.docs.firstOrNull { it.id == id } ?: return
         if (!canOcr(d.mime)) { onDone(null); return }
-        // Dos toques seguidos en «Leer texto» no lanzan dos lecturas a la vez.
-        if (id in readingNow.value) return
+        // Dos toques seguidos en «Leer texto» no lanzan dos lecturas a la vez (y el segundo lo dice, en vez de no hacer nada).
+        if (id in readingNow.value) { onDone("Ya se está leyendo el texto. Espera a que termine."); return }
         readingNow.value = readingNow.value + id
         store.setDocOcr(id, d.ocr, OcrState.RUNNING)
         Ocr.recognize(d.path, ocrLanguages) { text, err ->
@@ -231,10 +237,17 @@ object Docs {
     private val readingNow = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
 
     /**
+     * Lo mismo, para que la pantalla lo observe (9-dic, segunda ronda): antes la ficha leía el valor sin observarlo y, con una
+     * lectura colgada, al pulsar «Leer texto» seguía diciendo «La lectura anterior no terminó» hasta que acababa la lectura nueva
+     * (el estado guardado no cambiaba, así que nada la redibujaba).
+     */
+    val reading: kotlinx.coroutines.flow.StateFlow<Set<String>> get() = readingNow
+
+    /**
      * ¿Se está leyendo de verdad? Un «leyendo» que quedó guardado porque la app se cerró a mitad de la lectura no cuenta: antes la
      * ficha se quedaba para siempre en «Leyendo el texto…» y sin el botón para volver a leerlo.
      */
-    fun isReading(d: DocItem): Boolean = d.ocrState == OcrState.RUNNING && d.id in readingNow.value
+    fun isReading(d: DocItem, now: Set<String> = readingNow.value): Boolean = d.ocrState == OcrState.RUNNING && d.id in now
 }
 
 // ── Cambios en los datos (documentos) ──

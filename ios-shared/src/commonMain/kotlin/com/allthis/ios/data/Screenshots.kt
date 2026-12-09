@@ -33,6 +33,10 @@ data class ShotDraft(
     val docCategory: String = "Otros",
     /** Por qué se propone (se enseña a la persona). */
     val reason: String = "",
+    /** 9-dic: número y caducidad leídos en un DNI, pasaporte, carné o póliza (se rellenan en la ficha del documento). */
+    val docReference: String = "",
+    val docExpires: String? = null,
+    val docRemindDays: Int? = null,
 )
 
 object Screenshots {
@@ -99,7 +103,12 @@ object Screenshots {
         // 1. Documentos (DNI, póliza, factura…): se guarda la imagen con su texto para buscarla.
         docRules.firstOrNull { it.first.containsMatchIn(norm) }?.let { (re, cat) ->
             val word = re.find(norm)?.value.orEmpty()
-            return ShotDraft(ShotTarget.DOCUMENT, title, clean, docCategory = cat, reason = "Parece un documento («$word»).")
+            // 9-dic: número y caducidad (zona MRZ con sus dígitos de control, o «Válido hasta», «Fecha de caducidad», «4b.»…).
+            val f = DocFields.extract(clean, now.date)
+            val found = listOfNotNull(f.number?.let { "nº $it" }, f.expires?.let { "caduca el ${Format.date(it)}" })
+            return ShotDraft(ShotTarget.DOCUMENT, f.kind ?: title, clean, docCategory = f.category ?: cat,
+                reason = "Parece un documento («$word»)." + if (found.isEmpty()) "" else " Leído: ${found.joinToString(", ")}.",
+                docReference = f.number.orEmpty(), docExpires = f.expires, docRemindDays = f.remindDays)
         }
         // 2. Gasto: un importe en euros con palabras de pago, o un tique con total.
         val receipt = ReceiptParser.parse(clean)
@@ -156,7 +165,9 @@ fun Store.saveShot(d: ShotDraft, docId: String?): String {
             }
         }
         ShotTarget.DOCUMENT -> update { a ->
-            a.copy(docs = a.docs.map { if (it.id == docId) it.copy(title = title.ifBlank { it.title }, category = d.docCategory, tags = (it.tags + "captura").distinct(), updatedAt = Store.now()) else it })
+            a.copy(docs = a.docs.map { if (it.id == docId) it.copy(title = title.ifBlank { it.title }, category = d.docCategory, tags = (it.tags + "captura").distinct(), updatedAt = Store.now(),
+                reference = d.docReference.trim().ifBlank { it.reference }, expires = d.docExpires ?: it.expires,
+                remindDays = if (d.docExpires != null) d.docRemindDays ?: it.remindDays else it.remindDays) else it })
         }
     }
     return "Guardada como ${d.target.done}."

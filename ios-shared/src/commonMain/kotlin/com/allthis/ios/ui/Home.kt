@@ -234,6 +234,15 @@ fun HomeScreen(
                 }
             }
         }
+        // 9-dic: copia de la bóveda con cambios sin guardar (solo el número de cambios, nunca qué hay dentro) y plan del iPhone desactualizado.
+        if (com.allthis.ios.data.VaultBackup.due(data, com.allthis.ios.data.Store.now())) item(key = "copia-boveda") {
+            HomeNotice("inicio-copia-boveda", AllThisIcons.Vault, "Copia de la bóveda",
+                com.allthis.ios.data.VaultBackup.text(data, com.allthis.ios.data.Store.now()) + " Toca para hacerla.") { go(Screen.Vault) }
+        }
+        if (com.allthis.ios.data.LostPhonePlan.shouldWarn(data, com.allthis.ios.data.Store.now())) item(key = "plan-iphone") {
+            HomeNotice("inicio-plan-iphone", AllThisIcons.Lock, "Plan «He perdido el iPhone»",
+                com.allthis.ios.data.LostPhonePlan.stateText(data, com.allthis.ios.data.Store.now())) { go(Screen.LostPhone) }
+        }
         item(key = "personalizar") {
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 SubtleButton("Personalizar inicio", { go(Screen.CustomizeHome) }, Modifier.testTag("inicio-personalizar"), icon = AllThisIcons.Tune)

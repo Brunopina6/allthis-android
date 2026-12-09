@@ -193,3 +193,79 @@ importación de Android no cambian.
 **Sigue igual (límites de iOS o de LiveContainer):** recibir archivos compartidos desde otras apps necesita una extensión
 de compartir, que LiveContainer no admite; buscar por voz usa el dictado del teclado. Sin probar en el iPhone real: todo lo
 de este apartado.
+
+## 🆕 Funciones nuevas (9-dic)
+
+Pruebas: `FuncionesDocumentosTest` (26). Nada de este apartado se ha probado todavía en el iPhone real.
+
+**Fallos pendientes de la ronda anterior**
+
+| Fallo | Arreglo | Prueba |
+|---|---|---|
+| Con una lectura de texto colgada (se cerró la app mientras leía), «Leer texto» no cambiaba nada en pantalla y los toques siguientes no hacían nada sin decirlo | La ficha observa qué documentos se están leyendo (`Docs.reading`), pasa a «Leyendo el texto…» al momento, y un segundo toque dice «Ya se está leyendo» | `pendienteLeerTextoConUnaLecturaColgadaSeVeLeyendo` |
+| Las sugerencias del buscador reescribían lo ya escrito («15/7 segu» → «15 7 seguro ») | Solo se completa la última palabra; lo anterior se queda tal cual | `pendienteLasSugerenciasNoCambianLoYaEscrito` |
+| Si se abría un dato desde «Preguntar» y no se volvía atrás, al abrir el Asistente otra vez (atajo, Inicio) reaparecía la pregunta vieja | Entrar en el Asistente hacia delante (o al arrancar) olvida la pregunta; volver atrás la sigue conservando | `pendienteElAsistenteNoReabreUnaPreguntaVieja` |
+
+**1. Avisos de copia de la bóveda y «Comprobar copia»**
+
+- La bóveda cuenta los cambios desde su última copia (guardar, añadir, renombrar, caducidad, borrar, recuperar) y guarda cuándo se
+  hizo (`vaultBackupAt`, `vaultChangesSinceBackup`). Bóveda › Copia de la bóveda enseña «N cambios desde su última copia (hace X días)».
+- Inicio: tarjeta «Copia de la bóveda» cuando nunca se ha hecho o hay cambios y ya pasaron los días elegidos en Ajustes para las
+  copias. Notificación con texto neutro (no dice qué hay dentro). Con el recordatorio en «Nunca», nada.
+- «Comprobar una copia»: abre una copia de la bóveda con su contraseña, mira que cada elemento se puede abrir y dice cuántos son,
+  sin añadir nada (`Vault.verifyBytes`, `vaultVerifiedAt`).
+- Copia general (Ajustes): abrir una copia con su contraseña ya la comprueba; aunque se pulse «Cancelar», queda la fecha de la
+  última comprobación (`backupVerifiedAt`).
+- Pruebas: `laBovedaCuentaLosCambiosDesdeSuCopia`, `comprobarUnaCopiaNoAnadeNada`, `comprobarCopiaDesdeLaBoveda`,
+  `elInicioAvisaDeLaCopiaDeLaBoveda`, `abrirUnaCopiaGeneralLaDaPorComprobada`.
+
+**2. Leer el número y la caducidad del DNI, pasaporte, carné, tarjeta sanitaria o póliza**
+
+- `DocFields`: zona MRZ de pasaportes (TD3) y tarjetas (TD1) con sus dígitos de control 7-3-1 (ICAO 9303); dentro de la MRZ, O→0
+  y K→«<» (errores típicos de Vision). En el DNI español, el número del DNI sale del campo opcional y se comprueba su letra
+  (módulo 23). Sin MRZ: palabras como «Válido hasta», «Fecha de caducidad», «4b.» (carné europeo), «Póliza nº», «CIP». Nunca se
+  inventa una fecha: sin palabra de caducidad, o con un año absurdo, se queda vacía.
+- Ficha del documento: tarjeta «Encontrado en el documento (DNI)» con lo que cambiaría; «Rellenar» lo pone en los campos y no se
+  guarda hasta «Guardar cambios». Aviso según el tipo (60 días DNI, pasaporte, NIE y carné; 30 tarjeta sanitaria y póliza).
+- Si hay MRZ pero no cuadra, se hace una segunda lectura exacta con Vision (sin corrección de idioma) — `Ocr.recognizeExact`.
+- También en la bóveda (se rellena cifrado) y en Capturas (un DNI capturado se guarda con número y caducidad).
+- Pruebas: `digitosDeControlDeLaMrzYLetraDelDni`, `mrzDeEjemploDeIcao`, `dniEspanolAunqueVisionConfundaLetras`,
+  `carneTarjetaSanitariaYPolizaPorSusPalabras`, `noSeInventanFechas`, `laFichaProponeRellenarYNoGuardaHastaPulsarGuardar`,
+  `mrzQueNoCuadraPideUnaSegundaLecturaExacta`, `capturaDeUnDniRellenaNumeroYCaducidad`, `enLaBovedaSeRellenaCifrado`.
+
+**3. Seguros**
+
+- Documentos › «Seguros»: pólizas (registro `insurance` con compañía, número, vencimiento, forma de pago y teléfono de asistencia)
+  con el último día orientativo para decir que no renuevas (30 días antes del vencimiento; mira tu póliza), avisos a 45 y 30 días,
+  «Llamar a asistencia» y «Ver póliza» (PDF enlazado de Documentos).
+- En la ficha: primas de cada año con cuánto sube, «A Finanzas» sin duplicar (origen `rec:<id>:<fecha>`, categoría «Seguros» si
+  la creaste; si no, la más parecida) y enlazar la póliza desde Documentos.
+- El seguro del coche se lee de Garaje (compañía, póliza, vencimiento e importe); sus avisos los sigue dando Garaje.
+- Pruebas: `segurosPlazoAvisosPrimasYFinanzas`, `elSeguroDelCocheSaleDeGarajeYLaPolizaDeDocumentos`,
+  `pantallaDeSegurosLlamarVerPolizaYPrimas`.
+
+**4. Modo «Enseñar»**
+
+- «Enseñar» en la ficha de un documento (imagen o PDF), en un archivo de la bóveda y en los códigos QR (crear y leer): a pantalla
+  completa sobre blanco, brillo al máximo y sin que la pantalla se apague (`ScreenShow`: `UIScreen.brightness`,
+  `idleTimerDisabled`); al salir, o si la app pasa a segundo plano, vuelve el brillo de antes. PDF página a página (PDFKit, hasta
+  20), zoom con dos dedos y doble toque.
+- Salir (botón o gesto de volver) pide Face ID o el código. iOS no deja impedir ir al inicio: la pantalla explica el Acceso Guiado.
+- Pruebas: `ensenarUnaImagenConBrilloYSalirConFaceId`, `ensenarUnPdfPaginaAPagina`, `ensenarUnQrYUnArchivoDeLaBoveda`.
+
+**5. Plan «He perdido el iPhone»**
+
+- Documentos › «Si pierdes el iPhone»: PDF con contraseña (UIKit + PDFKit, `PDFDocumentUserPasswordOption`) con los pasos (Buscar
+  y Modo perdido, bloquear la SIM, cambiar contraseñas, banco, denuncia), IMEI y número de serie (escritos a mano: iOS no deja
+  leerlos; el IMEI se comprueba con su dígito de control), teléfonos de la compañía y del banco, contactos de emergencia (solo
+  nombre y teléfono, nunca datos de salud) y la fecha de tus copias. Se comparte con la hoja de iOS; no se sube a ningún sitio.
+- AllThis recuerda con qué datos se hizo (`lostPhone.planHash`) y avisa en el Inicio si cambian o si tiene más de un año.
+- Pruebas: `planConContactosSinDatosDeSaludYAvisoSiCambia`, `crearElPdfDelPlanConContrasena`,
+  `nuevosCamposEnLaCopiaYConValoresDeFabrica`.
+
+**Campos nuevos de `AppData`** (al final, con valores de fábrica; van en la copia general): `vaultBackupAt`,
+`vaultChangesSinceBackup`, `vaultVerifiedAt`, `backupVerifiedAt`, `lostPhone`. Sin permisos nuevos en el Info.plist.
+
+**Hay que probar en el iPhone real:** el brillo y que la pantalla no se apague dentro de LiveContainer; el PDF con contraseña
+(abrirlo en Archivos y que la pida); la segunda lectura de la MRZ con un DNI de verdad; el zoom con dos dedos en «Enseñar»;
+«Llamar» desde LiveContainer.

@@ -158,6 +158,21 @@ object RecordSpecs {
         sortKey = { r, _ -> r.endDate ?: "9999" },
         reminder = { r, _ -> Days.plus(r.endDate, -30)?.let { it to "«${r.title}» caduca en 30 días" } },
     )
+    /** Seguros (9-dic): las primas van en [Rec.entries] y los avisos por etapas los da [Insurance.reminders]. */
+    val insurance = KindSpec(
+        Insurance.KIND, "Seguros", "Añadir seguro",
+        listOf(t("Nombre (p. ej. Seguro del hogar)"), FieldSpec(Field.STATUS, "Tipo", Insurance.types), ex(Insurance.COMPANY, "Compañía"),
+            ex(Insurance.POLICY, "Número de póliza"), f(Field.END_DATE, "Vencimiento"),
+            ex(Insurance.PAY, "Forma de pago", ExtraType.CHOICE, Insurance.payments),
+            ex(Insurance.PHONE, "Teléfono de asistencia", hint = "Sale un botón «Llamar» en la ficha."),
+            f(Field.NOTE, "Nota (coberturas, franquicia…)", multiline = true)),
+        doneLabel = "Dado de baja",
+        badge = { r, today -> Insurance.badge(r, today) },
+        subtitle = { r -> join(r.status, Insurance.company(r), Insurance.policy(r).takeIf { it.isNotBlank() }?.let { "nº $it" }.orEmpty(), Insurance.premiumText(r).orEmpty()) },
+        sortKey = { r, _ -> (if (r.done) "1" else "0") + (r.endDate ?: "9999") },
+        summary = { l, _ -> l.filter { !it.done }.let { a -> "${a.size} seguro${if (a.size == 1) "" else "s"} · ${Format.money(a.sumOf { Insurance.current(it) ?: 0 })} al año" } },
+        dateStartsToday = false,
+    )
 
     // ---------------- Finanzas ----------------
     val debts = KindSpec(
@@ -595,7 +610,7 @@ object RecordSpecs {
         NodeSpec("agenda.goals", "Objetivos y hábitos", listOf(habits, goals), "Hábitos con racha diaria y objetivos con progreso."),
         NodeSpec("mind.inbox", "Vaciar mi mente", listOf(inbox), "Apunta todo lo que tengas en la cabeza y procésalo después."),
         NodeSpec("mind.journal", "Diario y recuerdos", listOf(journal), "Entradas por día y qué pasó hace 1, 2 y 5 años."),
-        NodeSpec("files.documents", "Documentos", listOf(documents), "Tus documentos con categoría, referencia y aviso antes de caducar."),
+        NodeSpec("files.documents", "Documentos", listOf(documents, insurance), "Tus documentos con categoría, referencia y aviso antes de caducar, y tus seguros."),
         NodeSpec("finance.lent", "Dinero prestado", listOf(debts), "Quién te debe y a quién debes, con saldo por persona."),
         NodeSpec("finance.subscriptions", "Suscripciones y presupuestos", listOf(subscriptions, budgets, loans), "Lo que pagas cada mes, tus límites por categoría y tus préstamos con su cuadro de amortización."),
         NodeSpec("work.main", "Turnos, horas y nóminas", listOf(shifts, payslips), "Calendario laboral, horas extra, ausencias y nóminas."),
