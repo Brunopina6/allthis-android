@@ -158,8 +158,10 @@ object ReminderPlan {
         timed += RecordReminders.plan(d, now) { node, text -> body(node, text) }
         MoreReminders.plan(d, now).forEach { r ->
             val key = r.id.removePrefix(PREFIX)
-            val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; else -> null }
-            timed += key to r.copy(body = body(node, r.body))
+            val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; key.startsWith("fin.") -> "finance.main"; else -> null }
+            // Los avisos de Finanzas llevan el comercio en el título («Mañana se cargará Clínica X»): con la sección protegida, título neutro.
+            val title = if (key.startsWith("fin.") && node in hidden) "Finanzas" else r.title
+            timed += key to r.copy(title = title, body = body(node, r.body))
         }
         return done()
     }

@@ -24,6 +24,12 @@ sealed interface Incoming {
      * [target] es el id de un nodo o «search»; no se guarda nada y las secciones protegidas siguen pidiendo Face ID.
      */
     data class Open(val target: String) : Incoming
+    /**
+     * `allthis://fichar?accion=entrada|salida|pausa|alternar` (alias `allthis://clock`): fichar desde una automatización de Atajos
+     * («Al llegar a», «Al salir de», NFC). Se aplica al momento con la hora real y se enseña con «Deshacer». [receivedAt]: cuándo
+     * llegó (distingue dos enlaces iguales; lo pone [IncomingLinks.handle]).
+     */
+    data class Clock(val action: ClockAction, val receivedAt: Long = 0) : Incoming
     /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
     data class Invalid(val reason: String) : Incoming
 }
@@ -53,7 +59,7 @@ object IncomingLinks {
     /** Lo llama Swift con la URL recibida. Devuelve false si no es un enlace de AllThis (se ignora). */
     fun handle(url: String): Boolean {
         val r = parse(url) ?: return false
-        _pending.value = if (r is Incoming.Park) r.copy(receivedAt = Store.now()) else r
+        _pending.value = when (r) { is Incoming.Park -> r.copy(receivedAt = Store.now()); is Incoming.Clock -> r.copy(receivedAt = Store.now()); else -> r }
         return true
     }
 
@@ -85,6 +91,12 @@ object IncomingLinks {
             }
             "aparcar", "aparcamiento", "parking", "park" ->
                 Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))
+            // Fichar desde Atajos (9-dic): entrada, salida, pausa o alternar; sin acción, alterna.
+            "fichar", "fichaje", "clock" -> {
+                val raw = get("accion", "acción", "action", "a")
+                ClockLinks.parseAction(raw)?.let { Incoming.Clock(it) }
+                    ?: Incoming.Invalid("«${clean(raw.orEmpty(), 30, false)}» no es una acción de fichaje. Usa accion=entrada, salida, pausa o alternar.")
+            }
             // Accesos rápidos (los del icono en Android y en el iPhone, o un atajo de la pantalla de inicio).
             "buscar", "search" -> Incoming.Open(OPEN_SEARCH)
             "qr", "leerqr", "leer-qr" -> Incoming.Open("tools.qr")
@@ -96,7 +108,7 @@ object IncomingLinks {
                 else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
                 else Incoming.Open(target)
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://fichar, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
         }
     }
 

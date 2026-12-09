@@ -118,7 +118,11 @@ object HomeLogic {
     }
 
     /** Resumen de finanzas del mes (`FinanceGlance` de Android). */
-    data class FinanceGlance(val spentCents: Long, val sentence: String?, val budget: BudgetState?, val toReview: Int) {
+    data class FinanceGlance(
+        val spentCents: Long, val sentence: String?, val budget: BudgetState?, val toReview: Int,
+        /** Previsión del mes (9-dic): «Si sigues así acabarás el mes gastando…» y «Te quedan unos … al día». Es una estimación. */
+        val forecast: List<String> = emptyList(),
+    ) {
         /** Nombre del presupuesto más gastado («Gasto total» si es el de todo el gasto). */
         val budgetName: String? get() = budget?.let { if (it.category == Budgets.ALL) "Gasto total" else it.category }
     }
@@ -135,7 +139,7 @@ object HomeLogic {
         val spent = FinMath.totals(d.movements, LocalDate(today.year, today.month, 1), today).netExpenses
         val worst = Budgets.states(d.records, d.movements, today.year, today.month.ordinal + 1).maxByOrNull { it.percent }
         val review = d.movements.count { it.status == MoveKind.REVIEW } + d.heldMovements.count { it.status == MoveKind.DUPLICATE }
-        return FinanceGlance(spent, FinMath.summary(d.movements, today).firstOrNull(), worst, review)
+        return FinanceGlance(spent, FinMath.summary(d.movements, today).firstOrNull(), worst, review, Forecast.sentences(Forecast.build(d, today)))
     }
 
     /**

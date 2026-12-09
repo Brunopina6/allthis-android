@@ -293,7 +293,13 @@ class Store(private val fileName: String = FILE) {
 
     // Fichaje
     fun clockIn() = update { d -> if (d.clock.any { it.end == null }) d else d.copy(clock = d.clock + ClockEntry(newId(), now())) }
-    fun clockOut() = update { d -> d.copy(clock = d.clock.map { if (it.end == null) it.copy(end = now()) else it }) }
+    /** Ficha la salida; si había una pausa abierta ([ClockEntry.pauseFrom]), la cierra y suma sus minutos. */
+    fun clockOut() = update { d ->
+        val n = now()
+        d.copy(clock = d.clock.map { e ->
+            if (e.end != null) e else e.copy(end = n, pauseFrom = null, pauseMinutes = e.pauseMinutes + (e.pauseFrom?.let { ((n - it) / 60_000).toInt().coerceAtLeast(0) } ?: 0))
+        })
+    }
     fun saveClock(e: ClockEntry) = update { d -> if (d.clock.any { it.id == e.id }) d.copy(clock = d.clock.map { if (it.id == e.id) e else it }) else d.copy(clock = d.clock + e.copy(id = newId())) }
     fun deleteClock(id: String) = update { d -> d.copy(clock = d.clock.filterNot { it.id == id }) }
     fun setWeeklyHours(h: Double) = update { it.copy(weeklyHours = h) }

@@ -154,7 +154,9 @@ fun HomeScreen(
                     Stat(Format.moneyShort(balance), "Este mes", AllThisIcons.Finances, AllThisColors.SageContainer, AllThisColors.Sage, Modifier.weight(1f).testTag("ir-finanzas")) { go(Screen.Finance) }
                 }
                 // «Tus finanzas» de Android: gasto neto del mes, cómo vas, el presupuesto más gastado y lo que está por revisar.
-                HomeLogic.finance(data, today, financeHidden = "finance.main" in lockedNodes)?.let { g -> FinanceGlanceCard(g) { go(Screen.Finance) } }
+                // Con remember: la previsión detecta los recibos recorriendo todos los movimientos.
+                val financeHidden = "finance.main" in lockedNodes
+                remember(data, today, financeHidden) { HomeLogic.finance(data, today, financeHidden = financeHidden) }?.let { g -> FinanceGlanceCard(g) { go(Screen.Finance) } }
             }
         }
         HomeSections.TODAY -> item(key = "today") {
@@ -475,6 +477,9 @@ private fun FinanceGlanceCard(g: HomeLogic.FinanceGlance, onOpen: () -> Unit) {
             if (g.toReview > 0) com.allthis.core.designsystem.component.Pill("${g.toReview} por revisar", container = AllThisColors.PeachContainer, content = AllThisColors.Peach)
         }
         g.sentence?.let { Text(it, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft) }
+        // Previsión del mes (estimación por el ritmo de los últimos 90 días y los pagos que se repiten).
+        if (g.forecast.isNotEmpty()) Text("Previsión: " + g.forecast.joinToString(" "), Modifier.padding(top = 8.dp).testTag("inicio-prevision"),
+            style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
         g.budget?.let { b ->
             Text("Presupuesto · ${g.budgetName} · ${b.percent} %", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 12.dp, bottom = 6.dp))
             // Verde hasta el 75 %, amarillo hasta el 100 % y melocotón al pasarse (pasteles, como Android).

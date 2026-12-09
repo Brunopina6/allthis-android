@@ -59,7 +59,11 @@ object Time {
 
 /** Cuentas del fichaje. */
 object ClockMath {
-    fun worked(e: ClockEntry, now: Long): Long = (((e.end ?: now) - e.start) / 60_000 - e.pauseMinutes).coerceAtLeast(0)
+    /** Minutos trabajados: sin las pausas y, si hay una pausa abierta ([ClockEntry.pauseFrom]), sin lo que lleva de pausa. */
+    fun worked(e: ClockEntry, now: Long): Long {
+        val open = if (e.end == null) e.pauseFrom?.let { ((now - it) / 60_000).coerceAtLeast(0) } ?: 0 else 0
+        return (((e.end ?: now) - e.start) / 60_000 - e.pauseMinutes - open).coerceAtLeast(0)
+    }
     fun day(e: ClockEntry): LocalDate = Time.local(e.start).date
     fun weekStart(d: LocalDate): LocalDate = d.minus(d.dayOfWeek.ordinal - DayOfWeek.MONDAY.ordinal, DateTimeUnit.DAY)
     fun minutesOn(l: List<ClockEntry>, d: LocalDate, now: Long) = l.filter { day(it) == d }.sumOf { worked(it, now) }

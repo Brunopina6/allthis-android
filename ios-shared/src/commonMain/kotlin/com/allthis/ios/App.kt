@@ -99,6 +99,7 @@ import com.allthis.ios.ui.EntryEditScreen
 import com.allthis.ios.ui.RecordsScreen
 import com.allthis.ios.ui.RecordEditScreen
 import com.allthis.ios.data.checkBudgets
+import com.allthis.ios.data.checkFinanceNotices
 import com.allthis.ios.data.updateMovement
 import com.allthis.ios.data.setPinnedNode
 import com.allthis.ios.data.addDemo
@@ -161,6 +162,10 @@ sealed interface Screen {
     data object FinanceStats : Screen
     data object CsvImport : Screen
     data object Split : Screen
+    /** Previsión del mes y de 60 días, y recibos habituales (9-dic). */
+    data object Forecast : Screen
+    /** Informe del mes en PDF y CSV de los movimientos (9-dic). */
+    data object FinanceReport : Screen
     data object Work : Screen
     data object Garage : Screen
     data class Vehicle(val id: String) : Screen
@@ -251,8 +256,10 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.Documents -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
-    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt -> "finance.main"
+    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport -> "finance.main"
     Screen.Payslip -> "work.main"
+    // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
+    is Screen.Incoming -> if (s.item is com.allthis.ios.data.Incoming.Clock) "work.clock" else null
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
 }
 
@@ -342,6 +349,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     LaunchedEffect(data.movements, data.records) {
         val t = Format.today()
         runCatching { store.checkBudgets(t.year, t.month.ordinal + 1) }
+        // Finanzas (9-dic): recibos que faltan y «vas camino de pasarte», una sola vez cada uno (con Finanzas encendido).
+        if (com.allthis.core.common.modules.ModuleIds.FINANCES !in store.data.value.disabledModules) runCatching { store.checkFinanceNotices(t) }
     }
     // File Finder: versiones nuevas de los favoritos al abrir la app (solo si la persona lo activó; como mucho cada 6 h).
     LaunchedEffect(Unit) { runCatching { com.allthis.ios.data.FinderUpdates.check(store) } }
@@ -431,7 +440,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Journal -> com.allthis.ios.ui.JournalScreen(data, go, back)
                         Screen.Finance -> FinanceScreen(data.movements, store::addMovement, store::deleteMovement, back,
                             links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) },
-                                "Estadísticas" to { go(Screen.FinanceStats) }, "Préstamos e hipotecas" to { go(Screen.Records("finance.subscriptions", 2)) },
+                                "Estadísticas" to { go(Screen.FinanceStats) }, "Previsión" to { go(Screen.Forecast) }, "Informe y exportar" to { go(Screen.FinanceReport) }, "Préstamos e hipotecas" to { go(Screen.Records("finance.subscriptions", 2)) },
                                 "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) },
                                 "Tique a gasto (foto o PDF)" to { go(Screen.Receipt) }, "Gasto al pagar (Atajos)" to { go(Screen.Shortcuts) }),
                             onUpdate = store::updateMovement,
@@ -441,8 +450,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             onLearn = { mer, cat -> store.learnCategory(mer, cat) },
                             held = data.heldMovements, onKeepHeld = { store.keepHeldMovement(it) }, onDeleteHeld = { store.deleteHeldMovement(it) },
                             onAddTransfer = { c, n, d -> store.addTransfer(c, n, d) },
+                            rowFlags = { y, m -> com.allthis.ios.ui.flagsByMovement(data, y, m) },
                             monthCards = { y, m ->
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    com.allthis.ios.ui.FinanceFlagsCard(data, store, y, m) { go(Screen.Forecast) }
                                     com.allthis.ios.ui.BudgetCards(data, y, m) { go(Screen.Records("finance.subscriptions", 1)) }
                                     com.allthis.ios.ui.BankInfoCard { go(Screen.CsvImport) }
                                 }
@@ -450,6 +461,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.FinanceStats -> com.allthis.ios.ui.FinanceStatsScreen(data, back)
                         Screen.CsvImport -> com.allthis.ios.ui.CsvImportScreen(data, store, back)
                         Screen.Split -> com.allthis.ios.ui.SplitScreen(data, store, back)
+                        Screen.Forecast -> com.allthis.ios.ui.ForecastScreen(data, store, back)
+                        Screen.FinanceReport -> com.allthis.ios.ui.FinanceReportScreen(data, store, back)
                         Screen.Work -> com.allthis.ios.ui.WorkScreen(data, store, back, go)
                         Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
                         is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back)
