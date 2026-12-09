@@ -56,8 +56,9 @@ object SearchMemory {
 /** Qué pantalla abre cada resultado. */
 internal fun searchTarget(h: DataSearch.Hit): Screen? = when (h.kind) {
     DataSearch.Target.NOTE -> Screen.NoteEdit(h.id)
-    DataSearch.Target.TASK -> Screen.Tasks
-    DataSearch.Target.EVENT -> Screen.Countdown
+    // 9-dic: se abre la tarea o la cuenta atrás encontrada (antes, solo la lista, y había que buscarla otra vez).
+    DataSearch.Target.TASK -> if (h.id.isNotBlank()) Screen.TaskEdit(h.id) else Screen.Tasks
+    DataSearch.Target.EVENT -> if (h.id.isNotBlank()) Screen.CountdownEdit(h.id) else Screen.Countdown
     DataSearch.Target.MOVEMENT -> Screen.Finance
     DataSearch.Target.SHOP -> Screen.Shopping
     DataSearch.Target.REC -> Screen.RecordEdit(h.recKind, h.id)
@@ -80,6 +81,7 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
     val hits = remember(data, q, group) { if (q.isBlank()) emptyList() else DataSearch.search(data, q, max = 100, group = group.takeIf { it != "Todo" }, requireAll = true) }
     // Como Android: sin resultados exactos pero con uno tolerante a erratas, se propone la búsqueda corregida.
     val suggestion = remember(data, q, group) { if (q.isBlank()) null else DataSearch.didYouMean(data, q, group.takeIf { it != "Todo" }) }
+    val completions = remember(data, q, group) { DataSearch.suggestions(data, q, group = group.takeIf { it != "Todo" }) }
     var lockMsg by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Buscar", onBack, icon = AllThisIcons.Search)
@@ -89,6 +91,14 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
                     leading = AllThisIcons.Search, placeholder = "«nómina julio», «seguro coche», «15/7»…")
             }
             item { ChoiceChips(listOf("Todo") + DataSearch.groups, group, { it }, { SearchMemory.group = it }) }
+            // Autocompletado (como Android): palabras de tus títulos que empiezan por lo último que has escrito.
+            if (completions.isNotEmpty()) item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.testTag("sugerencias")) {
+                    completions.forEach { s ->
+                        Pill(s, Modifier.clickable(onClickLabel = "Buscar «$s»") { SearchMemory.query = "$s " }.testTag("sugerencia"), icon = AllThisIcons.Search)
+                    }
+                }
+            }
             // Como Android: si hay secciones protegidas y cerradas no se buscan en ellas (sin decir si habría resultados); se pueden abrir aquí.
             if (locked.isNotEmpty()) item {
                 AllThisCard(Modifier.fillMaxWidth().testTag("buscar-protegidas"), onClick = {

@@ -48,6 +48,10 @@ import com.allthis.ios.data.LocalAiModel
 import com.allthis.ios.data.Organized
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Time
+import com.allthis.ios.data.LongText
+import com.allthis.ios.data.saveOrganized
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import com.allthis.feature.dashboard.nodeStyle
 
 /** Lo que devolvió la IA local en una acción («Preguntar» o «Mi día»): solo se muestra. */
@@ -64,12 +68,14 @@ private class AiAnswer(val action: String) {
  * Al salir de la pantalla se libera el modelo de la memoria.
  */
 @Composable
-fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
-    var tab by remember { mutableStateOf("Organizar") }
+fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit, go: (com.allthis.ios.Screen) -> Unit = {}) {
+    // Al volver de abrir uno de los datos de «Preguntar», la pregunta sigue ahí.
+    val resume = remember { AssistantMemory.resume.also { AssistantMemory.resume = null } }
+    var tab by remember { mutableStateOf(if (resume != null) "Preguntar" else "Organizar") }
     var text by remember { mutableStateOf("") }
     val items = remember { mutableStateListOf<Organized>() }
     val keep = remember { mutableStateListOf<Boolean>() }
-    var question by remember { mutableStateOf("") }
+    var question by remember { mutableStateOf(resume.orEmpty()) }
     var msg by remember { mutableStateOf<String?>(null) }
     var partial by remember { mutableStateOf("") }
     var answer by remember { mutableStateOf<AiAnswer?>(null) }
@@ -155,7 +161,9 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     itemsIndexed(items) { i, it ->
                         AllThisCard(Modifier.fillMaxWidth().testTag("organizado-$i")) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Checkbox(keep.getOrElse(i) { true }, { v -> if (i < keep.size) keep[i] = v })
+                                // Con nombre para VoiceOver (antes solo decía «casilla», sin saber de qué asunto).
+                                Checkbox(keep.getOrElse(i) { true }, { v -> if (i < keep.size) keep[i] = v },
+                                    Modifier.testTag("marcar-$i").semantics { contentDescription = "Guardar «${LongText.bar(it.title, 60)}»" })
                                 Column(Modifier.weight(1f)) {
                                     Text(it.title, color = AllThisColors.Ink)
                                     Text(listOfNotNull(it.type.label, it.due?.let { d -> Format.date(d.toString()) }, it.time?.let { t -> "${t.hour}:${t.minute.toString().padStart(2, '0')}" }, it.url, if (it.fromAi) "IA" else null).joinToString(" · "),
@@ -170,20 +178,13 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         }
                     }
                     if (items.isNotEmpty()) item {
-                        PrimaryButton("Guardar lo marcado", {
-                            var n = 0
-                            items.forEachIndexed { i, it ->
-                                if (!keep.getOrElse(i) { true }) return@forEachIndexed
-                                when (it.type) {
-                                    CaptureType.TASK -> store.addTask(it.title, it.due?.toString(), it.time?.let(com.allthis.ios.data.HourMin::text))
-                                    CaptureType.NOTE -> store.saveNote(null, it.title.take(60), it.source)
-                                    CaptureType.LINK -> store.saveNote(null, it.title.take(60), it.url ?: it.source)
-                                }
-                                n++
-                            }
+                        // Como Android: «Guardar N asuntos», apagado si no hay nada marcado; los enlaces van a Documentos › Enlaces.
+                        val n = items.indices.count { keep.getOrElse(it) { true } }
+                        PrimaryButton(if (n == 1) "Guardar 1 asunto" else "Guardar $n asuntos", {
+                            val saved = store.saveOrganized(items.filterIndexed { i, _ -> keep.getOrElse(i) { true } })
                             items.clear(); keep.clear(); text = ""
-                            msg = if (n == 0) "No había nada marcado." else "Guardado: $n en Tareas y Notas."
-                        }, Modifier.fillMaxWidth().testTag("guardar-organizado"))
+                            msg = saved.message()
+                        }, Modifier.fillMaxWidth().testTag("guardar-organizado"), enabled = n > 0)
                     }
                 }
                 "Preguntar" -> {
@@ -198,7 +199,9 @@ fun AssistantScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     answer?.takeIf { it.action == "preguntar" }?.let { a -> item { AiAnswerCard(a, running, "Con ${minOf(hits.size, LlmPrompts.MAX_FACTS)} resultados de tus datos (abajo).") { stopAi() } } }
                     if (question.isNotBlank() && hits.isEmpty()) item { Text("No he encontrado nada relacionado en tus datos.", color = AllThisColors.InkSoft) }
                     items(hits) { h ->
-                        AllThisCard(Modifier.fillMaxWidth()) {
+                        // 9-dic: cada dato en que se basa la respuesta se puede abrir (como un resultado del buscador).
+                        val target = searchTarget(h)
+                        AllThisCard(Modifier.fillMaxWidth().testTag("fuente-asistente"), onClick = target?.let { t -> { AssistantMemory.resume = question; go(t) } }) {
                             Text(h.title, color = AllThisColors.Ink)
                             Text(listOf(h.section, h.detail).filter { it.isNotBlank() }.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                         }
@@ -272,4 +275,9 @@ private fun AiAnswerCard(a: AiAnswer, running: Boolean, source: String, onStop: 
         }
         if (!a.done && running) SubtleButton("Detener", onStop, Modifier.testTag("detener-ia"), icon = AllThisIcons.Close)
     }
+}
+
+/** La pregunta de «Preguntar» mientras se mira uno de sus datos: se recupera al volver y se olvida en ese momento. */
+internal object AssistantMemory {
+    var resume: String? = null
 }

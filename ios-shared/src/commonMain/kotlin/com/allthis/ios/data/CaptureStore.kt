@@ -142,9 +142,9 @@ fun Store.inboxTo(recId: String, target: InboxTarget, title: String, date: Strin
             saveEntry(CalendarEntry("", "", t, day, time = HourMin.parse(time)?.let(HourMin::text), note = body)); "Convertido en cita del calendario."
         }
         InboxTarget.LINK -> {
-            val url = Regex("(https?://\\S+|www\\.\\S+)", RegexOption.IGNORE_CASE).find(r.title + " " + r.note)?.value?.let { if (it.startsWith("www.", true)) "https://$it" else it }
-                ?: return "No hay ningún enlace (http:// o www.) en este apunte."
-            saveNote(null, "Enlace: " + t.replace(url, "").trim().ifBlank { url.removePrefix("https://").removePrefix("http://") }.take(50), listOf(url, body).filter { it.isNotBlank() }.distinct().joinToString("\n"))
+            val found = Capture.findUrl(r.title + " " + r.note) ?: return "No hay ningún enlace (http:// o www.) en este apunte."
+            val url = if (found.startsWith("www.", true)) "https://$found" else found
+            saveNote(null, "Enlace: " + t.replace(found, "").trim().ifBlank { url.removePrefix("https://").removePrefix("http://") }.take(50), listOf(url, body).filter { it.isNotBlank() }.distinct().joinToString("\n"))
             "Guardado como enlace en Notas."
         }
     }

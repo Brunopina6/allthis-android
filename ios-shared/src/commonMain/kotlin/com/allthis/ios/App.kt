@@ -252,6 +252,28 @@ internal fun screenNode(s: Screen): String? = when (s) {
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
 }
 
+/**
+ * Lo que hace el gesto de volver (deslizar desde el borde o Esc) cuando una pantalla tiene un paso propio: una ficha abierta dentro
+ * de su lista o cambios sin guardar por los que hay que preguntar. Sin esto, el gesto quitaba la pantalla entera sin avisar.
+ */
+internal class BackOverrides {
+    internal val handlers = mutableStateListOf<() -> Unit>()
+}
+
+internal val LocalBackOverrides = androidx.compose.runtime.staticCompositionLocalOf { BackOverrides() }
+
+/** Mientras esté en pantalla (y [enabled]), el gesto de volver llama a [onBack] en lugar de cerrar la pantalla; manda la última. */
+@Composable
+internal fun OverrideBack(enabled: Boolean = true, onBack: () -> Unit) {
+    val holder = LocalBackOverrides.current
+    val current = androidx.compose.runtime.rememberUpdatedState(onBack)
+    androidx.compose.runtime.DisposableEffect(holder, enabled) {
+        val h: () -> Unit = { current.value() }
+        if (enabled) holder.handlers.add(h)
+        onDispose { holder.handlers.remove(h) }
+    }
+}
+
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
@@ -263,8 +285,13 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val go: (Screen) -> Unit = { focus.clearFocus(); stack.add(it) }
     var lastBack by remember { mutableStateOf(0L) }
     val back: () -> Unit = { focus.clearFocus(); if (stack.size > 1) stack.removeAt(stack.lastIndex) }
-    // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez.
-    val gestureBack: () -> Unit = { val t = Store.now(); if (t - lastBack > 400) { lastBack = t; back() } }
+    // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez. Si la pantalla tiene su propio «volver»
+    // (una ficha abierta, cambios sin guardar), lo decide ella, igual que con la flecha de arriba.
+    val overrides = remember { BackOverrides() }
+    val gestureBack: () -> Unit = {
+        val t = Store.now()
+        if (t - lastBack > 400) { lastBack = t; focus.clearFocus(); overrides.handlers.lastOrNull()?.invoke() ?: back() }
+    }
     // Bloqueo con Face ID: al abrir y cada vez que la app vuelve del segundo plano.
     var locked by remember { mutableStateOf(store.data.value.lockOn && Biometrics.kind() != null) }
     // «Volver a bloquear tras» (Ajustes): con 0 se bloquea al salir; si no, al volver tras ese tiempo fuera.
@@ -306,11 +333,11 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val incoming by com.allthis.ios.data.IncomingLinks.pending.collectAsState()
     LaunchedEffect(incoming) { incoming?.let { go(IosAvailability.screenFor(it)); com.allthis.ios.data.IncomingLinks.consume() } }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
-    BackHandler(enabled = stack.size > 1, onBack = gestureBack)
+    BackHandler(enabled = stack.size > 1 || overrides.handlers.isNotEmpty(), onBack = gestureBack)
 
     // Apariencia y movimiento (Ajustes): las cápsulas, tarjetas y botones del sistema de diseño los leen.
     val visual = com.allthis.core.designsystem.theme.VisualPrefs(data.animationsOn, data.bubblesOn, data.hapticsOn, data.showSeconds)
-    AllThisTheme(visualPrefs = visual) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalBackOverrides provides overrides) { AllThisTheme(visualPrefs = visual) {
         val theme = ThemeState.current
         Box(
             Modifier.fillMaxSize()
@@ -423,7 +450,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Iptv -> com.allthis.ios.ui.IptvScreen(data, store, back)
                         Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
                         Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
-                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(visible, store, back)
+                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(visible, store, back, go)
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
                         Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
@@ -480,7 +507,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 }
             }
         }
-    }
+    } }
 }
 
 @Composable

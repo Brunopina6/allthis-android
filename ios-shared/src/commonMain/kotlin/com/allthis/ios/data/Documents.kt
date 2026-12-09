@@ -210,13 +210,31 @@ object Docs {
     fun runOcr(store: Store, id: String, onDone: (String?) -> Unit = {}) {
         val d = store.data.value.docs.firstOrNull { it.id == id } ?: return
         if (!canOcr(d.mime)) { onDone(null); return }
+        // Dos toques seguidos en «Leer texto» no lanzan dos lecturas a la vez.
+        if (id in readingNow.value) return
+        readingNow.value = readingNow.value + id
         store.setDocOcr(id, d.ocr, OcrState.RUNNING)
         Ocr.recognize(d.path, ocrLanguages) { text, err ->
+            readingNow.value = readingNow.value - id
             val clean = text?.let(::cleanOcr).orEmpty()
-            store.setDocOcr(id, clean, when { err != null -> OcrState.FAILED; clean.isBlank() -> OcrState.EMPTY; else -> OcrState.DONE })
-            onDone(err)
+            // Se mira el texto, no el estado: si la app se cerró a mitad de un «Volver a leer», quedó guardado «leyendo» con el texto
+            // anterior, y la lectura siguiente que fallase lo borraría.
+            val before = d.ocr
+            // «Volver a leer» que falla o no encuentra nada no borra el texto que ya se había leído (se usa en el buscador).
+            if (clean.isBlank() && before.isNotBlank()) store.setDocOcr(id, before, OcrState.DONE)
+            else store.setDocOcr(id, clean, when { err != null -> OcrState.FAILED; clean.isBlank() -> OcrState.EMPTY; else -> OcrState.DONE })
+            onDone(err ?: if (clean.isBlank() && before.isNotBlank()) "No se ha encontrado texto nuevo: se conserva el que ya estaba." else null)
         }
     }
+
+    /** Documentos que se están leyendo ahora mismo (solo en memoria). */
+    private val readingNow = kotlinx.coroutines.flow.MutableStateFlow<Set<String>>(emptySet())
+
+    /**
+     * ¿Se está leyendo de verdad? Un «leyendo» que quedó guardado porque la app se cerró a mitad de la lectura no cuenta: antes la
+     * ficha se quedaba para siempre en «Leyendo el texto…» y sin el botón para volver a leerlo.
+     */
+    fun isReading(d: DocItem): Boolean = d.ocrState == OcrState.RUNNING && d.id in readingNow.value
 }
 
 // ── Cambios en los datos (documentos) ──
