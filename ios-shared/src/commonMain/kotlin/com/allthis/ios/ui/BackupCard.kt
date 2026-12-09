@@ -62,7 +62,9 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
     var openError by remember { mutableStateOf<String?>(null) }
     var opened by remember { mutableStateOf<OpenedBackup?>(null) }
     var askUndo by remember { mutableStateOf(false) }
-    var canUndo by remember { mutableStateOf(store.canUndoRestore()) }
+    // Se vuelve a mirar con cada cambio de datos: así aparece también tras traer la copia de Android desde la tarjeta de abajo
+    // (antes se miraba una sola vez al abrir Ajustes y «Deshacer la última restauración» no salía hasta salir y volver).
+    val canUndo = remember(data) { store.canUndoRestore() }
 
     AllThisCard(Modifier.fillMaxWidth().testTag("copia")) {
         Text(
@@ -136,7 +138,7 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
                 Text("Se añade lo que falta y los ajustes que aquí siguen como vienen de fábrica. No se borra nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 PrimaryButton("Añadir a este iPhone", {
                     onMessage(when (o) { is OpenedBackup.Android -> store.importAndroid(o.result); is OpenedBackup.IPhone -> store.restoreIPhone(o.json, o.files) })
-                    opened = null; canUndo = store.canUndoRestore()
+                    opened = null
                 }, Modifier.fillMaxWidth().testTag("importar-confirmar"))
                 SubtleButton("Cancelar", { opened = null }, modifier = Modifier.fillMaxWidth())
             }
@@ -166,7 +168,7 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
                         SecureStreamReader.isAllThis(b) -> { locked = b; openError = null }
                         else -> {
                             val text = b.decodeToString().trimStart('﻿', ' ', '\n', '\r', '\t')
-                            if (text.startsWith("{") && runCatching { lenient.decodeFromString(AppData.serializer(), text) }.isSuccess) opened = OpenedBackup.IPhone(text)
+                            if (text.startsWith("{") && IPhoneBackup.looksLikeJson(text)) opened = OpenedBackup.IPhone(text)
                             else onMessage("Ese archivo no es una copia de AllThis. No se ha cambiado nada.")
                         }
                     }
@@ -179,7 +181,7 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
             else {
                 Text("Vuelves a los datos de justo antes de restaurar. Lo que hayas cambiado después de restaurar también se pierde. La bóveda no cambia.",
                     color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall)
-                SubtleButton("Sí, deshacer", { askUndo = false; onMessage(store.undoRestore()); canUndo = store.canUndoRestore() },
+                SubtleButton("Sí, deshacer", { askUndo = false; onMessage(store.undoRestore()) },
                     modifier = Modifier.fillMaxWidth().testTag("deshacer-si"), color = AllThisColors.Danger)
                 SubtleButton("Cancelar", { askUndo = false }, modifier = Modifier.fillMaxWidth())
             }

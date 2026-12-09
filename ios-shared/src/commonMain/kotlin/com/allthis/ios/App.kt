@@ -288,11 +288,11 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val lockedNodes = remember(data.lockedNodes, unlockedNodes) { com.allthis.ios.data.NodeLock.locked(data, unlockedNodes, Biometrics.kind() != null) }
     val visible = remember(data, lockedNodes) { com.allthis.ios.data.NodeLock.mask(data, lockedNodes) }
     ApplySystemBars(ThemeState.current.isDark)
-    // Avisos: se reprograman cada vez que cambian las tareas, las cuentas atrás o la configuración.
-    LaunchedEffect(data.lockedNodes, data.tasks,data.events, data.records, data.shopping, data.timers, data.places, data.docs, data.remindersOn, data.reminderHour, data.dailyOn, data.dailyHour,
-        data.calendar, data.quietOn, data.quietFrom, data.quietTo, data.budgetAlerts, data.maintenance, data.garageStages, data.finderLatest, data.finderSeen,
-        data.dailyMinute, data.eveningOn, data.eveningHour, data.eveningMinute, data.summaryOff, data.movements, data.snoozeMinutes) {
-        runCatching { Notifier.schedule(ReminderPlan.plan(data, Format.nowLocal())) }
+    // Avisos: con cada cambio de datos se calcula el plan y se reprograma solo si ha cambiado algún aviso ([ReminderSync]).
+    // Antes dependía de una lista de campos a mano y faltaban algunos (la fecha de la última copia, entre otros).
+    val reminderSync = remember { com.allthis.ios.data.ReminderSync() }
+    LaunchedEffect(data) {
+        runCatching { reminderSync.apply(ReminderPlan.plan(data, Format.nowLocal())) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
     LaunchedEffect(data.movements, data.records) {

@@ -41,6 +41,19 @@ actual object Notifier {
         }
     }
 
+    actual fun permission(onResult: (Boolean?) -> Unit) {
+        center.getNotificationSettingsWithCompletionHandler { settings ->
+            val r: Boolean? = when (settings?.authorizationStatus) {
+                platform.UserNotifications.UNAuthorizationStatusNotDetermined -> null
+                platform.UserNotifications.UNAuthorizationStatusDenied -> false
+                null -> null
+                // Permitido, provisional (llegan en silencio al centro de notificaciones) o efímero (App Clips).
+                else -> true
+            }
+            dispatch_async(dispatch_get_main_queue()) { onResult(r) }
+        }
+    }
+
     actual fun schedule(list: List<PlannedReminder>) {
         installNotificationActions()
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->

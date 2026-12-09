@@ -60,7 +60,8 @@ object Format {
     fun moneyShort(cents: Long): String {
         val euros = ((if (cents < 0) -cents else cents) + 50) / 100
         val txt = euros.toString().reversed().chunked(3).joinToString(".").reversed()
-        return (if (cents < 0) "−" else "") + txt + " €"
+        // Lo que se redondea a 0 € no lleva signo (antes, -0,30 € salía como «−0 €»).
+        return (if (cents < 0 && euros > 0) "−" else "") + txt + " €"
     }
 
     /** «AAAA-MM-DD» válido o null. */

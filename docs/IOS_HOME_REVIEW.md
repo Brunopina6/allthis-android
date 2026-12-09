@@ -106,3 +106,22 @@ colores salen de `AllThisColors` y `EventPalettes`; no se añade ningún tema ni
 - Búsqueda por voz con el micrófono del teclado de iOS.
 - (9-dic) «Próximos eventos» ya lista las 4 siguientes; la tarjeta grande sigue siendo la de las destacadas o la más próxima.
 - **Sin probar en el iPhone real.**
+
+## Mejoras del 9-dic (segunda pasada: errores, VoiceOver y avisos)
+
+Pruebas en `MejorasInicioTest.kt` (15); cada una falla con el código de antes. Sin campos nuevos en `AppData`.
+
+| Qué | Antes | Ahora | Estado |
+|---|---|---|---|
+| Avisos de iOS al cambiar datos | Se reprogramaban al cambiar una lista fija de campos de `AppData`; faltaban la fecha de la última copia, «Recordarme hacer copia», la bóveda o el aparcamiento. Tras hacer una copia seguía programado «Toca hacer una copia» para mañana | `ReminderSync`: con cada cambio de datos se calcula el plan y se reprograma solo si cambia algún aviso (los de lugar no cuentan su hora). Escribir una nota no reprograma nada | 🆕 9-dic |
+| «Este mes» del Inicio | Sumaba todo: transferencias propias, anulados y duplicados | `HomeLogic.monthBalance`, con las reglas de Finanzas (`FinMath.totals`): ingresos menos gasto neto del mes | 🆕 9-dic |
+| Importes redondeados | −0,30 € salía «−0 €» | «0 €» (`Format.moneyShort`) | 🆕 9-dic |
+| Campana «Necesita tu atención» | Una cuenta atrás abría la lista de cuentas atrás | Abre su detalle, como `openEvent` de Android (`attentionScreen`); las tareas vencidas siguen abriendo Tareas | 🆕 9-dic |
+| Saludo | Con un salto de línea o tabulador en el nombre salía entero | Solo el nombre de pila con cualquier espacio | 🆕 9-dic |
+| VoiceOver en el Inicio | «Ver todos», «Ver todo», «Ver todas» no decían qué abrían ni que eran botones; los títulos no eran encabezados; la casilla de «Hoy» no era casilla; la foto de perfil no era botón | «Ver todas las cuentas atrás / tareas / notas» con rol de botón, títulos como encabezado (rotor), rol de casilla y de botón | 🆕 9-dic |
+| VoiceOver en «Estadísticas» | Barras «L: 1 de 3» | «Lunes (hoy): 1 de 3 tareas hechas», «Miércoles: sin tareas» (`HomeLogic.dayBarDescription`) | 🆕 9-dic |
+| VoiceOver en Ajustes | Los interruptores de avisos y de bloqueo no tenían nombre; el tema elegido solo se decía con el icono | «Avisar de tareas y cuentas atrás», «Bloquear AllThis»; los temas son una elección única con el elegido marcado | 🆕 9-dic |
+| Avisos sin permiso de iOS | Con el permiso quitado después en Ajustes del iPhone, el interruptor seguía encendido y no llegaba nada sin saber por qué | Ajustes lo dice en rojo («iOS no deja avisar a AllThis…») con «Abrir Ajustes del iPhone» (`Notifier.permission`, `UNUserNotificationCenter.getNotificationSettings`) | 🆕 9-dic |
+| Diagnóstico | Sin estado del permiso ni forma de reprogramar; tipos de aviso sin traducir («backup», «vault»…) | «Permiso de avisos de iOS: sí / NO / sin pedir», «Reprogramar todos los avisos» (como Android) y todos los tipos en palabras, nunca el título | 🆕 9-dic |
+
+Límites: el permiso se consulta al abrir Ajustes o Diagnóstico (no se vigila en segundo plano). **Sin probar en el iPhone real.**

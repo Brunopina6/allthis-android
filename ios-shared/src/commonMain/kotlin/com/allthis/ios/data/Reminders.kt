@@ -168,10 +168,42 @@ object ReminderPlan {
     private fun parse(iso: String): LocalDate? = runCatching { LocalDate.parse(iso) }.getOrNull()
 }
 
+/**
+ * Reprograma los avisos de iOS solo cuando el plan cambia de verdad (9-dic). Antes se reprogramaba al cambiar una lista fija de
+ * campos de [AppData] y faltaban algunos que sí cambian los avisos: al hacer una copia seguía programado «Toca hacer una copia»
+ * con la fecha vieja; tampoco se movía al cambiar «Recordarme hacer copia», ni con los documentos de la bóveda o el aparcamiento.
+ * Ahora la app calcula el plan con cada cambio de datos y lo compara con el último programado: cualquier dato que cambie un aviso
+ * lo reprograma, y lo que no cambia nada (escribir una nota) no lo toca. Una instancia por pantalla de la app (no global).
+ */
+class ReminderSync {
+    private var last: List<String>? = null
+
+    /** Programa [list] si es distinto del último; devuelve si lo hizo. Con [force] (Diagnóstico), siempre. */
+    fun apply(list: List<PlannedReminder>, force: Boolean = false): Boolean {
+        val s = signature(list)
+        if (!force && s == last) return false
+        last = s
+        Notifier.schedule(list)
+        return true
+    }
+
+    internal companion object {
+        /** Lo que define un aviso. Los de lugar no tienen hora (la suya es «ahora», que cambia en cada cálculo): no cuenta. */
+        fun signature(list: List<PlannedReminder>): List<String> = list.map { r ->
+            listOf(r.id, r.title, r.body, if (r.place == null) r.at.toString() else r.place.toString(), r.category.orEmpty(), r.urgent.toString()).joinToString("\u0001")
+        }
+    }
+}
+
 /** Avisos del sistema (iPhone: centro de notificaciones de iOS). */
 expect object Notifier {
     /** Pide permiso a iOS; [onResult] llega en el hilo principal. */
     fun requestPermission(onResult: (Boolean) -> Unit)
+    /**
+     * Qué permite iOS ahora mismo (sin preguntar nada): true si deja avisar, false si se denegó (o se quitó después en Ajustes
+     * del iPhone) y null si aún no se ha preguntado. [onResult] llega en el hilo principal.
+     */
+    fun permission(onResult: (Boolean?) -> Unit)
     /** Sustituye los avisos de AllThis pendientes por [list] (no toca los de otras apps). */
     fun schedule(list: List<PlannedReminder>)
 }

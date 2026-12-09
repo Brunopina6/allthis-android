@@ -5,7 +5,12 @@ actual object Notifier {
     var granted = true
     var scheduled: List<PlannedReminder> = emptyList()
     actual fun requestPermission(onResult: (Boolean) -> Unit) = onResult(granted)
-    actual fun schedule(list: List<PlannedReminder>) { scheduled = list }
+    actual fun schedule(list: List<PlannedReminder>) { scheduled = list; schedules++ }
+    /** Veces que se ha programado (para comprobar que no se reprograma sin motivo). */
+    var schedules = 0
+    /** Lo que «dice» iOS del permiso en las pruebas (true = permitido, false = denegado, null = sin preguntar). */
+    var permissionState: Boolean? = true
+    actual fun permission(onResult: (Boolean?) -> Unit) = onResult(permissionState)
 }
 
 actual object BackupFiles {

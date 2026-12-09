@@ -3,6 +3,7 @@ package com.allthis.ios.data
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.LocalTime
+import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.descriptors.StructureKind
@@ -143,6 +144,19 @@ object IPhoneBackup {
         return Encrypted(SecureStreamWriter.encrypt(built.zip, password, random, iterations), GoogleDrive.backupName(now), built)
     }
 
+    /**
+     * ¿Es el JSON de una copia de AllThis para iPhone? Tiene que ser un objeto con al menos un campo de [AppData] y leerse como tal.
+     * Antes valía cualquier `{…}` (todos los campos tienen valor por defecto): un JSON de otra app se tomaba por una copia «con solo
+     * ajustes» y se ofrecía añadirlo.
+     */
+    fun looksLikeJson(text: String): Boolean {
+        val obj = runCatching { Json.parseToJsonElement(text) as? JsonObject }.getOrNull() ?: return false
+        val desc = AppData.serializer().descriptor
+        // «version» sola no basta: la tienen muchos JSON de otras apps.
+        val names = (0 until desc.elementsCount).map(desc::getElementName).toSet() - "version"
+        return obj.keys.any { it in names } && runCatching { json.decodeFromString(AppData.serializer(), text) }.isSuccess
+    }
+
     fun isIPhoneZip(zip: ByteArray) = runCatching { Zip.entries(zip).any { it.name == MANIFEST } }.getOrDefault(false)
 
     /** Lee y comprueba TODA la copia (índice, tamaños y SHA-256) antes de devolver nada; si algo no cuadra, no se restaura nada. */
@@ -235,17 +249,22 @@ internal object BackupMerge {
  * Aviso en el Inicio al abrir la app si toca y, con los avisos activados, una notificación el día que toca.
  */
 object BackupReminder {
-    private const val DAY = 24L * 3600 * 1000
     val choices = listOf(0, 7, 14, 30)
     fun label(days: Int) = if (days <= 0) "Nunca" else "Cada $days días"
 
     /** Hay algo que merece una copia (sin contar ajustes). */
     fun hasData(d: AppData) = listOf(d.notes, d.tasks, d.movements, d.events, d.shopping, d.records, d.calendar, d.docs, d.files, d.jobs, d.clock).any { it.isNotEmpty() }
 
-    fun daysSince(d: AppData, now: Long): Int? = if (d.backupLastAt <= 0) null else ((now - d.backupLastAt).coerceAtLeast(0) / DAY).toInt()
+    /**
+     * Días de calendario desde la última copia (9-dic). Antes se contaban periodos de 24 h: una copia de anoche a las 23:00 vista
+     * hoy a las 8:00 salía como «Última copia: 8 dic 2026 (hoy).», con la fecha de ayer al lado.
+     */
+    fun daysSince(d: AppData, now: Long): Int? =
+        if (d.backupLastAt <= 0) null else Time.local(d.backupLastAt).date.daysUntil(Time.local(now).date).coerceAtLeast(0)
 
+    /** Toca hacer copia: han pasado los días elegidos (de calendario, igual que la notificación) o aún no se ha hecho ninguna. */
     fun due(d: AppData, now: Long): Boolean =
-        d.backupRemindDays > 0 && hasData(d) && (d.backupLastAt <= 0 || now - d.backupLastAt >= d.backupRemindDays * DAY)
+        d.backupRemindDays > 0 && hasData(d) && (d.backupLastAt <= 0 || (daysSince(d, now) ?: 0) >= d.backupRemindDays)
 
     fun status(d: AppData, now: Long): String = when (val n = daysSince(d, now)) {
         null -> "Todavía no has hecho ninguna copia en este iPhone."
@@ -256,7 +275,8 @@ object BackupReminder {
     fun planned(d: AppData, now: LocalDateTime): PlannedReminder? {
         if (!d.remindersOn || d.backupRemindDays <= 0 || d.backupLastAt <= 0) return null
         val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
-        val dueDay = Time.local(d.backupLastAt + d.backupRemindDays * DAY).date
+        // Por fecha, no sumando horas: con el cambio de hora de primavera una copia de las 23:30 avisaba un día tarde.
+        val dueDay = Time.local(d.backupLastAt).date.plus(d.backupRemindDays, DateTimeUnit.DAY)
         var at = LocalDateTime(dueDay, time)
         if (at <= now) at = LocalDateTime(now.date.plus(1, DateTimeUnit.DAY), time)
         return PlannedReminder("${ReminderPlan.PREFIX}backup", "Copia de seguridad", "Toca hacer una copia de AllThis. Ajustes › Copia de seguridad.", at)
