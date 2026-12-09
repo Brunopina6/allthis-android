@@ -79,6 +79,8 @@ final class AllThisUITests: XCTestCase {
 
         // Nota nueva con Guardar
         el("Nueva nota").tap()
+        // El primer toque tras arrancar a veces se pierde (Compose aún pinta): se repite una vez.
+        if !el("nota-titulo").waitForExistence(timeout: 6) { el("Nueva nota").tap() }
         type(into: "nota-titulo", "Prueba iPhone")
         type(into: "nota-texto", "Escrita en el simulador")
         shot("02 Nota escribiendo")
