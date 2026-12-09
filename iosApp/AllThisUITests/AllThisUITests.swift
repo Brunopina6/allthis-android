@@ -36,7 +36,13 @@ final class AllThisUITests: XCTestCase {
         // Si el campo quedó bajo la barra inferior, el toque no le da el foco: subir un poco y volver a tocar.
         var tries = 0
         while !app.keyboards.firstMatch.waitForExistence(timeout: 3) && tries < 3 {
-            app.swipeUp(velocity: .slow)
+            let h = app.windows.firstMatch.frame.height
+            if f.frame.midY > h * 0.6 {
+                // Arrastre corto (unos 200 puntos), no un deslizamiento entero que lo saque por arriba.
+                let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+                from.press(forDuration: 0.1, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -200)))
+                sleep(1)
+            }
             f.tap()
             tries += 1
         }
@@ -62,7 +68,9 @@ final class AllThisUITests: XCTestCase {
         guard e.exists else { return false }
         let f = e.frame
         guard !f.isEmpty, f.width.isFinite, f.height.isFinite else { return false }
-        return app.windows.firstMatch.frame.insetBy(dx: 0, dy: 60).contains(CGPoint(x: f.midX, y: f.midY))
+        // 60 puntos arriba (barra de estado) y 110 abajo (barra de pestañas o la de inicio).
+        let w = app.windows.firstMatch.frame
+        return f.midY > w.minY + 60 && f.midY < w.maxY - 110 && f.midX > w.minX && f.midX < w.maxX
     }
 
     /// Vuelve hacia arriba del Inicio hasta que se pueda tocar el elemento.
