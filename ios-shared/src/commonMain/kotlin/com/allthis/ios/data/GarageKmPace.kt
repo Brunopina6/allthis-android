@@ -51,21 +51,32 @@ object KmPace {
         return out.sortedWith(compareBy({ it.date }, { it.km }))
     }
 
+    /** ¿[r] puede ir detrás de [prev]? No baja y no sube más de [MAX_KM_PER_DAY] al día. */
+    private fun follows(prev: Reading, r: Reading): Boolean =
+        r.km >= prev.km && (r.km - prev.km) / prev.date.daysUntil(r.date).coerceAtLeast(1) <= MAX_KM_PER_DAY
+
     /**
-     * Ritmo con las lecturas del último año. Se quitan los saltos imposibles (más de [MAX_KM_PER_DAY] al día: una cifra mal
-     * escrita) y, si el cuentakilómetros baja (cambio de cuadro o una lectura anterior mal escrita), se empieza a contar desde ahí.
+     * Ritmo con las lecturas del último año. Se quitan los saltos imposibles (más de [MAX_KM_PER_DAY] al día: una cifra de más)
+     * y las lecturas que bajan. Una lectura que baja solo cuenta como cambio de cuadro si la CONFIRMA la siguiente (que sigue
+     * desde la baja y no desde las de antes): una sola lectura baja es una cifra de menos y no estropea el ritmo (revisión 9-dic;
+     * antes cualquier bajada empezaba a contar de nuevo y la siguiente lectura buena disparaba el ritmo).
      * Null con pocos datos (menos de [MIN_SPAN_DAYS] entre lecturas) o viejos (última lectura de hace más de [MAX_AGE_DAYS]).
      */
     fun pace(readings: List<Reading>, today: LocalDate): Pace? {
         val from = today.plus(-WINDOW_DAYS, DateTimeUnit.DAY)
         val kept = mutableListOf<Reading>()
+        // Lecturas que han bajado, a la espera de que otra las confirme como cuadro nuevo.
+        val low = mutableListOf<Reading>()
         for (r in readings.filter { it.date in from..today }.sortedWith(compareBy({ it.date }, { it.km }))) {
             val prev = kept.lastOrNull()
             when {
                 prev == null -> kept += r
-                r.km < prev.km -> { kept.clear(); kept += r }
-                (r.km - prev.km) / prev.date.daysUntil(r.date).coerceAtLeast(1) > MAX_KM_PER_DAY -> Unit
-                else -> kept += r
+                follows(prev, r) -> kept += r
+                r.km >= prev.km -> Unit // salto imposible: una cifra de más
+                // Baja, pero sigue bien a la anterior a la última: la que sobraba era la última (una cifra de más que pasó el filtro).
+                kept.size >= 2 && follows(kept[kept.size - 2], r) -> { kept.removeAt(kept.size - 1); kept += r }
+                low.isNotEmpty() && follows(low.last(), r) -> { kept.clear(); kept += low; kept += r; low.clear() } // cuadro cambiado
+                else -> { low.clear(); low += r } // baja sola: no cuenta mientras no se confirme
             }
         }
         val first = kept.firstOrNull() ?: return null
@@ -84,17 +95,39 @@ object KmPace {
         if (left <= 0 || pace.kmPerDay <= 0) return null
         val days = ceil(left / pace.kmPerDay).toLong()
         if (days > MAX_DAYS_AHEAD) return null
-        val day = pace.lastDate.plus(days.toInt(), DateTimeUnit.DAY)
-        // Si por el ritmo ya habría llegado (la última lectura es de hace semanas), toca ya: hoy.
-        return if (day < today) today else day
+        // Si por el ritmo ya habría llegado (la última lectura es de hace semanas), se deja ese día, ya pasado, como una ITV
+        // vencida: no se avisa más. Antes se devolvía «hoy» y el aviso «es hoy» se programaba de nuevo cada día (revisión 9-dic).
+        return pace.lastDate.plus(days.toInt(), DateTimeUnit.DAY)
     }
 
-    /** «Al ritmo actual (1.150 km/mes) llegarás a los 60.000 km de Aceite hacia el 20 feb 2027». */
+    /**
+     * «Al ritmo actual (1.150 km/mes) llegarás a los 60.000 km de Aceite hacia el 20 feb 2027». Si ese día ya pasó: «… ya
+     * habrás pasado los 60.000 km de Aceite (hacia el 21 oct 2026): mira el cuentakilómetros».
+     */
     fun text(m: Maintenance, pace: Pace, today: LocalDate): String? {
         val day = projectedDate(m, pace, today) ?: return null
         val next = GarageCalc.nextKm(m) ?: return null
-        return "Al ritmo actual (${GarageCalc.fmtKm(pace.kmPerMonth.toDouble())} km/mes) llegarás a los ${GarageCalc.fmtKm(next)} km de " +
-            "${GarageMore.maintLabel(m.type)} hacia el ${Format.date(day.toString())}."
+        val rate = "Al ritmo actual (${GarageCalc.fmtKm(pace.kmPerMonth.toDouble())} km/mes)"
+        return if (day < today) "$rate ya habrás pasado los ${GarageCalc.fmtKm(next)} km de ${GarageMore.maintLabel(m.type)} " +
+            "(hacia el ${Format.date(day.toString())}): mira el cuentakilómetros."
+        else "$rate llegarás a los ${GarageCalc.fmtKm(next)} km de ${GarageMore.maintLabel(m.type)} hacia el ${Format.date(day.toString())}."
+    }
+
+    /**
+     * Lo que se dice del aviso detrás de [text]: solo «Te aviso con las etapas de la ITV» si de verdad se va a programar (vehículo
+     * sin archivar, avisos activados en Ajustes y alguna etapa marcada; como [GarageCalc.reminders] y [ReminderPlan]). Vacío si
+     * la fecha prevista ya pasó (no hay nada que avisar).
+     */
+    fun reminderNote(d: AppData, v: Rec, m: Maintenance, pace: Pace, today: LocalDate): String {
+        val (day, byKm) = due(m, pace, today) ?: return ""
+        if (!byKm) return " Antes toca por fecha."
+        if (day < today.toString()) return ""
+        return when {
+            v.done || GarageMore.archived(v) -> " Está archivado: no te aviso."
+            !d.remindersOn -> " No te aviso: los avisos están apagados en Ajustes."
+            d.garageStages.none { it >= 0 } -> " No te aviso: no hay ninguna etapa de aviso marcada en Mi garaje."
+            else -> " Te aviso con las etapas de la ITV."
+        }
     }
 
     /** Fecha que manda del mantenimiento: la de los meses o la prevista por km, la más cercana. (día, ¿por km?). */

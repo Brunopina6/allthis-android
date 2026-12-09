@@ -215,17 +215,17 @@ avisos locales (`Notifier`); nada nuevo de iOS, sin permisos nuevos y sin red.
 | Qué | Cómo | Estado |
 |---|---|---|
 | Ritmo de km al mes por vehículo | `KmPace.pace`: lecturas del cuentakilómetros del último año (repostajes con km, trayectos con km iniciales y finales, otros gastos y mantenimientos hechos con km). Primera y última lectura; hace falta que estén separadas al menos 60 días y que la última sea de los últimos 90 | 🆕 |
-| Saltos del cuentakilómetros | Una lectura que supone más de 1.000 km al día (cifra mal escrita) no cuenta; si el cuentakilómetros baja (cuadro cambiado), se cuenta desde ahí (`unSaltoDelCuentakilometrosNoEstropeaElRitmo`) | 🆕 |
-| Fecha prevista | `KmPace.projectedDate`: última lectura + km que faltan ÷ km al día. En la tarjeta: «Al ritmo actual (1.160 km/mes) llegarás a los 60.000 km de Aceite hacia el 21 nov 2027» (`mant-prevision-…`) | 🆕 |
+| Saltos del cuentakilómetros | Una lectura que supone más de 1.000 km al día (cifra de más) no cuenta. Una lectura que baja solo cuenta como cuadro cambiado si la siguiente la confirma; una sola lectura baja (cifra de menos) se ignora (`unSaltoDelCuentakilometrosNoEstropeaElRitmo`, `unaLecturaConUnaCifraDeMenosNoDisparaElRitmo`) | 🆕 |
+| Fecha prevista | `KmPace.projectedDate`: última lectura + km que faltan ÷ km al día. En la tarjeta: «Al ritmo actual (1.160 km/mes) llegarás a los 60.000 km de Aceite hacia el 21 nov 2027» (`mant-prevision-…`). Si ese día ya pasó: «… ya habrás pasado los 56.000 km de Aceite (hacia el 21 oct 2026): mira el cuentakilómetros», sin avisos (como una ITV vencida) | 🆕 |
 | Fecha o km, la que llegue antes | `GarageCalc.dueDates` usa la más cercana; si es la de los km, se llama «Aceite (previsto por km)» | 🆕 |
-| Aviso | Con las mismas etapas que la ITV (6 meses, 1 mes, 1 semana, el día antes, el mismo día) y la misma clave del mantenimiento, por el bucle de siempre de `GarageCalc.reminders` (`ritmoConstanteDaLaFechaPrevistaYAvisa`) | 🆕 |
+| Aviso | Con las mismas etapas que la ITV (6 meses, 1 mes, 1 semana, el día antes, el mismo día) y la misma clave del mantenimiento, por el bucle de siempre de `GarageCalc.reminders` (`ritmoConstanteDaLaFechaPrevistaYAvisa`). La tarjeta solo dice «Te aviso con las etapas de la ITV» si se va a programar; si no, dice por qué: archivado, avisos apagados en Ajustes o ninguna etapa marcada (`KmPace.reminderNote`) | 🆕 |
 | Pocos datos o viejos | Sin previsión ni aviso por km: solo la insignia (`sinDatosOConDatosViejosNoHayPrevision`) | 🆕 |
 
 ### Repostaje desde la foto del tique y del cuentakilómetros
 
 | Qué | Cómo | Estado |
 |---|---|---|
-| «Leer tique» en el formulario del repostaje | Cámara (escáner de iOS), Foto o Archivo (PDF o imagen), con `CaptureButtons`; el texto lo lee Vision en el iPhone. La foto **no se guarda** (se borra la copia temporal) | 🆕 |
+| «Leer tique» en el formulario del repostaje | Cámara (escáner de iOS), Foto o Archivo (PDF o imagen), con `CaptureButtons`; el texto lo lee Vision en el iPhone. La foto **no se guarda**: se borra la copia temporal, también la que hace iOS al elegir en Archivos (y las de los demás archivos si se eligen varios) | 🆕 |
 | Litros, €/L, importe, producto, gasolinera y día | `FuelTicket.parse`: «LITROS», «42,15 L», «€/L», «PRECIO/L», «TOTAL» (no la base ni el IVA), «IMPORTE»; Gasóleo A, Gasóleo premium, Sin plomo 95/98, GLP; marcas (Repsol, Cepsa/Moeve, BP, Ballenoil, Plenoil, Galp, Shell…) o la línea «E.S.»; NIF. Probado con tiques de Repsol, Cepsa, BP, Ballenoil y Plenoil (`tiquesDeGasolineras`) | 🆕 |
 | Comprobación | Litros × precio = total (±2 céntimos): «coincide» o «Ojo: … no coincide con el total del tique: revísalo». Con dos de los tres datos se calcula el tercero y se dice | 🆕 |
 | «Leer cuentakilómetros» | `FuelTicket.odometer`: se quitan horas, temperaturas y parciales con decimales; solo vale una lectura mayor que la última conocida y con menos de 2.000 km de diferencia (`cuentakilometrosSoloSiSuperaLaUltimaLecturaYSubeMenosDe2000`). Sin lectura anterior se propone avisando de que no se ha podido comprobar | 🆕 |
@@ -240,7 +240,7 @@ avisos locales (`Notifier`); nada nuevo de iOS, sin permisos nuevos y sin red.
 | Leerla de la notificación | Foto, escaneo o PDF → Vision → `FineParser` («Fecha de notificación», «Fecha de la denuncia», «Importe», «reducción 50 %», «Expediente», «Boletín», matrícula 1234BCD o M-1234-AB, Jefatura, Ayuntamiento, Servei Català de Trànsit…). Se revisa antes de guardar; la notificación queda en Documentos, categoría «Coche», enlazada a la multa (`multaDesdeLaNotificacionHastaPagarla`) | 🆕 |
 | Plazo del 50 % y de alegaciones | `Fines.deadline`: 20 días naturales desde el día siguiente a la notificación; si el último es sábado, domingo o festivo nacional (con Viernes Santo), pasa al siguiente hábil. «Quedan 12 días (hasta el 21 dic 2026) · pagas 100,00 € en vez de 200,00 €» (`plazoDelCincuentaPorCientoYDeAlegaciones`) | 🆕 / 🟡 orientativo: no conoce los festivos de cada comunidad ni de cada municipio; la pantalla pide comprobarlo en la notificación o en miDGT |
 | Avisos | 3 días antes y el último día, mientras esté pendiente (`Fines.reminders`, en `MoreReminders`) | 🆕 |
-| «Pagada» | Propone el 50 % dentro del plazo y el importe completo fuera; apunta el pago en la multa, lo suma a los gastos del vehículo («Multa: …») y lo pasa a Finanzas sin duplicar (`addVehicleCost`) (`pagarUnaMultaVaAFinanzasUnaVez`) | 🆕 |
+| «Pagada» | Propone el 50 % dentro del plazo y el importe completo fuera; apunta el pago en la multa, lo suma a los gastos del vehículo («Multa: …») y lo pasa a Finanzas sin duplicar, con la clave de la multa (`fine:<id>`) (`pagarUnaMultaVaAFinanzasUnaVez`, `dosMultasIgualesPagadasElMismoDiaVanLasDosAFinanzas`) | 🆕 |
 | En Mi garaje | Tarjeta «Multas pendientes» con el plazo y «Ver multas de …» (abre la pestaña) | 🆕 |
 | Conexión con la DGT o pago en línea | — | ➖ no hay servicio gratuito y sin cuenta; no se simula |
 
@@ -252,6 +252,34 @@ avisos locales (`Notifier`); nada nuevo de iOS, sin permisos nuevos y sin red.
 - **Reimportar la copia de Android que solo completa precios decía «nada nuevo»:** ahora cuenta los registros traídos antes que se
   completan o arreglan («No había elementos nuevos, pero 1 registro traído antes se ha completado…») (`reimportarQueSoloCompletaPreciosLoDice`).
 - (Compras) **Dos compras del mismo producto el mismo día:** ver docs/IOS_SHOPPING_REVIEW.md.
+
+### Revisión de las funciones nuevas (9-dic): fallos encontrados y arreglados
+
+Pruebas en `RevisionFuncionesGarajeTest.kt` (9); cada una falla con el código de antes y pasa con el arreglo.
+
+- **Tique: un importe al final de una línea se tomaba como litros** si la línea siguiente empezaba por «LITROS» («TOTAL 49,47» +
+  «LITROS 30,00» daba 49,47 L y 1,000 €/L). Ahora el número y la unidad tienen que estar en la misma línea
+  (`tiqueConUnImporteAlFinalDeLineaYLosLitrosEnLaSiguiente`).
+- **Una lectura del cuentakilómetros con una cifra de menos disparaba el ritmo** (se tomaba como cuadro cambiado y adelantaba la
+  fecha prevista y los avisos). Ahora una bajada solo cuenta como cuadro cambiado si la confirma la lectura siguiente
+  (`unaLecturaConUnaCifraDeMenosNoDisparaElRitmo`).
+- **Fecha prevista ya pasada: «es hoy» cada día.** `projectedDate` devolvía «hoy» y el aviso del mismo día se programaba de nuevo cada
+  día durante semanas. Ahora se deja la fecha pasada, como una ITV vencida, y la tarjeta dice «ya habrás pasado…: mira el
+  cuentakilómetros» (`unaFechaPrevistaYaPasadaNoAvisaCadaDia`).
+- **Dos multas iguales pagadas el mismo día: un solo pago en Finanzas** (misma clave `vcost:…`). Ahora la clave es la de la multa
+  (`dosMultasIgualesPagadasElMismoDiaVanLasDosAFinanzas`).
+- **Editar el último repostaje: la foto del tablero se rechazaba** porque los km del vehículo ya eran los del propio repostaje.
+  Ahora, si coinciden, tampoco cuentan (`alEditarElUltimoRepostajeSePuedeCorregirLaLecturaDesdeLaFoto`). Queda: los km del
+  vehículo no bajan solos al corregir un repostaje (se cambian en la ficha).
+- **«200 EUROS» en mayúsculas no se leía** en la notificación. Ahora sí (`importesEnterosEnMayusculasEnLaNotificacion`).
+- **«Guardar cambios» de la multa deshacía un pago hecho con el formulario abierto** (volvía a «Pendiente» y pagarla otra vez
+  duplicaba el gasto). Ahora se guarda sobre la multa tal como está (`Store.saveFineForm`;
+  `guardarLaEdicionNoDeshaceElPagoHechoConElFormularioAbierto`).
+- **La tarjeta del mantenimiento prometía un aviso que no iba a llegar** (vehículo archivado, avisos apagados o sin etapas). Ahora
+  dice por qué no avisa (`laTarjetaDelMantenimientoSoloPrometeElAvisoSiSeVaAProgramar`).
+- **La copia del tique elegido en Archivos se quedaba en el iPhone** (iOS entrega una copia con `asCopy`). Ahora se borra, y también
+  las de los demás archivos si se eligen varios (`laCopiaDelArchivoElegidoSeBorraAlLeerElTique`). Pendiente en otra zona:
+  `importAndRead` (tique a gasto, multas) guarda el archivo en Documentos pero tampoco borra la copia temporal de Archivos.
 
 **Datos:** nada nuevo en `AppData`. Claves nuevas en `Rec.extra`: `productName` (repostaje); en la multa (`kind = "fine"`):
 `vehicle`, `authority`, `plate`, `infraction`, `doc`, `paidOn`, `paidCents`. Todo va en los registros, así que entra solo en la copia

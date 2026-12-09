@@ -129,7 +129,8 @@ data class ParsedFine(
 
 /** Lector de notificaciones de multas (DGT, ayuntamientos, Servei Català de Trànsit…), al estilo de [PayslipParser]. */
 object FineParser {
-    private val money = Regex("(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{2})?)\\s*(?:€|eur\\b|euros\\b)")
+    /** «300,00 €», «200 euros», «200 EUROS», «100 EUR»: sin distinguir mayúsculas (las notificaciones suelen ir en mayúsculas). */
+    private val money = Regex("(\\d{1,3}(?:\\.\\d{3})+(?:,\\d{2})?|\\d+(?:,\\d{2})?)\\s*(?:€|eur\\b|euros\\b)", RegexOption.IGNORE_CASE)
     private val moneyPlain = Regex("(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+,\\d{2})(?!\\d)")
     private val dateRx = Regex("\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{2,4})\\b")
     /** Matrícula actual: 4 cifras y 3 consonantes (sin vocales, Ñ ni Q). */
@@ -188,7 +189,9 @@ object FineParser {
 
 /**
  * «Pagada»: apunta el pago en la multa y, si tiene vehículo, lo suma a sus gastos («Multa: …») y lo pasa a Finanzas sin
- * duplicar ([addVehicleCost] usa siempre la misma clave). Si ya estaba pagada no hace nada. Devuelve si la ha marcado.
+ * duplicar. La clave en Finanzas es la de la multa («fine:<id>»), no la de [addVehicleCost] (vehículo, día, nota e importe):
+ * dos multas iguales pagadas el mismo día daban la misma clave y en Finanzas quedaba un solo pago (revisión 9-dic).
+ * Si ya estaba pagada no hace nada. Devuelve si la ha marcado.
  */
 fun Store.payFine(id: String, cents: Long, toFinance: Boolean, day: LocalDate = Format.today()): Boolean {
     val r = data.value.records.firstOrNull { it.id == id && it.kind == Fines.KIND } ?: return false
@@ -196,7 +199,25 @@ fun Store.payFine(id: String, cents: Long, toFinance: Boolean, day: LocalDate = 
     saveRec(r.copy(status = Fines.PAID, extra = r.extra + mapOf(Fines.KEY_PAID_ON to day.toString(), Fines.KEY_PAID_CENTS to cents.toString())))
     val note = "Multa: " + listOf(r.title, r.place).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "tráfico" }
     val v = Fines.vehicleId(r)?.let { vid -> data.value.records.firstOrNull { it.id == vid && it.kind == "vehicle" } }
-    if (v != null) addVehicleCost(v.id, RecEntry(day.toString(), cents, null, note), toFinance)
-    else if (toFinance) linkMovement("fine:${r.id}", cents, false, "Transporte", note, day.toString())
+    if (v != null) addVehicleCost(v.id, RecEntry(day.toString(), cents, null, note), toFinance = false)
+    if (toFinance) linkMovement("fine:${r.id}", cents, false, "Transporte", note + (v?.let { " · ${it.title}" } ?: ""), day.toString())
     return true
+}
+
+/**
+ * Guarda el formulario de la multa. Al editar ([id]) parte del registro tal como está AHORA, no de la copia tomada al pulsar
+ * «Editar»: si mientras tanto se marcó «Pagada» o «Recurrida», se conservan el estado y los datos del pago (revisión 9-dic;
+ * antes volvía a «Pendiente» y pagarla otra vez duplicaba el gasto). Devuelve el id, o null si la multa ya no existe.
+ */
+fun Store.saveFineForm(
+    id: String?, vehicleId: String, concept: String, notified: String?, cents: Long?, file: String,
+    authority: String, plate: String, infraction: String?, docId: String?,
+): String? {
+    val base = if (id == null) Rec("", Fines.KIND, "", status = Fines.PENDING)
+    else data.value.records.firstOrNull { it.id == id && it.kind == Fines.KIND } ?: return null
+    fun put(m: Map<String, String>, k: String, value: String?) = if (value.isNullOrBlank()) m - k else m + (k to value.trim())
+    var extra = base.extra + (Fines.KEY_VEHICLE to vehicleId)
+    extra = put(extra, Fines.KEY_AUTHORITY, authority); extra = put(extra, Fines.KEY_PLATE, plate)
+    extra = put(extra, Fines.KEY_INFRACTION, infraction); extra = put(extra, Fines.KEY_DOC, docId)
+    return saveRec(base.copy(title = concept.trim().ifBlank { "Multa" }, date = notified, amountCents = cents, place = file.trim(), extra = extra))
 }

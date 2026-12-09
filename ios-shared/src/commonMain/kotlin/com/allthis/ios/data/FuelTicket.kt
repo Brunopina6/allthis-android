@@ -38,10 +38,13 @@ object FuelTicket {
     private val money = Regex("(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d+[.,]\\d{2})(?!\\d)")
     private val dateRx = Regex("\\b(\\d{1,2})[/.-](\\d{1,2})[/.-](\\d{2,4})\\b")
     private val nifRx = Regex("\\b([A-HJNPQRSUVW])[- ]?(\\d{7})([0-9A-J])\\b")
-    /** «42,15 L», «42.150 LTS», «42,15 litros». */
-    private val qtyUnit = Regex("(\\d{1,3}[.,]\\d{1,3})\\s*(?:l|lt|lts|ltr|ltrs|litros)\\b")
-    /** «1,459 €/L», «1.459 EUR/L», «1,459/l». */
-    private val priceUnit = Regex("(\\d[.,]\\d{2,3})\\s*(?:€|eur|euros)?\\s*/\\s*(?:l|lt|litro)\\b")
+    /**
+     * «42,15 L», «42.150 LTS», «42,15 litros». El número y la unidad, en la MISMA línea (espacios o tabuladores: «\s» también
+     * salta de línea, y «TOTAL 49,47» seguido de «LITROS 30,00» daba 49,47 L).
+     */
+    private val qtyUnit = Regex("(\\d{1,3}[.,]\\d{1,3})[ \\t]*(?:l|lt|lts|ltr|ltrs|litros)\\b")
+    /** «1,459 €/L», «1.459 EUR/L», «1,459/l», en la misma línea (como los litros). */
+    private val priceUnit = Regex("(\\d[.,]\\d{2,3})[ \\t]*(?:€|eur|euros)?[ \\t]*/[ \\t]*(?:l|lt|litro)\\b")
     private val number = Regex("(\\d{1,3}[.,]\\d{1,3})(?!\\d)")
 
     private fun dec(s: String): Double? = s.replace(',', '.').toDoubleOrNull()
@@ -137,8 +140,13 @@ object FuelTicket {
     data class OdoRead(val km: Double?, val message: String)
 
     /** Última lectura conocida del cuentakilómetros del vehículo (ficha, repostajes, trayectos, gastos y mantenimientos). */
-    fun lastReading(v: Rec, records: List<Rec>, maintenance: List<Maintenance>, exceptId: String? = null): Double? =
-        (KmPace.readings(v, records.filter { it.id != exceptId }, maintenance).map { it.km } + listOfNotNull(v.number)).maxOrNull()
+    fun lastReading(v: Rec, records: List<Rec>, maintenance: List<Maintenance>, exceptId: String? = null): Double? {
+        // Al guardar un repostaje, los km del vehículo suben a los suyos (saveRefuel): si coinciden con los del repostaje que se
+        // edita, salen de él y tampoco cuentan (si no, al corregir unos km mal escritos se rechazaba la foto buena del tablero).
+        val edited = exceptId?.let { id -> records.firstOrNull { it.id == id }?.target }
+        val own = v.number?.takeIf { edited == null || it != edited }
+        return (KmPace.readings(v, records.filter { it.id != exceptId }, maintenance).map { it.km } + listOfNotNull(own)).maxOrNull()
+    }
 
     /**
      * Km que se leen en la foto del cuentakilómetros. Se quitan las horas, las temperaturas y los parciales con decimales; de lo

@@ -282,7 +282,7 @@ private fun maintenanceItems(scope: androidx.compose.foundation.lazy.LazyListSco
     val today = Format.today()
     val pace = if (mine.any { GarageCalc.nextKm(it) != null }) KmPace.of(v, data.records, data.maintenance, today) else null
     item { MaintenanceForm(v, store) }
-    items(mine, key = { it.id }) { m -> MaintenanceCard(m, v, store, pace) }
+    items(mine, key = { it.id }) { m -> MaintenanceCard(m, v, store, pace, data) }
 }
 
 @Composable
@@ -323,7 +323,7 @@ private fun MaintenanceForm(v: Rec, store: Store) {
 }
 
 @Composable
-private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store, pace: KmPace.Pace? = null) {
+private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store, pace: KmPace.Pace? = null, data: AppData? = null) {
     val today = Format.today()
     var doing by remember(m.id) { mutableStateOf(false) }
     var km by remember(m.id) { mutableStateOf(numText(v.number)) }
@@ -347,9 +347,9 @@ private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store, pace: KmPace.P
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 GarageCalc.badge(m, v.number, today)?.let { BadgePill(it) }
                 // Con pocos datos o viejos no hay previsión: solo la insignia.
-                pace?.let { p -> KmPace.text(m, p, today) }?.let { t ->
-                    val earlier = KmPace.due(m, pace, today)?.second == true
-                    Text(t + if (earlier) " Te aviso con las etapas de la ITV." else " Antes toca por fecha.", style = MaterialTheme.typography.bodySmall,
+                pace?.let { p -> KmPace.text(m, p, today)?.let { t -> p to t } }?.let { (p, t) ->
+                    // Revisión 9-dic: solo promete el aviso si se va a programar (sin archivar, avisos activados y alguna etapa).
+                    Text(t + KmPace.reminderNote(data ?: store.data.value, v, m, p, today), style = MaterialTheme.typography.bodySmall,
                         color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp).testTag("mant-prevision-${m.type}"))
                 }
             }

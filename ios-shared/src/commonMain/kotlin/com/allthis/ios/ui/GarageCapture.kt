@@ -43,6 +43,7 @@ import com.allthis.ios.data.Rec
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.payFine
 import com.allthis.ios.data.saveDoc
+import com.allthis.ios.data.saveFineForm
 
 /*
  * Pantallas de las funciones nuevas del garaje (9-dic): leer el tique de la gasolinera y el cuentakilómetros en el repostaje,
@@ -51,12 +52,14 @@ import com.allthis.ios.data.saveDoc
 
 /**
  * Lee el texto de una foto, un escaneo o un archivo SIN guardarlo en Documentos (el tique de la gasolinera y el cuentakilómetros
- * solo se leen). La copia temporal de la cámara o de Fotos se borra al acabar; el archivo elegido en Archivos no se toca.
+ * solo se leen). La copia temporal se borra al acabar: la de la cámara, la de Fotos y TAMBIÉN la de Archivos, porque
+ * [FileIo.pickAny] abre el selector de iOS con `asCopy` y lo que llega es una copia en la carpeta temporal de la app, no el
+ * original (que no se toca). Revisión 9-dic: antes la copia del tique se quedaba en el iPhone. Solo se respeta [DocSource.APP].
  * [onDone] llega en el hilo principal con el texto (vacío si no se pudo) y el motivo si falló.
  */
 internal fun readTextOnly(path: String, source: String, onDone: (String, String?) -> Unit) {
     Ocr.recognize(path, Docs.ocrLanguages) { text, err ->
-        if (source != DocSource.FILE && source != DocSource.APP) runCatching { Device.delete(path) }
+        if (source != DocSource.APP) runCatching { Device.delete(path) }
         onDone(text.orEmpty().trim(), err)
     }
 }
@@ -225,14 +228,10 @@ internal fun FinesPanel(v: Rec, data: AppData, store: Store) {
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 PrimaryButton(if (editing != null) "Guardar cambios" else "Guardar multa", {
-                    val base = editing ?: Rec("", Fines.KIND, "", status = Fines.PENDING)
-                    fun put(m: Map<String, String>, k: String, value: String?) = if (value.isNullOrBlank()) m - k else m + (k to value.trim())
-                    var extra = base.extra + (Fines.KEY_VEHICLE to v.id)
-                    extra = put(extra, Fines.KEY_AUTHORITY, authority); extra = put(extra, Fines.KEY_PLATE, plate)
-                    extra = put(extra, Fines.KEY_INFRACTION, infraction); extra = put(extra, Fines.KEY_DOC, docId)
-                    val id = store.saveRec(base.copy(title = concept.trim().ifBlank { "Multa" }, date = notified, amountCents = cents, place = file.trim(), extra = extra))
+                    // Revisión 9-dic: al editar se parte de la multa tal como está ahora (si se pagó o recurrió con el formulario abierto, se conserva).
+                    val id = store.saveFineForm(editing?.id, v.id, concept, notified, cents, file, authority, plate, infraction, docId)
                     // La notificación queda en Documentos, en «Coche» y enlazada a la multa.
-                    docId?.let { d -> store.data.value.docs.firstOrNull { it.id == d } }?.let { doc ->
+                    if (id != null) docId?.let { d -> store.data.value.docs.firstOrNull { it.id == d } }?.let { doc ->
                         if (doc.recId == null) store.saveDoc(doc.copy(recId = id, category = "Coche", title = "Multa " + (file.trim().ifBlank { notified?.let(Format::date).orEmpty() })))
                     }
                     form = false; editing = null; msg = null

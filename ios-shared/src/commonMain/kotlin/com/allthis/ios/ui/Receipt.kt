@@ -92,7 +92,8 @@ internal fun CaptureButtons(prefix: String, busy: Boolean, onPicked: (path: Stri
             if (!busy) Device.photoWithoutLocation { p, err -> if (p != null) onPicked(p, "$prefix ${Format.today()}.jpg", DocSource.PHOTO) else if (err != null) onError(err) }
         }, Modifier.testTag("$prefix-foto"), icon = AllThisIcons.Photo)
         SubtleButton("Archivo", {
-            if (!busy) FileIo.pickAny { l -> l.firstOrNull()?.let { onPicked(it, it.substringAfterLast('/'), DocSource.FILE) } }
+            // Solo se usa el primero; las copias temporales de los demás (iOS las hace con `asCopy`) se borran (revisión del garaje, 9-dic).
+            if (!busy) FileIo.pickAny { l -> l.drop(1).forEach { runCatching { Device.delete(it) } }; l.firstOrNull()?.let { onPicked(it, it.substringAfterLast('/'), DocSource.FILE) } }
         }, Modifier.testTag("$prefix-archivo"), icon = AllThisIcons.FolderOpen)
     }
 }
