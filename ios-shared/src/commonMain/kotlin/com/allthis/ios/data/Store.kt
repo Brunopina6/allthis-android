@@ -77,7 +77,8 @@ class Store(private val fileName: String = FILE) {
         val noteId = id ?: newId()
         update { d ->
             val t = now()
-            fun Note.withMeta() = if (meta == null) this else copy(color = meta.color, folder = meta.folder.trim(), tags = NotesLogic.tags(meta.tags), favorite = meta.favorite)
+            fun Note.withMeta() = if (meta == null) this else copy(color = meta.color, folder = meta.folder.trim(), tags = NotesLogic.tags(meta.tags), favorite = meta.favorite,
+                pinned = meta.pinned ?: pinned)
             if (d.notes.none { it.id == noteId }) d.copy(notes = d.notes + Note(noteId, title.trim(), body, createdAt = t, updatedAt = t).withMeta())
             else d.copy(notes = d.notes.map { if (it.id == noteId) it.copy(title = title.trim(), body = body, updatedAt = t).withMeta() else it })
         }
@@ -92,6 +93,8 @@ class Store(private val fileName: String = FILE) {
     /** Marca o desmarca. Si se repite, avanza al siguiente ciclo y deja una copia hecha (ver [Tasks.toggle]). */
     fun toggleTask(id: String) = update { d ->
         val t = d.tasks.firstOrNull { it.id == id } ?: return@update d
+        // Desmarcar la última copia hecha de una tarea que se repite devuelve la serie a esa fecha (sin duplicarla).
+        TaskUndo.reopen(t, d.tasks)?.let { return@update d.copy(tasks = it) }
         val repl = Tasks.toggle(t, Format.today(), now())
         val extra = repl.drop(1)
         val ids = extra.map { it.id }.toSet()

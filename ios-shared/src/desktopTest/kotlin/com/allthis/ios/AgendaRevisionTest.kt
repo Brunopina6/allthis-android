@@ -301,7 +301,7 @@ class AgendaRevisionTest {
         rule.setContent { AllThisIosApp(store, Screen.Calendar) }
         rule.waitForIdle()
         rule.onNodeWithTag("ir-a-hoy").assertDoesNotExist()
-        rule.onNodeWithContentDescription(Format.longDate(Format.today().plus(1, DateTimeUnit.DAY))).performClick()
+        rule.onNodeWithContentDescription(com.allthis.ios.data.CalendarText.dayTitle(Format.today().plus(1, DateTimeUnit.DAY), Format.today())).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("ir-a-hoy").performClick()
         rule.waitForIdle()

@@ -99,7 +99,7 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
                             Icon(EventIcons.byKey(e.icon), null, tint = pal.accent, modifier = Modifier.size(24.dp))
                             Spacer(Modifier.width(10.dp))
                             Column(Modifier.weight(1f)) {
-                                Text(e.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
+                                Text(e.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                                 Text("${Countdowns.remainingText(e, now)} · ${Countdowns.whenText(e, now)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                             }
                         }
@@ -119,11 +119,16 @@ private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime
             look = PillLook.GLASS, rim = pal.accent, glow = pal.liquidTop,
             modifier = Modifier.fillMaxWidth().height(118.dp), contentAlignment = Alignment.Center,
         ) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            // Temas oscuros (Amatista, Neón): el texto es claro y el líquido de la cápsula, pastel; con la cápsula llena no se leía.
+            // Un velo del color de la tarjeta detrás del texto lo hace legible en cualquier fase.
+            val veil = if (AllThisColors.isDark) Modifier.clip(RoundedCornerShape(14.dp)).background(AllThisColors.Surface.copy(alpha = 0.78f)).padding(horizontal = 10.dp, vertical = 4.dp) else Modifier
+            Column(Modifier.then(veil).testTag("texto-cuenta-${e.id}"), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(EventIcons.byKey(e.icon), null, tint = AllThisColors.Ink, modifier = Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
-                    Text(e.title, color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium)
+                    // Una línea, como en Android: un nombre largo empujaba fuera de la cápsula lo que falta y la fecha.
+                    Text(e.title, color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.testTag("titulo-cuenta-${e.id}"))
                 }
                 Text(Countdowns.remainingText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
                 if (seconds) Countdowns.clockText(e, now)?.let {

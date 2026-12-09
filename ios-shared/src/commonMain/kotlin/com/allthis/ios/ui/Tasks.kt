@@ -53,6 +53,7 @@ import com.allthis.ios.data.Repeat
 import com.allthis.ios.data.Snooze
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.TaskItem
+import com.allthis.ios.data.TaskLists
 import com.allthis.ios.data.TaskView
 import com.allthis.ios.data.Tasks
 
@@ -87,13 +88,18 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
             if (tasks.isEmpty()) item(key = "vacio") { EmptyState(AllThisIcons.Reminders, "Sin tareas", "Escribe arriba la primera.") }
             else if (view == TaskView.ALL) {
                 listOf(TaskView.OVERDUE, TaskView.TODAY, TaskView.UPCOMING, TaskView.UNDATED, TaskView.DONE).forEach { v ->
-                    val list = Tasks.list(tasks, v, today)
+                    val all = Tasks.list(tasks, v, today)
+                    // Las hechas crecen sin fin (cada ciclo de una tarea que se repite deja una): aquí, las últimas; todas en «Hechas».
+                    val list = if (v == TaskView.DONE) TaskLists.doneShown(all) else all
                     if (list.isNotEmpty()) {
                         item(key = "h-$v") {
-                            Text("${v.label} (${list.size})", style = MaterialTheme.typography.titleSmall,
+                            Text("${v.label} (${all.size})", style = MaterialTheme.typography.titleSmall,
                                 color = if (v == TaskView.OVERDUE) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
                         }
                         items(list, key = { it.id }) { t -> TaskRow(t, today, data.places, { store.toggleTask(t.id) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } }
+                        if (all.size > list.size) item(key = "ver-hechas") {
+                            SubtleButton("Ver las ${all.size} hechas ›", { view = TaskView.DONE }, Modifier.testTag("ver-todas-hechas"))
+                        }
                     }
                 }
             } else {

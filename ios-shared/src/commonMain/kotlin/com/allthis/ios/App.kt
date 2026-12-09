@@ -44,6 +44,7 @@ import com.allthis.core.designsystem.theme.AppThemes
 import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.feature.dashboard.nodeStyle
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.toggleHabitDay
 import com.allthis.ios.data.addRefund
 import com.allthis.ios.data.addTransfer
 import com.allthis.ios.data.addUserCategory
@@ -444,6 +445,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 onTab = { t -> stack[stack.lastIndex] = s.copy(tab = t) },
                                 onOpen = { k, id -> go(Screen.RecordEdit(k, id)) },
                                 onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) },
+                                cardExtra = { r -> if (r.kind == com.allthis.ios.data.HabitWeek.KIND) com.allthis.ios.ui.HabitWeekStrip(r, com.allthis.ios.data.Format.today()) { day -> store.toggleHabitDay(r.id, day) } },
                                 header = { k ->
                                     com.allthis.ios.ui.RecHeader(k, data, store)
                                     if (k == "cycleday") com.allthis.ios.ui.CycleCalendarCard(data.records) { day, id -> go(Screen.RecordEdit("cycleday", id, day)) }
