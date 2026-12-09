@@ -93,6 +93,7 @@ fun HomeScreen(
      * protegidos y, con la Ficha de emergencia bloqueada, sin sus contactos: con eso la huella nunca cuadraba y el aviso salía siempre.
      */
     lostPhoneWarn: Boolean? = null,
+    onClearRecent: () -> Unit = {},
 ) {
     val theme = ThemeState.current
     val now = Format.nowLocal()
@@ -122,6 +123,9 @@ fun HomeScreen(
         }
         if (showAttention) item(key = "atencion") { AttentionCard(attention, go) { showAttention = false } }
         item(key = "greeting") { Greeting(data.userName, HomeLogic.summary(data.tasks, data.events, now)) }
+        // «Seguir donde lo dejaste» (9-dic): lo último abierto, sin lo borrado ni lo protegido y cerrado.
+        val recents = if (HomeSections.RECENT in data.homeHidden) emptyList() else com.allthis.ios.data.Recent.shown(data, lockedNodes)
+        if (recents.isNotEmpty()) item(key = "seguir") { RecentRow(recents, data, go, onClearRecent) }
         // Inicio vacío: bienvenida (en el sitio de la cápsula; si la cápsula está oculta, aquí arriba).
         if (empty && HomeSections.HERO !in sections) item(key = "bienvenida") { WelcomeCard(go, onDemo) }
         val pinned = data.notes.sortedWith(compareByDescending<com.allthis.ios.data.Note> { it.pinned }.thenByDescending { it.updatedAt }).take(2)
@@ -216,6 +220,8 @@ fun HomeScreen(
             }
         }
         }
+        // Precio de la luz (9-dic): solo si la persona lo activó (se descarga de REE).
+        if (data.lightOn) item(key = "luz") { LightCard { go(Screen.Electricity) } }
         // Como Android: si hay secciones protegidas y cerradas, se dice que hay contenido oculto (sin decir qué ni cuánto).
         if (lockedNodes.isNotEmpty()) item(key = "protegido") {
             AllThisCard(Modifier.fillMaxWidth().testTag("inicio-protegido"), onClick = onUnlock) {

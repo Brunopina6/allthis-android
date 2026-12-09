@@ -37,6 +37,12 @@ object HomeSections {
 
     fun label(key: String): String = all.firstOrNull { it.first == key }?.second ?: key
 
+    /**
+     * «Seguir donde lo dejaste» (9-dic): va siempre debajo del saludo y se oculta como las demás ([AppData.homeHidden]). No entra en
+     * [all] para no cambiar el orden guardado de las de siempre (ni el que viene de Android).
+     */
+    const val RECENT = "recent"
+
     /** Orden guardado más las que falten (en su sitio de siempre detrás de la anterior); se ignoran las claves desconocidas. */
     fun ordered(saved: List<String>): List<String> {
         val keys = all.map { it.first }
@@ -141,11 +147,14 @@ fun Store.setAvatar(path: String) = update { it.copy(avatarPath = path) }
  * «Eliminar ejemplos» quita solo esos y nunca toca lo tuyo. Añadirlos dos veces no los duplica.
  */
 object Demo {
+    /** También cuentan los ejemplos que se borraron y siguen en «Eliminados recientemente» (9-dic). */
     fun has(d: AppData): Boolean =
-        d.notes.any { it.isDemo } || d.tasks.any { it.isDemo } || d.events.any { it.isDemo } || d.movements.any { it.isDemo } || d.shopping.any { it.isDemo }
+        d.notes.any { it.isDemo } || d.tasks.any { it.isDemo } || d.events.any { it.isDemo } || d.movements.any { it.isDemo } || d.shopping.any { it.isDemo } ||
+            d.trash.any { it.isDemo }
 
     fun count(d: AppData): Int =
-        d.notes.count { it.isDemo } + d.tasks.count { it.isDemo } + d.events.count { it.isDemo } + d.movements.count { it.isDemo } + d.shopping.count { it.isDemo }
+        d.notes.count { it.isDemo } + d.tasks.count { it.isDemo } + d.events.count { it.isDemo } + d.movements.count { it.isDemo } + d.shopping.count { it.isDemo } +
+            d.trash.count { it.isDemo }
 
     fun seed(d: AppData, today: LocalDate, nowMs: Long): AppData {
         fun day(n: Int) = today.plus(n, DateTimeUnit.DAY).toString()
@@ -185,10 +194,13 @@ object Demo {
         )
     }
 
-    /** Quita solo lo marcado como ejemplo (también las copias hechas de tareas de ejemplo que se repetían). */
+    /**
+     * Quita solo lo marcado como ejemplo (también las copias hechas de tareas de ejemplo que se repetían y, desde el 9-dic, los
+     * ejemplos borrados que seguían en «Eliminados recientemente»: no son del usuario).
+     */
     fun remove(d: AppData): AppData = d.copy(
         notes = d.notes.filterNot { it.isDemo }, tasks = d.tasks.filterNot { it.isDemo }, events = d.events.filterNot { it.isDemo },
-        movements = d.movements.filterNot { it.isDemo }, shopping = d.shopping.filterNot { it.isDemo },
+        movements = d.movements.filterNot { it.isDemo }, shopping = d.shopping.filterNot { it.isDemo }, trash = d.trash.filterNot { it.isDemo },
     )
 }
 

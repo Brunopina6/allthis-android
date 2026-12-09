@@ -129,7 +129,6 @@ class MejorasFinanzasTest {
         rule.onNodeWithText("Guardar cambios").assertExists()
         go("movimiento-$id")
         rule.onNodeWithContentDescription("Borrar movimiento").performClick()
-        rule.onNodeWithText("Borrar").performClick()
         rule.waitForIdle()
         assertTrue(store.data.value.movements.isEmpty())
         // El formulario vuelve a «nuevo»: ni «Editando…» ni «Guardar cambios» de algo que ya no existe.

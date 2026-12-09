@@ -71,7 +71,6 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
     var title by remember { mutableStateOf("") }
     var due by remember { mutableStateOf<String?>(null) }
     var view by remember { mutableStateOf(TaskView.ALL) }
-    var toDelete by remember { mutableStateOf<TaskItem?>(null) }
     var snoozing by remember { mutableStateOf<TaskItem?>(null) }
     // Deslizar a la izquierda (posponer o borrar) y «Deshacer» tras borrar.
     var swiped by remember { mutableStateOf<TaskItem?>(null) }
@@ -119,7 +118,7 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
                             Text("${v.label} (${all.size})", style = MaterialTheme.typography.titleSmall,
                                 color = if (v == TaskView.OVERDUE) AllThisColors.Danger else AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
                         }
-                        items(list, key = { it.id }) { t -> SwipeRow(data, Modifier.testTag("fila-tarea-${t.id}"), if (t.done) "Pendiente" else "Hecho", { store.toggleTask(t.id) }, { swiped = t }) { TaskRow(t, today, data.places, { toggle(t) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } } }
+                        items(list, key = { it.id }) { t -> SwipeRow(data, Modifier.testTag("fila-tarea-${t.id}"), if (t.done) "Pendiente" else "Hecho", { store.toggleTask(t.id) }, { swiped = t }) { TaskRow(t, today, data.places, { toggle(t) }, { onEdit(t.id) }, { snoozing = t }) { store.deleteTask(t.id) } } }
                         if (all.size > list.size) item(key = "ver-hechas") {
                             SubtleButton("Ver las ${all.size} hechas ›", { view = TaskView.DONE }, Modifier.testTag("ver-todas-hechas"))
                         }
@@ -128,7 +127,7 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
             } else {
                 val list = Tasks.list(tasks, view, today)
                 if (list.isEmpty()) item(key = "vacio-vista") { EmptyState(AllThisIcons.Check, "Nada en «${view.label}»", "Cambia de vista para ver las demás.") }
-                items(list, key = { it.id }) { t -> SwipeRow(data, Modifier.testTag("fila-tarea-${t.id}"), if (t.done) "Pendiente" else "Hecho", { store.toggleTask(t.id) }, { swiped = t }) { TaskRow(t, today, data.places, { toggle(t) }, { onEdit(t.id) }, { snoozing = t }) { toDelete = t } } }
+                items(list, key = { it.id }) { t -> SwipeRow(data, Modifier.testTag("fila-tarea-${t.id}"), if (t.done) "Pendiente" else "Hecho", { store.toggleTask(t.id) }, { swiped = t }) { TaskRow(t, today, data.places, { toggle(t) }, { onEdit(t.id) }, { snoozing = t }) { store.deleteTask(t.id) } } }
             }
         }
         undo?.let { t -> UndoBar("Tarea «${t.title}» borrada.", { store.restoreTask(t); undo = null }) { undo = null } }
@@ -136,7 +135,6 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
     swiped?.let { t ->
         SwipeActionsDialog(t, data.snoozeMinutes, { sn -> store.snoozeTask(t.id, sn); swiped = null }, { store.deleteTask(t.id); undo = t; swiped = null }) { swiped = null }
     }
-    toDelete?.let { t -> ConfirmDelete("¿Borrar la tarea «${t.title}»?", { store.deleteTask(t.id); toDelete = null }, { toDelete = null }) }
     snoozing?.let { t -> SnoozeDialog(t, data.snoozeMinutes, { s -> store.snoozeTask(t.id, s); snoozing = null }) { snoozing = null } }
 }
 
@@ -199,11 +197,11 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
     var reminder by remember { mutableStateOf(task?.reminder ?: false) }
     var placeId by remember { mutableStateOf(task?.placeId) }
     var placeLeave by remember { mutableStateOf(task?.placeLeave ?: false) }
-    var confirmDelete by remember { mutableStateOf(false) }
     val today = Format.today().toString()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (task == null) "Nueva tarea" else "Editar tarea", onBack) {
-            if (task != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar tarea", tint = AllThisColors.Danger) }
+            // 9-dic: se borra al momento (con «Deshacer»).
+            if (task != null) IconButton({ store.deleteTask(task.id); onBack() }) { Icon(AllThisIcons.Delete, "Borrar tarea", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             ChoiceChips(listOf(false, true), reminder, { if (it) "Recordatorio" else "Tarea" }, { reminder = it }, Modifier.testTag("tipo-tarea"))
@@ -282,5 +280,4 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
             if (task != null && !task.done) SendToRemindersCard(task, data, store)
         }
     }
-    if (confirmDelete && task != null) ConfirmDelete("¿Borrar la tarea «${task.title}»?", { store.deleteTask(task.id); confirmDelete = false; onBack() }, { confirmDelete = false })
 }

@@ -101,7 +101,7 @@ object Vault {
     fun unlock(store: Store, onResult: (String?) -> Unit) {
         if (Biometrics.kind() == null) { onResult("Pon un código en el iPhone (Ajustes › Face ID y código) para usar la bóveda."); return }
         Biometrics.authenticate("Abrir la bóveda") { ok ->
-            if (!ok) { onResult("No se ha abierto la bóveda."); return@authenticate }
+            if (!ok) { store.countFailedUnlock(); onResult("No se ha abierto la bóveda."); return@authenticate }
             onResult(open(store))
         }
     }
@@ -125,6 +125,8 @@ object Vault {
         }
         key = k
         _unlocked.value = true
+        // Para el chequeo de seguridad: cuándo se abrió por última vez (solo la hora; nada de lo que hay dentro).
+        store.markVaultOpened(Store.now())
         return null
     }
 

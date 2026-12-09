@@ -26,6 +26,8 @@ import com.allthis.ios.data.SecureBytes
 import com.allthis.ios.data.SecureStreamWriter
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.StoredFile
+import com.allthis.ios.data.purgeTrashed
+import com.allthis.ios.data.restoreTrashed
 import kotlinx.datetime.LocalDateTime
 import kotlinx.serialization.descriptors.PolymorphicKind
 import kotlinx.serialization.descriptors.PrimitiveKind
@@ -109,8 +111,11 @@ class CopiasSeguridadTest {
         return d
     }
 
-    /** Lo que se espera tras restaurar en un iPhone vacío: todo, menos la bóveda (tiene su propia copia) y la versión del formato. */
-    private fun expected(d: AppData) = d.copy(vault = emptyList(), vaultCheck = "", version = AppData().version)
+    /**
+     * Lo que se espera tras restaurar en un iPhone vacío: todo, menos la bóveda (tiene su propia copia), la versión del formato y lo
+     * que es de este iPhone (desbloqueos no completados y última apertura de la bóveda, 9-dic).
+     */
+    private fun expected(d: AppData) = d.copy(vault = emptyList(), vaultCheck = "", version = AppData().version, failedUnlocks = 0, lastVaultOpenAt = 0)
 
     private fun fakeFiles(d: AppData): Map<String, ByteArray> =
         IPhoneBackup.filePaths(d).associateWith { p -> "contenido de $p".encodeToByteArray() }.also { FileIo.fake.putAll(it) }
@@ -339,6 +344,86 @@ class CopiasSeguridadTest {
             exportPlain()
             assertTrue(BackupFiles.lastShared!!.second.contains("Privada"))
         } finally { Biometrics.succeed = true }
+    }
+
+    // ── Revisión del 9-dic: papelera, recientes y datos de este iPhone en la copia ──
+
+    /** Cuenta atrás «Boda» con foto y aparcamiento con foto, los dos borrados (en «Eliminados recientemente»). */
+    private fun conFotosEnLaPapelera(): Store {
+        val s = Store("papelera.json")
+        s.saveEvent(null, "Boda", "2027-05-01")
+        s.update { d -> d.copy(events = d.events.map { it.copy(photo = "Fotos/boda.jpg") }) }
+        val parking = s.saveRec(com.allthis.ios.data.Rec("", "parking", "Coche", extra = mapOf("photo" to "photos/parking-1.jpg")))
+        FileIo.fake["Fotos/boda.jpg"] = "foto boda".encodeToByteArray()
+        FileIo.fake["photos/parking-1.jpg"] = "foto aparcamiento".encodeToByteArray()
+        s.deleteEvent(s.data.value.events.single().id)
+        s.deleteRec(parking)
+        assertEquals(2, s.data.value.trash.size)
+        return s
+    }
+
+    @Test fun lasFotosDeLoBorradoVanEnLaCopiaYVuelvenAlRecuperar() {
+        val s = conFotosEnLaPapelera()
+        assertEquals(setOf("Fotos/boda.jpg", "photos/parking-1.jpg"), IPhoneBackup.filePaths(s.data.value).toSet())
+        val enc = IPhoneBackup.encrypt(s.data.value, pw, now, FileIo::readBytes, iterations = 1000)
+        assertEquals(2, enc.built.files); assertEquals(0, enc.built.missing)
+        // iPhone nuevo: restaurar trae la papelera y sus fotos.
+        FileIo.fake.clear()
+        val opened = AndroidImport.open(enc.bytes, pw) as OpenedBackup.IPhone
+        val fresh = Store("nuevo-papelera.json")
+        val msg = fresh.restoreIPhone(opened.json, opened.files)
+        assertContentEquals("foto boda".encodeToByteArray(), Device.written["Fotos/boda.jpg"])
+        assertContentEquals("foto aparcamiento".encodeToByteArray(), Device.written["photos/parking-1.jpg"])
+        assertTrue(msg.contains("2 elementos borrados en «Eliminados recientemente»"), msg)
+        fresh.data.value.trash.forEach { assertTrue(fresh.restoreTrashed(it.id)) }
+        assertEquals("Fotos/boda.jpg", fresh.data.value.events.single().photo)
+        assertEquals("photos/parking-1.jpg", fresh.data.value.records.single().extra["photo"])
+    }
+
+    @Test fun sinLaFotoLaPapeleraNoTraeReferenciasRotas() {
+        val s = conFotosEnLaPapelera()
+        // Solo el JSON (sin archivos) en un iPhone donde las fotos no están.
+        val text = s.exportJson()
+        FileIo.fake.clear()
+        val fresh = Store("sin-fotos.json")
+        fresh.importJson(text)
+        assertEquals(2, fresh.data.value.trash.size)
+        fresh.data.value.trash.forEach { assertTrue(fresh.restoreTrashed(it.id)) }
+        assertEquals("", fresh.data.value.events.single().photo)
+        assertNull(fresh.data.value.records.single().extra["photo"])
+    }
+
+    @Test fun borrarDefinitivamenteUnAparcamientoQuitaSuFoto() {
+        val s = conFotosEnLaPapelera()
+        Device.deleted.clear()
+        val parking = s.data.value.trash.first { it.kind == com.allthis.ios.data.TrashKind.REC }
+        s.purgeTrashed(parking.id)
+        assertEquals(listOf("photos/parking-1.jpg"), Device.deleted.toList())
+    }
+
+    @Test fun loDeEsteIPhoneNoSeRestauraYLaPapeleraNoCuentaComoNuevo() {
+        val other = AppData(
+            failedUnlocks = 4, lastVaultOpenAt = 1_790_000_000_000L,
+            recent = (1..8).map { com.allthis.ios.data.RecentRef("nota", "n$it", it.toLong()) },
+            trash = (1..5).map { com.allthis.ios.data.TrashedItem("t$it", "nota", "{}", "Notas", "Borrada $it", it.toLong()) },
+            notes = listOf(Note("x", "De la copia", "", createdAt = 1, updatedAt = 1)),
+        )
+        val s = Store("este.json")
+        val msg = s.restoreIPhone(json.encodeToString(AppData.serializer(), other))
+        val d = s.data.value
+        assertEquals(0, d.failedUnlocks); assertEquals(0, d.lastVaultOpenAt)
+        assertEquals(5, d.trash.size); assertEquals(8, d.recent.size)
+        assertTrue(msg.startsWith("Importado: 1 elemento nuevo."), msg)
+        assertTrue(msg.contains("5 elementos borrados en «Eliminados recientemente»"), msg)
+        // Restaurar otra vez: nada nuevo. Y los recientes de los dos iPhone se quedan en 8 como mucho.
+        assertEquals("La copia no tenía nada nuevo: ya estaba todo.", s.restoreIPhone(json.encodeToString(AppData.serializer(), other)))
+        s.restoreIPhone(json.encodeToString(AppData.serializer(), AppData(recent = listOf(com.allthis.ios.data.RecentRef("nota", "nueva", 99)))))
+        assertEquals(com.allthis.ios.data.Recent.MAX, s.data.value.recent.size)
+        assertEquals("nueva", s.data.value.recent.maxBy { it.ms }.id)
+        // Deshacer la restauración no toca lo de este iPhone.
+        s.update { it.copy(failedUnlocks = 2) }
+        s.undoRestore()
+        assertEquals(2, s.data.value.failedUnlocks)
     }
 
     /** Descifrado con las clases de Java, exactamente como `SecureStream.decrypt` de Android. */

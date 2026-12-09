@@ -11,6 +11,11 @@ actual object Notifier {
     /** Lo que «dice» iOS del permiso en las pruebas (true = permitido, false = denegado, null = sin preguntar). */
     var permissionState: Boolean? = true
     actual fun permission(onResult: (Boolean?) -> Unit) = onResult(permissionState)
+    /** Como iOS: sin permiso, no se acepta ninguno. */
+    actual fun scheduleChecked(list: List<PlannedReminder>, onResult: (accepted: Int, rejected: Int) -> Unit) {
+        if (permissionState != true) { scheduled = emptyList(); schedules++; onResult(0, list.size) }
+        else { schedule(list); onResult(list.size, 0) }
+    }
 }
 
 actual object BackupFiles {

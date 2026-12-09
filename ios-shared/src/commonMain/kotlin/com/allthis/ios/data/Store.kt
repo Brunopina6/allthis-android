@@ -97,7 +97,8 @@ class Store(private val fileName: String = FILE) {
     }
     fun togglePin(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(pinned = !it.pinned) else it }) }
     fun toggleNoteFav(id: String) = update { d -> d.copy(notes = d.notes.map { if (it.id == id) it.copy(favorite = !it.favorite) else it }) }
-    fun deleteNote(id: String) = update { d -> d.copy(notes = d.notes.filterNot { it.id == id }) }
+    /** Va a «Eliminados recientemente» (se puede deshacer o recuperar; ver [Trash]). */
+    fun deleteNote(id: String) { moveToTrash(TrashKind.NOTE, id) }
 
     // Tareas
     fun addTask(title: String, due: String?, time: String? = null) = update { d -> d.copy(tasks = d.tasks + TaskItem(newId(), title.trim(), due, createdAt = now(), time = time?.takeIf { due != null })) }
@@ -111,7 +112,7 @@ class Store(private val fileName: String = FILE) {
         val ids = extra.map { it.id }.toSet()
         d.copy(tasks = d.tasks.filterNot { it.id in ids }.flatMap { if (it.id == id) listOf(repl.first()) else listOf(it) } + extra)
     }
-    fun deleteTask(id: String) = update { d -> d.copy(tasks = d.tasks.filterNot { it.id == id }) }
+    fun deleteTask(id: String) { moveToTrash(TrashKind.TASK, id) }
 
     /**
      * Crea o edita una tarea completa. Si cambian la fecha, la hora o la repetición, se quita lo pospuesto; si cambian la fecha o
@@ -154,7 +155,7 @@ class Store(private val fileName: String = FILE) {
     fun addMovement(cents: Long, income: Boolean, category: String, note: String, date: String) = update { d ->
         d.copy(movements = d.movements + Movement(newId(), cents, income, category, note.trim(), date, now()))
     }
-    fun deleteMovement(id: String) = update { d -> d.copy(movements = d.movements.filterNot { it.id == id }) }
+    fun deleteMovement(id: String) { moveToTrash(TrashKind.MOVEMENT, id) }
 
     fun saveEvent(id: String?, title: String, date: String) = update { d ->
         require(title.isNotBlank() && Format.parseDate(date) != null)
@@ -163,11 +164,11 @@ class Store(private val fileName: String = FILE) {
         val event = old?.copy(title = title.trim(), date = date) ?: CountdownEvent(newId(), title.trim(), Format.today().toString(), date)
         d.copy(events = d.events.filterNot { it.id == event.id } + event)
     }
-    fun deleteEvent(id: String) {
-        // Como en Android: al borrar la cuenta atrás se borra también su foto (copia de la app).
-        data.value.events.firstOrNull { it.id == id }?.photo?.takeIf { it.isNotBlank() }?.let { p -> runCatching { Device.delete(p) } }
-        update { d -> d.copy(events = d.events.filterNot { it.id == id }) }
-    }
+    /**
+     * Va a «Eliminados recientemente» (9-dic). Su foto se queda en el iPhone hasta que se borra definitivamente desde la papelera
+     * ([purgeTrashed]); antes se borraba al momento, como en Android, y no había forma de deshacerlo.
+     */
+    fun deleteEvent(id: String) { moveToTrash(TrashKind.EVENT, id) }
 
     /**
      * Crea o edita una cuenta atrás completa. Editar conserva el día de inicio ([CountdownEvent.start]) para no vaciar
@@ -204,7 +205,7 @@ class Store(private val fileName: String = FILE) {
         return id
     }
 
-    fun deleteEntry(id: String) = update { d -> d.copy(calendar = d.calendar.filterNot { it.id == id }) }
+    fun deleteEntry(id: String) { moveToTrash(TrashKind.ENTRY, id) }
 
     /** Borra solo la ocurrencia del día [date] (AAAA-MM-DD) de una cita que se repite: se añade como excepción (EXDATE). */
     fun deleteOccurrence(id: String, date: String) = update { d ->
@@ -256,7 +257,7 @@ class Store(private val fileName: String = FILE) {
         d.copy(shopping = d.shopping + ShoppingItem(newId(), title.trim(), quantity.trim()))
     }
     fun toggleShopping(id: String) = update { d -> d.copy(shopping = d.shopping.map { if (it.id == id) it.copy(done = !it.done) else it }) }
-    fun deleteShopping(id: String) = update { d -> d.copy(shopping = d.shopping.filterNot { it.id == id }) }
+    fun deleteShopping(id: String) { moveToTrash(TrashKind.SHOP, id) }
 
     // Registros
     fun saveRec(r: Rec): String {
@@ -271,7 +272,7 @@ class Store(private val fileName: String = FILE) {
         }
         return rec.id
     }
-    fun deleteRec(id: String) = update { d -> d.copy(records = d.records.filterNot { it.id == id }) }
+    fun deleteRec(id: String) { moveToTrash(TrashKind.REC, id) }
     /** Acción rápida («Regada hoy», «Hecho hoy»…): fecha de hoy y al historial; otra vez el mismo día la deshace. */
     fun recAction(id: String) = update { d ->
         val today = Format.today().toString()
@@ -455,19 +456,26 @@ class Store(private val fileName: String = FILE) {
             // Foto del aparcamiento: si su archivo no llegó, el aparcamiento se trae igual, sin foto.
             records = other.records.map { r -> ParkingPhoto.of(r).let { p -> if (r.kind != "parking" || p.isBlank() || here(p)) r else r.copy(extra = r.extra - ParkingPhoto.KEY) } },
             finderDownloads = other.finderDownloads.filter { here(it.path) },
+            // 9-dic: lo de «Eliminados recientemente» con foto (cuenta atrás, aparcamiento) también: sin su archivo, se trae sin foto.
+            trash = other.trash.map { t -> DeletedItems.withoutMissingPhoto(t, ::here) },
         )
         val added = mergeIn(filtered)
         val rest = BackupMerge.fill(_data.value, filtered)
         if (rest.data != _data.value) update { rest.data }
         val items = added + rest.items
         val undo = _data.value != before && runCatching { LocalFiles.write(undoFile, snapshot) }.isSuccess
+        val trashed = rest.trashed
+        val pl = if (trashed == 1) "" else "s"
+        val trashText = "$trashed elemento$pl borrado$pl en «Eliminados recientemente» (por si quieres recuperarlo$pl)"
+        val trashTail = if (trashed == 0) "" else " Además, $trashText."
         val head = when {
-            items == 0 && rest.settings == 0 -> "La copia no tenía nada nuevo: ya estaba todo."
+            items == 0 && rest.settings == 0 && trashed == 0 -> "La copia no tenía nada nuevo: ya estaba todo."
+            items == 0 && rest.settings == 0 -> "Importado: $trashText. No se ha borrado nada."
             items == 0 -> "Importado${if (rest.settings == 1) "" else "s"} ${rest.settings} ajuste${if (rest.settings == 1) "" else "s"} que aquí seguía${if (rest.settings == 1) "" else "n"} como de fábrica. No se ha borrado nada."
             else -> "Importado: $items elemento${if (items == 1) "" else "s"} nuevo${if (items == 1) "" else "s"}. No se ha borrado nada." +
                 if (rest.settings > 0) " También ${rest.settings} ajuste${if (rest.settings == 1) "" else "s"} que aquí seguía${if (rest.settings == 1) "" else "n"} como de fábrica." else ""
         }
-        return head + (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
+        return head + (if (items == 0 && rest.settings == 0) "" else trashTail) + (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
             (if (_data.value != before && !undo) " (No se pudo guardar el estado anterior para deshacer.)" else "")
     }
 
@@ -485,7 +493,8 @@ class Store(private val fileName: String = FILE) {
         val text = runCatching { LocalFiles.read(undoFile) }.getOrNull()
         if (text.isNullOrBlank()) return "No hay ninguna restauración que deshacer."
         val old = runCatching { json.decodeFromString(AppData.serializer(), text) }.getOrNull() ?: return "No se pudo leer el estado anterior. No se ha cambiado nada."
-        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck) }
+        // Lo de este iPhone (bóveda y datos del chequeo de seguridad) no viene de ninguna copia: se queda como está.
+        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck, failedUnlocks = cur.failedUnlocks, lastVaultOpenAt = cur.lastVaultOpenAt) }
         runCatching { LocalFiles.write(undoFile, "") }
         return "Restauración deshecha: has vuelto a los datos de antes."
     }

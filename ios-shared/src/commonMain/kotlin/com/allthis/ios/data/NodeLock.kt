@@ -62,6 +62,8 @@ object NodeLock {
             qr = if (has("tools.qr")) emptyList() else d.qr,
             places = if (has("auto.places")) emptyList() else d.places,
             records = if (kinds.isEmpty()) d.records else d.records.filterNot { it.kind in kinds },
+            // Papelera (9-dic): lo borrado de una sección protegida tampoco se ve hasta abrirla.
+            trash = d.trash.filterNot { it.node in locked },
         )
     }
 

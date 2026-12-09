@@ -331,7 +331,8 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
     val endProblem = CalendarText.endProblem(date, time, endDate, endTime)
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (entry == null) "Nueva cita" else "Cita", onBack) {
-            if (entry != null) IconButton({ confirmDelete = true }) { Icon(AllThisIcons.Delete, "Borrar cita", tint = AllThisColors.Danger) }
+            // 9-dic: una cita suelta se borra al momento (con «Deshacer»); si se repite, se pregunta si solo ese día o toda la serie.
+            if (entry != null) IconButton({ if (AgendaCalendar.repeats(entry)) confirmDelete = true else { store.deleteEntry(entry.id); onBack() } }) { Icon(AllThisIcons.Delete, "Borrar cita", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             if (entry != null && !entry.uid.startsWith("allthis-ios-")) Hint("Importada de un archivo de calendario. Los cambios se quedan en el iPhone.")
@@ -391,7 +392,6 @@ internal fun EntryEditScreen(entry: CalendarEntry?, initialDate: String?, data: 
             onOne = { day -> store.deleteOccurrence(entry.id, day); confirmDelete = false; onBack() },
             onAll = { store.deleteEntry(entry.id); confirmDelete = false; onBack() },
             onCancel = { confirmDelete = false })
-        else ConfirmDelete("¿Borrar la cita «${entry.title}»?", { store.deleteEntry(entry.id); confirmDelete = false; onBack() }, { confirmDelete = false })
     }
 }
 

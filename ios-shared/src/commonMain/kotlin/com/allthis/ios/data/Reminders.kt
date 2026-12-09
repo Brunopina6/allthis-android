@@ -83,6 +83,8 @@ object ReminderPlan {
         }
         // Repaso semanal del domingo: un solo aviso (el próximo domingo), con su propio interruptor, como el resumen diario.
         WeekReview.reminder(d, now)?.let { timed += "week" to it }
+        // Precio de la luz (9-dic): la hora más barata del día, ya elegida fuera del descanso (por eso no se mueve).
+        runCatching { out += Electricity.reminders(d, now) }
         if (!d.remindersOn) return done()
         // Recordatorio de copia (lo posible en iOS frente a la copia automática de Android).
         BackupReminder.planned(d, now)?.let { timed += "backup" to it }
@@ -230,6 +232,22 @@ expect object Notifier {
     fun permission(onResult: (Boolean?) -> Unit)
     /** Sustituye los avisos de AllThis pendientes por [list] (no toca los de otras apps). */
     fun schedule(list: List<PlannedReminder>)
+    /**
+     * Como [schedule], y además dice cuántos ha aceptado iOS de verdad (9-dic): [onResult] recibe (aceptados, rechazados) en el hilo
+     * principal, contados con lo que iOS tiene pendiente después. Sin permiso, iOS los rechaza todos.
+     */
+    fun scheduleChecked(list: List<PlannedReminder>, onResult: (accepted: Int, rejected: Int) -> Unit)
+}
+
+/** Mensaje de «Reprogramar todos los avisos» de Diagnóstico con lo que iOS ha aceptado de verdad (antes contaba el plan). */
+object RescheduleReport {
+    fun message(planned: Int, accepted: Int, rejected: Int, permission: Boolean?): String = when {
+        planned == 0 -> "No hay avisos que programar."
+        accepted == 0 && permission == false -> "iOS no ha aceptado ninguno de los $planned aviso${if (planned == 1) "" else "s"}: AllThis no tiene permiso para avisar. Actívalo en Ajustes del iPhone."
+        accepted == 0 -> "iOS no ha aceptado ninguno de los $planned aviso${if (planned == 1) "" else "s"}. Comprueba el permiso de avisos en Ajustes del iPhone."
+        rejected > 0 || accepted < planned -> "iOS ha aceptado $accepted de $planned avisos; ${planned - accepted} no se pudieron programar."
+        else -> "$accepted aviso${if (accepted == 1) "" else "s"} programado${if (accepted == 1) "" else "s"} de nuevo (comprobado con iOS)."
+    }
 }
 
 /** Descargas sencillas por HTTPS (tipos de cambio, gasolineras…). [onResult] llega en el hilo principal; null si falla. */

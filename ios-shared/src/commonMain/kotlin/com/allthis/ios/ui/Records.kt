@@ -208,7 +208,8 @@ fun RecordEditScreen(
     }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (existing == null) spec.addLabel else "Editar", onBack) {
-            if (existing != null) IconButton({ confirm = true }) { Icon(AllThisIcons.Delete, "Borrar", tint = AllThisColors.Danger) }
+            // 9-dic: se borra al momento (con «Deshacer»).
+            if (existing != null) IconButton({ saved = true; onDelete() }) { Icon(AllThisIcons.Delete, "Borrar", tint = AllThisColors.Danger) }
         }
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             spec.fields.forEach { fs ->
@@ -295,7 +296,6 @@ fun RecordEditScreen(
                 Text("Historial", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
                 Text(r.history.sortedDescending().take(30).joinToString(" · ") { Format.date(it) }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
             }
-            if (confirm) ConfirmDelete("¿Borrar «${existing?.title?.ifBlank { "este registro" }}»? No se puede deshacer.", { confirm = false; saved = true; onDelete() }, { confirm = false })
             PrimaryButton("Guardar", { save(); onBack() }, Modifier.fillMaxWidth().testTag("guardar-registro"), enabled = valid)
             if (!valid) Text("Rellena: " + required.joinToString(", ") { it.label }.ifBlank { "algún dato" }, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
         }

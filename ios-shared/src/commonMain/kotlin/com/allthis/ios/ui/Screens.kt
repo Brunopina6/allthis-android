@@ -115,7 +115,6 @@ fun FinanceScreen(
     var category by remember { mutableStateOf(expenseCats.first()) }
     var note by remember { mutableStateOf("") }
     var date by remember { mutableStateOf(today.toString()) }
-    var toDelete by remember { mutableStateOf<Movement?>(null) }
     var newCat by remember { mutableStateOf<String?>(null) }
     var filter by remember { mutableStateOf("Todos") }
     var showHeld by remember { mutableStateOf(false) }
@@ -242,7 +241,11 @@ fun FinanceScreen(
                             flags[m.id]?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("marca-mov-${m.id}")) }
                         }
                         Text((if (m.income) "+" else "−") + Format.money(m.cents), style = MaterialTheme.typography.titleMedium, color = if (m.income) AllThisColors.SageDeep else AllThisColors.Ink)
-                        IconButton({ toDelete = m }) { Icon(AllThisIcons.Delete, "Borrar movimiento", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
+                        // 9-dic: se borra al momento (con «Deshacer»). Si era el que se estaba editando, el formulario vuelve a «nuevo».
+                        IconButton({
+                            onDelete(m.id)
+                            if (editing?.id == m.id) { editing = null; amount = ""; note = ""; date = today.toString() }
+                        }) { Icon(AllThisIcons.Delete, "Borrar movimiento", tint = AllThisColors.InkMuted, modifier = Modifier.size(20.dp)) }
                     }
                 }
             }
@@ -272,12 +275,6 @@ fun FinanceScreen(
             item { monthCards(year, month) }
         }
     }
-    toDelete?.let { m -> ConfirmDelete("¿Borrar este movimiento de ${Format.money(m.cents)}?", {
-        onDelete(m.id); toDelete = null
-        // Si era el que se estaba editando, el formulario vuelve a «nuevo» (antes seguía «Editando» un movimiento que ya no existe
-        // y «Guardar cambios» no guardaba nada).
-        if (editing?.id == m.id) { editing = null; amount = ""; note = ""; date = today.toString() }
-    }, { toDelete = null }) }
     heldDelete?.let { m -> ConfirmDelete("¿Borrar este movimiento de ${Format.money(m.cents)} que no cuenta?", { onDeleteHeld(m.id); heldDelete = null }, { heldDelete = null }) }
 }
 

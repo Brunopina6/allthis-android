@@ -19,6 +19,8 @@ enum class SummarySection(val label: String, val kinds: Set<SummaryKind>) {
     DONE("Hecho hoy", setOf(SummaryKind.EVENING)),
     SPENT("Gastos de hoy", setOf(SummaryKind.EVENING)),
     TOMORROW("Mañana", setOf(SummaryKind.EVENING)),
+    /** Las horas más baratas del día (solo con «Precio de la luz» activado y los precios ya descargados). */
+    LIGHT("Precio de la luz", setOf(SummaryKind.MORNING)),
 }
 
 data class SummaryBlock(val section: SummarySection, val lines: List<String>)
@@ -88,6 +90,7 @@ object DailySummary {
                         .map { if (it.time != null) "${it.time} · ${it.title}" else it.title }
                     (agenda + tasks).take(8)
                 }
+                SummarySection.LIGHT -> if (!Electricity.active(d)) emptyList() else runCatching { Electricity.summaryLines(today) }.getOrDefault(emptyList())
             }
             if (lines.isNotEmpty()) out += SummaryBlock(s, lines)
         }
