@@ -217,7 +217,9 @@ object Docs {
         Ocr.recognize(d.path, ocrLanguages) { text, err ->
             readingNow.value = readingNow.value - id
             val clean = text?.let(::cleanOcr).orEmpty()
-            val before = d.ocr.takeIf { d.ocrState == OcrState.DONE }.orEmpty()
+            // Se mira el texto, no el estado: si la app se cerró a mitad de un «Volver a leer», quedó guardado «leyendo» con el texto
+            // anterior, y la lectura siguiente que fallase lo borraría.
+            val before = d.ocr
             // «Volver a leer» que falla o no encuentra nada no borra el texto que ya se había leído (se usa en el buscador).
             if (clean.isBlank() && before.isNotBlank()) store.setDocOcr(id, before, OcrState.DONE)
             else store.setDocOcr(id, clean, when { err != null -> OcrState.FAILED; clean.isBlank() -> OcrState.EMPTY; else -> OcrState.DONE })

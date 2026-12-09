@@ -292,6 +292,8 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
     var confirmLeave by remember { mutableStateOf(false) }
     var confirmVault by remember { mutableStateOf(false) }
     val back: () -> Unit = { if (changed && title.isNotBlank()) { confirmLeave = true } else onBack() }
+    // Deslizar desde el borde (o Esc) hace lo mismo que la flecha: vuelve a la lista y, con cambios sin guardar, pregunta antes.
+    com.allthis.ios.OverrideBack(onBack = back)
     fun edited() = d.copy(title = title, category = category, tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct(),
         reference = reference.trim(), expires = expires, remindDays = remind, noReminder = noReminder, note = note)
 

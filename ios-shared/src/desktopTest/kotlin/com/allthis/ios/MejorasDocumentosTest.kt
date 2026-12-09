@@ -16,6 +16,10 @@ import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import com.allthis.ios.data.Biometrics
 import com.allthis.ios.data.Capture
 import com.allthis.ios.data.CaptureType
@@ -44,6 +48,7 @@ import com.allthis.ios.data.inboxToDocLink
 import com.allthis.ios.data.saveLinkDoc
 import com.allthis.ios.data.saveOrganized
 import com.allthis.ios.data.saveDoc
+import com.allthis.ios.data.setDocOcr
 import com.allthis.ios.ui.AssistantMemory
 import com.allthis.ios.ui.SearchMemory
 import com.allthis.ios.ui.searchTarget
@@ -215,6 +220,24 @@ class MejorasDocumentosTest {
         assertEquals(OcrState.FAILED, store.data.value.docs.single { it.id == id2 }.ocrState)
     }
 
+    @Test fun lecturaQueQuedoAMediasYFallaNoBorraElTexto() {
+        val store = Store()
+        // «Volver a leer» que se cortó al cerrarse la app: quedó «leyendo» con el texto anterior.
+        val id = pdf(store, "Seguro") { it.copy(ocr = "Póliza 1234", ocrState = OcrState.RUNNING) }
+        // La lectura falla.
+        Ocr.answer = null
+        Docs.runOcr(store, id)
+        store.data.value.docs.single().let { assertEquals("Póliza 1234", it.ocr); assertEquals(OcrState.DONE, it.ocrState) }
+        // Tampoco se borra si la lectura no encuentra nada.
+        store.setDocOcr(id, "Póliza 1234", OcrState.RUNNING)
+        Ocr.answer = { "   " }
+        var err: String? = null
+        Docs.runOcr(store, id) { err = it }
+        store.data.value.docs.single().let { assertEquals("Póliza 1234", it.ocr); assertEquals(OcrState.DONE, it.ocrState) }
+        assertTrue(err!!.contains("se conserva"))
+        assertEquals(id, DataSearch.search(store.data.value, "poliza").single().id)
+    }
+
     // ───────────── 7. Nota larga de la bóveda ─────────────
 
     @Test fun unaNotaLargaDeLaBovedaSePuedeGuardar() {
@@ -311,6 +334,50 @@ class MejorasDocumentosTest {
         rule.waitForIdle()
         rule.onNodeWithText("¿Salir sin guardar?").assertDoesNotExist()
         rule.onNodeWithTag("doc-archivos").assertExists()
+    }
+
+    /** Deslizar desde el borde izquierdo (el gesto de volver de iPhone). */
+    private fun deslizarDesdeElBorde() {
+        Thread.sleep(450) // el gesto ignora un segundo «volver» en menos de 400 ms
+        rule.onRoot().performTouchInput { swipe(Offset(4f, centerY), Offset(width * 0.85f, centerY), 300) }
+        rule.waitForIdle()
+    }
+
+    @Test fun deslizarConCambiosSinGuardarTambienPregunta() {
+        val store = Store()
+        val id = pdf(store, "Garantía horno")
+        rule.setContent { AllThisIosApp(store, Screen.Documents()) }
+        rule.onAllNodesWithTag("documento").onFirst().performClick()
+        ficha("doc-nota").onNodeWithTag("doc-nota").performTextInput("Caja en el trastero")
+        // Antes el gesto cerraba la ficha y Documentos entero sin preguntar, y la nota se perdía.
+        deslizarDesdeElBorde()
+        rule.onNodeWithText("¿Salir sin guardar?").assertExists()
+        rule.onNodeWithTag("salir-sin-guardar").performClick()
+        rule.waitForIdle()
+        assertEquals("", store.data.value.docs.single { it.id == id }.note)
+        // Vuelve a la lista de Documentos, como la flecha.
+        rule.onNodeWithTag("doc-archivos").assertExists()
+        // Sin cambios, el gesto vuelve a la lista sin preguntar; desde la lista, sale de Documentos.
+        rule.onAllNodesWithTag("documento").onFirst().performClick()
+        deslizarDesdeElBorde()
+        rule.onNodeWithText("¿Salir sin guardar?").assertDoesNotExist()
+        rule.onNodeWithTag("doc-archivos").assertExists()
+        deslizarDesdeElBorde()
+        rule.onNodeWithTag("doc-archivos").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Nueva nota").assertExists()
+    }
+
+    @Test fun deslizarEnUnaFichaAbiertaDirectamentePuedeGuardar() {
+        val store = Store()
+        val id = pdf(store, "Seguro coche")
+        // Abierta desde el buscador o un enlace: volver sale de Documentos.
+        rule.setContent { AllThisIosApp(store, Screen.Documents(id)) }
+        ficha("doc-nota").onNodeWithTag("doc-nota").performTextInput("Vence en marzo")
+        deslizarDesdeElBorde()
+        rule.onNodeWithTag("salir-guardando").performClick()
+        rule.waitForIdle()
+        assertEquals("Vence en marzo", store.data.value.docs.single { it.id == id }.note)
+        rule.onNodeWithContentDescription("Nueva nota").assertExists()
     }
 
     // ───────────── 12. Títulos muy largos ─────────────

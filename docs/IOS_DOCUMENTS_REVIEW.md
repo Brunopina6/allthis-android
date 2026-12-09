@@ -154,7 +154,7 @@ Ahora:
 Lógica nueva en `data/DocsPolish.kt` (`InboxDraft`, `LongText`, `Store.saveOrganized`) y cambios en `data/Documents.kt`,
 `data/Assistant.kt` (`Capture.findUrl`, `DataSearch.suggestions`), `data/CaptureStore.kt`, `data/DocsReview.kt`,
 `ui/Documents.kt`, `ui/Vault.kt`, `ui/Inbox.kt`, `ui/Search.kt` y `ui/Assistant.kt`. Pruebas en `MejorasDocumentosTest.kt`
-(16 pruebas; cada una fallaba antes de su cambio). No hay campos nuevos en `AppData` ni en `DocItem`: la copia y la
+(19 pruebas; cada una fallaba antes de su cambio). No hay campos nuevos en `AppData` ni en `DocItem`: la copia y la
 importación de Android no cambian.
 
 **Errores reales**
@@ -162,7 +162,7 @@ importación de Android no cambian.
 | Qué pasaba | Ahora | Prueba |
 |---|---|---|
 | Si la app se cerraba mientras leía el texto (OCR), el documento se quedaba para siempre en «Leyendo el texto…» y sin botón para repetirlo | Solo cuenta como «leyendo» lo que está en marcha en ese momento (`Docs.isReading`); lo que quedó a medias dice «La lectura anterior no terminó» y deja «Leer texto». Dos toques seguidos no lanzan dos lecturas | `unaLecturaColgadaSePuedeRepetir` |
-| «Volver a leer» que fallaba o no encontraba nada **borraba el texto ya leído** (y el documento dejaba de salir en el buscador por su contenido) | Se conserva el texto anterior y se avisa | `volverALeerQueFallaNoBorraElTexto` |
+| «Volver a leer» que fallaba o no encontraba nada **borraba el texto ya leído** (y el documento dejaba de salir en el buscador por su contenido) | Se conserva el texto anterior y se avisa; también si un «Volver a leer» quedó a medias al cerrarse la app (se mira el texto guardado, no el estado) | `volverALeerQueFallaNoBorraElTexto`, `lecturaQueQuedoAMediasYFallaNoBorraElTexto` |
 | Una nota larga en la bóveda empujaba «Guardar cifrado» fuera de la pantalla y no se podía guardar | La pantalla de la nota se desplaza | `unaNotaLargaDeLaBovedaSePuedeGuardar` |
 | Los enlaces escritos en una frase se guardaban con la puntuación («https://x.es/a.», «…oferta!») | `Capture.findUrl` quita la puntuación final y respeta los paréntesis de la propia dirección; lo usan el Asistente, «Convertir en enlace» y «Guardar el enlace en Documentos» | `enlacesSinLaPuntuacionFinal` |
 | Con el filtro de una categoría, si su último documento cambiaba de categoría, el filtro desaparecía y la lista quedaba vacía sin ningún filtro marcado | El filtro sigue visible y marcado, y la lista vacía ofrece «Ver todos» | `elFiltroDeCategoriaNoDesapareceSinAvisar` |
@@ -184,7 +184,9 @@ importación de Android no cambian.
 **Pulido**
 
 - Ficha de documento: salir con cambios sin guardar pregunta «¿Salir sin guardar?» con «Guardar y salir» o «Salir sin guardar»
-  (antes se perdían sin avisar) — `salirConCambiosSinGuardarPregunta`.
+  (antes se perdían sin avisar). Deslizar desde el borde izquierdo (o Esc en el ordenador) hace lo mismo que la flecha: vuelve a
+  la lista y, con cambios, pregunta; antes el gesto cerraba Documentos entero sin preguntar (`OverrideBack` en `App.kt`) —
+  `salirConCambiosSinGuardarPregunta`, `deslizarConCambiosSinGuardarTambienPregunta`, `deslizarEnUnaFichaAbiertaDirectamentePuedeGuardar`.
 - Asistente › Preguntar: cada dato en que se basa la respuesta se abre al tocarlo, y al volver la pregunta sigue ahí —
   `preguntarAbreElDatoYAlVolverSigueLaPregunta`.
 
