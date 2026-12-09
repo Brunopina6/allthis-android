@@ -168,11 +168,13 @@ private fun ShotCard(i: Int, item: ShotItem, onSave: (ShotDraft, Boolean) -> Uni
     var docCategory by remember(item.key) { mutableStateOf(d.docCategory) }
     var url by remember(item.key) { mutableStateOf(d.url.orEmpty()) }
     var keepImage by remember(item.key) { mutableStateOf(false) }
+    // 9-dic, revisión: el número y la caducidad leídos solo se guardan si la persona lo deja marcado (se ven antes de guardar).
+    var fillFound by remember(item.key) { mutableStateOf(true) }
     val saving = item.state == ShotState.SAVING
     val draft = d.copy(
         target = target, title = title, url = url.trim().ifBlank { null }, merchant = merchant, category = category, docCategory = docCategory,
         date = if (target == ShotTarget.EXPENSE) date ?: Format.today().toString() else date, time = time, cents = Format.parseMoney(amount),
-    )
+    ).let { if (fillFound) it else it.copy(docReference = "", docExpires = null, docRemindDays = null) }
     AllThisCard(Modifier.fillMaxWidth().testTag("captura-$i")) {
         Text("Captura ${i + 1}", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
         if (d.reason.isNotBlank()) Hint("Propuesta: ${d.target.label.lowercase()}. ${d.reason}", Modifier.testTag("captura-motivo-$i"))
@@ -195,7 +197,14 @@ private fun ShotCard(i: Int, item: ShotItem, onSave: (ShotDraft, Boolean) -> Uni
                     ChoiceChips(Categories.expense, category, { it }, { category = it })
                 }
                 ShotTarget.LINK -> AllThisTextField(url, { url = it.trim() }, "Dirección web", Modifier.fillMaxWidth().testTag("captura-url-$i"))
-                ShotTarget.DOCUMENT -> ChoiceChips(Docs.categories, docCategory, { it }, { docCategory = it })
+                ShotTarget.DOCUMENT -> {
+                    ChoiceChips(Docs.categories, docCategory, { it }, { docCategory = it })
+                    // 9-dic: lo leído en el documento se rellena en su ficha (se puede cambiar después).
+                    listOfNotNull(d.docReference.ifBlank { null }?.let { "número $it" }, d.docExpires?.let { "caducidad ${Format.date(it)}" }).takeIf { it.isNotEmpty() }?.let { found ->
+                        SwitchRow("Rellenar ${found.joinToString(" y ")}", fillFound, { on -> fillFound = on }, Modifier.testTag("captura-rellenar-$i"),
+                            subtitle = "Leído en la captura. Si no está bien, desmárcalo; luego se puede cambiar en Documentos.")
+                    }
+                }
                 ShotTarget.NOTE -> Hint("Se guarda una nota con todo el texto leído.")
             }
             SwitchRow("Guardar también la imagen en Documentos", keepImage || target == ShotTarget.DOCUMENT, { keepImage = it },

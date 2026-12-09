@@ -106,6 +106,9 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     var confirmOut by remember { mutableStateOf<VaultItem?>(null) }
+    // «Rellenar» con lo leído en el documento: qué elemento se está revisando y los datos de antes para «Deshacer».
+    var reviewing by remember { mutableStateOf<String?>(null) }
+    var undo by remember { mutableStateOf<Pair<String, VaultMeta>?>(null) }
     // Resultado de «Sacar a Documentos» (pasa por Dispatchers.Default): llega por un flujo y se enseña en el hilo de Compose.
     val outResult = remember { MutableStateFlow<Vault.OutResult?>(null) }
     val out by outResult.collectAsState()
@@ -116,6 +119,17 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
         busy = true; msg = null
         scope.launch { outResult.value = Vault.toDocuments(store, item.id) }
     }
+
+    // 9-dic: «Comprobar copia» (descifra fuera del hilo principal; el resultado llega por un flujo).
+    val verifyResult = remember { MutableStateFlow<Vault.Verified?>(null) }
+    val verified by verifyResult.collectAsState()
+    LaunchedEffect(verified) {
+        verified?.let { v -> busy = false; msg = v.message; if (v.ok) Vault.markVerified(store); verifyResult.value = null }
+    }
+    // 9-dic: «Enseñar» un archivo de la bóveda a pantalla completa (descifrado solo en memoria).
+    val showFlow = remember { MutableStateFlow<Pair<String, ShowContent>?>(null) }
+    val showing by showFlow.collectAsState()
+    showing?.let { (t, c) -> ShowScreen(t, c) { showFlow.value = null }; return }
 
     if (note == null) confirmOut?.let { item ->
         val m = Vault.meta(item)
@@ -203,6 +217,43 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         SubtleButton("Compartir", { withPlain { FileIo.shareBytes(it, m.fileName) } }, icon = AllThisIcons.Share)
                         SubtleButton("Borrar", { confirm = item }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
                     }
+                    if (file?.id == item.id && m != null && com.allthis.ios.data.ShowMode.canShow(m.mime))
+                        SubtleButton("Enseñar", { withPlain { b -> com.allthis.ios.data.ScreenShow.pages(b, m.mime) { p, e -> if (p != null) showFlow.value = m.title to ShowContent.Pages(p) else msg = e } } },
+                            Modifier.testTag("ensenar-boveda"), icon = AllThisIcons.Visibility)
+                    // 9-dic: lo que se lee en su texto (DNI, pasaporte…). «Rellenar» enseña cada dato que cambiaría y no guarda nada
+                    // hasta «Guardar cambios»; después se puede deshacer (vuelven los datos de antes, también cifrados).
+                    if (file?.id == item.id && m != null && m.ocr.isNotBlank()) {
+                        val f = remember(item.id, m.ocr) { com.allthis.ios.data.DocFields.extract(m.ocr, Format.today()) }
+                        val diff = com.allthis.ios.data.DocFields.differences(f, m.category, m.reference, m.expires, if (m.noReminder) -1 else m.remindDays)
+                        if (diff.isNotEmpty() && reviewing != item.id) {
+                            Text("Encontrado en el documento: " + diff.filter { it.first != "Tipo" }.joinToString(" · ") { "${it.first.lowercase()} ${it.second}" },
+                                style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("boveda-encontrado"))
+                            SubtleButton("Rellenar", { reviewing = item.id }, Modifier.testTag("boveda-rellenar"), icon = AllThisIcons.Check)
+                        }
+                        if (diff.isNotEmpty() && reviewing == item.id) Column(Modifier.testTag("boveda-revisar")) {
+                            Text("Se cambiará (revísalo antes de guardar):", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                            diff.forEach { (k, v) ->
+                                val before = when (k) {
+                                    "Categoría" -> m.category; "Número" -> m.reference; "Caduca" -> m.expires?.let(Format::date).orEmpty()
+                                    "Aviso" -> if (m.noReminder || m.expires == null) "sin aviso" else "${m.remindDays} días antes"; else -> ""
+                                }
+                                Text("$k: $v" + if (before.isNotBlank() && k != "Tipo") " (ahora: $before)" else "", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink)
+                            }
+                            Row {
+                                SubtleButton("Guardar cambios", {
+                                    undo = item.id to m
+                                    Vault.applyFound(store, item, f.number, f.expires, f.remindDays?.takeIf { f.expires != null }, f.category)
+                                    reviewing = null
+                                    msg = "Guardado y cifrado con el documento. Si algo no estaba bien, pulsa «Deshacer»."
+                                }, Modifier.testTag("boveda-guardar-encontrado"), icon = AllThisIcons.Check)
+                                SubtleButton("Cancelar", { reviewing = null }, Modifier.testTag("boveda-cancelar-encontrado"), color = AllThisColors.InkSoft)
+                            }
+                        }
+                    }
+                    if (file?.id == item.id) undo?.takeIf { it.first == item.id }?.let { (id, old) ->
+                        SubtleButton("Deshacer lo rellenado", { Vault.restoreMeta(store, id, old); undo = null; msg = "Se han vuelto a poner los datos de antes." },
+                            Modifier.testTag("boveda-deshacer"), icon = AllThisIcons.Restore)
+                    }
                     if (file?.id == item.id && m != null) SubtleButton(if (busy) "Sacando…" else "Sacar a Documentos", { if (!busy) confirmOut = item },
                         Modifier.testTag("sacar-boveda"), icon = AllThisIcons.LockOpen)
                     if (m == null) SubtleButton("Borrar", { confirm = item }, color = AllThisColors.Danger, icon = AllThisIcons.Delete)
@@ -223,6 +274,9 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Text("Copia de la bóveda", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                     Text("Se cifra con la contraseña que pongas (AES-256 y PBKDF2, el mismo formato .allthis de Android). Nunca se guarda en claro. Sin la contraseña no se puede abrir.",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    // 9-dic: cuándo fue la última copia, cuántos cambios hay desde entonces y si se comprobó.
+                    Text(com.allthis.ios.data.VaultBackup.status(data, Store.now()), style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink,
+                        modifier = Modifier.padding(top = 4.dp).testTag("boveda-copia-estado"))
                     Spacer(Modifier.height(8.dp))
                     AllThisTextField(password, { password = it }, "Contraseña de la copia (mín. ${Vault.MIN_PASSWORD})", Modifier.testTag("clave-copia-boveda"), password = true)
                     Spacer(Modifier.height(8.dp))
@@ -232,10 +286,18 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         val pw = password
                         busy = true
                         scope.launch {
-                            val r = runCatching { withContext(Dispatchers.Default) { Vault.exportBytes(store, pw) } }
+                            // Se cifra fuera del hilo principal sin tocar los datos; la copia solo se anota (y se pone a cero el
+                            // contador de cambios) cuando la hoja de compartir dice que se guardó. Si se cancela, no cuenta.
+                            val r = runCatching { withContext(Dispatchers.Default) { Vault.exportCopy(store, pw) } }
                             busy = false
-                            r.onSuccess { FileIo.shareBytes(it, "AllThis-boveda-${Format.today()}.allthis"); password = ""; msg = "Copia de la bóveda preparada. Guárdala en Archivos o iCloud Drive y recuerda la contraseña." }
-                                .onFailure { msg = it.message ?: "No se pudo preparar la copia." }
+                            r.onSuccess { copy ->
+                                password = ""
+                                msg = "Copia de la bóveda preparada. Guárdala en Archivos o iCloud Drive y recuerda la contraseña."
+                                FileIo.shareBytesThen(copy.bytes, "AllThis-boveda-${Format.today()}.allthis") { saved ->
+                                    if (saved) { Vault.markSaved(store, copy); msg = "Copia de la bóveda guardada. Recuerda la contraseña: sin ella no se puede abrir." }
+                                    else msg = "No se ha guardado la copia: la bóveda sigue sin copia de estos cambios."
+                                }
+                            }.onFailure { msg = it.message ?: "No se pudo preparar la copia." }
                         }
                     }, Modifier.fillMaxWidth().testTag("exportar-boveda"), icon = AllThisIcons.Backup)
                     SubtleButton("Recuperar una copia", {
@@ -251,6 +313,19 @@ private fun VaultOpenScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             }
                         }
                     }, Modifier.testTag("recuperar-boveda"), icon = AllThisIcons.Restore)
+                    // «Comprobar copia»: abre una copia con su contraseña y mira que todo se puede abrir, sin añadir nada.
+                    SubtleButton(if (busy) "Comprobando…" else "Comprobar una copia", {
+                        if (busy) return@SubtleButton
+                        if (password.isEmpty()) { msg = "Escribe primero la contraseña de la copia que quieres comprobar."; return@SubtleButton }
+                        val pw = password
+                        BackupFiles.pickBytes { bytes ->
+                            if (bytes == null) return@pickBytes
+                            busy = true; msg = null
+                            scope.launch { verifyResult.value = withContext(Dispatchers.Default) { Vault.verifyBytes(bytes, pw) }; password = "" }
+                        }
+                    }, Modifier.testTag("comprobar-boveda"), icon = AllThisIcons.Check)
+                    Text("Comprobar no cambia nada: solo dice si la copia se abre con esa contraseña y si está entera.",
+                        style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
                 }
             }
         }

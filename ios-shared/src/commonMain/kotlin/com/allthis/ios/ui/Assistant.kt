@@ -280,4 +280,6 @@ private fun AiAnswerCard(a: AiAnswer, running: Boolean, source: String, onStop: 
 /** La pregunta de «Preguntar» mientras se mira uno de sus datos: se recupera al volver y se olvida en ese momento. */
 internal object AssistantMemory {
     var resume: String? = null
+    /** Se olvida la pregunta (al abrir el Asistente hacia delante o con una pila de pantallas nueva). */
+    fun forget() { resume = null }
 }

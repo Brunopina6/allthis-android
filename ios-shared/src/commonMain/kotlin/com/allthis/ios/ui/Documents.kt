@@ -207,6 +207,14 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
                 }
             }
             msg?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-documentos")) { Text(m, color = AllThisColors.Ink) } } }
+            // 9-dic: seguros con su plazo para no renovar y el plan por si se pierde el iPhone.
+            item {
+                val policies = com.allthis.ios.data.Insurance.active(data.records).size + com.allthis.ios.data.Insurance.cars(data).size
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    SubtleButton(if (policies > 0) "Seguros ($policies)" else "Seguros", { go(Screen.Insurance) }, Modifier.testTag("ir-seguros"), icon = AllThisIcons.Warranty)
+                    SubtleButton("Si pierdes el iPhone", { go(Screen.LostPhone) }, Modifier.testTag("ir-plan-iphone"), icon = AllThisIcons.Lock)
+                }
+            }
             if (data.docs.isNotEmpty()) {
                 item { AllThisTextField(q, { q = it }, "Buscar en documentos (también su texto)", Modifier.fillMaxWidth().testTag("buscar-documentos"), leading = AllThisIcons.Search) }
                 // Con cuántos hay, como Android («Todos (12)», «Caducan pronto (2)»).
@@ -297,6 +305,28 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
     fun edited() = d.copy(title = title, category = category, tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct(),
         reference = reference.trim(), expires = expires, remindDays = remind, noReminder = noReminder, note = note)
 
+    // 9-dic: «Enseñar» a pantalla completa. Las páginas llegan por un flujo (el renderizado de iOS responde en el hilo principal).
+    val showFlow = remember(d.id) { MutableStateFlow<ShowContent?>(null) }
+    val showing by showFlow.collectAsState()
+    showing?.let { c -> ShowScreen(d.title, c) { showFlow.value = null }; return }
+    fun show() {
+        val bytes = FileIo.readBytes(d.path) ?: run { msg = "No se encuentra el archivo en este iPhone."; return }
+        com.allthis.ios.data.ScreenShow.pages(bytes, d.mime) { pages, err -> if (pages != null) showFlow.value = ShowContent.Pages(pages) else msg = err }
+    }
+
+    // 9-dic: lo que se lee en el documento (DNI, pasaporte, carné, tarjeta sanitaria, póliza). Si la zona MRZ no cuadra, una segunda
+    // lectura exacta de Vision (sin corrección de idioma); llega por un flujo, como los demás resultados que no son de Compose.
+    val exactFlow = remember(d.id) { MutableStateFlow<String?>(null) }
+    val exact by exactFlow.collectAsState()
+    val today = Format.today()
+    val found = remember(d.ocr, exact) { com.allthis.ios.data.DocFields.extract(listOfNotNull(d.ocr, exact).joinToString("\n"), today) }
+    LaunchedEffect(d.id, d.ocr) {
+        if (exact == null && d.ocr.isNotBlank() && Docs.canOcr(d.mime) && com.allthis.ios.data.DocFields.extract(d.ocr, today).mrzSuspect)
+            com.allthis.ios.data.Ocr.recognizeExact(d.path) { t, _ -> exactFlow.value = t.orEmpty() }
+    }
+    var foundDismissed by remember(d.id) { mutableStateOf(false) }
+    val foundDiff = com.allthis.ios.data.DocFields.differences(found, category, reference, expires, if (noReminder) -1 else remind)
+
     Column(Modifier.fillMaxSize()) {
         // El nombre entero está en el campo «Nombre»; en la barra va recortado para que no ocupe media pantalla.
         ScreenTopBar(LongText.bar(d.title), back) {
@@ -330,7 +360,30 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                         SubtleButton("Compartir", { if (FileIo.exists(d.path)) Device.share(d.path) else msg = "No se encuentra el archivo en este iPhone: no se puede compartir." },
                             Modifier.testTag("compartir-documento"), icon = AllThisIcons.Share)
                     }
-                    if (!isLink) Text("«Compartir» también sirve para guardarlo en Archivos o abrirlo con otra app.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                    if (!isLink && com.allthis.ios.data.ShowMode.canShow(d.mime))
+                        SubtleButton("Enseñar", ::show, Modifier.testTag("ensenar-documento"), icon = AllThisIcons.Visibility)
+                    if (!isLink) Text("«Compartir» también sirve para guardarlo en Archivos o abrirlo con otra app. «Enseñar» lo pone a pantalla completa, con el brillo al máximo, y para salir pide Face ID.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                }
+            }
+            // Encontrado en el texto: se propone, y solo se rellena (sin guardar) si la persona pulsa «Rellenar».
+            if (!foundDismissed && foundDiff.isNotEmpty()) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("doc-encontrado")) {
+                    Text("Encontrado en el documento" + (found.kind?.let { " ($it)" } ?: ""), fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    foundDiff.filter { it.first != "Tipo" }.forEach { (k, v) -> Text("$k: $v", color = AllThisColors.Ink, modifier = Modifier.testTag("encontrado-dato")) }
+                    found.notes.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+                    Text("Revísalo: la lectura automática puede equivocarse. No se guarda nada hasta que pulses «Guardar cambios».",
+                        style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
+                    Row {
+                        SubtleButton("Rellenar", {
+                            found.category?.let { category = it }
+                            found.number?.let { reference = it }
+                            found.expires?.let { expires = it; noReminder = false; found.remindDays?.let { r -> remind = r } }
+                            foundDismissed = true
+                            msg = "Rellenado. Revisa los datos y pulsa «Guardar cambios»."
+                        }, Modifier.testTag("rellenar-campos"), icon = AllThisIcons.Check)
+                        SubtleButton("Ahora no", { foundDismissed = true }, Modifier.testTag("rellenar-no"))
+                    }
                 }
             }
             item {
@@ -366,7 +419,9 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
             if (!isLink) item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Texto del documento", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                    val reading = Docs.isReading(d)
+                    // Se observa: así, al pulsar «Leer texto» con una lectura colgada, la ficha pasa enseguida a «Leyendo el texto…».
+                    val readingIds by Docs.reading.collectAsState()
+                    val reading = Docs.isReading(d, readingIds)
                     val state = when (d.ocrState) {
                         // Un «leyendo» que quedó de antes (la app se cerró a mitad) ya no está en marcha: se puede volver a leer.
                         OcrState.RUNNING -> if (reading) "Leyendo el texto…" else "La lectura anterior no terminó (se cerró la app). Pulsa «Leer texto» para intentarlo otra vez."

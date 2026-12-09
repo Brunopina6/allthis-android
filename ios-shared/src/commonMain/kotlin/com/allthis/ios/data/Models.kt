@@ -326,6 +326,17 @@ data class AppData(
     // ── Revisión de Finanzas (9-dic) ──
     /** Cuándo se escribió el saldo de la previsión (ms; 0 = antes de esta versión): lo apuntado ese mismo día después se resta. */
     val forecastBalanceAt: Long = 0,
+    // ── Funciones nuevas de Documentos (9-dic) ──
+    /** Cuándo se preparó la última copia de la bóveda (con contraseña), en ms; 0 = ninguna. Solo la fecha: nada de su contenido. */
+    val vaultBackupAt: Long = 0,
+    /** Cambios en la bóveda (añadir, renombrar, caducidad, borrar…) desde esa copia. Solo un número, sin decir qué cambió. */
+    val vaultChangesSinceBackup: Int = 0,
+    /** Última vez que se comprobó que una copia de la bóveda se abre entera («Comprobar copia», sin añadir nada), en ms. */
+    val vaultVerifiedAt: Long = 0,
+    /** Última vez que una copia general del iPhone se abrió bien con su contraseña (comprobada, aunque no se añadiera), en ms. */
+    val backupVerifiedAt: Long = 0,
+    /** Datos del plan «He perdido el iPhone» (compañía, banco, IMEI y número de serie escritos a mano) y cuándo se hizo el PDF. */
+    val lostPhone: LostPhoneInfo = LostPhoneInfo(),
 )
 
 @kotlinx.serialization.Serializable

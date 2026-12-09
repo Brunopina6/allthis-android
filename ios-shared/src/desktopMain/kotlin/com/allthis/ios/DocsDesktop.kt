@@ -19,6 +19,9 @@ actual object FileIo {
     actual fun preview(path: String) { previewed = path }
     actual fun previewBytes(bytes: ByteArray, fileName: String) { previewedBytes = fileName to bytes }
     actual fun shareBytes(bytes: ByteArray, fileName: String) { sharedBytes = fileName to bytes }
+    /** Lo que «hace» la persona en la hoja de compartir: true = la guarda; false = la cierra sin guardar. */
+    var shareCompletes = true
+    actual fun shareBytesThen(bytes: ByteArray, fileName: String, onDone: (Boolean) -> Unit) { sharedBytes = fileName to bytes; onDone(shareCompletes) }
 }
 
 /** En el ordenador no hay Vision: el texto que «lee» se fija en las pruebas. */
@@ -26,9 +29,24 @@ actual object Ocr {
     var answer: ((String) -> String?)? = null
     var error = "No se pudo leer el texto."
     val calls = mutableListOf<String>()
+    /** Con [hold], la lectura no responde hasta [release] (como un PDF grande que tarda varios segundos). */
+    var hold = false
+    private val held = mutableListOf<() -> Unit>()
+    fun release() { val l = held.toList(); held.clear(); l.forEach { it() } }
     actual fun recognize(path: String, languages: List<String>, onResult: (String?, String?) -> Unit) {
         calls += path
-        val r = answer?.invoke(path)
+        val answerNow = {
+            val r = answer?.invoke(path)
+            onResult(r, if (r == null) error else null)
+        }
+        if (hold) held += answerNow else answerNow()
+    }
+    /** Segunda lectura exacta para la zona MRZ: el texto que devuelve se fija en las pruebas (null = no hay). */
+    var mrzAnswer: ((String) -> String?)? = null
+    val mrzCalls = mutableListOf<String>()
+    actual fun recognizeExact(path: String, onResult: (String?, String?) -> Unit) {
+        mrzCalls += path
+        val r = mrzAnswer?.invoke(path)
         onResult(r, if (r == null) error else null)
     }
 }

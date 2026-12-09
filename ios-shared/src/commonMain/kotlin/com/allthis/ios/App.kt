@@ -157,6 +157,10 @@ sealed interface Screen {
     /** Documentos con archivo; [openId] abre uno (desde el buscador). */
     data class Documents(val openId: String? = null) : Screen
     data object Vault : Screen
+    /** Seguros con su plazo para no renovar (9-dic). */
+    data object Insurance : Screen
+    /** Plan «He perdido el iPhone» en PDF con contraseña (9-dic). */
+    data object LostPhone : Screen
     data object Search : Screen
     // Finanzas, Trabajo y Garaje
     data object FinanceStats : Screen
@@ -253,7 +257,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.EntryEdit -> "agenda.calendar"
     is Screen.Records -> s.nodeId
     is Screen.RecordEdit -> com.allthis.ios.data.NodeLock.nodeOfKind(s.kind)
-    is Screen.Documents -> "files.documents"
+    is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
     Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport -> "finance.main"
@@ -261,6 +265,16 @@ internal fun screenNode(s: Screen): String? = when (s) {
     // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
     is Screen.Incoming -> if (s.item is com.allthis.ios.data.Incoming.Clock) "work.clock" else null
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
+}
+
+/**
+ * Todos los nodos cuyos datos enseña una pantalla: casi siempre uno ([screenNode]). El plan «He perdido el iPhone» enseña datos de
+ * Documentos (IMEI, número de serie, banco) y los contactos de la Ficha de emergencia: pide Face ID si cualquiera de los dos está
+ * protegido (9-dic, revisión: antes no pedía nada).
+ */
+internal fun screenNodes(s: Screen): List<String> = when (s) {
+    Screen.LostPhone -> listOfNotNull("files.documents", com.allthis.ios.data.NodeLock.nodeOfKind("emergency")).distinct()
+    else -> listOfNotNull(screenNode(s))
 }
 
 /**
@@ -291,9 +305,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val data by store.data.collectAsState()
     val problem by store.problem.collectAsState()
     ThemeState.current = com.allthis.core.designsystem.theme.ThemeTints.apply(AppThemes.byKey(data.themeKey), data.themeTints)
-    val stack = remember { mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
+    // Una pila nueva empieza sin pregunta pendiente del Asistente (la memoria es del proceso y podía sobrevivir a la pila).
+    val stack = remember { com.allthis.ios.ui.AssistantMemory.forget(); mutableStateListOf<Screen>(Screen.Home).apply { if (start != Screen.Home) add(start) } }
     val focus = LocalFocusManager.current
-    val go: (Screen) -> Unit = { focus.clearFocus(); stack.add(it) }
+    // Abrir el Asistente hacia delante (desde el Inicio, un enlace…) empieza de cero: la pregunta de «Preguntar» solo vuelve al
+    // regresar con «Volver» desde el dato que se abrió. Antes se quedaba guardada y aparecía horas después (9-dic, segunda ronda).
+    val go: (Screen) -> Unit = { focus.clearFocus(); if (it == Screen.Assistant) com.allthis.ios.ui.AssistantMemory.forget(); stack.add(it) }
     var lastBack by remember { mutableStateOf(0L) }
     val back: () -> Unit = { focus.clearFocus(); if (stack.size > 1) stack.removeAt(stack.lastIndex) }
     // Gestos: un solo paso aunque el gesto de iOS y el propio lleguen a la vez. Si la pantalla tiene su propio «volver»
@@ -410,15 +427,19 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             ) { st ->
                 Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
                     val top = st.last()
-                    val guarded = screenNode(top)?.takeIf { it in lockedNodes }
-                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back) else
+                    val guardedAll = screenNodes(top).filter { it in lockedNodes }
+                    val guarded = guardedAll.firstOrNull()
+                    // Un solo Face ID abre todos los nodos protegidos de la pantalla.
+                    if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back, also = guardedAll.drop(1)) else
                     when (val s = top) {
                         Screen.Home -> HomeScreen(visible, go, store::toggleTask, lockedNodes, onDemo = { store.addDemo() },
                             onUnlock = {
                                 // Como la tarjeta de Android: un solo Face ID abre lo protegido durante esta sesión.
                                 val toOpen = lockedNodes
                                 Biometrics.authenticate("Mostrar contenido protegido") { ok -> if (ok) toOpen.forEach(com.allthis.ios.data.NodeLock::unlock) }
-                            })
+                            },
+                            // Con los datos completos: los filtrados no tienen los contactos de una Ficha de emergencia bloqueada.
+                            lostPhoneWarn = com.allthis.ios.data.LostPhonePlan.shouldWarn(data, com.allthis.ios.data.Store.now()))
                         Screen.QuickAdd -> com.allthis.ios.ui.QuickAddScreen(data, go, back)
                         Screen.AllAreas -> com.allthis.ios.ui.AllAreasScreen(data, go, back)
                         Screen.HomeStats -> com.allthis.ios.ui.HomeStatsScreen(visible, lockedNodes, go, back)
@@ -492,6 +513,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
                         Screen.Vault -> com.allthis.ios.ui.VaultScreen(data, store, back)
+                        Screen.Insurance -> com.allthis.ios.ui.InsuranceScreen(visible, go, back)
+                        Screen.LostPhone -> com.allthis.ios.ui.LostPhoneScreen(data, store, back)
                         Screen.Search -> com.allthis.ios.ui.SearchScreen(visible, go, back, store, lockedNodes)
                         Screen.Screenshots -> com.allthis.ios.ui.ScreenshotsScreen(data, store, back)
                         Screen.QrRead -> com.allthis.ios.ui.QrReadScreen(data, store, back)

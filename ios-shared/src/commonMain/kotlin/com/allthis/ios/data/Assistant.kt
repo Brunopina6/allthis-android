@@ -283,13 +283,17 @@ object DataSearch {
         if (query.isEmpty() || query.last().isWhitespace()) return emptyList()
         val words = TextNorm.words(query)
         val last = words.lastOrNull()?.takeIf { it.length >= 2 } ?: return emptyList()
-        val head = words.dropLast(1).joinToString(" ")
+        // Lo ya escrito se queda tal cual (fechas como «15/7», tildes y mayúsculas), como en [didYouMean]: solo se cambia la última
+        // palabra. Antes se volvía a montar con las palabras normalizadas y «15/7 segu» pasaba a «15 7 seguro», que ya no filtraba por fecha.
+        val tail = query.takeLastWhile { it.isLetterOrDigit() }
+        if (tail.isEmpty()) return emptyList()
+        val head = query.dropLast(tail.length)
         return items(d).asSequence().filter { group == null || it.hit.group == group }
             .flatMap { TextNorm.words(it.hit.title).asSequence() }
             .filter { it.startsWith(last) && it != last && it.length > last.length }
             .groupingBy { it }.eachCount().entries
             .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length }.thenBy { it.key })
-            .take(limit).map { if (head.isEmpty()) it.key else "$head ${it.key}" }
+            .take(limit).map { head + it.key }
     }
 
     /**
