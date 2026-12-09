@@ -86,7 +86,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | Niveles verde/amarillo/rojo por tercios, resumen más barata/media/más cara | Igual | ✅ |
 | Mapa con pines y «Cómo llegar» | MapKit | ✅ |
 | Favoritas arriba y «Solo mis favoritas» | Igual | ✅ |
-| Caché en disco de los precios | En memoria 30 min (`MobilityCache`) | 🟡 al cerrar la app se vuelven a descargar |
+| Caché en disco de los precios | Como `MobilityRepository.fuel`: la respuesta del Ministerio se guarda en `Library/Caches/mobility/minetur.json` de la app con su hora (`FuelCache`). Con menos de 30 min se usa sin descargar, también tras cerrar la app; sin conexión se enseña la última descarga con el aviso «Sin conexión: precios descargados el … Pueden haber cambiado» y «Reintentar». Solo es el listado público: no lleva datos del usuario. iOS puede vaciar Caches si falta espacio (se vuelve a descargar) | 🆕 9-dic |
 | Historial de precios de las favoritas | — | ➖ Android lo guarda pero no lo enseña en ninguna pantalla |
 
 ## Recarga eléctrica
@@ -100,7 +100,7 @@ que falta se lee como antes (vacío = lo de siempre, con prueba `fichaMantenimie
 | Buscar desde casa | «Desde casa» | 🆕 |
 | Favoritos | Igual | ✅ |
 | Puntos privados ocultos por defecto | Se ven hasta activar «Ocultar acceso restringido» | 🟡 a propósito: no se cambia el filtro guardado de quien ya lo usa |
-| Número de conectores de cada tipo | Se ven el tipo y la potencia | 🟡 |
+| Número de conectores de cada tipo | «CCS ×2 150 kW · Tipo 2 ×4 22 kW» en la lista de puntos (`Charger.counts` y `connectorText`, como `Connector.count` de Android: solo si OpenStreetMap da un número) | 🆕 9-dic |
 
 ## Calculadora de trayecto y de carga
 
@@ -128,7 +128,7 @@ Ahora `ui/CarCalc.kt` (`Screen.TripCalc`) tiene lo de `CalculatorTab`:
 | «Ya he recogido el coche» | Botón en la tarjeta (`pickUpParking`); no se borra | 🆕 |
 | Parquímetro: 30/60/90/120/180 min u otro, aviso 5/10/15 min antes, tiempo que queda | `ParkingMeter` (los mismos cálculos y mensajes que Android), aviso del iPhone aunque la app esté cerrada | 🆕 |
 | Quitar el parquímetro | «Quitar el parquímetro» (quita el aviso) | 🆕 |
-| Dirección del sitio (geocodificación inversa) | La que llega de Android se enseña como título | 🟡 el iPhone no la busca (las coordenadas sí) |
+| Dirección del sitio (geocodificación inversa) | Como `fillAddress` de Android: al ver el aparcamiento actual con posición y sin dirección, se busca una vez con `CLGeocoder` de Apple («Calle Mayor 3, Vitoria-Gasteiz», como `Addresses.lookup`) y se guarda en `Rec.extra["address"]`; la tarjeta la enseña en grande y el título debajo. No toca título ni nota. La de Android también se guarda ahí al importar. Sin red no se inventa nada. En el ordenador, un doble determinista | 🆕 9-dic |
 | Foto del sitio («Hacer foto», «Foto de la galería», «Quitar foto») | «Añadir foto del sitio», «Cambiar foto» y «Quitar foto» en la tarjeta del coche: se elige con el selector de fotos de iOS (`Device.photoWithoutLocation`, el mismo de las cuentas atrás y el perfil; se vuelve a codificar sin ubicación ni datos de la cámara), se guarda en `photos/parking-…` (`Rec.extra["photo"]`) y entra en la copia del iPhone; al restaurar sin el archivo, el aparcamiento se trae sin foto (`ParidadNueveDicTest`) | 🆕 9-dic / 🟡 la app no tiene cámara propia (el selector de iOS no la ofrece): la foto se hace con la Cámara y se elige. Las fotos de Android siguen sin venir en su copia |
 
 ## Trayectos

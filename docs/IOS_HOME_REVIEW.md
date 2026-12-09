@@ -52,13 +52,13 @@ Ninguna tarjeta ni resumen usa registros de salud.
 | «Contenido protegido oculto», con un toque y huella se abre todo | `inicio-protegido` con Face ID o el código: abre las secciones protegidas durante la sesión. Va al final del Inicio | 🆕 |
 | **Hoy**: vencidas + las de hoy (también hechas, tachadas), primero lo pendiente; «Vencida»/«Atrasada» u hora; «Añadir» y «Ver todo» | `HomeLogic.agenda`; las de fecha futura ya no salen (antes salía cualquier pendiente); «Vencida», la hora o «Hoy»; marcar y desmarcar; «Añadir» y «Ver todo»; «y N más» | 🆕 |
 | Tareas sin fecha en «Hoy» | El iPhone las enseña (sin hacer, o hechas hoy) porque se apuntan sin fecha desde Tareas | 🟡 más que Android, a propósito |
-| Recordatorios con campana separados de las tareas | En el iPhone son la misma lista de tareas (la campana está en Tareas) | 🟡 |
+| Recordatorios con campana separados de las tareas | Como `TodayCard` de Android: debajo de las tareas, los recordatorios de hoy (y los sin fecha) con campana y sin casilla, por hora; al tocarlos se abre Tareas. Un recordatorio vencido sigue con las tareas, marcado «Vencida» (`HomeLogic.Agenda.reminders` y `taskRows`) | 🆕 9-dic |
 | Vacío: «Nada pendiente para hoy. ¡Disfruta!» (toca para añadir) | Igual | 🆕 |
 | Cápsula de líquido de cada tema (`LiquidPill`) | Igual, con lo hecho hoy | ✅ (en el iPhone la cápsula cuenta las tareas; la cuenta atrás va en su tarjeta) |
-| **Próximos eventos**: 4 próximas con icono, color, lo que falta, cápsula y % | Las destacadas (hasta 2) o la más próxima, con icono y color, lo que falta, fecha, cápsula y % | 🟡 no se listan 4 (la prueba `destacadaSaleEnElInicio` fija que con una destacada no sale otra); el resto, en «Ver todos» |
+| **Próximos eventos**: 4 próximas con icono, color, lo que falta, cápsula y % | Arriba, las destacadas (hasta 2) o la más próxima en grande; debajo, la lista de Android (`inicio-proximos`): las 4 siguientes con franja de color, icono, fecha, lo que falta, cápsula y %, sin repetir las de arriba (`HomeLogic.upcomingRows`) | 🆕 9-dic (la prueba `destacadaSaleEnElInicio` ahora comprueba que la otra no está en la tarjeta grande, sino en la lista) |
 | Cuentas destacadas (hasta 2, `pinned`) | En «Próximos eventos» con chincheta | 🆕 |
 | Vacío: «Sin acontecimientos próximos» y «Crear cuenta atrás» | Igual | 🆕 |
-| Tocar el evento abre su detalle | Abre Cuentas atrás (donde está el detalle) | 🟡 |
+| Tocar el evento abre su detalle | Tanto la tarjeta grande como cada fila abren el detalle de esa cuenta atrás (`Screen.CountdownEdit(id)`, con `CountdownDetail` arriba) | 🆕 9-dic |
 | **Tus finanzas**: gastado este mes (neto), frase de «Cómo vas», presupuesto más gastado con cápsula (verde, amarillo, melocotón) y «N por revisar» | `HomeLogic.finance` con `FinMath` y `Budgets.states`; por revisar = «Por revisar» + posibles duplicados; no sale sin movimientos ni presupuestos, ni con Finanzas apagado o protegido | 🆕 |
 | Estadísticas de Salvia (pendientes, avisos, eventos en 7 días) | El iPhone tiene su fila de Tareas, Notas y «Este mes» | 🟡 otra fila (la usan la prueba de Xcode y la de Windows) |
 | Notas | Tarjeta propia del iPhone (fijadas primero) | ✅ (no existe en Android) |
@@ -104,5 +104,5 @@ colores salen de `AllThisColors` y `EventPalettes`; no se añade ningún tema ni
 
 - Barra inferior solo en el Inicio (el iPhone navega por pila; la barra en cada pantalla sería otra navegación entera).
 - Búsqueda por voz con el micrófono del teclado de iOS.
-- «Próximos eventos» enseña las destacadas o la más próxima, no las 4 siguientes.
+- (9-dic) «Próximos eventos» ya lista las 4 siguientes; la tarjeta grande sigue siendo la de las destacadas o la más próxima.
 - **Sin probar en el iPhone real.**

@@ -53,6 +53,9 @@ import com.allthis.ios.data.Store
 import com.allthis.ios.data.StreamCheck
 import com.allthis.ios.data.Tone
 import com.allthis.ios.data.fetch
+import com.allthis.ios.data.removeFinderFileFav
+import com.allthis.ios.data.toggleFinderFileFav
+import com.allthis.core.designsystem.component.pressable
 import kotlinx.coroutines.launch
 
 // ───────────────────────────── File Finder ─────────────────────────────
@@ -63,6 +66,8 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var repos by remember { mutableStateOf<List<GitHub.Repo>?>(null) }
     var status by remember { mutableStateOf<String?>(null) }
     var open by remember { mutableStateOf<String?>(null) }
+    var favMsg by remember { mutableStateOf<String?>(null) }
+    val favScope = rememberCoroutineScope()
     fun search(text: String) {
         val t = text.trim()
         if (t.isBlank()) return
@@ -75,7 +80,7 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             status = when { r == null -> "GitHub no responde o se ha llegado al límite de búsquedas (10 por minuto sin cuenta). Espera un poco."; r.isEmpty() -> "Sin resultados."; else -> null }
         }
     }
-    open?.let { repo -> RepoScreen(repo, repo in data.finderFavs, { store.toggleFinderFav(repo) }, { open = null }, store); return }
+    open?.let { repo -> RepoScreen(repo, repo in data.finderFavs, { store.toggleFinderFav(repo) }, { open = null }, store, data.finderFileFavs); return }
     val pending = com.allthis.ios.data.FinderUpdates.pending(data).toMap()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("File Finder", onBack, icon = nodeStyle("tools.finder").icon)
@@ -94,6 +99,22 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            // Archivos favoritos (Android: pestaña «Favoritos» de File Finder), con descarga comprobada y quitar.
+            if (data.finderFileFavs.isNotEmpty()) {
+                item { Text("Archivos favoritos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.testTag("titulo-archivos-favoritos")) }
+                items(data.finderFileFavs, key = { "favfile-" + it.url }) { f ->
+                    AllThisCard(Modifier.fillMaxWidth().testTag("archivo-favorito")) {
+                        Text(f.name, color = AllThisColors.Ink, style = MaterialTheme.typography.titleSmall)
+                        Text(listOfNotNull(f.repo, f.tag.ifBlank { null }, if (f.size > 0) GitHub.size(f.size) else null).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.pressable { open = f.repo })
+                        Row {
+                            SubtleButton("Descargar", { favScope.launch { favMsg = startDownload(store, f.repo, f.release(), f.asset()) } }, Modifier.testTag("descargar-favorito-${f.name}"), icon = AllThisIcons.Download)
+                            SubtleButton("Quitar", { store.removeFinderFileFav(f.url) }, Modifier.testTag("quitar-favorito-${f.name}"))
+                        }
+                    }
+                }
+                favMsg?.let { m -> item { Text(m, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("mensaje-favorito")) } }
+            }
             downloadItems(data, store) { com.allthis.ios.data.DownloadQueue.toTrash(store, it) }
             item { FinderSettings(data, store) }
             if (repos == null && status == null && data.finderHistory.isNotEmpty()) item {
@@ -110,7 +131,7 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }
-            if (repos == null && status == null && data.finderFavs.isEmpty() && data.finderHistory.isEmpty()) item {
+            if (repos == null && status == null && data.finderFavs.isEmpty() && data.finderFileFavs.isEmpty() && data.finderHistory.isEmpty()) item {
                 EmptyState(AllThisIcons.Search, "Busca en GitHub", "Encuentra programas y sus versiones publicadas. También puedes pegar un enlace de GitHub.")
             }
         }
@@ -118,7 +139,7 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
 }
 
 @Composable
-private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: () -> Unit, store: Store) {
+private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: () -> Unit, store: Store, fileFavs: List<com.allthis.ios.data.FinderFileFav> = emptyList()) {
     var releases by remember { mutableStateOf<List<GitHub.Release>?>(null) }
     var status by remember { mutableStateOf<String?>("Cargando versiones…") }
     var kind by remember { mutableStateOf("Todos") }
@@ -153,7 +174,13 @@ private fun RepoScreen(repo: String, fav: Boolean, onFav: () -> Unit, onBack: ()
                     if (assets.isEmpty()) Text("Sin archivos para este filtro.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     assets.forEach { a ->
                         SubtleButton("${a.name} · ${GitHub.size(a.size)} · ${a.kind}", { Links.open(a.url) }, color = ThemeState.current.accent)
-                        SubtleButton("Descargar", { scope.launch { dlMsg = startDownload(store, repo, r, a) } }, Modifier.testTag("descargar-${a.name}"), icon = AllThisIcons.Download)
+                        Row {
+                            SubtleButton("Descargar", { scope.launch { dlMsg = startDownload(store, repo, r, a) } }, Modifier.testTag("descargar-${a.name}"), icon = AllThisIcons.Download)
+                            // Archivo favorito, como el botón «Favorito» de cada archivo en Android.
+                            val isFav = com.allthis.ios.data.FinderFileFavs.isFav(fileFavs, a.url)
+                            SubtleButton(if (isFav) "Quitar favorito" else "Favorito", { store.toggleFinderFileFav(repo, r.tag, a) },
+                                Modifier.testTag("fav-archivo-${a.name}"), icon = if (isFav) AllThisIcons.StarFilled else AllThisIcons.Star)
+                        }
                     }
                 }
             }

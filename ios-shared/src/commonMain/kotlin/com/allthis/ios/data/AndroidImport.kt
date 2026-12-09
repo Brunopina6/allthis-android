@@ -381,6 +381,7 @@ object AndroidImport {
                                 extra = listOfNotNull(
                                     meter?.let { ParkingMeter.KEY_END to it.toString() }, meter?.let { ParkingMeter.KEY_WARN to (r.l("everyDays") ?: 10).toString() },
                                     kv["acc"]?.let { "accuracy" to it }, if (r.s("status") == "BLUETOOTH") "source" to "bluetooth" else null,
+                                    kv["addr"]?.takeIf { it.isNotBlank() }?.let { ParkingAddress.KEY to it },
                                 ).toMap())
                         }, at)
                     }

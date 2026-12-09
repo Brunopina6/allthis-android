@@ -133,7 +133,16 @@ fun HomeScreen(
                         Text("Sin acontecimientos próximos.", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodyLarge)
                         SubtleButton("Crear cuenta atrás", { go(Screen.CountdownEdit(null)) }, Modifier.testTag("crear-cuenta-atras"), icon = AllThisIcons.Add)
                     }
-                    featured.forEach { e -> EventCard(e, now) { go(Screen.Countdown) } }
+                    // Tocar una cuenta atrás abre su detalle (como `openEvent` de Android).
+                    featured.forEach { e -> EventCard(e, now) { go(Screen.CountdownEdit(e.id)) } }
+                }
+                // Lista de Android (`UpcomingCard`): las 4 siguientes con lo que falta; sin repetir las de arriba.
+                val rows = HomeLogic.upcomingRows(data.events, now)
+                if (rows.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("inicio-proximos"), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                    rows.forEachIndexed { i, e ->
+                        if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 62.dp), color = AllThisColors.Outline)
+                        UpcomingRow(e, now) { go(Screen.CountdownEdit(e.id)) }
+                    }
                 }
             }
         }
@@ -153,8 +162,10 @@ fun HomeScreen(
                 HomeSectionTitle("Hoy", "Ver todo") { go(Screen.Tasks) }
                 AllThisCard(Modifier.fillMaxWidth().animateContentSize().testTag("inicio-hoy"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
                     val agenda = HomeLogic.agenda(data.tasks, todayIso)
-                    val rows = agenda.rows.take(4)
-                    if (rows.isEmpty()) {
+                    // Tareas con casilla y, debajo, los recordatorios con campana (como `TodayCard` de Android).
+                    val rows = agenda.taskRows.take(4)
+                    val bells = agenda.reminders.take(3)
+                    if (rows.isEmpty() && bells.isEmpty()) {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable { go(Screen.TaskEdit(null)) }.padding(vertical = 8.dp)) {
                             Icon(AllThisIcons.Check, null, tint = AllThisColors.Sage, modifier = Modifier.size(22.dp))
                             Spacer(Modifier.width(10.dp))
@@ -162,8 +173,10 @@ fun HomeScreen(
                         }
                     }
                     rows.forEach { t -> TaskLine(t, t.id in agenda.overdue, todayIso) { onToggleTask(t.id) } }
+                    if (rows.isNotEmpty() && bells.isNotEmpty()) androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 4.dp), color = AllThisColors.Outline)
+                    bells.forEach { r -> ReminderLine(r, todayIso) { go(Screen.Tasks) } }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                        if (agenda.rows.size > rows.size) Text("y ${agenda.rows.size - rows.size} más", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
+                        if (agenda.rows.size > rows.size + bells.size) Text("y ${agenda.rows.size - rows.size - bells.size} más", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.weight(1f))
                         SubtleButton("Añadir", { go(Screen.TaskEdit(null)) }, Modifier.testTag("hoy-anadir"), icon = AllThisIcons.Add)
                     }
                 }
@@ -417,6 +430,30 @@ private fun EventCard(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.datet
     }
 }
 
+/** Fila de «Próximos eventos» de Android (`UpcomingRow`): franja de color, icono, nombre, día, lo que falta y cápsula con %. */
+@Composable
+private fun UpcomingRow(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.datetime.LocalDateTime, onClick: () -> Unit) {
+    val pal = EventPalettes.byKey(e.color)
+    val progress = Countdowns.progress(e, now)
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onClick = onClick).padding(vertical = 8.dp).testTag("proximo-${e.id}"),
+        verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(pal.accent))
+        Spacer(Modifier.width(8.dp))
+        IconBadge(EventIcons.byKey(e.icon), pal.container, pal.accent, size = 38.dp)
+        Column(Modifier.weight(1f).padding(start = 10.dp)) {
+            Text(e.title, color = AllThisColors.Ink, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(Countdowns.whenText(e, now), color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Column(Modifier.width(96.dp).padding(start = 8.dp)) {
+            Text(Countdowns.remainingText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalCapsule(progress, pal, Modifier.weight(1f).height(12.dp))
+                Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelSmall, color = AllThisColors.Ink, modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+    }
+}
+
 /** «Tus finanzas» del Inicio de Android (FinanceGlanceCard). */
 @Composable
 private fun FinanceGlanceCard(g: HomeLogic.FinanceGlance, onOpen: () -> Unit) {
@@ -473,6 +510,19 @@ private fun TaskLine(t: TaskItem, overdue: Boolean, todayIso: String, onToggle: 
         HomeLogic.agendaTime(t, overdue, todayIso)?.let {
             Text(it, style = MaterialTheme.typography.labelMedium, color = if (overdue) AllThisColors.Danger else AllThisColors.InkSoft)
         }
+    }
+}
+
+/** Recordatorio de «Hoy» con campana (sin casilla), como en Android; al tocarlo abre Tareas. */
+@Composable
+private fun ReminderLine(t: TaskItem, todayIso: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onClick = onClick).padding(vertical = 6.dp).testTag("recordatorio-${t.id}"),
+        verticalAlignment = Alignment.CenterVertically) {
+        Icon(AllThisIcons.Bell, "Recordatorio", tint = AllThisColors.Bell, modifier = Modifier.size(22.dp))
+        Spacer(Modifier.width(13.dp))
+        Text(t.title, style = MaterialTheme.typography.bodyLarge, color = if (t.done) AllThisColors.InkMuted else AllThisColors.Ink, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f),
+            textDecoration = if (t.done) TextDecoration.LineThrough else null)
+        HomeLogic.agendaTime(t, false, todayIso)?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft) }
     }
 }
 

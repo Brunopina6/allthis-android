@@ -40,6 +40,7 @@ import com.allthis.core.designsystem.theme.ThemeState
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.AppDisk
 import com.allthis.ios.data.CleanDupes
+import com.allthis.ios.data.DupeReview
 import com.allthis.ios.data.CleanHistory
 import com.allthis.ios.data.CleanItem
 import com.allthis.ios.data.CleanRecord
@@ -80,6 +81,8 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var confirmPurge by remember { mutableStateOf(false) }
     var msg by remember { mutableStateOf<String?>(null) }
     var keep by remember { mutableStateOf(CleanDupes.Keep.OLDEST) }
+    // Revisión de duplicados uno a uno (como `ReviewSwiper` de Android); null = no se está revisando.
+    var review by remember { mutableStateOf<DupeReview?>(null) }
     val inUse = CleanThis.inUse(data)
 
     /** Apunta la limpieza en el historial con el espacio libre MEDIDO antes y después (sin rutas ni nombres). */
@@ -93,7 +96,7 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
         scanning = true
         scope.launch {
             val r = withContext(Dispatchers.Default) { CleanThis.scan(inUse) }
-            items = r; dupes = null; scanning = false
+            items = r; dupes = null; scanning = false; review = null
             selected = selected.filter { p -> r.any { it.path == p && it.selectable } }.toSet()
             space = AppDisk.space(); trash = Trash.entries()
         }
@@ -176,9 +179,19 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                                 val paths = g.flatten().map { it.path }.toSet()
                                 selected = selected - paths + g.flatMap { CleanDupes.propose(it, k) }
                             }, Modifier.testTag("conservar-duplicados"))
+                            if (review == null) SubtleButton("Revisar uno a uno", { review = DupeReview.of(g, keep); msg = null }, Modifier.testTag("revisar-uno-a-uno"), icon = AllThisIcons.Check)
                         } }
                     }
-                    dupes.orEmpty().forEachIndexed { gi, g ->
+                    review?.let { rv -> item(key = "revision-uno-a-uno") {
+                        DupeReviewCard(rv, { review = it }, onMove = { chosen ->
+                            // Lo elegido pasa a la selección y se pide la misma confirmación de siempre (nada se mueve sin ella).
+                            val reviewed = rv.items.map { it.path }.toSet()
+                            selected = selected - reviewed + chosen.map { it.path }
+                            review = null
+                            if (chosen.isNotEmpty()) confirmMove = true
+                        }) { review = null }
+                    } }
+                    if (review == null) dupes.orEmpty().forEachIndexed { gi, g ->
                         item(key = "dg-$gi") { Text("Grupo ${gi + 1}: ${g.size} copias de ${MagicBytes.size(g.first().size)}", style = MaterialTheme.typography.labelLarge, color = AllThisColors.Ink, modifier = Modifier.testTag("grupo-duplicados")) }
                         items(g, key = { "d-$gi-" + it.path }) { ItemRow(it, it.path in selected) { on -> selected = if (on) selected + it.path else selected - it.path } }
                     }
@@ -300,4 +313,33 @@ private fun ConfirmDialog(text: String, action: String, onCancel: () -> Unit, on
         confirmButton = { TextButton(onConfirm, Modifier.testTag("confirmar")) { Text(action, color = AllThisColors.Danger) } },
         dismissButton = { TextButton(onCancel) { Text("Cancelar", color = AllThisColors.Ink) } },
     )
+}
+
+/** Tarjeta de la revisión uno a uno de duplicados: la copia actual, cuál se conserva, decidir y deshacer. */
+@Composable
+private fun DupeReviewCard(rv: DupeReview, onChange: (DupeReview) -> Unit, onMove: (List<CleanItem>) -> Unit, onClose: () -> Unit) {
+    AllThisCard(Modifier.fillMaxWidth().testTag("revision-duplicados")) {
+        Text("Revisar uno a uno", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, fontWeight = FontWeight.SemiBold)
+        val total = rv.items.size
+        LinearProgressIndicator(progress = { if (total == 0) 1f else rv.reviewed.toFloat() / total }, modifier = Modifier.fillMaxWidth(), color = ThemeState.current.accent)
+        Text("${rv.reviewed} de $total revisados · ${rv.toTrash.size} para la papelera (${MagicBytes.size(rv.toTrashBytes)})",
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("progreso-revision"))
+        val cur = rv.current
+        if (cur != null) {
+            Text(cur.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("revision-actual"))
+            Text("${MagicBytes.size(cur.size)} · ${formatMillis(cur.modified)} · ${cur.rel}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+            rv.keptFor[cur.path]?.let { k -> Text("Se conserva la copia «${k.name}» (${formatMillis(k.modified)}).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SubtleButton("Conservar", { onChange(rv.keep()) }, Modifier.weight(1f).testTag("revisar-conservar"), icon = AllThisIcons.Check)
+                SubtleButton("A la papelera", { onChange(rv.trash()) }, Modifier.weight(1f).testTag("revisar-papelera"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+            }
+        } else {
+            Text("Revisión terminada. Todavía no se ha movido nada: lo elegido irá a la papelera de AllThis, desde donde se puede restaurar.",
+                style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("revision-terminada"))
+            PrimaryButton(if (rv.toTrash.isEmpty()) "Nada elegido para la papelera" else "Mover ${rv.toTrash.size} a la papelera", { onMove(rv.toTrash) },
+                Modifier.fillMaxWidth().testTag("revision-mover"), enabled = rv.toTrash.isNotEmpty(), icon = AllThisIcons.Delete)
+        }
+        if (rv.canUndo) SubtleButton("Deshacer la última decisión", { onChange(rv.undo()) }, Modifier.testTag("revisar-deshacer"), icon = AllThisIcons.Undo)
+        SubtleButton("Salir sin mover nada", onClose, Modifier.testTag("revisar-salir"))
+    }
 }

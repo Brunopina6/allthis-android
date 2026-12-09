@@ -27,6 +27,21 @@ object WorkMore {
     const val PENDING_PROOF = "Justificante pendiente"
     val absenceKinds = setOf("Baja", "Ausencia", "Permiso")
 
+    /**
+     * Documentos que se pueden enlazar como justificante de una ausencia (el «Adjuntar justificante» de Android, aquí eligiendo
+     * uno que ya esté en Documentos): los más recientes primero, buscando por título, categoría, etiquetas o nombre del archivo.
+     */
+    fun proofCandidates(docs: List<DocItem>, query: String, limit: Int = 20): List<DocItem> {
+        val q = Norm.text(query).trim()
+        return docs.asSequence()
+            .filter { q.isEmpty() || Norm.text(listOf(it.title, it.category, it.fileName, it.tags.joinToString(" ")).joinToString(" ")).contains(q) }
+            .sortedByDescending { maxOf(it.updatedAt, it.createdAt) }
+            .take(limit).toList()
+    }
+
+    /** Título del documento enlazado, o null si ya no existe (se borró o está en la bóveda). */
+    fun proofTitle(docs: List<DocItem>, docId: String): String? = docId.takeIf { it.isNotBlank() }?.let { id -> docs.firstOrNull { it.id == id }?.title }
+
     /** ¿Es un apunte de horas extra? (marcado así o con la tarifa «Extra»). */
     fun isOvertime(s: WorkShift): Boolean = s.kind == WorkCalc.WORK && (s.overtime || s.rate == "Extra")
 

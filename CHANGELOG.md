@@ -35,6 +35,27 @@ Segunda tanda de huecos (9-dic; detalle en docs/IOS_FINANCE_REVIEW.md, docs/IOS_
   lo que el servicio manda solo al conectar (banner; nunca se le envía nada). Y se avisa si la IP está fuera de la subred de
   tu Wi-Fi.
 
+Tercera tanda de huecos (9-dic; detalle en docs/IOS_HOME_REVIEW.md, docs/IOS_GARAGE_REVIEW.md, docs/IOS_FINANCE_REVIEW.md y
+docs/IOS_TOOLS_REVIEW.md). 689 pruebas en Windows, 19 nuevas en `Paridad9DicTest` y `Herramientas9DicTest`; compila para
+iPhone y simulador. **Sin probar en el iPhone real.**
+
+- **Inicio: «Próximos eventos» como Android.** Debajo de la tarjeta grande (destacadas o la más próxima) sale la lista de las 4
+  siguientes con lo que falta, cápsula y %, sin repetir. Tocar cualquier evento abre su detalle.
+- **Inicio: recordatorios con campana aparte** de las tareas en «Hoy», por hora; un recordatorio vencido sigue con las tareas.
+- **Garaje: número de conectores** de cada tipo en los puntos de recarga («CCS ×2 150 kW»).
+- **Garaje: precios de gasolineras en disco** (caché de la app) durante 30 minutos, como Android; sin conexión se enseña la
+  última descarga con su fecha y «Reintentar».
+- **Garaje: dirección del aparcamiento** por geocodificación inversa (`CLGeocoder`), una vez por aparcamiento; se guarda en
+  `extra` y la de Android también llega ahí. No toca el título ni la nota.
+- **Trabajo: enlazar un documento de Documentos como justificante** de una ausencia, con «Ver», «Cambiar» y «Quitar» (quitar
+  no borra el documento).
+- **File Finder: archivos favoritos** con descarga comprobada por SHA-256 (campo nuevo `AppData.finderFileFavs`, vacío por
+  defecto, en la copia del iPhone).
+- **CleanThis: revisar duplicados uno a uno** con «Conservar», «A la papelera» y «Deshacer»; nunca se revisa la copia que se
+  conserva y nada se mueve sin confirmar (se puede restaurar desde la papelera).
+- Prueba cambiada: `destacadaSaleEnElInicio` comprueba ahora que la otra cuenta atrás no está en la tarjeta grande sino en la
+  lista (antes exigía que no saliera en ningún sitio).
+
 ## App de iPhone 0.10 (rama ios; IPA en `ipa/0.10/`, SHA-256 bca901a6…5af6)
 
 Reúne las revisiones de Compras y Pedidos, Inicio, y Copias de seguridad y seguridad (copia cifrada con contraseña en el formato `ALLTHIS1` de Android, con archivos, restauración completa y «Deshacer»). 641 pruebas en Windows pasan. **Nada probado aún en el iPhone real.**

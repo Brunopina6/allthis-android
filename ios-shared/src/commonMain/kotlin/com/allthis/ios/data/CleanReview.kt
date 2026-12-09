@@ -116,3 +116,52 @@ object CleanDupes {
     /** Conserva justo [path] dentro de su grupo. */
     fun keepOnly(group: List<CleanItem>, path: String): Set<String> = group.filter { it.path != path && it.selectable }.map { it.path }.toSet()
 }
+
+/**
+ * Revisión de duplicados uno a uno con deshacer, como `ReviewSession` de Android (`ReviewSwiper`): se enseña cada copia que
+ * sobra (nunca la que se conserva de su grupo, así que siempre queda una), se decide «Conservar» o «A la papelera» y se puede
+ * deshacer la última decisión. No se mueve nada hasta confirmarlo al final; lo movido se puede restaurar desde la papelera.
+ * Inmutable: cada paso devuelve una revisión nueva (se guarda tal cual en el estado de Compose).
+ */
+data class DupeReview(
+    val items: List<CleanItem>,
+    /** Copia que se conserva de cada grupo, por la ruta de cada copia revisada. */
+    val keptFor: Map<String, CleanItem>,
+    /** true = a la papelera; false = conservar. */
+    val decisions: Map<String, Boolean> = emptyMap(),
+    val history: List<String> = emptyList(),
+) {
+    val current: CleanItem? get() = items.firstOrNull { it.path !in decisions }
+    val finished: Boolean get() = current == null
+    val reviewed: Int get() = decisions.size
+    val canUndo: Boolean get() = history.isNotEmpty()
+    val toTrash: List<CleanItem> get() = items.filter { decisions[it.path] == true && it.selectable }
+    val toTrashBytes: Long get() = toTrash.sumOf { it.size }
+
+    fun keep(): DupeReview = decide(false)
+    fun trash(): DupeReview = decide(true)
+    private fun decide(trash: Boolean): DupeReview {
+        val item = current ?: return this
+        return copy(decisions = decisions + (item.path to trash), history = history + item.path)
+    }
+
+    /** Deshace la última decisión: esa copia vuelve a ser la actual. */
+    fun undo(): DupeReview {
+        val last = history.lastOrNull() ?: return this
+        return copy(decisions = decisions - last, history = history.dropLast(1))
+    }
+
+    companion object {
+        /** Las copias que sobran de cada grupo conservando [keep] (o la protegida), en el orden de los grupos. */
+        fun of(groups: List<List<CleanItem>>, keep: CleanDupes.Keep): DupeReview {
+            val items = mutableListOf<CleanItem>()
+            val kept = mutableMapOf<String, CleanItem>()
+            for (g in groups) {
+                val extra = CleanDupes.propose(g, keep)
+                val keeper = g.firstOrNull { it.path !in extra } ?: continue
+                g.filter { it.path in extra }.sortedBy { it.modified }.forEach { items += it; kept[it.path] = keeper }
+            }
+            return DupeReview(items, kept)
+        }
+    }
+}

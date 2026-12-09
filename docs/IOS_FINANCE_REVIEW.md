@@ -136,7 +136,7 @@ datos antiguos se leen igual (vacío = lo de siempre):
 | Resumen de horas extra: total, por tipo, importe estimado, pendiente de cobro y de descanso | `WorkMore.overtime`, tarjeta «Horas extra y ausencias» (mes y año) | 🆕 (pruebas portadas: 69 €, 33 € pendientes, 60 min de descanso) |
 | Sin tarifa no se estima nada | Igual | ✅ |
 | Ausencias con motivo (enfermedad, baja médica, cita médica, permisos, asuntos propios, otro) | Chips de motivo y «Otro motivo» | 🆕 |
-| Justificante (no requiere, pendiente, entregado, aceptado, rechazado) y documento enlazado | Chips de justificante; aviso «N ausencias con el justificante pendiente»; el documento llega de Android (`docId`) | 🆕 / 🟡 (enlazar un documento nuevo a mano no está; se adjunta desde Documentos) |
+| Justificante (no requiere, pendiente, entregado, aceptado, rechazado) y documento enlazado | Chips de justificante; aviso «N ausencias con el justificante pendiente»; el documento llega de Android (`docId`). Desde el 9-dic, en la ausencia: «Enlazar un documento» busca entre los de Documentos (título, categoría, etiquetas o archivo, sin tildes; los más recientes primero, `WorkMore.proofCandidates`), y «Ver», «Cambiar documento» y «Quitar» (quitar el enlace no borra el documento). Android adjunta un archivo nuevo con el selector; en el iPhone se guarda primero en Documentos (escáner, foto o archivo) y se enlaza | 🆕 9-dic |
 | Ausencias protegidas (las de salud siempre) | `sensitive`: en la lista sale «Ausencia protegida» sin nota; verla o editarla pide Face ID o el código | 🆕 |
 | Días de ausencia por motivo en un periodo | `WorkMore.absenceDays` (las protegidas, juntas) | 🆕 (prueba portada) |
 | Informe del mes y estimación con tarifas | `ReportCard`, `WorkCalc.report` (ahora sin las horas que se compensan con descanso y con el precio propio) | ✅ |
@@ -162,8 +162,8 @@ igual) e importar dos veces no duplica nada (`mergeIn` ahora también une `heldM
 ## Límites y lo que queda
 
 - **Avisos del banco:** límite de iOS (ver arriba). No se simula.
-- **Transferencias a mano, gráfico diario, complementos en el OCR del iPhone y
-  enlazar a mano un justificante a una ausencia:** quedan como mejoras; lo que llega de Android se conserva.
+- **Complementos en el OCR del iPhone:** queda como mejora; lo que llega de Android se conserva. (Transferencias a mano y
+  gráfico diario se hicieron el 9-dic; enlazar a mano un justificante a una ausencia, también el 9-dic.)
 - **Notas cifradas de Android:** las notas protegidas de un movimiento llegan descifradas dentro de la copia (que va cifrada
   entera); en el iPhone se protegen con el bloqueo de sección de Finanzas (Face ID), que ahora también oculta «No cuentan» y
   los turnos tipo.

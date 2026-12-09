@@ -42,6 +42,15 @@ object HomeLogic {
         return up.filter { it.pinned }.take(2).ifEmpty { up.take(1) }
     }
 
+    /**
+     * Lista «Próximos eventos» de Android (`UpcomingCard`): las 4 cuentas atrás más próximas. En el iPhone no se repiten las
+     * que ya salen arriba como tarjeta grande ([featured]).
+     */
+    fun upcomingRows(events: List<CountdownEvent>, now: LocalDateTime, limit: Int = 4): List<CountdownEvent> {
+        val shown = featured(events, now).map { it.id }.toSet()
+        return upcoming(events, now).filter { it.id !in shown }.take(limit)
+    }
+
     /** Días de calendario hasta la ocurrencia actual (negativo si ya pasó); null si la fecha no se entiende. */
     fun daysTo(e: CountdownEvent, now: LocalDateTime): Int? = Countdowns.next(e, now)?.let { now.date.daysUntil(it) }
 
@@ -57,7 +66,15 @@ object HomeLogic {
     }
 
     /** Filas de la tarjeta «Hoy» y cuáles están vencidas. */
-    data class Agenda(val rows: List<TaskItem>, val overdue: Set<String>)
+    data class Agenda(val rows: List<TaskItem>, val overdue: Set<String>) {
+        /**
+         * Recordatorios (con campana) aparte de las tareas, como `TodayCard` de Android: los de hoy (y, en el iPhone, los sin
+         * fecha), por hora. Un recordatorio vencido sigue con las tareas, marcado «Vencida», igual que en Android.
+         */
+        val reminders: List<TaskItem> get() = rows.filter { it.reminder && it.id !in overdue }.sortedWith(compareBy({ it.time ?: "99" }, { it.createdAt }))
+        /** Tareas (con casilla) de la tarjeta «Hoy»: todo lo demás. */
+        val taskRows: List<TaskItem> get() = rows.filter { !(it.reminder && it.id !in overdue) }
+    }
 
     /**
      * «Hoy» de Android (`agendaRows`): lo vencido y sin hacer más lo de hoy (también lo ya hecho, tachado), primero lo pendiente.

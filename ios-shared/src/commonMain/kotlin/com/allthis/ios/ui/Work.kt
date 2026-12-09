@@ -109,7 +109,7 @@ fun WorkScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> 
                         MonthGrid(year, month, selected, data.workShifts.filter { it.jobId == job.id }) { selected = it }
                     }
                 }
-                item { DayPanel(job, data.workShifts, selected, store, data.shiftTypes) }
+                item { DayPanel(job, data.workShifts, selected, store, data.shiftTypes, data.docs, go) }
                 item { ReportCard(data, job, year, month) }
                 item { OvertimeCard(data, job, year, month) }
                 item { ShiftTypesCard(data, job, store) }
@@ -223,7 +223,8 @@ private fun shiftText(s: WorkShift): String = when {
 }
 
 @Composable
-private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, shiftTypes: List<com.allthis.ios.data.ShiftType> = emptyList()) {
+private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, shiftTypes: List<com.allthis.ios.data.ShiftType> = emptyList(),
+                     docs: List<com.allthis.ios.data.DocItem> = emptyList(), go: (Screen) -> Unit = {}) {
     val d = LocalDate.parse(day)
     val here = all.filter { it.jobId == job.id && WorkCalc.daysIn(it, d.year, d.month.ordinal + 1).contains(d) }
     var editing by remember(day, job.id) { mutableStateOf<WorkShift?>(null) }
@@ -242,6 +243,10 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, 
     var ownRate by remember(day, job.id) { mutableStateOf("") }
     var reason by remember(day, job.id) { mutableStateOf("") }
     var proof by remember(day, job.id) { mutableStateOf("") }
+    // Documento del justificante (id de Documentos) y si se está eligiendo uno.
+    var docId by remember(day, job.id) { mutableStateOf("") }
+    var pickDoc by remember(day, job.id) { mutableStateOf(false) }
+    var docQuery by remember(day, job.id) { mutableStateOf("") }
     var sensitive by remember(day, job.id) { mutableStateOf(false) }
     var typeId by remember(day, job.id) { mutableStateOf("") }
     var revealed by remember(day, job.id) { mutableStateOf(false) }
@@ -252,14 +257,14 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, 
     val valid = (kind != WorkCalc.WORK || (a != null && b != null && a != b) || (start.isBlank() && end.isBlank() && loose != null && loose > 0)) && (ownRate.isBlank() || ownCents != null)
     fun clear() {
         editing = null; start = ""; end = ""; brk = ""; hours = ""; note = ""; until = null; kind = WorkCalc.WORK
-        overtime = false; timeOff = false; settled = false; ownRate = ""; reason = ""; proof = ""; sensitive = false; typeId = ""
+        overtime = false; timeOff = false; settled = false; ownRate = ""; reason = ""; proof = ""; sensitive = false; typeId = ""; docId = ""; pickDoc = false; docQuery = ""
     }
     fun load(s: WorkShift) {
         editing = s; kind = s.kind; start = s.start?.let(WorkCalc::clock).orEmpty(); end = s.end?.let(WorkCalc::clock).orEmpty()
         brk = if (s.breakMin > 0) s.breakMin.toString() else ""; hours = s.minutes?.let { (it / 60.0).toString().replace('.', ',') }.orEmpty()
         rate = s.rate; until = s.endDate; note = s.note
         overtime = s.overtime; timeOff = s.comp == "time"; settled = s.settled; ownRate = s.rateCents?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
-        reason = s.reason; proof = s.proof; sensitive = s.sensitive; typeId = s.typeId
+        reason = s.reason; proof = s.proof; sensitive = s.sensitive; typeId = s.typeId; docId = s.docId; pickDoc = false
     }
     AllThisCard(Modifier.fillMaxWidth().testTag("dia-trabajo")) {
         Text(Format.longDate(d), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
@@ -315,6 +320,29 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, 
                 AllThisTextField(if (reason in WorkMore.reasons) "" else reason, { reason = it }, "Otro motivo", Modifier.fillMaxWidth())
                 Text("Justificante", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 ChoiceChips(listOf("") + WorkMore.proofs, proof, { it.ifBlank { "—" } }, { proof = it })
+                // Documento del justificante: uno que ya esté en Documentos (Android adjunta un archivo; aquí se elige de Documentos).
+                val linked = WorkMore.proofTitle(docs, docId)
+                if (docId.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.testTag("justificante-enlazado")) {
+                    Icon(AllThisIcons.Attach, null, tint = AllThisColors.SageDark, modifier = Modifier.size(18.dp))
+                    Text(linked ?: "El documento ya no está en Documentos", style = MaterialTheme.typography.bodyMedium,
+                        color = if (linked != null) AllThisColors.Ink else AllThisColors.InkMuted, modifier = Modifier.weight(1f).padding(start = 6.dp))
+                    if (linked != null) SubtleButton("Ver", { go(Screen.Documents(docId)) }, Modifier.testTag("ver-justificante"))
+                    SubtleButton("Quitar", { docId = "" }, Modifier.testTag("quitar-justificante"))
+                }
+                SubtleButton(if (docId.isBlank()) "Enlazar un documento" else "Cambiar documento", { pickDoc = !pickDoc }, Modifier.testTag("enlazar-justificante"), icon = AllThisIcons.Attach)
+                if (pickDoc) {
+                    val options = WorkMore.proofCandidates(docs, docQuery)
+                    if (docs.isEmpty()) Text("No hay documentos. Guarda el justificante en Documentos y enlázalo aquí.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    else {
+                        AllThisTextField(docQuery, { docQuery = it }, "Buscar en Documentos", Modifier.fillMaxWidth().testTag("buscar-justificante"), leading = AllThisIcons.Search)
+                        if (options.isEmpty()) Text("Nada coincide.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        options.forEach { doc ->
+                            Text(doc.title + " · " + doc.category, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, maxLines = 1,
+                                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).pressable { docId = doc.id; pickDoc = false; docQuery = "" }
+                                    .padding(vertical = 8.dp, horizontal = 4.dp).testTag("doc-justificante-${doc.id}"))
+                        }
+                    }
+                }
                 ChoiceChips(listOf(false, true), sensitive, { if (it) "Protegida (Face ID)" else "Visible" }, { sensitive = it })
             }
         }
@@ -331,7 +359,7 @@ private fun DayPanel(job: Job, all: List<WorkShift>, day: String, store: Store, 
                     endDate = if (!work) until?.takeIf { it > (editing?.date ?: day) } else null, note = note.trim(), source = editing?.source.orEmpty(),
                     typeId = if (work && !ot) typeId else "", overtime = ot && overtime, comp = if (ot && timeOff) "time" else "", settled = ot && settled,
                     rateCents = if (ot) ownCents else null, reason = if (absence) reason.trim() else "", proof = if (absence) proof else "",
-                    docId = editing?.docId.orEmpty(), sensitive = absence && sensitive))
+                    docId = if (absence) docId else editing?.docId.orEmpty(), sensitive = absence && sensitive))
                 clear()
             }, Modifier.weight(1f).testTag("turno-guardar"), enabled = valid)
             if (editing != null) SubtleButton("Cancelar", { clear() })

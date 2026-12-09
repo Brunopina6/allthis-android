@@ -40,6 +40,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import com.allthis.ios.data.clearParkingMeter
+import com.allthis.ios.data.fillParkingAddress
 import com.allthis.ios.data.pickUpParking
 import com.allthis.ios.data.setParkingMeter
 
@@ -57,9 +58,14 @@ fun ParkingPanel(data: AppData, store: Store) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ParkingMap(data)
         val p = ParkingMeter.current(data.records) ?: return@Column
+        // Como Android (`fillAddress`): la dirección se busca una vez si hay posición y aún no la tiene.
+        val address = com.allthis.ios.data.ParkingAddress.of(p)
+        androidx.compose.runtime.LaunchedEffect(p.id, address) { store.fillParkingAddress(p) }
         AllThisCard(Modifier.fillMaxWidth().testTag("aparcamiento-actual")) {
             Text("Tu coche está en", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkSoft)
-            Text(p.title, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+            Text(address.ifBlank { p.title }, style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink,
+                modifier = Modifier.testTag("direccion-aparcamiento"))
+            if (address.isNotBlank() && p.title != address) Text(p.title, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
             if (p.place.isNotBlank()) Text(p.place, color = AllThisColors.Ink)
             val minutes = if (p.createdAt > 0) (now - p.createdAt) / 60_000 else -1
             Text(listOfNotNull(p.date?.let { "Aparcado el ${Format.date(it)}" }, if (minutes in 1..(24 * 60)) "hace ${CarMath.minutesText(minutes)}" else null).joinToString(" · "),

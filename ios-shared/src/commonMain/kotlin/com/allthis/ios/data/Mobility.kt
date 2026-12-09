@@ -198,7 +198,11 @@ object FuelSchedule {
 data class Charger(
     val id: String, val name: String, val operator: String, val position: LatLon,
     val connectors: List<Pair<String, Double?>>, val priceText: String, val fee: Boolean?, val hours: String, val access: String,
+    /** Tomas de cada conector (por su nombre) cuando OpenStreetMap lo dice («socket:type2=4»), como `Connector.count` de Android. */
+    val counts: Map<String, Int> = emptyMap(),
 ) {
+    /** «CCS ×2 50 kW · Tipo 2 ×4 22 kW»: tipo, cuántas tomas (si se sabe) y potencia. */
+    val connectorText: String get() = connectors.joinToString(" · ") { (n, kw) -> n + (counts[n]?.let { " ×$it" } ?: "") + (kw?.let { " ${Calc.show(it, 1)} kW" } ?: "") }
     val title get() = name.ifBlank { operator.ifBlank { "Punto de recarga" } }
     val maxKw get() = connectors.mapNotNull { it.second }.maxOrNull()
     val isPrivate get() = access in setOf("private", "customers", "no")
@@ -235,9 +239,10 @@ object Chargers {
                 val c = tags["socket:$k"] ?: return@mapNotNull null
                 if (c == "no" || c == "0") null else label to powerKw(tags["socket:$k:output"])
             }.ifEmpty { listOfNotNull(powerKw(tags["charging_station:output"] ?: tags["maxpower"])?.let { "Sin detallar" to it }) }
+            val counts = names.mapNotNull { (k, label) -> tags["socket:$k"]?.trim()?.toIntOrNull()?.takeIf { it > 0 }?.let { label to it } }.toMap()
             Charger("${p("type")}/${p("id")}", tags["name"].orEmpty(), tags["operator"] ?: tags["network"] ?: tags["brand"] ?: "",
                 LatLon(lat, lon), conns, tags["charge"].orEmpty(), when (tags["fee"]) { "yes" -> true; "no" -> false; else -> null },
-                tags["opening_hours"].orEmpty(), tags["access"].orEmpty())
+                tags["opening_hours"].orEmpty(), tags["access"].orEmpty(), counts)
         }
         if (out.isEmpty() && remark.contains("error", ignoreCase = true)) null else out
     }.getOrNull()

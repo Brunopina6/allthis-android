@@ -58,6 +58,7 @@ import com.allthis.ios.data.Chargers
 import com.allthis.ios.data.load
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Fuel
+import com.allthis.ios.data.FuelCache
 import com.allthis.ios.data.FuelProduct
 import com.allthis.ios.data.Geo
 import com.allthis.ios.data.LatLon
@@ -97,19 +98,37 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var fromHome by remember { mutableStateOf(false) }
     val home = com.allthis.ios.data.Places.home(data.places)
     fun pickAt(p: LatLon) = Snapshot.withMutableSnapshot { center = p; picked = true; fromHome = false; text = ""; locMsg = null }
+    // Aviso si se enseña una descarga antigua (sin conexión), como Android.
+    var staleNote by remember { mutableStateOf<String?>(null) }
+    fun got(text: String, s: Fuel.Snapshot) {
+        val t = Store.now()
+        snap = s; MobilityCache.fuel = s; MobilityCache.fuelAt = t; status = ""; staleNote = null
+        FuelCache.save(text, t) // en disco: al volver a abrir la app no se descarga otra vez (30 min)
+    }
+    fun failed() {
+        // Sin conexión: la última descarga guardada, con su fecha.
+        val c = FuelCache.load()
+        if (c != null) { snap = c.snapshot; MobilityCache.fuel = c.snapshot; MobilityCache.fuelAt = c.downloadedAt; status = ""; staleNote = FuelCache.staleText(c.downloadedAt) }
+        else if (snap == null) status = "No se pudieron descargar los precios. Comprueba la conexión y vuelve a intentarlo."
+    }
     fun download() {
-        status = "Descargando precios oficiales del Ministerio…"
+        if (snap == null) status = "Descargando precios oficiales del Ministerio…"
         Net.get(Fuel.URL) { t1 ->
             val s1 = t1?.let(Fuel::parse)
-            if (s1 != null) { snap = s1; MobilityCache.fuel = s1; MobilityCache.fuelAt = Store.now(); status = "" }
+            if (s1 != null) got(t1, s1)
             else Net.get(Fuel.URL_OLD) { t2 ->
                 val s2 = t2?.let(Fuel::parse)
-                if (s2 != null) { snap = s2; MobilityCache.fuel = s2; MobilityCache.fuelAt = Store.now(); status = "" }
-                else status = "No se pudieron descargar los precios. Comprueba la conexión y vuelve a intentarlo."
+                if (s2 != null) got(t2, s2) else failed()
             }
         }
     }
-    LaunchedEffect(Unit) { if (snap == null) download() }
+    LaunchedEffect(Unit) {
+        if (snap != null) return@LaunchedEffect
+        // Como Android: la copia en disco de menos de 30 minutos se usa sin descargar.
+        val c = FuelCache.load()
+        if (c != null && c.fresh(Store.now())) { snap = c.snapshot; MobilityCache.fuel = c.snapshot; MobilityCache.fuelAt = c.downloadedAt; status = "" }
+        else download()
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Gasolineras", onBack, icon = nodeStyle("garage.fuel").icon)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -189,6 +208,12 @@ fun FuelScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     else if (center == null && text.isBlank()) emptyList()
                     else Fuel.search(s.stations, product, center, radius.toDouble(), text, sort, Format.nowLocal(), openOnly, brand)
                 item { Text("Precios del ${s.date.ifBlank { "Ministerio" }} · ${s.stations.size} gasolineras en España", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+                staleNote?.let { n -> item(key = "precios-antiguos") {
+                    AllThisCard(Modifier.fillMaxWidth().testTag("precios-antiguos")) {
+                        Text(n, color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall)
+                        SubtleButton("Reintentar", ::download)
+                    }
+                } }
                 val searching = onlyFavs || center != null || text.isNotBlank()
                 if (showMap) item(key = "mapa-gasolineras") {
                     val origin = if (picked && text.isBlank()) center else null
@@ -376,7 +401,7 @@ fun ChargersScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Column(Modifier.weight(1f)) {
                             Text(p.title, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
                             if (p.operator.isNotBlank() && p.operator != p.title) Text(p.operator, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                            Text(p.connectors.joinToString(" · ") { (n, kw) -> n + (kw?.let { " ${com.allthis.ios.data.Calc.show(it, 1)} kW" } ?: "") }.ifBlank { "Conectores sin dato" },
+                            Text(p.connectorText.ifBlank { "Conectores sin dato" },
                                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                             Text(listOfNotNull(c?.let { Geo.distanceText(Geo.distanceMeters(it, p.position)) }, ChargeFilters.pricePerKwhMilli(p)?.let(ChargeFilters::priceText) ?: p.priceText.ifBlank { null }?.take(40) ?: when (p.fee) { false -> "Gratis"; true -> "De pago"; null -> "Precio sin dato" },
                                 if (p.isPrivate) "Acceso restringido" else null, p.hours.ifBlank { null }).joinToString(" · "),

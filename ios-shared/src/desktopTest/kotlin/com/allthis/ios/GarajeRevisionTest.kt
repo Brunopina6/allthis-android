@@ -34,6 +34,7 @@ import com.allthis.ios.data.LatLon
 import com.allthis.ios.data.Location
 import com.allthis.ios.data.Maintenance
 import com.allthis.ios.data.MobilityFavs
+import com.allthis.ios.data.ParkingAddress
 import com.allthis.ios.data.ParkingMeter
 import com.allthis.ios.data.Place
 import com.allthis.ios.data.Places
@@ -371,6 +372,7 @@ class GarajeRevisionTest {
         assertEquals(43.263, p.lat); assertEquals(-2.935, p.lon)
         assertEquals(meterEnd, ParkingMeter.endsAt(p)); assertEquals(15, ParkingMeter.warn(p))
         assertEquals("12", p.extra["accuracy"]); assertEquals("bluetooth", p.extra["source"]); assertEquals(parkedAt, p.createdAt)
+        assertEquals("Calle Mayor 5; Bilbao", ParkingAddress.of(p)) // 9-dic: también como dirección (no se vuelve a buscar)
         // Trayecto: km de verdad (no la hora de llegada), laboral, horas, cuentakilómetros, vehículo y detección.
         val t = d.records.single { it.kind == "drive" }
         assertEquals(30.5, t.number); assertEquals("Laboral", t.status)

@@ -213,7 +213,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Avisar una sola vez de cada versión | Ya estaba: `finderSeen` y `finderLatest` | ✅ |
 | Búsquedas recientes: hasta 50, sin repetir aunque cambien las mayúsculas, y borrar | `addFinderSearch`, `borrar-busquedas` | 🆕 |
 | Buscar archivos dentro de las publicaciones, modos de coincidencia, filtros, orden, páginas y búsquedas guardadas | El iPhone busca repositorios, no archivos | 🟡 |
-| Favoritos de archivos | Los favoritos son repositorios | 🟡 |
+| Favoritos de archivos | Botón «Favorito» o «Quitar favorito» en cada archivo de una versión, como Android (la clave es el enlace de descarga). Sección «Archivos favoritos» en File Finder con proyecto, versión y tamaño, «Descargar» (con la misma comprobación SHA-256: se guarda la huella publicada) y «Quitar». Campo nuevo `AppData.finderFileFavs` (vacío por defecto), entra en la copia del iPhone. Los favoritos de proyecto siguen como estaban | 🆕 9-dic |
 | Enlaces directos («Abrir con» desde el navegador) | Haría falta una extensión de compartir | ➖ |
 | Comprobar en segundo plano cada X horas | Se comprueba al abrir la app, cada 6 h como mínimo. iOS no garantiza `BGAppRefreshTask` | ➖ |
 
@@ -228,7 +228,7 @@ Estos datos no van en la copia de Android, así que no hay nada que traer:
 | Duplicados por tamaño y SHA-256 | Ya estaba | ✅ |
 | Lo que se libera con los duplicados y qué copia se conserva (la más antigua o la más reciente) | `CleanDupes` | 🆕 |
 | Duplicados con mínimo de 64 KB, máximo de archivos, contador de ilegibles y progreso cancelable | Sin hacer; en el iPhone son pocos archivos, los de AllThis | 🟡 |
-| Revisión uno a uno con deshacer | Sin hacer. Lo que se mueve se puede restaurar desde la papelera | 🟡 |
+| Revisión uno a uno con deshacer | «Revisar uno a uno» en Duplicados (`DupeReview`, como `ReviewSession` de Android): solo las copias que sobran (nunca la que se conserva ni la protegida), «Conservar» o «A la papelera», «Deshacer la última decisión», progreso y bytes elegidos. Nada se mueve hasta «Mover N a la papelera» y la confirmación de siempre; se puede restaurar desde la papelera. Sin deslizar con el dedo (solo botones, que Android también tiene) | 🆕 9-dic |
 
 ## Asistente (IA)
 
