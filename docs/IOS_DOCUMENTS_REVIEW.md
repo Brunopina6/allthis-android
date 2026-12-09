@@ -148,3 +148,46 @@ Ahora:
   - todo lo de esta revisión;
   - en especial: Face ID al guardar la bóveda de Android, el aviso «Renovar un documento de la bóveda», abrir enlaces
     desde LiveContainer y la hoja de compartir con el texto de la grabadora.
+
+## 🆕 9-dic: errores corregidos, huecos con Android y pulido
+
+Lógica nueva en `data/DocsPolish.kt` (`InboxDraft`, `LongText`, `Store.saveOrganized`) y cambios en `data/Documents.kt`,
+`data/Assistant.kt` (`Capture.findUrl`, `DataSearch.suggestions`), `data/CaptureStore.kt`, `data/DocsReview.kt`,
+`ui/Documents.kt`, `ui/Vault.kt`, `ui/Inbox.kt`, `ui/Search.kt` y `ui/Assistant.kt`. Pruebas en `MejorasDocumentosTest.kt`
+(16 pruebas; cada una fallaba antes de su cambio). No hay campos nuevos en `AppData` ni en `DocItem`: la copia y la
+importación de Android no cambian.
+
+**Errores reales**
+
+| Qué pasaba | Ahora | Prueba |
+|---|---|---|
+| Si la app se cerraba mientras leía el texto (OCR), el documento se quedaba para siempre en «Leyendo el texto…» y sin botón para repetirlo | Solo cuenta como «leyendo» lo que está en marcha en ese momento (`Docs.isReading`); lo que quedó a medias dice «La lectura anterior no terminó» y deja «Leer texto». Dos toques seguidos no lanzan dos lecturas | `unaLecturaColgadaSePuedeRepetir` |
+| «Volver a leer» que fallaba o no encontraba nada **borraba el texto ya leído** (y el documento dejaba de salir en el buscador por su contenido) | Se conserva el texto anterior y se avisa | `volverALeerQueFallaNoBorraElTexto` |
+| Una nota larga en la bóveda empujaba «Guardar cifrado» fuera de la pantalla y no se podía guardar | La pantalla de la nota se desplaza | `unaNotaLargaDeLaBovedaSePuedeGuardar` |
+| Los enlaces escritos en una frase se guardaban con la puntuación («https://x.es/a.», «…oferta!») | `Capture.findUrl` quita la puntuación final y respeta los paréntesis de la propia dirección; lo usan el Asistente, «Convertir en enlace» y «Guardar el enlace en Documentos» | `enlacesSinLaPuntuacionFinal` |
+| Con el filtro de una categoría, si su último documento cambiaba de categoría, el filtro desaparecía y la lista quedaba vacía sin ningún filtro marcado | El filtro sigue visible y marcado, y la lista vacía ofrece «Ver todos» | `elFiltroDeCategoriaNoDesapareceSinAvisar` |
+| «Compartir» un documento cuyo archivo no está en el iPhone no hacía nada útil | Lo dice, como ya hacía «Ver» | `compartirSinArchivoLoDice` |
+| Un nombre muy largo ocupaba media pantalla en la barra de arriba (documento y nota de la bóveda) | La barra lo recorta con «…» (`LongText.bar`); el nombre entero sigue en su campo, que admite hasta 200 caracteres | `tituloLargoRecortadoEnLaBarra` |
+| Las casillas de «Organizar» del Asistente no decían a VoiceOver de qué asunto eran | «Guardar «título»» | `asistenteCasillasConNombreYBotonConCuantos` |
+
+**Lo que tenía Android y faltaba**
+
+| Android | iPhone | Prueba |
+|---|---|---|
+| El índice de búsqueda guarda la dirección de los enlaces (`linkUrl`) | El buscador y «Preguntar» encuentran un enlace por su dirección, que sale también en el resultado | `elBuscadorEncuentraEnlacesPorSuDireccion` |
+| Autocompletado del buscador (`suggestions`) | Píldoras con las palabras de tus títulos que empiezan por lo último escrito; al tocar una, se completa. Respeta el filtro de sección y no mira la bóveda ni las secciones protegidas cerradas | `autocompletadoComoAndroid` |
+| El Asistente guarda los enlaces en Archivos (`inbox.toLink`) | Van a Documentos › Enlaces (sin repetir la misma dirección); antes iban a Notas. Botón «Guardar N asuntos», apagado si no hay nada marcado | `asistenteGuardaEnlacesEnDocumentos` |
+| El dictado de la bandeja se añade en una línea nueva (`appendDictation`) | Igual: con «Separar en asuntos», cada dictado es un asunto (antes se pegaba con un espacio) | `cadaDictadoEsUnAsuntoNuevo` |
+| «¿Mover a la bóveda?» con «Mover y cifrar» | Ahora pregunta antes (se movía al primer toque) y, si había cambios sin guardar en la ficha, se cifran también | `moverALaBovedaPideConfirmacionYConservaLosCambios` |
+| El buscador abre la cuenta atrás encontrada (`openEvent`) | Abre la cuenta atrás y también la tarea concreta (Android abre la lista de tareas) | `abrirLaTareaYLaCuentaAtrasEncontradas` |
+
+**Pulido**
+
+- Ficha de documento: salir con cambios sin guardar pregunta «¿Salir sin guardar?» con «Guardar y salir» o «Salir sin guardar»
+  (antes se perdían sin avisar) — `salirConCambiosSinGuardarPregunta`.
+- Asistente › Preguntar: cada dato en que se basa la respuesta se abre al tocarlo, y al volver la pregunta sigue ahí —
+  `preguntarAbreElDatoYAlVolverSigueLaPregunta`.
+
+**Sigue igual (límites de iOS o de LiveContainer):** recibir archivos compartidos desde otras apps necesita una extensión
+de compartir, que LiveContainer no admite; buscar por voz usa el dictado del teclado. Sin probar en el iPhone real: todo lo
+de este apartado.

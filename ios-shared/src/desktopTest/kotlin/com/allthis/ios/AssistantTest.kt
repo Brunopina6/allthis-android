@@ -54,10 +54,12 @@ class AssistantTest {
         rule.onNodeWithTag("organizar").performClick()
         rule.onNodeWithTag("organizado-2").assertExists()
         rule.onNodeWithTag("guardar-organizado").performClick()
-        rule.onNodeWithText("Guardado: 3 en Tareas y Notas.").assertExists()
+        rule.onNodeWithText("Guardado: 3. El enlace está en Documentos › Enlaces.").assertExists()
         val d = store.data.value
         assertEquals(listOf("Comprar pilas"), d.tasks.map { it.title })
-        assertEquals(setOf("Idea para el viaje", "https://ejemplo.es/receta"), d.notes.map { it.title }.toSet())
+        // 9-dic: como Android, el enlace va a Documentos › Enlaces (antes se guardaba como nota).
+        assertEquals(listOf("Idea para el viaje"), d.notes.map { it.title })
+        assertEquals(listOf("https://ejemplo.es/receta"), d.docs.map { it.url })
     }
 
     @Test fun preguntarBuscaEnTodo() {

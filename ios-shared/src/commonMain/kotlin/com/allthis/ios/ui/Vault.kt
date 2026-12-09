@@ -54,6 +54,9 @@ import com.allthis.ios.data.Store
 import com.allthis.ios.data.Vault
 import com.allthis.ios.data.VaultItem
 import com.allthis.ios.data.VaultMeta
+import com.allthis.ios.data.LongText
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -263,9 +266,10 @@ private fun VaultNoteScreen(id: String?, m: VaultMeta, store: Store, onToDocs: (
     var body by remember { mutableStateOf(m.body) }
     var confirm by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(if (id == null) "Nota cifrada" else title.ifBlank { "Nota" }, onBack)
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            AllThisTextField(title, { title = it }, "Título", Modifier.testTag("boveda-titulo"))
+        ScreenTopBar(if (id == null) "Nota cifrada" else LongText.bar(title.ifBlank { "Nota" }), onBack)
+        // 9-dic: se desplaza; con una nota larga «Guardar cifrado» quedaba fuera de la pantalla y no se podía guardar.
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            AllThisTextField(title, { title = it.take(LongText.MAX_TITLE) }, "Título", Modifier.testTag("boveda-titulo"))
             AllThisTextField(body, { body = it }, "Texto", Modifier.testTag("boveda-texto"), singleLine = false, minLines = 6)
             PrimaryButton("Guardar cifrado", { Vault.saveNote(store, id, title, body); onBack() }, Modifier.fillMaxWidth().testTag("guardar-boveda"), enabled = title.isNotBlank() || body.isNotBlank())
             if (onToDocs != null) SubtleButton("Sacar a Documentos (sin cifrar)", onToDocs, Modifier.testTag("sacar-nota"), icon = AllThisIcons.LockOpen)

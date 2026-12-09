@@ -46,10 +46,33 @@ object Capture {
 
     fun organize(text: String, now: LocalDateTime, max: Int = 30): List<Organized> = split(text).take(max).map { classify(it, now) }
 
+    /**
+     * Primera dirección del texto (http://, https:// o www.) sin la puntuación que la sigue en una frase: «mira https://x.es/a.»
+     * da «https://x.es/a» (antes se guardaba con el punto y el enlace podía no abrir la página). Los paréntesis que son de la
+     * propia dirección (`…/Kotlin_(lenguaje)`) se respetan. null si no hay ninguna.
+     */
+    fun findUrl(text: String): String? =
+        url.find(text)?.value?.let(::trimUrl)?.takeIf { it.length > 4 && it.lowercase() !in setOf("http://", "https://", "www") }
+
+    internal fun trimUrl(u: String): String {
+        var s = u
+        while (s.isNotEmpty()) {
+            val drop = when (s.last()) {
+                '.', ',', ';', ':', '!', '?', '»', '"', '\'', '>', '…' -> true
+                ')' -> s.count { it == '(' } < s.count { it == ')' }
+                ']' -> s.count { it == '[' } < s.count { it == ']' }
+                else -> false
+            }
+            if (!drop) break
+            s = s.dropLast(1)
+        }
+        return s
+    }
+
     fun classify(raw: String, now: LocalDateTime): Organized {
-        url.find(raw)?.let { m ->
-            val u = m.value.let { if (it.startsWith("www.", true)) "https://$it" else it }
-            return Organized(CaptureType.LINK, raw.replace(m.value, "").trim().ifBlank { u }, null, null, u, raw)
+        findUrl(raw)?.let { found ->
+            val u = if (found.startsWith("www.", true)) "https://$found" else found
+            return Organized(CaptureType.LINK, raw.replace(found, "").trim().trimEnd { it.isWhitespace() || it in ".,;:" }.ifBlank { u }, null, null, u, raw)
         }
         val n = TextNorm.normalize(raw)
         val words = TextNorm.words(raw)
@@ -201,8 +224,10 @@ object DataSearch {
         d.qr.forEach { out += Item(Hit("QR", it.text.take(80), "${it.origin} · ${Format.date(Format.dayOf(it.at))}", Target.QR, it.id), it.text, listOfNotNull(day(it.at)), day(it.at).orEmpty()) }
         d.files.forEach { out += Item(Hit("Archivos", it.name, listOfNotNull(it.kind, Format.date(Format.dayOf(it.at)), it.text.take(80).ifBlank { null }).joinToString(" · "), Target.FILE, it.id, recKind = it.kind), it.name + " " + it.text, listOfNotNull(day(it.at)), day(it.at).orEmpty()) }
         d.docs.forEach { doc ->
-            out += Item(Hit("Documentos", doc.title, listOfNotNull(doc.category, doc.reference.ifBlank { null }, doc.expires?.let { "caduca ${Format.date(it)}" }).joinToString(" · "), Target.DOC, doc.id),
-                listOf(doc.title, doc.fileName, doc.category, doc.tags.joinToString(" "), doc.reference, doc.note, doc.ocr).joinToString(" "), listOfNotNull(doc.expires, day(doc.createdAt)), day(doc.createdAt).orEmpty())
+            // Como el índice de Android (`linkUrl`): un enlace guardado también se encuentra por su dirección.
+            out += Item(Hit("Documentos", doc.title, listOfNotNull(doc.category, doc.reference.ifBlank { null }, doc.url.ifBlank { null }?.let(Docs::linkTitle),
+                doc.expires?.let { "caduca ${Format.date(it)}" }).joinToString(" · "), Target.DOC, doc.id),
+                listOf(doc.title, doc.fileName, doc.category, doc.tags.joinToString(" "), doc.reference, doc.note, doc.ocr, doc.url).joinToString(" "), listOfNotNull(doc.expires, day(doc.createdAt)), day(doc.createdAt).orEmpty())
         }
         return out
     }
@@ -247,6 +272,24 @@ object DataSearch {
             val parts = TextNorm.words(token)
             if (parts.size == 1 && parts[0] in fixes) fixes.getValue(parts[0]) else token
         }
+    }
+
+    /**
+     * Autocompletado del buscador (`suggestions` de Android): palabras de los títulos que empiezan por la última palabra escrita
+     * (2 letras o más) y no son ella misma, las más frecuentes primero; delante va lo ya escrito. Solo mira los datos que se le
+     * pasan (sin la bóveda ni las secciones protegidas cerradas). [group] filtra por sección.
+     */
+    fun suggestions(d: AppData, query: String, limit: Int = 6, group: String? = null): List<String> {
+        if (query.isEmpty() || query.last().isWhitespace()) return emptyList()
+        val words = TextNorm.words(query)
+        val last = words.lastOrNull()?.takeIf { it.length >= 2 } ?: return emptyList()
+        val head = words.dropLast(1).joinToString(" ")
+        return items(d).asSequence().filter { group == null || it.hit.group == group }
+            .flatMap { TextNorm.words(it.hit.title).asSequence() }
+            .filter { it.startsWith(last) && it != last && it.length > last.length }
+            .groupingBy { it }.eachCount().entries
+            .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key.length }.thenBy { it.key })
+            .take(limit).map { if (head.isEmpty()) it.key else "$head ${it.key}" }
     }
 
     /**

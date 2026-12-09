@@ -64,6 +64,7 @@ import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.saveLinkDoc
 import com.allthis.ios.data.setDocInbox
+import com.allthis.ios.data.LongText
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import androidx.compose.runtime.LaunchedEffect
@@ -145,7 +146,9 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
     val today = Format.today()
     val linked = data.docs.mapNotNull { it.recId }.toSet()
     val legacy = data.records.filter { it.kind == "document" && it.id !in linked }.sortedBy { it.endDate ?: "9999" }
-    val cats = data.docs.map { it.category }.distinct().sorted()
+    // La categoría elegida sigue en los filtros aunque ya no le quede ningún documento (antes desaparecía el filtro marcado
+    // y la lista se quedaba vacía sin ningún filtro seleccionado).
+    val cats = (data.docs.map { it.category } + listOfNotNull(filter.takeIf { it in Docs.categories })).distinct().sorted()
     val shown = data.docs.filter { d ->
         when (filter) {
             "Todos" -> true
@@ -160,7 +163,7 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
         ScreenTopBar("Documentos", onBack, icon = nodeStyle("files.documents").icon) {
             IconButton({ go(Screen.Vault) }, Modifier.testTag("ir-boveda")) { Icon(AllThisIcons.Vault, "Bóveda", tint = AllThisColors.SageDark) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.testTag("documentos-lista"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Añadir documento", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
@@ -218,7 +221,12 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
                 }
             }
             items(shown, key = { it.id }) { d -> DocRow(d, today, { open = d.id }, { store.toggleDocFav(d.id) }) }
-            if (data.docs.isNotEmpty() && shown.isEmpty()) item { Text("Ningún documento con ese filtro.", color = AllThisColors.InkSoft) }
+            if (data.docs.isNotEmpty() && shown.isEmpty()) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("documentos-sin-resultados")) {
+                    Text(if (q.isNotBlank()) "Ningún documento con «${LongText.bar(q, 30)}» en este filtro." else "Ningún documento con ese filtro.", color = AllThisColors.InkSoft)
+                    SubtleButton("Ver todos", { filter = "Todos"; q = "" }, Modifier.testTag("ver-todos-documentos"))
+                }
+            }
             if (data.docs.isEmpty() && legacy.isEmpty()) item {
                 EmptyState(AllThisIcons.Files, "Sin documentos", "Guarda aquí el DNI, el seguro, contratos o facturas: con categoría, aviso antes de caducar y su texto para buscarlos.")
             }
@@ -280,12 +288,19 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
     val isLink = Docs.isLink(d)
     val changed = title != d.title || category != d.category || tags != d.tags.joinToString(", ") || reference != d.reference || expires != d.expires ||
         remind != d.remindDays || noReminder != d.noReminder || note != d.note
+    // 9-dic: salir con cambios sin guardar pregunta antes (se perdían sin avisar) y mover a la bóveda pide confirmación, como Android.
+    var confirmLeave by remember { mutableStateOf(false) }
+    var confirmVault by remember { mutableStateOf(false) }
+    val back: () -> Unit = { if (changed && title.isNotBlank()) { confirmLeave = true } else onBack() }
+    fun edited() = d.copy(title = title, category = category, tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct(),
+        reference = reference.trim(), expires = expires, remindDays = remind, noReminder = noReminder, note = note)
 
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(d.title, onBack) {
+        // El nombre entero está en el campo «Nombre»; en la barra va recortado para que no ocupe media pantalla.
+        ScreenTopBar(LongText.bar(d.title), back) {
             IconButton({ store.toggleDocFav(d.id) }) { Icon(if (d.favorite) AllThisIcons.StarFilled else AllThisIcons.Star, if (d.favorite) "Quitar de favoritos" else "Marcar favorito", tint = AllThisColors.SageDark) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.testTag("doc-ficha-lista"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             // Llegó a la bandeja (archivo compartido en Android): revisar nombre y categoría y marcarlo como organizado.
             if (d.inInbox) item {
                 AllThisCard(Modifier.fillMaxWidth().testTag("doc-bandeja")) {
@@ -309,14 +324,16 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                         SubtleButton("Compartir", { BackupFiles.shareText(listOf(d.title, d.url).filter { it.isNotBlank() }.distinct().joinToString("\n")) }, Modifier.testTag("compartir-documento"), icon = AllThisIcons.Share)
                     } else Row {
                         SubtleButton("Ver", { if (FileIo.exists(d.path)) FileIo.preview(d.path) else msg = "No se encuentra el archivo en este iPhone." }, Modifier.testTag("ver-documento"), icon = AllThisIcons.Visibility)
-                        SubtleButton("Compartir", { Device.share(d.path) }, Modifier.testTag("compartir-documento"), icon = AllThisIcons.Share)
+                        // Como «Ver»: si el archivo ya no está (copia restaurada sin archivos, por ejemplo) se dice, en vez de abrir una hoja vacía.
+                        SubtleButton("Compartir", { if (FileIo.exists(d.path)) Device.share(d.path) else msg = "No se encuentra el archivo en este iPhone: no se puede compartir." },
+                            Modifier.testTag("compartir-documento"), icon = AllThisIcons.Share)
                     }
                     if (!isLink) Text("«Compartir» también sirve para guardarlo en Archivos o abrirlo con otra app.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 }
             }
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
-                    AllThisTextField(title, { title = it }, "Nombre", Modifier.testTag("doc-nombre"))
+                    AllThisTextField(title, { title = it.take(LongText.MAX_TITLE) }, "Nombre", Modifier.testTag("doc-nombre"))
                     Spacer(Modifier.height(8.dp))
                     Text("Categoría", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                     ChoiceChips(Docs.categories, category, { it }, { category = it })
@@ -338,8 +355,7 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                     AllThisTextField(note, { note = it }, "Nota", Modifier.testTag("doc-nota"), singleLine = false, minLines = 2)
                     Spacer(Modifier.height(10.dp))
                     PrimaryButton("Guardar cambios", {
-                        store.saveDoc(d.copy(title = title, category = category, tags = tags.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }.distinct(),
-                            reference = reference.trim(), expires = expires, remindDays = remind, noReminder = noReminder, note = note))
+                        store.saveDoc(edited())
                         msg = if (expires != null && !noReminder) "Guardado. Te avisará ${remind} días antes de que caduque (si los avisos están activados en Ajustes)." else "Guardado."
                     }, Modifier.fillMaxWidth().testTag("guardar-documento"), enabled = changed && title.isNotBlank())
                 }
@@ -348,8 +364,10 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
             if (!isLink) item {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Texto del documento", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    val reading = Docs.isReading(d)
                     val state = when (d.ocrState) {
-                        OcrState.RUNNING -> "Leyendo el texto…"
+                        // Un «leyendo» que quedó de antes (la app se cerró a mitad) ya no está en marcha: se puede volver a leer.
+                        OcrState.RUNNING -> if (reading) "Leyendo el texto…" else "La lectura anterior no terminó (se cerró la app). Pulsa «Leer texto» para intentarlo otra vez."
                         OcrState.DONE -> "${d.ocr.length} caracteres leídos. Se usan para encontrarlo en el buscador."
                         OcrState.EMPTY -> if (Docs.canOcr(d.mime)) "No se ha encontrado texto." else "Este tipo de archivo no se puede leer con OCR."
                         OcrState.FAILED -> "No se pudo leer el texto."
@@ -357,7 +375,7 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                     }
                     Text(state, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("estado-ocr"))
                     Row {
-                        if (Docs.canOcr(d.mime) && d.ocrState != OcrState.RUNNING) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", { Docs.runOcr(store, d.id) { e -> if (e != null) msg = e } }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
+                        if (Docs.canOcr(d.mime) && !reading) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", { Docs.runOcr(store, d.id) { e -> if (e != null) msg = e } }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
                         if (d.ocr.isNotBlank()) SubtleButton(if (showText) "Ocultar" else "Ver texto", { showText = !showText }, Modifier.testTag("ver-texto"))
                         if (d.ocr.isNotBlank()) SubtleButton("Copiar texto", { Clipboard.copy(d.ocr); msg = "Texto copiado." }, Modifier.testTag("copiar-texto"), icon = AllThisIcons.Copy)
                     }
@@ -369,10 +387,7 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                 AllThisCard(Modifier.fillMaxWidth()) {
                     Text("Más privado", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                     Text("En la bóveda se guarda cifrado con su categoría, caducidad y notas, solo se abre con Face ID o el código y no sale en el buscador. Si caduca, el aviso solo dice «Renovar un documento de la bóveda».", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                    SubtleButton("Mover a la bóveda", {
-                        fun move() { val e = Vault.moveDoc(store, d); if (e == null) { Vault.lock(); onBack() } else msg = e }
-                        if (vaultOpen) move() else Vault.unlock(store) { e -> if (e == null) move() else msg = e }
-                    }, Modifier.testTag("mover-boveda"), icon = AllThisIcons.Vault)
+                    SubtleButton("Mover a la bóveda", { confirmVault = true }, Modifier.testTag("mover-boveda"), icon = AllThisIcons.Vault)
                 }
             }
             item { SubtleButton("Borrar de AllThis", { confirm = true }, Modifier.testTag("borrar-documento"), color = AllThisColors.Danger, icon = AllThisIcons.Delete) }
@@ -387,6 +402,38 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
         text = { Text(d.url, color = AllThisColors.Ink, fontWeight = FontWeight.Medium) },
         confirmButton = { androidx.compose.material3.TextButton({ confirmUrl = false; Links.open(d.url) }, Modifier.testTag("confirmar-abrir-enlace")) { Text("Abrir", color = AllThisColors.Ink) } },
         dismissButton = { androidx.compose.material3.TextButton({ confirmUrl = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+    // «¿Mover a la bóveda?» de Android. Los cambios de la ficha que aún no se habían guardado van también (antes se perdían).
+    if (confirmVault) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmVault = false },
+        containerColor = AllThisColors.Surface,
+        title = { Text("¿Mover a la bóveda?", color = AllThisColors.Ink) },
+        text = {
+            Text((if (isLink) "El enlace" else "El archivo") + ", su categoría, caducidad, notas y el texto leído se cifrarán con la clave de este iPhone. " +
+                "Dejará de salir en Documentos y en el buscador, y para verlo se pedirá Face ID o el código." +
+                (if (changed && title.isNotBlank()) " Se guardan también los cambios que aún no habías guardado." else ""), color = AllThisColors.Ink)
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton({
+                confirmVault = false
+                val doc = if (changed && title.isNotBlank()) edited().also { store.saveDoc(it) } else d
+                fun move() { val e = Vault.moveDoc(store, store.data.value.docs.firstOrNull { it.id == doc.id } ?: doc); if (e == null) { Vault.lock(); onBack() } else msg = e }
+                if (vaultOpen) move() else Vault.unlock(store) { e -> if (e == null) move() else msg = e }
+            }, Modifier.testTag("confirmar-mover-boveda")) { Text("Mover y cifrar", color = AllThisColors.Ink) }
+        },
+        dismissButton = { androidx.compose.material3.TextButton({ confirmVault = false }) { Text("Cancelar", color = AllThisColors.Ink) } },
+    )
+    if (confirmLeave) androidx.compose.material3.AlertDialog(
+        onDismissRequest = { confirmLeave = false },
+        containerColor = AllThisColors.Surface,
+        title = { Text("¿Salir sin guardar?", color = AllThisColors.Ink) },
+        text = { Text("Has cambiado datos de «${LongText.bar(d.title)}» que aún no están guardados.", color = AllThisColors.Ink) },
+        confirmButton = {
+            androidx.compose.material3.TextButton({ confirmLeave = false; store.saveDoc(edited()); onBack() }, Modifier.testTag("salir-guardando")) { Text("Guardar y salir", color = AllThisColors.Ink) }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton({ confirmLeave = false; onBack() }, Modifier.testTag("salir-sin-guardar")) { Text("Salir sin guardar", color = AllThisColors.Danger) }
+        },
     )
 }
 

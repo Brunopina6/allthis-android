@@ -120,7 +120,7 @@ fun InboxCaptureCard(store: Store, go: (Screen) -> Unit) {
                     msg = if (n == 1) "Apuntado en la bandeja." else "$n asuntos apuntados en la bandeja."
                 }
             }, Modifier.testTag("bandeja-apuntar"), icon = AllThisIcons.Add)
-            DictateButton(store, "bandeja-dictar", { t -> text = (text.trim() + " " + t).trim(); dictated = true; msg = "Revisa el texto dictado y pulsa «Apuntar»." }) { msg = it }
+            DictateButton(store, "bandeja-dictar", { t -> text = com.allthis.ios.data.InboxDraft.appendDictation(text, t).take(IncomingLinks.MAX_TEXT); dictated = true; msg = "Revisa el texto dictado y pulsa «Apuntar»." }) { msg = it }
             SubtleButton("Desde Atajos ›", { go(Screen.Shortcuts) }, Modifier.testTag("bandeja-atajos"), icon = AllThisIcons.Link)
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("bandeja-mensaje")) }

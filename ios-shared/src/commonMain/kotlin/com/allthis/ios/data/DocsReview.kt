@@ -71,7 +71,7 @@ fun Store.setInboxArchived(id: String, archived: Boolean) = update { d ->
  */
 fun Store.inboxToDocLink(recId: String, title: String): String {
     val r = data.value.records.firstOrNull { it.id == recId } ?: return "Ese apunte ya no está."
-    val url = Regex("(https?://\\S+|www\\.\\S+)", RegexOption.IGNORE_CASE).find(r.title + " " + r.note)?.value
+    val url = Capture.findUrl(r.title + " " + r.note)
         ?: return "No hay ningún enlace (http:// o www.) en este apunte."
     val t = title.trim().replace(url, "").trim()
     saveLinkDoc(url, t) ?: return "La dirección del apunte no es válida."

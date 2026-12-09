@@ -422,7 +422,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Iptv -> com.allthis.ios.ui.IptvScreen(data, store, back)
                         Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
                         Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
-                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(visible, store, back)
+                        Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(visible, store, back, go)
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
                         Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
