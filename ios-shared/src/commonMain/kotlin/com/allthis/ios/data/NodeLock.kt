@@ -45,7 +45,9 @@ object NodeLock {
         return d.copy(
             notes = if (has("mind.notes")) emptyList() else d.notes,
             tasks = if (has("agenda.reminders")) emptyList() else d.tasks,
-            events = if (has("agenda.countdown")) emptyList() else d.events,
+            // Familia (revisión del 10-dic): los cumpleaños y acontecimientos de Familia son cuentas atrás, pero son de Familia: con ella
+            // protegida tampoco salen en el resumen, el calendario «AllThis», el buscador ni el Inicio.
+            events = if (has("agenda.countdown")) emptyList() else if (has("family.people")) d.events.filter { it.familyKind.isBlank() } else d.events,
             calendar = if (has("agenda.calendar")) emptyList() else d.calendar,
             shopping = if (has("shopping.list")) emptyList() else d.shopping,
             movements = if (has("finance.main")) emptyList() else d.movements,

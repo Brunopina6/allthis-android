@@ -63,30 +63,38 @@ import com.allthis.ios.data.Store
 // ---------- Cuentas atrás: lista con cápsula, pasadas y editor completo ----------
 
 @Composable
-internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, back: () -> Unit) {
+internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, back: () -> Unit, familyLocked: Boolean = false) {
+    // Familia protegida y sin desbloquear (revisión del 10-dic): sus cumpleaños y acontecimientos no se enseñan aquí (ni el parentesco ni
+    // la edad, que salen de la ficha protegida); se ven al abrir Familia con Face ID.
+    val events = if (familyLocked) data.events.filter { it.familyKind.isBlank() } else data.events
+    val hiddenFamily = data.events.size - events.size
     // Se refresca cada minuto mientras la pantalla está abierta.
     var now by remember { mutableStateOf(Format.nowLocal()) }
     // Con «Mostrar segundos» (Ajustes), cada segundo.
     androidx.compose.runtime.LaunchedEffect(data.showSeconds) { now = Format.nowLocal(); while (true) { kotlinx.coroutines.delay(if (data.showSeconds) 1_000 else 60_000); now = Format.nowLocal() } }
     // Pestañas de Android: «Mis eventos», «Próximos» (30 días) y «Completados» (aquí, «Pasados»).
     var tab by remember { mutableStateOf(0) }
-    val active = data.events.filterNot { Countdowns.isPast(it, now) }
+    val active = events.filterNot { Countdowns.isPast(it, now) }
         .sortedWith(compareByDescending<CountdownEvent> { it.pinned }.thenBy { Countdowns.next(it, now)?.toString() ?: "" }.thenBy { it.time ?: "" })
     val upcoming = if (tab == 1) active.filter { Countdowns.within(it, now) }.sortedBy { Countdowns.next(it, now)?.toString() + (it.time ?: "") } else if (tab == 2) emptyList() else active
-    val past = if (tab == 1) emptyList() else data.events.filter { Countdowns.isPast(it, now) }.sortedByDescending { it.date }
+    val past = if (tab == 1) emptyList() else events.filter { Countdowns.isPast(it, now) }.sortedByDescending { it.date }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Cuentas atrás", back, icon = AllThisIcons.Countdown) {
             IconButton({ onEdit(null) }) { Icon(AllThisIcons.Add, "Nueva cuenta atrás", tint = AllThisColors.SageDark) }
         }
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (data.events.isEmpty()) item(key = "vacio") {
+            if (events.isEmpty()) item(key = "vacio") {
                 EmptyState(AllThisIcons.Countdown, "Sin cuentas atrás", "Añade un viaje, un cumpleaños o lo que estés esperando.") {
                     PrimaryButton("Añadir cuenta atrás", { onEdit(null) }, Modifier.testTag("anadir-evento"))
                 }
             } else item(key = "pestanas") {
                 com.allthis.core.designsystem.component.ChoiceChips(listOf(0, 1, 2), tab, { listOf("Mis eventos", "Próximos 30 días", "Pasados")[it] }, { tab = it }, Modifier.testTag("pestanas-cuentas"))
             }
-            if (data.events.isNotEmpty() && upcoming.isEmpty() && past.isEmpty()) item(key = "vacio-pestana") {
+            if (hiddenFamily > 0) item(key = "familia-protegida") {
+                Text("$hiddenFamily ${if (hiddenFamily == 1) "fecha" else "fechas"} de Familia no se ${if (hiddenFamily == 1) "ve" else "ven"} aquí porque Familia está protegida. Ábrela con Face ID para verlas; sus avisos siguen llegando, sin decir de quién son.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("cuentas-familia-protegida"))
+            }
+            if (events.isNotEmpty() && upcoming.isEmpty() && past.isEmpty()) item(key = "vacio-pestana") {
                 EmptyState(AllThisIcons.Countdown, if (tab == 1) "Nada en los próximos 30 días" else "Sin cuentas atrás pasadas", "Aquí aparecerán cuando corresponda.")
             }
             items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, data.showSeconds, com.allthis.ios.data.Family.cardLine(data, e, now), { onEdit(e.id) }) { store.togglePinEvent(e.id) } }

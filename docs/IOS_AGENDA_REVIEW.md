@@ -347,8 +347,11 @@ Hecho **sin depender de importar los datos de Android** (no los hay): las person
 |---|---|---|
 | Personas, cumpleaños, acontecimientos, vista «Familia» | Sí | Sí |
 | Avisos de los cumpleaños | Sí (notificaciones locales; al tocarlas se abre LiveContainer y hay que elegir AllThis) | Sí (abren AllThis) |
-| «Desde Contactos» | Sin probar: si no se abre, se escriben los datos a mano | Sí |
-| Foto del carrete | Sí (ya se usaba en las cuentas atrás) | Sí |
+| «Desde Contactos» | Por probar en el iPhone: si no se abre, se escriben los datos a mano | Por probar en el iPhone (no pide permiso; debería funcionar) |
+| Foto del carrete | Por probar en el iPhone (es el mismo selector de fotos que el de las cuentas atrás, que tampoco se ha probado en LiveContainer) | Por probar en el iPhone |
+
+Nada de esta tabla se ha probado todavía en el iPhone real: lo de la fila 1 y 2 está probado con las pruebas de escritorio (lógica y
+pantallas); los selectores del sistema (Contactos y fotos) solo se pueden comprobar en el teléfono.
 
 ### Funciones
 
@@ -360,15 +363,26 @@ Hecho **sin depender de importar los datos de Android** (no los hay): las person
   permiso: AllThis solo recibe el contacto elegido. Se comprueba `isKeyAvailable` antes de leer cada dato (leer uno que no vino lanza una
   excepción de Objective-C). Trae nombre, cumpleaños (con o sin año), el primer teléfono y la miniatura.
 - **Cumpleaños automático**: al guardar una persona con fecha se crea o pone al día una cuenta atrás anual enlazada
-  (`CountdownEvent.familyKind = "birthday"`, `memberId`), «Cumpleaños de X», tarta, color melocotón, categoría Familia, avisos el día
+  (`CountdownEvent.familyKind = "BIRTHDAY"`, `memberId`), «Cumpleaños de X», tarta, color melocotón, categoría Familia, avisos el día
   antes a las 09:00 y el mismo día (como `FamilyRepository.syncBirthday` de Android). Empieza hoy (no se inventan ciclos pasados, hueco 22);
-  al corregir la fecha se congela el historial (`Countdowns.freeze`). El 29-feb se celebra el 28 en años no bisiestos. Quitar la fecha
-  manda la cuenta atrás a «Eliminados recientemente».
+  al corregir la fecha se congela el historial (`Countdowns.freeze`). El 29-feb se celebra el 28 en años no bisiestos (también sin año:
+  la serie se ancla en el último 29-feb). Quitar la fecha manda la cuenta atrás a «Eliminados recientemente»; si se vuelve a poner (o se
+  toca «Crearla»), vuelve de allí con su historial en vez de crear otra.
 - **Edad que cumple**: en el aviso («Cumpleaños de Lucía (cumple 9)»), en la tarjeta de Cuentas atrás («Cumple 9 · Hijo/a»,
-  `familia-cuenta-<id>`) y en Familia. Con el nodo Familia protegido, el aviso solo dice «Cuenta atrás».
-- **Sin avisar dos veces**: la persona no avisa (solo su cuenta atrás); si ya había una cuenta atrás anual del mismo día con su nombre, se
-  enlaza en vez de crear otra (conserva sus avisos); las fechas «Cumpleaños» de la lista anterior con el mismo nombre y día se marcan
-  (`extra["familia"]`, insignia «En Familia») y dejan de avisar. **No se borra nada.**
+  `familia-cuenta-<id>`) y en Familia.
+- **Familia protegida** (Ajustes › Seguridad, nodo `family.people`): sus cumpleaños y acontecimientos son cuentas atrás, pero se tratan
+  como de Familia: no salen en el resumen diario, el calendario «AllThis» de Apple, el buscador, el Inicio ni lo reciente
+  (`NodeLock.mask`); Cuentas atrás no los enseña (ni el parentesco ni la edad) y dice cuántos hay ocultos (`cuentas-familia-protegida`);
+  su aviso dice solo «Cuenta atrás»; en «Eliminados recientemente» se ocultan con Familia. El Calendario de AllThis (pantalla) aún no
+  aplica ningún bloqueo por nodo (pasa igual con el resto de secciones; anterior a Familia).
+- **Sin avisar dos veces**: la persona no avisa (solo su cuenta atrás). Se enlaza en vez de crear otra una cuenta atrás sin enlazar del
+  mismo día y mes, que diga «cumple…» y el nombre como palabras enteras («Cumpleaños de Ana», «Cumple de Ana García»; **no** «Santa Lucía»
+  ni «Cumpleaños de Luisa» para Luis), y que sea anual o de una sola vez aún por llegar (si hay varias, primero la del nombre exacto). Las
+  fechas «Cumpleaños» de la lista anterior de la misma persona (mismo día y mes, el mismo año si las dos lo tienen, y un nombre que
+  contenga al otro como palabras enteras: «Ana» y «Ana García») se marcan al guardarla (`extra["familia"]`, insignia «En Familia»); las
+  que lleguen después (importadas o apuntadas) no avisan aunque no estén marcadas (`Family.coveredLegacy`) y «Pasar a Familia» las enlaza
+  a la persona que ya hay. Nunca hay dos cuentas atrás enlazadas al mismo cumpleaños: la borrada vuelve de la papelera, y si se recupera
+  otra, vuelve sin enlazar y con «Avisos activos» apagado; si una copia trae dos, solo avisa la primera. **No se borra nada.**
 - **Acontecimientos enlazados**: aniversario, santo, cita, colegio, vacaciones u otro, de una persona o de todos (`FamilyEventEditScreen`,
   `acontecimiento-*`). Aniversario y santo se repiten cada año; el aniversario dice cuántos años hace. Son cuentas atrás normales (salen en
   Cuentas atrás y en el Calendario) y «Más opciones» abre su ficha completa.
@@ -386,6 +400,11 @@ Hecho **sin depender de importar los datos de Android** (no los hay): las person
 - «Desde Contactos» no se ha probado dentro de LiveContainer; si el selector no aparece, los datos se escriben a mano (lo dice la ficha).
 - Los contactos no se sincronizan: se copian una vez al elegirlos. AllThis no lee la agenda entera.
 - Sin datos de ejemplo: las personas no tienen `isDemo` y no se crea ninguna de muestra.
+- Dos personas distintas con el mismo nombre de pila y el mismo día (p. ej. «Ana» y una fecha antigua «Ana Belén» del mismo día y sin
+  año en la persona) se toman por la misma: la fecha antigua deja de avisar. Si pasa, se ve en la lista anterior («Ya avisa su cuenta
+  atrás de Familia») y basta con poner el año a la persona.
+- «Sé el año» con un cumpleaños sin año: hay que volver a elegir la fecha con su año (lo dice la ficha, `persona-falta-anio`); si no, se
+  guarda sin año. Nunca se guarda el 2000 de relleno.
 
 ### Código Swift y `project.yml` (se comprueba en la CI)
 
@@ -400,10 +419,31 @@ Hecho **sin depender de importar los datos de Android** (no los hay): las person
 
 Pruebas: `PlanFamiliaTest` (lógica y recorridos de pantalla); `RegistrosTerceraTest` ajustada al manchado suelto.
 
+### Revisión de Familia (dos revisores, 10-dic)
+
+Comprobado uno a uno. Lo real se ha corregido con prueba en `PlanFamiliaRevisionTest` (las 13 fallaban antes del arreglo y pasan después).
+
+| Hallazgo | ¿Real? | Qué se ha hecho |
+|---|---|---|
+| Con Familia protegida, sus cumpleaños salían en el resumen, el calendario «AllThis», el buscador, el Inicio y lo reciente | Sí | `NodeLock.mask` quita las cuentas atrás con `familyKind` si `family.people` está protegido (`familiaProtegidaNoSaleEnResumenCalendarioNiBuscador`) |
+| La tarjeta de Cuentas atrás enseñaba parentesco y edad de la ficha protegida | Sí | Cuentas atrás no enseña las de Familia hasta abrirla con Face ID y dice cuántas hay (`cuentasAtrasNoEnsenaLasDeFamiliaProtegida`) |
+| «Santa Lucía» o «Cumpleaños de Luisa» se adoptaban y se renombraban | Sí | `Family.isBirthdayOf`: «cumple…» y el nombre como palabras enteras; primero el nombre exacto (`unSantoDelMismoDiaNoSeEnlaza`, `gemelosCadaUnoConSuCuentaAtras`) |
+| Una cuenta atrás de una sola vez del próximo cumpleaños no se enlazaba | Sí | Se enlaza si aún no ha pasado (pasa a anual, conserva sus avisos) (`cuentaAtrasDeUnaSolaVezDelProximoCumpleanosSeEnlaza`) |
+| Fechas antiguas que llegan después seguían avisando; «Pasar a Familia» duplicaba la persona | Sí | `Family.coveredLegacy` en `ReminderPlan` y en el resumen del día; `moveToFamily` enlaza a la persona que ya hay (`fechaAntiguaQueLlegaDespuesNoAvisaYSeEnlazaALaPersona`) |
+| `legacyDuplicates` exigía el nombre idéntico (no coincidía con lo documentado) | Sí | Mismo criterio de nombre que las cuentas atrás (palabras enteras, uno dentro del otro) y mismo año si los dos lo tienen |
+| Dos cuentas atrás enlazadas al mismo cumpleaños (papelera) | Sí | `syncBirthday` recupera la de la papelera; al recuperar otra vuelve sin enlazar y sin avisos; `ReminderPlan` solo avisa una por persona (`laCuentaAtrasBorradaVuelveDeLaPapeleraEnVezDeCrearOtra`, `recuperarOtraCuentaAtrasDelMismoCumpleanosNoAvisaDosVeces`, `dosEnlazadasDeUnaCopiaSoloAvisaUna`) |
+| 29-feb sin año anclado en un 28 (y aviso el 28 en bisiestos); `age` sin la regla del 28 | Sí (los dos hallazgos iguales) | Ancla en el último 29-feb; `age` usa el 28 en años no bisiestos (`veintinueveDeFebreroSinAnioCoincideConLaVista`, `edadDeUnNacido29DeFebrero`) |
+| «Sé el año» guardaba el 2000 de relleno | Sí | Hasta volver a elegir la fecha se guarda sin año y la ficha lo dice (`seElAnioSinElegirLaFechaNoGuardaElAnio2000`, `contactoSinAnioYConFoto`) |
+| Pruebas que no comprobaban lo que decían | Sí | `recorridoDeFamilia` comprueba que el cumpleaños no sale como acontecimiento; nueva `elCumpleanosNoSeEditaComoAcontecimientoLlevaASuFicha`; `personaDesdeElBuscadorAbreSuFicha` pasa por el buscador de verdad; `laListaAntiguaPasaAFamiliaDesdeLaVistaYDejaDeAvisar` comprueba la marca y el aviso; foto de Contactos y «Sé el año» probados |
+| Tabla «Qué hay en cada modo» con «Sí» sin probar | Sí | Corregida: Contactos y fotos «Por probar en el iPhone» en los dos modos |
+| CHANGELOG, PROGRESS e `IOS_PARITY_MATRIX` sin actualizar | No en esta rama | El encargo de esta ronda prohíbe tocarlos (los actualiza quien junta las ramas). Lo que deben decir: fila `family.people` con personas, cumpleaños enlazado y vista Familia (hueco 18, parcial: sin widget ni Contactos probado); fila de ciclo con el manchado del calendario (hueco 27) |
+
 ## Pendiente de probar en el iPhone real
 
 - «Desde Contactos» en Familia, dentro de LiveContainer e instalada directamente (y que llegue la foto y el cumpleaños sin año).
 - Aviso de un cumpleaños de Familia con la edad, y que no llegue dos veces si había una fecha en la lista anterior.
+- Foto de una persona de Familia (carrete) en los dos modos.
+- Con Familia protegida: que el resumen de la mañana y el calendario «AllThis» no digan de quién es el cumpleaños.
 - Aviso urgente con una concentración activa (y si llega como urgente sin la capacidad en la firma).
 - Aviso por ubicación de una tarea (con el permiso de ubicación «Siempre»).
 - Elegir la foto de una cuenta atrás dentro de LiveContainer.

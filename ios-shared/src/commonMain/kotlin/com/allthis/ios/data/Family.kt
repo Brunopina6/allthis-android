@@ -120,8 +120,9 @@ object Family {
     fun age(m: Rec, today: LocalDate): Int? {
         val b = birth(m) ?: return null
         val y = b.year ?: return null
-        var a = today.year - y
-        if (today.month.ordinal + 1 < b.month || (today.month.ordinal + 1 == b.month && today.day < b.day)) a--
+        // El cumpleaños de este año: un 29 de febrero, el 28 si el año no es bisiesto (como [nextBirthday]).
+        val thisYear = runCatching { LocalDate(today.year, b.month, b.day) }.getOrElse { LocalDate(today.year, b.month, 28) }
+        val a = today.year - y - if (today < thisYear) 1 else 0
         return a.takeIf { it in 0..130 }
     }
 
@@ -155,19 +156,38 @@ object Family {
     fun birthdayEvent(events: List<CountdownEvent>, memberId: String): CountdownEvent? =
         events.firstOrNull { it.familyKind == FamilyKind.BIRTHDAY && it.memberId == memberId }
 
+    // Palabras que no son parte del nombre en «Cumpleaños de Ana», «Cumple de la abuela», «Feliz cumple, Ana».
+    private val notName = setOf("de", "del", "la", "el", "mi", "su", "feliz")
+    private fun nameWords(s: String): List<String> = TextNorm.words(s).filterNot { it in notName || it.startsWith("cumple") }
+    private fun hasRun(haystack: List<String>, needle: List<String>): Boolean =
+        needle.isNotEmpty() && needle.size <= haystack.size && (0..haystack.size - needle.size).any { i -> haystack.subList(i, i + needle.size) == needle }
+
     /**
-     * Cuenta atrás de cumpleaños de otra persona que ya existía y que se puede enlazar en vez de crear otra (así no avisa dos veces):
-     * sin enlazar, anual, del mismo día y mes, y con el nombre de la persona en el título.
+     * ¿Es el mismo nombre? Uno contiene al otro como palabras enteras y seguidas, sin acentos ni mayúsculas: «Ana» y «Ana García» sí;
+     * «Luis» y «Luisa», o «Ana» y «Mariana», no. Se ignoran «cumpleaños», «de», «la»… («Cumpleaños de Ana» es «Ana»).
      */
-    fun adoptable(events: List<CountdownEvent>, m: Rec): CountdownEvent? {
+    fun sameName(a: String, b: String): Boolean {
+        val x = nameWords(a)
+        val y = nameWords(b)
+        return hasRun(x, y) || hasRun(y, x)
+    }
+
+    /** ¿[title] es el cumpleaños de [name]? Tiene que decir «cumple…» y el nombre ([sameName]): «Santa Lucía» no es el cumpleaños de Lucía. */
+    fun isBirthdayOf(title: String, name: String): Boolean = TextNorm.words(title).any { it.startsWith("cumple") } && sameName(title, name)
+
+    /**
+     * Cuenta atrás de cumpleaños de la persona que ya existía sin enlazar y que se enlaza en vez de crear otra (así no avisa dos veces):
+     * del mismo día y mes, con «cumple…» y su nombre en el título ([isBirthdayOf]), y anual o de una sola vez que aún no ha pasado. Si hay
+     * varias, primero la que tiene justo su nombre.
+     */
+    fun adoptable(events: List<CountdownEvent>, m: Rec, today: LocalDate): CountdownEvent? {
         val b = birth(m) ?: return null
-        val name = TextNorm.normalize(m.title)
-        if (name.isBlank()) return null
-        return events.firstOrNull { e ->
-            val d = Days.parse(e.date)
-            e.familyKind.isBlank() && e.repeat == Repeat.YEARLY && d != null && d.month.ordinal + 1 == b.month && d.day == b.day &&
-                TextNorm.normalize(e.title).contains(name)
-        }
+        if (nameWords(m.title).isEmpty()) return null
+        return events.filter { e ->
+            val d = Days.parse(e.date) ?: return@filter false
+            e.familyKind.isBlank() && d.month.ordinal + 1 == b.month && d.day == b.day && isBirthdayOf(e.title, m.title) &&
+                (e.repeat == Repeat.YEARLY || (!Repeat.isOn(e.repeat) && d >= today))
+        }.sortedBy { if (nameWords(it.title) == nameWords(m.title)) 0 else 1 }.firstOrNull()
     }
 
     /**
@@ -182,6 +202,9 @@ object Family {
             b.year != null -> Days.parse(m.date)!!.toString()
             // Sin año: si ya tenía el mismo día y mes, no se toca (cambiar el año de la serie congelaría el historial sin motivo).
             sameDay != null -> sameDay.toString()
+            // Un 29 de febrero sin año: la serie se ancla en el último 29 de febrero, así sale el 28 los años normales y el 29 en los
+            // bisiestos, como [nextBirthday] (anclada en un 28, la repetición anual se quedaba en el 28 también en los bisiestos).
+            b.month == 2 && b.day == 29 -> lastLeapDay(nextBirthday(m, today)!!.year).toString()
             else -> nextBirthday(m, today)!!.toString()
         }
         val base = existing ?: CountdownEvent("", "", today.toString(), anchor, icon = FamilyKind.icon(FamilyKind.BIRTHDAY), color = "peach",
@@ -193,14 +216,39 @@ object Family {
     /** Fechas antiguas («person» de «Personas y acontecimientos») que aún avisan solas y se pueden pasar a Familia. */
     fun legacy(d: AppData): List<Rec> = d.records.filter { it.kind == "person" && it.status in FamilyCalc.yearly && it.x(MOVED).isBlank() && Days.parse(it.date) != null }
 
-    /** Fechas antiguas «Cumpleaños» de la misma persona (mismo nombre y mismo día y mes): se marcan al guardarla para no avisar dos veces. */
-    fun legacyDuplicates(d: AppData, m: Rec): List<Rec> {
-        val b = birth(m) ?: return emptyList()
-        val name = TextNorm.normalize(m.title)
-        return legacy(d).filter { r ->
-            val rd = Days.parse(r.date)
-            r.status == "Cumpleaños" && rd != null && rd.month.ordinal + 1 == b.month && rd.day == b.day && TextNorm.normalize(r.title) == name
-        }
+    private fun lastLeapDay(year: Int): LocalDate {
+        var y = year
+        while (runCatching { LocalDate(y, 2, 29) }.isFailure) y--
+        return LocalDate(y, 2, 29)
+    }
+
+    /**
+     * ¿La fecha antigua «Cumpleaños» [r] es el cumpleaños de la persona [m]? Mismo día y mes, el mismo nombre ([sameName]: «Ana» y
+     * «Ana García» sí) y, si las dos tienen año, el mismo año.
+     */
+    private fun isLegacyOf(r: Rec, m: Rec): Boolean {
+        val b = birth(m) ?: return false
+        val rd = Days.parse(r.date) ?: return false
+        return r.kind == "person" && r.status == "Cumpleaños" && rd.month.ordinal + 1 == b.month && rd.day == b.day &&
+            (b.year == null || b.year == rd.year) && sameName(r.title, m.title)
+    }
+
+    /** Fechas antiguas «Cumpleaños» de la misma persona ([isLegacyOf]): se marcan al guardarla para no avisar dos veces. */
+    fun legacyDuplicates(d: AppData, m: Rec): List<Rec> = legacy(d).filter { isLegacyOf(it, m) }
+
+    /** La persona de Familia de una fecha antigua «Cumpleaños» (primero la del nombre exacto), o null si no hay. */
+    fun memberForLegacy(d: AppData, r: Rec): Rec? =
+        members(d).filter { isLegacyOf(r, it) }.sortedBy { if (nameWords(it.title) == nameWords(r.title)) 0 else 1 }.firstOrNull()
+
+    /**
+     * Fechas antiguas «Cumpleaños» sin marcar de alguien que ya está en Familia (p. ej. llegaron después, al importar de Android o
+     * apuntadas en la lista anterior): no avisan, porque ya avisa su cuenta atrás. No se tocan: se marcan al pasarlas a Familia o al
+     * guardar la persona.
+     */
+    fun coveredLegacy(d: AppData): Set<String> {
+        val ms = members(d).filter { birth(it) != null }
+        if (ms.isEmpty()) return emptySet()
+        return legacy(d).filter { r -> ms.any { isLegacyOf(r, it) } }.map { it.id }.toSet()
     }
 
     /** La persona que sale de una fecha antigua «Cumpleaños» (el nombre, la fecha y la nota). */
@@ -312,10 +360,27 @@ object Family {
         if (restored.kind != TrashKind.REC) return null
         val m = runCatching { trashJson.decodeFromString(Rec.serializer(), restored.json) }.getOrNull()?.takeIf { it.kind == KIND } ?: return null
         if (birthdayEvent(d.events, m.id) != null) return null
-        return d.trash.firstOrNull { t ->
-            t.kind == TrashKind.EVENT && runCatching { trashJson.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull()
-                ?.let { it.familyKind == FamilyKind.BIRTHDAY && it.memberId == m.id } == true
-        }
+        return trashedBirthday(d, m.id)
+    }
+
+    /** La cuenta atrás del cumpleaños de [memberId] que está en «Eliminados recientemente» (la última que se borró), o null. */
+    internal fun trashedBirthday(d: AppData, memberId: String): TrashedItem? = d.trash.firstOrNull { t ->
+        t.kind == TrashKind.EVENT && runCatching { trashJson.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull()
+            ?.let { it.familyKind == FamilyKind.BIRTHDAY && it.memberId == memberId } == true
+    }
+
+    private val trashOut = kotlinx.serialization.json.Json { ignoreUnknownKeys = true; encodeDefaults = true }
+
+    /**
+     * Antes de recuperar [t] de la papelera: si es la cuenta atrás del cumpleaños de una persona que ya tiene otra, vuelve como cuenta
+     * atrás normal y con «Avisos activos» apagado (no se pierde nada y no llegan dos avisos del mismo cumpleaños). Si no, [t] tal cual.
+     */
+    internal fun withoutBirthdayClash(d: AppData, t: TrashedItem): TrashedItem {
+        if (t.kind != TrashKind.EVENT) return t
+        val e = runCatching { trashJson.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull() ?: return t
+        val member = e.memberId ?: return t
+        if (e.familyKind != FamilyKind.BIRTHDAY || birthdayEvent(d.events, member) == null) return t
+        return t.copy(json = trashOut.encodeToString(CountdownEvent.serializer(), e.copy(familyKind = "", memberId = null, alertsOn = false)))
     }
 
     /** Fotos de las personas (van en la copia de seguridad). */
@@ -370,11 +435,19 @@ fun Store.saveMember(m: Rec): String {
 
 /** Pone al día la cuenta atrás del cumpleaños de la persona [id] (ver [saveMember]). Devuelve el id de la cuenta atrás o null. */
 fun Store.syncBirthday(id: String): String? {
-    val d = data.value
+    var d = data.value
     val m = d.records.firstOrNull { it.id == id && it.kind == Family.KIND } ?: return null
-    val linked = Family.birthdayEvent(d.events, id)
-    val existing = linked ?: Family.adoptable(d.events, m)
-    val want = Family.birthdayFor(m, existing, Format.today())
+    var linked = Family.birthdayEvent(d.events, id)
+    // Si su cuenta atrás está en «Eliminados recientemente» (se borró en Cuentas atrás o se quitó la fecha), vuelve de allí con su
+    // historial en vez de crear otra: así nunca hay dos del mismo cumpleaños (al recuperar la vieja, avisarían las dos).
+    if (linked == null && Family.birth(m) != null) Family.trashedBirthday(d, id)?.let { t ->
+        update { dd -> DeletedItems.restore(dd, t) ?: dd }
+        d = data.value
+        linked = Family.birthdayEvent(d.events, id)
+    }
+    val today = Format.today()
+    val existing = linked ?: Family.adoptable(d.events, m, today)
+    val want = Family.birthdayFor(m, existing, today)
     val eventId = when {
         want == null -> { if (linked != null) moveToTrash(TrashKind.EVENT, linked.id); null }
         want == existing -> existing.id
@@ -409,7 +482,13 @@ fun Store.saveFamilyEvent(e: CountdownEvent, kind: String, memberId: String?): S
 fun Store.moveToFamily(recId: String): String? {
     val r = data.value.records.firstOrNull { it.id == recId && it.kind == "person" } ?: return null
     if (Days.parse(r.date) == null || r.status !in FamilyCalc.yearly) return null
-    val made = if (r.status == "Cumpleaños") saveMember(Family.memberFromLegacy(r)) else saveCountdown(Family.eventFromLegacy(r, Format.today()))
+    // Si la persona ya está en Familia (mismo nombre y día), se enlaza a ella: ni otra persona ni otra cuenta atrás.
+    val already = if (r.status == "Cumpleaños") Family.memberForLegacy(data.value, r) else null
+    val made = when {
+        already != null -> already.id.also { syncBirthday(it) }
+        r.status == "Cumpleaños" -> saveMember(Family.memberFromLegacy(r))
+        else -> saveCountdown(Family.eventFromLegacy(r, Format.today()))
+    }
     update { d -> d.copy(records = d.records.map { if (it.id == recId) it.copy(extra = it.extra + (Family.MOVED to made)) else it }) }
     return made
 }

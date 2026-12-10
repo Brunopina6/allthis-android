@@ -381,10 +381,23 @@ class PlanFamiliaTest {
         val santo = store.data.value.events.single { it.familyKind == FamilyKind.SAINT }
         assertEquals(m.id, santo.memberId); assertEquals(Repeat.YEARLY, santo.repeat); assertEquals("Familia", santo.category)
         rule.onNodeWithTag("familia-acontecimiento-${santo.id}").assertExists()
-        // El cumpleaños no se edita como acontecimiento: lleva a la ficha.
-        rule.runOnIdle { }
+        // El cumpleaños no sale como acontecimiento (ya está en Personas): solo el santo.
+        rule.onNodeWithTag("familia-acontecimiento-${e.id}").assertDoesNotExist()
         assertEquals(2, store.data.value.events.size)
-        assertNotNull(e)
+    }
+
+    @Test fun elCumpleanosNoSeEditaComoAcontecimientoLlevaASuFicha() {
+        val store = Store()
+        val id = store.saveMember(persona("Lucía", "2018-03-05"))
+        val e = Family.birthdayEvent(store.data.value.events, id)!!
+        rule.setContent { AllThisIosApp(store, Screen.FamilyEventEdit(e.id)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("acontecimiento-cumple").assertExists()
+        rule.onNodeWithTag("acontecimiento-titulo").assertDoesNotExist()
+        rule.onNodeWithTag("acontecimiento-ficha").performClick()
+        rule.waitForIdle()
+        assertTrue(textOf("persona-nombre").contains("Lucía"))
+        rule.onNodeWithTag("persona-ver-cuenta").assertExists()
     }
 
     @Test fun lasCuentasAtrasDicenCuantosCumple() {
@@ -397,14 +410,36 @@ class PlanFamiliaTest {
         assertEquals("Cumple ${Family.turning(m, Format.today())} · Hijo/a", textOf("familia-cuenta-${e.id}"))
     }
 
-    @Test fun personaDesdeElBuscadorAbreSuFichaYLaListaAntiguaPasaAFamilia() {
+    @Test fun personaDesdeElBuscadorAbreSuFicha() {
         val store = Store()
-        store.update { it.copy(records = listOf(Rec("p1", "person", "Mario", status = "Cumpleaños", date = "2015-07-01"))) }
         val id = store.saveMember(persona("Lucía", "2018-03-05"))
-        rule.setContent { AllThisIosApp(store, Screen.RecordEdit(Family.KIND, id)) }
+        com.allthis.ios.ui.SearchMemory.clear()
+        rule.setContent { AllThisIosApp(store, Screen.Search) }
+        rule.onNodeWithTag("buscar-todo").performTextInput("Lucía")
+        rule.waitForIdle()
+        // El resultado de la persona (no el de su cuenta atrás) abre su ficha de Familia, no la de registros.
+        rule.onNode(hasTestTag("resultado") and androidx.compose.ui.test.hasText("Lucía")).performClick()
         rule.waitForIdle()
         assertTrue(textOf("persona-nombre").contains("Lucía"))
         rule.onNodeWithTag("persona-ver-cuenta").assertExists()
+        // Y una persona abierta por su registro (lo reciente, enlaces) también.
+        com.allthis.ios.ui.SearchMemory.clear()
+        assertEquals(id, store.data.value.records.single { it.kind == Family.KIND }.id)
+    }
+
+    @Test fun laListaAntiguaPasaAFamiliaDesdeLaVistaYDejaDeAvisar() {
+        val store = Store()
+        store.update { it.copy(remindersOn = true, records = listOf(Rec("p1", "person", "Mario", status = "Cumpleaños", date = "2015-07-01"))) }
+        rule.setContent { AllThisIosApp(store, Screen.Family) }
+        rule.waitForIdle()
+        bajarHasta("pasar-a-familia-p1")
+        rule.onNodeWithTag("pasar-a-familia-p1").performClick()
+        rule.waitForIdle()
+        val d = store.data.value
+        val mario = d.records.single { it.kind == Family.KIND }
+        assertEquals(mario.id, d.records.single { it.id == "p1" }.extra[Family.MOVED], "la fecha antigua se marca, no se borra")
+        assertTrue(ReminderPlan.plan(d, Format.nowLocal()).none { it.id == "allthis.rec.p1" })
+        assertNotNull(Family.birthdayEvent(d.events, mario.id))
     }
 
     @Test fun pasarAFamiliaDesdeLaVista() {

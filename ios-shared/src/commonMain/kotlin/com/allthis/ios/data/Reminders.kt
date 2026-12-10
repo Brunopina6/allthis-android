@@ -153,7 +153,10 @@ object ReminderPlan {
             }
         }
         // «Avisos activos» apagado: la cuenta atrás sigue (y su repetición), pero sin avisos; la lista se conserva.
+        // Familia (revisión del 10-dic): si una copia trae dos cuentas atrás enlazadas al mismo cumpleaños, solo avisa la primera.
+        val birthdays = mutableSetOf<String>()
         d.events.filter { it.alertsOn }.forEach { e ->
+            if (e.familyKind == FamilyKind.BIRTHDAY && e.memberId != null && !birthdays.add(e.memberId)) return@forEach
             // Familia (10-dic): «Cumpleaños de Ana (cumple 8)»; con Familia protegida, tampoco se dice de quién es.
             val hide = "agenda.countdown" in hidden || (e.familyKind.isNotBlank() && "family.people" in hidden)
             Countdowns.series(e)?.let { series("event", e.id, { day -> if (hide) "Cuenta atrás" else Family.alertTitle(d, e, day) ?: e.title }, it, e.alerts ?: Alerts.legacy) { c -> Alerts.urgent(e, c) } }
@@ -182,9 +185,11 @@ object ReminderPlan {
             timed += "vault.${v.id}" to PlannedReminder("${PREFIX}vault.${v.id}", "Renovar documento", "Renovar un documento de la bóveda", LocalDateTime(day, time))
         }
         val linked = d.docs.mapNotNull { it.recId }.toSet()
+        // Fechas antiguas «Cumpleaños» de alguien que ya está en Familia (llegadas después): ya avisa su cuenta atrás.
+        val inFamily = Family.coveredLegacy(d)
         d.records.forEach { r ->
             val (dayIso, text) = RecordSpecs.kind(r.kind)?.reminder?.invoke(r, now.date) ?: return@forEach
-            if (r.done || r.id in linked) return@forEach
+            if (r.done || r.id in linked || r.id in inFamily) return@forEach
             val day = parse(dayIso) ?: return@forEach
             timed += "rec.${r.id}" to PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", body(NodeLock.nodeOfKind(r.kind), text), LocalDateTime(day, time))
         }

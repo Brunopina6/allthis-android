@@ -147,9 +147,15 @@ internal fun FamilyScreen(data: AppData, store: Store, go: (Screen) -> Unit, onB
                     Text("Fechas de la lista anterior", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                     Text("Estas fechas siguen avisando desde «Personas y acontecimientos». Pásalas a Familia para tener la cuenta atrás con la edad que cumple; la fecha anterior se conserva marcada y deja de avisar, así no llegan dos avisos.",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    val covered = Family.coveredLegacy(data)
                     legacy.forEach { r ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("${r.title} · ${r.status} · ${Format.date(r.date!!)}", color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+                            Column(Modifier.weight(1f)) {
+                                Text("${r.title} · ${r.status} · ${Format.date(r.date!!)}", color = AllThisColors.Ink)
+                                // Revisión del 10-dic: la que llegó después de crear a la persona ya no avisa (avisa su cuenta atrás).
+                                if (r.id in covered) Text("Ya avisa su cuenta atrás de Familia: esta no avisa. «Pasar a Familia» la enlaza a la persona.",
+                                    style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("familia-antigua-cubierta-${r.id}"))
+                            }
                             SubtleButton("Pasar a Familia", {
                                 msg = if (store.moveToFamily(r.id) != null) "«${r.title}» ya está en Familia; la fecha anterior deja de avisar." else "No se pudo pasar «${r.title}»."
                             }, Modifier.testTag("pasar-a-familia-${r.id}"))
@@ -224,6 +230,9 @@ internal fun MemberEditScreen(member: Rec?, data: AppData, store: Store, go: (Sc
     val b0 = Family.birth(start)
     var birthIso by remember { mutableStateOf(b0?.let { "${(it.year ?: 2000).toString().padStart(4, '0')}-${it.month.toString().padStart(2, '0')}-${it.day.toString().padStart(2, '0')}" }) }
     var knowYear by remember { mutableStateOf(b0?.year != null || b0 == null) }
+    // El año de [birthIso] es de relleno (2000) si el cumpleaños no tenía año: con «Sé el año» no se guarda hasta elegir la fecha otra
+    // vez (revisión del 10-dic: antes se guardaba 2000 como año real y los avisos decían una edad inventada).
+    var fillerYear by remember { mutableStateOf(b0 != null && b0.year == null) }
     var phone by remember { mutableStateOf(start.x(Family.PHONE)) }
     var note by remember { mutableStateOf(start.note) }
     var photo by remember { mutableStateOf(start.x(Family.PHOTO)) }
@@ -243,7 +252,7 @@ internal fun MemberEditScreen(member: Rec?, data: AppData, store: Store, go: (Sc
     fun current(): Rec {
         var r = start.copy(title = name.trim(), status = relation, note = note.trim(),
             extra = (start.extra - Family.PHONE - Family.PHOTO) + listOfNotNull(phone.trim().ifBlank { null }?.let { Family.PHONE to it }, photo.ifBlank { null }?.let { Family.PHOTO to it }))
-        r = Family.withBirth(r, birthIso, knowYear)
+        r = Family.withBirth(r, birthIso, knowYear && !fillerYear)
         return r
     }
     Column(Modifier.fillMaxSize()) {
@@ -255,7 +264,7 @@ internal fun MemberEditScreen(member: Rec?, data: AppData, store: Store, go: (Sc
                         if (c == null) { msg = err; return@pick }
                         val r = Family.fromContact(current(), c)
                         name = r.title; phone = r.x(Family.PHONE)
-                        Family.birth(r)?.let { b -> birthIso = "${(b.year ?: 2000).toString().padStart(4, '0')}-${b.month.toString().padStart(2, '0')}-${b.day.toString().padStart(2, '0')}"; knowYear = b.year != null }
+                        Family.birth(r)?.let { b -> birthIso = "${(b.year ?: 2000).toString().padStart(4, '0')}-${b.month.toString().padStart(2, '0')}-${b.day.toString().padStart(2, '0')}"; knowYear = b.year != null; fillerYear = b.year == null }
                         val photoOk = c.photoPath?.let { usePhoto(it) } == true
                         msg = listOfNotNull("Datos de «${c.name.ifBlank { "contacto" }}» puestos.", if (c.month == null) "El contacto no tiene cumpleaños." else if (c.year == null) "Su cumpleaños no tiene año: no se sabrá cuántos cumple." else null,
                             if (photoOk) "Con su foto." else null).joinToString(" ")
@@ -270,10 +279,12 @@ internal fun MemberEditScreen(member: Rec?, data: AppData, store: Store, go: (Sc
                 ChoiceChips(Family.relations, relation, { it }, { relation = it }, Modifier.testTag("persona-parentesco"))
             }
             AllThisCard(Modifier.fillMaxWidth().testTag("persona-nacimiento")) {
-                DateField("Fecha de nacimiento (opcional)", birthIso, { birthIso = it }, Modifier.testTag("persona-fecha"), allowClear = true)
+                DateField("Fecha de nacimiento (opcional)", birthIso, { birthIso = it; fillerYear = false }, Modifier.testTag("persona-fecha"), allowClear = true)
                 if (birthIso != null) {
                     SwitchRow("Sé el año", knowYear, { knowYear = it }, Modifier.testTag("persona-con-anio"), subtitle = if (knowYear) "Se calcula la edad que cumple" else "Solo el día y el mes: no se dice cuántos cumple")
-                    val preview = Family.withBirth(Rec("", Family.KIND, ""), birthIso, knowYear)
+                    if (knowYear && fillerYear) Text("Aún no sé su año: elige otra vez la fecha con su año de nacimiento. Si no, se guarda solo el día y el mes.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("persona-falta-anio"))
+                    val preview = Family.withBirth(Rec("", Family.KIND, ""), birthIso, knowYear && !fillerYear)
                     Text("Cumpleaños: ${Family.birthText(preview).orEmpty()}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("persona-cumple"))
                     Family.birthdayLine(preview, today)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDark) }
                 }

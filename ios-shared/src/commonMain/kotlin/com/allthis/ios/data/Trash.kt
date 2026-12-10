@@ -99,7 +99,9 @@ object DeletedItems {
             TrashedItem(newId, kind, enc(Rec.serializer(), r), section, r.title, now, node)
         }
         TrashKind.ENTRY -> d.calendar.firstOrNull { it.id == id }?.let { c -> TrashedItem(newId, kind, enc(CalendarEntry.serializer(), c), "Calendario", c.title, now, "agenda.calendar") }
-        TrashKind.EVENT -> d.events.firstOrNull { it.id == id }?.let { e -> TrashedItem(newId, kind, enc(CountdownEvent.serializer(), e), "Cuentas atrás", e.title, now, "agenda.countdown") }
+        // Las de Familia (cumpleaños y acontecimientos enlazados) se ocultan con Familia protegida, como en el resto de la app.
+        TrashKind.EVENT -> d.events.firstOrNull { it.id == id }?.let { e -> TrashedItem(newId, kind, enc(CountdownEvent.serializer(), e), "Cuentas atrás", e.title, now,
+            if (e.familyKind.isNotBlank()) "family.people" else "agenda.countdown") }
         else -> null
     }
 
@@ -239,7 +241,8 @@ fun Store.moveToTrash(kind: String, id: String): TrashedItem? {
 fun Store.restoreTrashed(trashId: String): Boolean {
     val t = data.value.trash.firstOrNull { it.id == trashId } ?: return false
     var ok = false
-    update { d -> DeletedItems.restore(d, t)?.also { ok = true } ?: d }
+    // Familia (revisión del 10-dic): la cuenta atrás de un cumpleaños que ya tiene otra vuelve sin enlazar y sin avisos (nunca dos avisos).
+    update { d -> DeletedItems.restore(d, Family.withoutBirthdayClash(d, t))?.also { ok = true } ?: d }
     // Familia (10-dic): al recuperar una persona vuelve también su cuenta atrás de cumpleaños, si se borró con ella.
     if (ok) Family.birthdayInTrash(data.value, t)?.let { c -> update { d -> DeletedItems.restore(d, c) ?: d } }
     if (ok) UndoCenter.restored(t)
