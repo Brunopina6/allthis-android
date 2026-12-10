@@ -285,12 +285,17 @@ internal object RecordReminders {
                             out += "dose.${r.id}" to PlannedReminder("${p}rec.${r.id}.dose.cada.${rule.key}", "Medicación", body("health.main", text), at, repeat = rule)
                         }
                     } else {
-                        val loose = Doses.upcoming(r, now, until).take(Doses.MAX_PER_MED)
+                        // Ventana de 2 días desde hoy o, si el tratamiento empieza más tarde, desde el día que empieza (revisión del
+                        // 10-dic: si no, una toma que empieza pasado mañana se quedaba sin ningún aviso).
+                        val start = Days.parse(r.date)
+                        val from = if (start != null && start > now.date) LocalDateTime(start, LocalTime(0, 0)) else now
+                        val to = if (from == now) until else LocalDateTime(start!!.plus(2, DateTimeUnit.DAY), LocalTime(0, 0))
+                        val loose = Doses.upcoming(r, from, to).take(Doses.MAX_PER_MED)
                         loose.forEach { at ->
                             out += "dose.${r.id}" to PlannedReminder("${p}rec.${r.id}.dose.${at.date}T${HourMin.text(at.time)}", "Medicación", body("health.main", text), at)
                         }
                         // El tratamiento sigue después de la ventana: el aviso de seguridad tiene que llegar antes de quedarse sin avisos.
-                        if (loose.isNotEmpty() && Doses.active(r, until.date)) dry(loose.last())
+                        if (loose.isNotEmpty() && Doses.active(r, to.date)) dry(loose.last())
                     }
                 }
                 "routine" -> {
@@ -305,7 +310,10 @@ internal object RecordReminders {
                     }
                     var lastLoose: LocalDateTime? = null
                     var first = true
-                    for (i in 0..2) {
+                    // Sin repetitivos (hoy ya hecha), si no vuelve a tocar en los 2 días siguientes se busca el siguiente día que toca
+                    // dentro de una semana (revisión del 10-dic: «Lunes, miércoles y viernes» hecha el viernes se quedaba sin avisos).
+                    for (i in 0..7) {
+                        if (i > 2 && (repeating || lastLoose != null)) break
                         val day = now.date.plus(i, DateTimeUnit.DAY)
                         if (!RoutineDays.isDue(r, day) || day.toString() in r.history) continue
                         val steps = RoutineDays.steps(r)

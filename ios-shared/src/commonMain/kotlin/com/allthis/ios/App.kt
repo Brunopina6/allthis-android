@@ -416,8 +416,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         }.getOrDefault({})
         onDispose { stopHook(); stopTime() }
     }
-    // Mantenimiento por km (hueco 15): al cambiar repostajes, trayectos, km o mantenimientos, aviso único a menos de 500 km.
-    LaunchedEffect(data.records, data.maintenance) { runCatching { store.checkKmDue() } }
+    // Mantenimiento por km (hueco 15): al cambiar repostajes, trayectos, km o mantenimientos, aviso único a menos de 500 km. También al
+    // activar los avisos: con ellos apagados no se apunta nada (revisión del 10-dic).
+    LaunchedEffect(data.records, data.maintenance, data.remindersOn) { runCatching { store.checkKmDue() } }
     // Se descargan al abrir la app (y al volver a ella) si la persona lo activó; como mucho una vez por día y fecha ([Electricity.refresh]).
     val lightActive = com.allthis.ios.data.Electricity.active(data)
     LaunchedEffect(lightActive) { if (lightActive) com.allthis.ios.data.Electricity.refresh(Format.nowLocal()) }

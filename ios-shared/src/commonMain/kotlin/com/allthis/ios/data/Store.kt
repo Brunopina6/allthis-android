@@ -160,8 +160,10 @@ class Store(private val fileName: String = FILE) {
     fun saveEvent(id: String?, title: String, date: String) = update { d ->
         require(title.isNotBlank() && Format.parseDate(date) != null)
         val old = d.events.firstOrNull { it.id == id }
-        // Al editar se conservan el inicio (progreso) y lo demás (hora, icono, avisos…).
-        val event = old?.copy(title = title.trim(), date = date) ?: CountdownEvent(newId(), title.trim(), Format.today().toString(), date)
+        // Al editar se conservan el inicio (progreso) y lo demás (hora, icono, avisos…). Si cambia la fecha, el historial de ciclos se
+        // congela antes ([Countdowns.freeze], hueco 22).
+        val event = old?.let { o -> (if (o.date != date) Countdowns.freeze(o, Format.nowLocal()) else o).copy(title = title.trim(), date = date) }
+            ?: CountdownEvent(newId(), title.trim(), Format.today().toString(), date)
         d.copy(events = d.events.filterNot { it.id == event.id } + event)
     }
     /**
@@ -174,12 +176,17 @@ class Store(private val fileName: String = FILE) {
      * Crea o edita una cuenta atrás completa. Editar conserva el día de inicio ([CountdownEvent.start]) para no vaciar
      * la cápsula por accidente; solo una nueva empieza a contar hoy.
      */
-    fun saveCountdown(e: CountdownEvent): String {
+    fun saveCountdown(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime = Format.nowLocal()): String {
         require(e.title.isNotBlank() && Format.parseDate(e.date) != null)
         val id = e.id.ifBlank { newId() }
         update { d ->
             val old = d.events.firstOrNull { it.id == id }
-            val clean = e.copy(
+            // Si cambia la regla (fecha, hora, repetición o intervalo), primero se congela el historial de ciclos con la regla de antes
+            // (hueco 22, 10-dic): así la nueva no inventa ciclos pasados ni se pierden los que ya había.
+            val frozen = old?.takeIf { Countdowns.ruleChanged(it, e) }?.let { Countdowns.freeze(it, now) }
+            // Los ciclos guardados nunca se pierden al editar (el editor trae los de cuando se abrió).
+            val base = e.copy(cycles = CycleImportFix.merge((frozen ?: old)?.cycles.orEmpty(), e.cycles), cyclesFrom = frozen?.cyclesFrom ?: e.cyclesFrom ?: old?.cyclesFrom)
+            val clean = base.copy(
                 id = id, title = e.title.trim(), note = e.note.trim(), start = e.start.takeIf { isoDate(it) != null } ?: old?.start ?: Format.today().toString(),
                 time = HourMin.parse(e.time)?.let(HourMin::text), every = e.every.coerceIn(1, 999),
                 alerts = e.alerts?.filter { Alerts.parse(it) != null }?.distinct(),
@@ -519,7 +526,10 @@ class Store(private val fileName: String = FILE) {
         val savedPaths = saved.map { it.path }.toSet()
         val docs = r.data.docs.filter { Docs.isLink(it) || it.path in savedPaths }
         val recordsBefore = _data.value.records.associateBy { it.id }
+        val cyclesBefore = _data.value.events.associate { it.id to it.cycles.size }
         val added = mergeIn(r.data.copy(files = saved, events = events, docs = docs))
+        // Ciclos añadidos a cuentas atrás que ya estaban (hueco 22): se dicen aunque no haya ningún elemento nuevo.
+        val cyclesAdded = _data.value.events.sumOf { e -> cyclesBefore[e.id]?.let { (e.cycles.size - it).coerceAtLeast(0) } ?: 0 }
         // 9-dic (segunda ronda): lo ya traído antes que se completa o se arregla al volver a importar (precio por litro de los
         // repostajes, trayectos, aparcamientos y pedidos mal importados). Antes no contaba y el mensaje decía «nada nuevo».
         val completed = _data.value.records.count { n -> recordsBefore[n.id]?.let { it != n } == true }
@@ -532,10 +542,12 @@ class Store(private val fileName: String = FILE) {
         // Como al restaurar una copia del iPhone: se puede deshacer.
         if (_data.value != before) runCatching { LocalFiles.write(undoFile, snapshot) }
         val fixed = if (completed == 0) "" else "$completed registro${if (completed == 1) "" else "s"} traído${if (completed == 1) "" else "s"} antes se ha${if (completed == 1) "" else "n"} completado con datos que faltaban (p. ej. el precio por litro)."
+        val cyclesText = if (cyclesAdded == 0) "" else " Añadido${if (cyclesAdded == 1) "" else "s"} $cyclesAdded ciclo${if (cyclesAdded == 1) "" else "s"} al historial de cuentas atrás que ya estaban."
         val head = when {
+            added == 0 && completed == 0 && cyclesAdded > 0 -> "No había elementos nuevos.$cyclesText No se ha borrado nada."
             added == 0 && completed == 0 -> "Ya estaba todo: la copia de Android no tenía nada nuevo."
-            added == 0 -> "No había elementos nuevos, pero $fixed No se ha borrado nada."
-            else -> "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada." + if (completed > 0) " Además, $fixed" else ""
+            added == 0 -> "No había elementos nuevos, pero $fixed No se ha borrado nada.$cyclesText"
+            else -> "Traído de Android: $added elemento${if (added == 1) "" else "s"} (${r.summary}). No se ha borrado nada." + (if (completed > 0) " Además, $fixed" else "") + cyclesText
         }
         return head + (if (prefs > 0) " También $prefs ajuste${if (prefs == 1) "" else "s"} de Android (los que aquí no habías cambiado)." else "") +
             (if (lost > 0) " $lost archivo${if (lost == 1) "" else "s"} no se pudo guardar." else "") +
@@ -556,7 +568,8 @@ class Store(private val fileName: String = FILE) {
                 notes = merge(d.notes, other.notes) { it.id },
                 tasks = merge(d.tasks, other.tasks) { it.id },
                 movements = merge(d.movements, other.movements) { it.id },
-                events = merge(d.events, other.events) { it.id },
+                // Ciclos de `event_cycles` de las cuentas atrás ya traídas que falten (hueco 22): se unen por fecha, sin contar como nuevos.
+                events = merge(CycleImportFix.repair(d.events, other.events), other.events) { it.id },
                 shopping = merge(d.shopping, other.shopping) { it.id },
                 // Trayectos y aparcamientos traídos de Android con el fallo de las importaciones anteriores: se cambian por los buenos.
                 records = merge(RefuelImportFix.repair(OrderImportFix.repair(GarageImportFix.repair(d.records, other.records), other.records), other.records), other.records) { it.id },

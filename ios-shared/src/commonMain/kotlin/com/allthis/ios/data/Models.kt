@@ -416,7 +416,26 @@ data class CountdownEvent(
     val alertsOn: Boolean = true,
     /** Avisos que en Android eran «Alarma sonora»: en el iPhone llegan como avisos urgentes (ver [Alerts.urgent]). */
     val alarmAlerts: List<String> = emptyList(),
+    // ── Historial de ciclos (hueco 22, plan 3.2 e, 10-dic) ──
+    /** Ciclos cerrados guardados (los de Android, `event_cycles`, y los que se congelan al cambiar la regla aquí), del más antiguo al más reciente. */
+    val cycles: List<CycleLog> = emptyList(),
+    /** Marca de agua (AAAA-MM-DD): los ciclos que se calculan con la regla solo cuentan después de este día (cambiar la regla no inventa ciclos). */
+    val cyclesFrom: String? = null,
 )
+
+/**
+ * Un ciclo cerrado de una cuenta atrás que se repite (como `EventCycleEntity` de Android). [date]: día del acontecimiento de ese ciclo;
+ * [closedAt]: cuándo se cerró (ms; 0 si no se sabe); [reason]: «STOPPED» (detenido), «AUTO» (pasó solo) o «COMPLETED» (completado).
+ */
+@Serializable
+data class CycleLog(val date: String, val closedAt: Long = 0, val reason: String = "AUTO")
+
+/** Motivos de cierre de un ciclo ([CycleLog.reason]), con los mismos nombres que Android. */
+internal object CycleReason {
+    const val AUTO = "AUTO"
+    const val STOPPED = "STOPPED"
+    const val COMPLETED = "COMPLETED"
+}
 
 /** Cita del calendario (creada en el iPhone o importada de un archivo .ics). */
 @Serializable

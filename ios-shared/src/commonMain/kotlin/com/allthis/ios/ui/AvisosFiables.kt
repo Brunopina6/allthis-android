@@ -94,12 +94,9 @@ fun AvisosFiablesCard(data: AppData, store: Store) {
         Spacer(Modifier.height(8.dp))
         // Cupo: lo que de verdad se programó en la última vuelta (cifras, nada del contenido).
         if (tick.done) {
-            val others = tick.others?.let { "$it de otras apps" } ?: "iOS no dijo cuántos hay de otras apps: se deja margen"
-            Note("Programados ${tick.planned} de ${tick.slots} posibles (iOS guarda ${ReminderQuota.TOTAL} por app; $others; uno se reserva para el aviso de seguridad). " +
-                "${tick.repeating} se repiten solos (tomas sin fecha de fin y rutinas)" +
-                (if (tick.cut > 0) "; ${tick.cut} no caben ahora y entrarán al abrir AllThis." else ".") +
-                (if (tick.alarms > 0) " ${tick.alarms} van también como alarma." else ""),
-                Modifier.testTag("avisos-cupo"), AllThisColors.Ink)
+            Note(ReminderTick.quotaText(tick), Modifier.testTag("avisos-cupo"), AllThisColors.Ink)
+            // Lo que no cabe aunque se abra AllThis (lugares o repetitivos): se dice aparte, en rojo, con qué hacer (revisión del 10-dic).
+            ReminderTick.fixedCutText(tick, lc)?.let { Note(it, Modifier.padding(top = 4.dp).testTag("avisos-no-caben"), AllThisColors.Danger) }
         }
         Note(tick.watchdogAt?.let { at ->
             "Si no abres AllThis antes del ${Format.date(at.date.toString())} a las ${com.allthis.ios.data.HourMin.text(at.time)}, te llegará «Abre AllThis» para que no se pierdan los siguientes."

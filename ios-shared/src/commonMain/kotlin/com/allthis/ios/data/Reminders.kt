@@ -70,7 +70,7 @@ object ReminderPlan {
                 PlannedReminder("${PREFIX}task.${t.id}.place", (if (t.placeLeave) "Al salir de " else "Has llegado a ") + p.name,
                     body("agenda.reminders", t.title), now, PlaceTrigger(p.lat, p.lon, p.radius, !t.placeLeave), NotificationActions.taskCategory)
             },
-        ).take(20)
+        ).let(PlaceGroups::fit)
         // Lo demás respeta las horas de descanso; [group] junta los avisos de una misma cosa (p. ej. las insistencias de una tarea).
         val timed = mutableListOf<Pair<String, PlannedReminder>>()
         fun done(): PlanResult {
@@ -84,8 +84,11 @@ object ReminderPlan {
             val rep = repeating.take(room)
             val pl = places.take((room - rep.size).coerceAtLeast(0))
             val loose = all.take((room - rep.size - pl.size).coerceAtLeast(0))
-            val left = repeating.drop(rep.size) + places.drop(pl.size) + all.drop(loose.size)
-            return PlanResult(rep + pl + loose, left.minOfOrNull { if (it.place != null) now else it.at }, dry.minOrNull(), left.size)
+            // Los repetitivos y los lugares que no caben no entran al abrir AllThis (van siempre antes que los sueltos): cuentan como
+            // fuera, pero no adelantan el aviso de seguridad. Solo los sueltos que no cupieron entrarán cuando pasen los primeros.
+            val fixed = repeating.size - rep.size + places.size - pl.size
+            val looseLeft = all.drop(loose.size)
+            return PlanResult(rep + pl + loose, looseLeft.firstOrNull()?.at, dry.minOrNull(), fixed + looseLeft.size, fixed)
         }
         // Resumen de la mañana y de la noche: el texto corto de sus apartados, solo los días en que hay algo.
         if (d.dailyOn || d.eveningOn) {

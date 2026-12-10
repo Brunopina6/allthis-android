@@ -24,10 +24,30 @@ actual object SystemAlarms {
         if (answer == null) auth = AlarmAuth.AUTHORIZED else auth = AlarmAuth.DENIED
         onResult(answer)
     }
+    /**
+     * Con [hold], la respuesta no llega hasta [release] (como AlarmKit, que contesta más tarde y desde otro hilo): sirve para ver si
+     * se lanzan dos sincronizaciones a la vez. [inFlight]: las que están en curso; [maxInFlight]: el máximo visto.
+     */
+    var hold = false
+    private val waiting = ArrayDeque<() -> Unit>()
+    var inFlight = 0
+    var maxInFlight = 0
     actual fun sync(alarms: List<AlarmSpec>, onResult: (List<String>) -> Unit) {
         syncs++
-        current = if (auth != AlarmAuth.AUTHORIZED) emptyList() else alarms.filter { it.key !in refuse }
-        onResult(current.map { it.key })
+        inFlight++
+        maxInFlight = maxOf(maxInFlight, inFlight)
+        val reply = {
+            current = if (auth != AlarmAuth.AUTHORIZED) emptyList() else alarms.filter { it.key !in refuse }
+            inFlight--
+            onResult(current.map { it.key })
+        }
+        if (hold) waiting.addLast(reply) else reply()
     }
-    fun reset() { isAvailable = true; auth = AlarmAuth.NOT_DETERMINED; answer = null; asked = 0; current = emptyList(); syncs = 0; refuse = emptySet() }
+    /** Contesta la sincronización más antigua que esperaba. */
+    fun release(): Boolean = waiting.removeFirstOrNull()?.let { it(); true } ?: false
+    val waitingCount: Int get() = waiting.size
+    fun reset() {
+        isAvailable = true; auth = AlarmAuth.NOT_DETERMINED; answer = null; asked = 0; current = emptyList(); syncs = 0; refuse = emptySet()
+        hold = false; waiting.clear(); inFlight = 0; maxInFlight = 0
+    }
 }

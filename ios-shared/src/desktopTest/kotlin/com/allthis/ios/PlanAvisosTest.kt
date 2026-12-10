@@ -51,7 +51,6 @@ import com.allthis.ios.data.TimerItem
 import com.allthis.ios.data.Watchdog
 import com.allthis.ios.data.checkKmDue
 import com.allthis.ios.data.stopNagging
-import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.junit.After
 import org.junit.Before
@@ -428,9 +427,11 @@ class PlanAvisosTest {
         assertTrue(fresh.data.value.realAlarmsOn)
         assertEquals(15_000.0, fresh.data.value.maintenance.single().kmAlertFor)
         assertEquals(5, fresh.data.value.maintenance.single().kmAlertAt)
-        // Un archivo antiguo sin estos campos se sigue leyendo.
-        assertFalse(AppData().realAlarmsOn)
-        assertNull(Maintenance("x", "v", "Aceite").kmAlertFor)
-        assertNotNull(LocalDate(2026, 12, 7))
+        // Un archivo antiguo sin estos campos se sigue leyendo (de verdad, con importJson: revisión del 10-dic).
+        val old = Store("c.json")
+        old.importJson("""{"maintenance":[{"id":"m2","vehicleId":"v1","type":"Aceite","everyKm":15000.0}]}""")
+        assertFalse(old.data.value.realAlarmsOn)
+        assertNull(old.data.value.maintenance.single().kmAlertFor)
+        assertEquals(0, old.data.value.maintenance.single().kmAlertAt)
     }
 }

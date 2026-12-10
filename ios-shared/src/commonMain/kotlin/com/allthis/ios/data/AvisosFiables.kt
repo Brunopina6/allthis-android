@@ -91,8 +91,11 @@ internal object RepeatingReminders {
     }
 }
 
-/** El plan con lo que no cupo ([cutAt], [cut]) y cuándo se acaban los avisos sueltos de algo que sigue ([dryAt]). */
-internal data class PlanResult(val list: List<PlannedReminder>, val cutAt: LocalDateTime?, val dryAt: LocalDateTime?, val cut: Int)
+/**
+ * El plan con lo que no cupo ([cut]; de ellos, [cutFixed] no entran aunque se abra AllThis), la hora del primer aviso suelto que no
+ * cupo ([cutAt]) y cuándo se acaban los avisos sueltos de algo que sigue ([dryAt]).
+ */
+internal data class PlanResult(val list: List<PlannedReminder>, val cutAt: LocalDateTime?, val dryAt: LocalDateTime?, val cut: Int, val cutFixed: Int = 0)
 
 /**
  * Cupo real de avisos (plan 3.2 b): iOS guarda 64 pendientes por app y, si se pasan, se queda con los últimos añadidos
@@ -111,7 +114,8 @@ object ReminderQuota {
 /**
  * Aviso de seguridad «Abre AllThis…» (plan 3.2 b): AllThis no puede programar más avisos con la app cerrada (y dentro de
  * LiveContainer, tampoco despertarse). Llega cuando se acaban los avisos sueltos de algo que sigue (5 min después del último) o a la
- * hora del primero que no cupo en el cupo, nunca antes de 15 min desde ahora. Si no hace falta, no se programa.
+ * hora del primer aviso suelto que no cupo en el cupo, nunca antes de 15 min desde ahora. Si no hace falta, no se programa. Los
+ * avisos por lugar o repetitivos que no caben no lo adelantan: abrir AllThis no los programaría ([TickStatus.cutFixed]).
  */
 object Watchdog {
     internal const val ID = "allthis.watchdog"
@@ -138,6 +142,11 @@ data class TickStatus(
     val watchdogAt: LocalDateTime? = null,
     val alarms: Int = 0,
     val done: Boolean = false,
+    /**
+     * De [cut], los que no caben aunque se abra AllThis (avisos por lugar o que se repiten solos, que van antes que los sueltos): no
+     * llevan aviso de seguridad, porque abrir la app no los programa. Revisión del 10-dic.
+     */
+    val cutFixed: Int = 0,
 )
 
 /**
@@ -156,7 +165,7 @@ object ReminderTick {
         val r = ReminderPlan.planFull(d, now, slots)
         val wd = Watchdog.reminder(r, d, now)
         val list = AlarmPlan.mark(r.list + listOfNotNull(wd), now, alarmsAllowed)
-        return Built(list, TickStatus(others, slots, r.list.size, r.list.count { it.repeat != null }, r.cut, wd?.at, list.count { it.alarm }, true))
+        return Built(list, TickStatus(others, slots, r.list.size, r.list.count { it.repeat != null }, r.cut, wd?.at, list.count { it.alarm }, true, r.cutFixed))
     }
 
     /** ¿Pueden ir alarmas de AlarmKit ahora? Ajuste encendido, el modo lo permite y el permiso ya está dado. */
@@ -187,7 +196,25 @@ object ReminderTick {
         }
     }
 
-    internal fun reset() { _status.value = TickStatus() }
+    /** Texto del cupo para la tarjeta «Que los avisos lleguen» (solo cifras). */
+    fun quotaText(t: TickStatus): String {
+        val others = t.others?.let { "$it de otras apps" } ?: "iOS no dijo cuántos hay de otras apps: se deja margen"
+        val loose = t.cut - t.cutFixed
+        return "Programados ${t.planned} de ${t.slots} posibles (iOS guarda ${ReminderQuota.TOTAL} por app; $others; uno se reserva para el aviso de seguridad). " +
+            "${t.repeating} se repiten solos (tomas sin fecha de fin y rutinas)" +
+            (if (loose > 0) "; $loose no caben ahora y entrarán al abrir AllThis cuando pasen los primeros." else ".") +
+            (if (t.alarms > 0) " ${t.alarms} van también como alarma." else "")
+    }
+
+    /** Si hay avisos por lugar o repetitivos que no caben (abrir AllThis no lo arregla): cuántos y qué hacer. Null si no hay. */
+    fun fixedCutText(t: TickStatus, liveContainer: Boolean): String? {
+        if (t.cutFixed <= 0) return null
+        return "${t.cutFixed} aviso${if (t.cutFixed == 1) "" else "s"} por lugar o que se repite${if (t.cutFixed == 1) "" else "n"} no cabe${if (t.cutFixed == 1) "" else "n"} " +
+            "y no llegará${if (t.cutFixed == 1) "" else "n"} aunque abras AllThis. Para hacer sitio, apaga algún lugar o rutina" +
+            (if (liveContainer) ", o quita avisos pendientes de otras apps de LiveContainer (comparten el cupo de ${ReminderQuota.TOTAL})." else ".")
+    }
+
+    internal fun reset() { _status.value = TickStatus(); ReminderDelivery.reset() }
 }
 
 /** Entrega del plan: primero las alarmas de AlarmKit y después los avisos (los ya confirmados como alarma, sin sonido). */
@@ -201,20 +228,114 @@ object ReminderDelivery {
 
     fun sendChecked(list: List<PlannedReminder>, onResult: (accepted: Int, rejected: Int) -> Unit) = withAlarms(list) { Notifier.scheduleChecked(it, onResult) }
 
+    /** Una entrega pendiente: el plan y qué hacer con él cuando AlarmKit conteste. */
+    private class Op(val list: List<PlannedReminder>, val then: (List<PlannedReminder>) -> Unit)
+
+    /**
+     * Las entregas van **una tras otra** (revisión del 10-dic): si dos recálculos coinciden (volver a primer plano y el cambio de hora
+     * que iOS guardaba, o el botón de un aviso con la app abierta), la segunda espera a que AlarmKit conteste la primera. Si no, las
+     * dos verían la misma alarma como nueva y la pondrían dos veces (una se quedaría sin cancelar). Todo pasa en el hilo principal.
+     */
+    private val queue = ArrayDeque<Op>()
+    private var running: Op? = null
+    private var runningSince = 0L
+    /** Si AlarmKit no contesta en este tiempo, esa entrega se da por perdida (sus avisos, con sonido) y se sigue con la siguiente. */
+    internal const val STUCK_MS = 30_000L
+    /** Reloj (ms); en las pruebas se cambia. */
+    internal var clock: () -> Long = { Store.now() }
+
+    private fun plain(list: List<PlannedReminder>) = list.map { if (it.alarm) it.copy(alarm = false) else it }
+
     /**
      * Llama a AlarmKit **siempre**, también con la lista vacía (así se cancelan las que ya no tocan o si se apagó el ajuste), y solo
      * deja `alarm = true` (aviso sin sonido) en las que AlarmKit confirmó. Si algo falla, todos van como avisos normales.
      */
     private fun withAlarms(list: List<PlannedReminder>, then: (List<PlannedReminder>) -> Unit) {
-        val wanted = specs(list)
+        queue.addLast(Op(list, then))
+        val r = running
+        if (r != null) {
+            if (clock() - runningSince < STUCK_MS) return
+            running = null
+            TechLog.event("alarmas", "sin-respuesta")
+            r.then(plain(r.list))
+        }
+        next()
+    }
+
+    private fun next() {
+        val op = queue.removeFirstOrNull() ?: return
+        running = op
+        runningSince = clock()
+        val wanted = specs(op.list)
         val ok = runCatching {
             SystemAlarms.sync(wanted) { confirmed ->
+                // Llegó tarde (ya se siguió sin ella): su plan es más antiguo que el que ya se entregó.
+                if (running !== op) return@sync
+                running = null
                 val set = confirmed.toSet()
                 if (wanted.isNotEmpty() || confirmed.isNotEmpty()) TechLog.event("alarmas", "sync", "pedidas=${wanted.size} confirmadas=${set.size}")
-                then(list.map { if (it.alarm && it.id !in set) it.copy(alarm = false) else it })
+                op.then(op.list.map { if (it.alarm && it.id !in set) it.copy(alarm = false) else it })
+                next()
             }
         }.isSuccess
-        if (!ok) then(list.map { if (it.alarm) it.copy(alarm = false) else it })
+        if (!ok && running === op) {
+            running = null
+            op.then(plain(op.list))
+            next()
+        }
+    }
+
+    internal fun reset() { queue.clear(); running = null; runningSince = 0L; clock = { Store.now() } }
+}
+
+// ───────────── Lugares (hueco 14, la parte que no depende de probarlo antes en el iPhone) ─────────────
+
+/**
+ * iOS vigila como mucho 20 regiones por app ([UNLocationNotificationTrigger](https://developer.apple.com/documentation/usernotifications/unlocationnotificationtrigger);
+ * Apple no da la cifra exacta para los avisos, se usa la de Core Location). Antes, con más de 20 avisos por lugar, los que sobraban se
+ * perdían sin decir nada.
+ */
+object PlaceGroups {
+    internal const val MAX = 20
+
+    /**
+     * Con 20 o menos, igual que antes (cada aviso con sus botones). Con más, se juntan en uno los de un mismo sitio (mismo punto, radio y
+     * «al llegar» o «al salir»); un sitio con un solo aviso lo conserva tal cual (con «Hecho» y «Posponer» si es de una tarea). Después,
+     * los 20 primeros.
+     */
+    internal fun fit(list: List<PlannedReminder>): List<PlannedReminder> {
+        if (list.size <= MAX) return list
+        return list.groupBy { it.place }.values.map { g ->
+            if (g.size == 1) g.single()
+            else g.first().copy(id = g.first().id + ".grupo", body = g.joinToString("\n") { it.body }.take(BODY_MAX), category = null)
+        }.take(MAX)
+    }
+
+    private const val BODY_MAX = 300
+
+    /** Lo que se ve en Lugares: zonas que vigila iOS, avisos por lugar que hay y cuántas zonas no caben. */
+    data class Watching(val regions: Int, val reminders: Int, val lost: Int)
+
+    fun watching(d: AppData, now: LocalDateTime): Watching {
+        val planned = ReminderPlan.planFull(d, now, ReminderPlan.MAX).list.filter { it.place != null }
+        // Lo que se querría vigilar, como en [ReminderPlan.planFull]: los lugares activos y las tareas pendientes con lugar.
+        val keys = d.places.filter { it.enabled }.flatMap { p ->
+            listOfNotNull(if (p.onArrive) PlaceTrigger(p.lat, p.lon, p.radius, true) else null,
+                if (p.onLeave && Places.body(p, d, true) != null) PlaceTrigger(p.lat, p.lon, p.radius, false) else null)
+        } + (if (!d.remindersOn) emptyList() else d.tasks.filter { !it.done && it.placeId != null }.mapNotNull { t ->
+            d.places.firstOrNull { it.id == t.placeId }?.let { PlaceTrigger(it.lat, it.lon, it.radius, !t.placeLeave) }
+        })
+        val regions = if (keys.size <= MAX) keys.size else keys.distinct().size
+        return Watching(planned.size, keys.size, (regions - MAX).coerceAtLeast(0))
+    }
+
+    /** Texto para Lugares, o null si no hay ningún aviso por lugar. */
+    fun watchingText(d: AppData, now: LocalDateTime): String? {
+        val w = watching(d, now)
+        if (w.reminders == 0) return null
+        return "iOS vigila ${w.regions} de $MAX zonas como mucho." +
+            (if (w.reminders > MAX) " Tienes ${w.reminders} avisos por lugar: los de un mismo sitio van juntos en uno." else "") +
+            (if (w.lost > 0) " ${w.lost} zona${if (w.lost == 1) "" else "s"} no cabe${if (w.lost == 1) "" else "n"} y no avisará${if (w.lost == 1) "" else "n"}: pausa algún lugar." else "")
     }
 }
 
@@ -243,7 +364,10 @@ expect object SystemAlarms {
     fun sync(alarms: List<AlarmSpec>, onResult: (List<String>) -> Unit)
 }
 
-/** Qué va como alarma: las cuentas atrás con «Alarma» (avisos urgentes) y los temporizadores, de fecha fija. */
+/**
+ * Qué va como alarma: las cuentas atrás con «Alarma» (sus avisos urgentes, `allthis.event.…`) y los temporizadores, de fecha fija. El
+ * parquímetro también es urgente, pero sigue como aviso normal (lo dice Ajustes; revisión del 10-dic).
+ */
 object AlarmPlan {
     /** Como mucho, y solo en los próximos 30 días ([foro de Apple](https://developer.apple.com/forums/thread/825427)). */
     internal const val MAX_ALARMS = 20
@@ -254,7 +378,8 @@ object AlarmPlan {
         if (!allowed) return list.map { if (it.alarm) it.copy(alarm = false) else it }
         val until = LocalDateTime(now.date.plus(WINDOW_DAYS, DateTimeUnit.DAY), now.time)
         val ids = list.filter { r ->
-            r.place == null && r.repeat == null && r.at > now && r.at <= until && (r.urgent || r.id.startsWith(ReminderPlan.PREFIX + "timer."))
+            r.place == null && r.repeat == null && r.at > now && r.at <= until &&
+                ((r.urgent && r.id.startsWith(ReminderPlan.PREFIX + "event.")) || r.id.startsWith(ReminderPlan.PREFIX + "timer."))
         }.sortedBy { it.at }.take(MAX_ALARMS).map { it.id }.toSet()
         return list.map { it.copy(alarm = it.id in ids) }
     }
@@ -377,8 +502,12 @@ object KmDue {
     private fun vehicleOf(m: Maintenance, d: AppData): Rec? =
         d.records.firstOrNull { it.id == m.vehicleId && it.kind == "vehicle" && !it.done && !GarageMore.archived(it) }
 
-    /** Datos con los avisos nuevos apuntados, o null si no hay ninguno nuevo. */
+    /**
+     * Datos con los avisos nuevos apuntados, o null si no hay ninguno nuevo. Con los avisos apagados no se apunta nada (no se
+     * enviaría y quedaría como «Avisado»): se apunta al activarlos (revisión del 10-dic).
+     */
     fun mark(d: AppData, nowMs: Long): AppData? {
+        if (!d.remindersOn) return null
         var changed = false
         val ms = d.maintenance.map { m ->
             val next = GarageCalc.nextKm(m) ?: return@map m
@@ -410,7 +539,7 @@ object KmDue {
     }
 }
 
-/** Comprueba los km tras cualquier cambio del garaje (repostaje, mantenimiento hecho o editado, km del vehículo). */
+/** Comprueba los km tras cualquier cambio del garaje (repostaje, mantenimiento hecho o editado, km del vehículo) y al activar los avisos. */
 fun Store.checkKmDue(nowMs: Long = Store.now()) {
     if (KmDue.mark(data.value, nowMs) == null) return
     update { KmDue.mark(it, nowMs) ?: it }

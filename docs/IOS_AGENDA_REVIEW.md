@@ -241,7 +241,7 @@ en `data/Reminders.kt` (`ReminderPlan.planFull`), `data/RecordLogic.kt` (tomas y
 | Error del permiso de avisos | Ajustes › «Avisar de tareas y cuentas atrás» | `Notifier.requestPermissionDetailed` devuelve también el `NSError` (antes se descartaba). El mensaje lo enseña y, dentro de LiveContainer, apunta a «Fix Local Notification». Queda en el registro técnico (solo dominio y código) | — |
 | Tomas sin fecha de fin y rutinas que se repiten solas | Automático | `PlannedReminder.repeat` (`RepeatRule`: hora, minuto y día de la semana) → `UNCalendarNotificationTrigger` con `repeats = true`. Tomas: una regla diaria por hora, solo sin fecha de fin y si el tratamiento ya ha empezado (con fecha de fin, avisos sueltos hasta esa fecha, como antes). Rutinas: diaria si es todos los días; si no, una semanal por día (`RoutineDays.options`). Si hoy ya está hecha y su hora no ha pasado, se mantiene el bucle de 3 días de avisos sueltos. Las horas de descanso mueven también la regla (hora y, si pasa la medianoche, el día). La regla entra en la firma del plan | Un aviso repetitivo cuenta como uno en el tope de 64 ([foro de Apple](https://developer.apple.com/forums/thread/106829), [UNCalendarNotificationTrigger](https://developer.apple.com/documentation/usernotifications/uncalendarnotificationtrigger)). La insistencia de las rutinas sigue con avisos sueltos (solo la próxima vez) |
 | Cupo real de iOS | Automático; cifras en «Que los avisos lleguen» (`avisos-cupo`) | `Notifier.otherPending` cuenta los avisos pendientes que no empiezan por `allthis.`. El plan lleva `64 − ajenos − 1` (uno para el aviso de seguridad); si iOS no contesta, 47 + 1 = 48. Orden: repetitivos, lugares (como mucho 20) y sueltos, los más próximos antes | iOS conserva los últimos añadidos si se pasan de 64 ([foro de Apple](https://developer.apple.com/forums/thread/860039)): por eso se recorta antes de enviar |
-| Aviso de seguridad «Abre AllThis» | Automático (`allthis.watchdog`); `avisos-seguridad` dice cuándo llegará | Solo si hace falta: a la hora del primer aviso que no cupo, o 5 min después del último aviso suelto de algo que sigue (tomas con fecha de fin más allá de la ventana de 2 días, rutina ya hecha hoy). Nunca antes de 15 min y fuera del descanso. Texto sin datos | Tocarlo dentro de LiveContainer abre LiveContainer (hay que elegir AllThis) |
+| Aviso de seguridad «Abre AllThis» | Automático (`allthis.watchdog`); `avisos-seguridad` dice cuándo llegará | Solo si hace falta: a la hora del primer aviso suelto que no cupo (los lugares y repetitivos que no caben no lo disparan: se avisa en la tarjeta), o 5 min después del último aviso suelto de algo que sigue (tomas con fecha de fin más allá de la ventana de 2 días, rutina ya hecha hoy). Nunca antes de 15 min y fuera del descanso. Texto sin datos | Tocarlo dentro de LiveContainer abre LiveContainer (hay que elegir AllThis) |
 | Recalcular | Al cambiar los datos, al volver a primer plano (disparador de la base `AppTriggers`, oyente «avisos»), con `UIApplicationSignificantTimeChangeNotification` y `NSSystemTimeZoneDidChangeNotification` (siempre, aunque el plan no cambie) y tras un botón de un aviso (`NotificationActions.handle` pasa por `ReminderTick.run`). «Reprogramar todos los avisos» de Diagnóstico también | `ReminderTick` | Nada con la app cerrada: lo que no quepa espera a que se abra AllThis. Pulsar un aviso con AllThis cerrada abre LiveContainer, no AllThis ([LCBootstrap.m](https://github.com/LiveContainer/LiveContainer/blob/5e25b29094b47cce3112de078d5cf63ac363bb8d/LiveContainer/LCBootstrap.m)) |
 | `allthis://reprogramar` | «Que los avisos lleguen» › «Copiar el enlace» (`avisos-enlace-reprogramar`) | Para la automatización opcional «Hora del día» de Atajos: abre AllThis (en LiveContainer, con el enlace de lanzamiento) y, al abrirse, se recalculan los avisos; enseña Tareas | Con el iPhone bloqueado puede no abrirse ([Apple Community](https://discussions.apple.com/thread/255525435)) |
 | «Dejar de insistir» en el aviso | Botón del aviso | Categoría `allthis.task.nag` con un cuarto botón (el máximo de iOS), solo para las tareas que insisten. Pone `nagPaused` (no completa ni borra), quita del centro de notificaciones el aviso y sus insistencias `.n1`–`.n10` y reprograma. Las categorías se vuelven a registrar al volver a primer plano (en LiveContainer otras apps comparten el registro) | El aviso por lugar no cambia de categoría |
@@ -259,8 +259,7 @@ en `data/Reminders.kt` (`ReminderPlan.planFull`), `data/RecordLogic.kt` (tomas y
   [`AlarmManager.AlarmConfiguration.alarm(schedule:attributes:stopIntent:secondaryIntent:sound:)`](https://developer.apple.com/documentation/alarmkit/alarmmanager/alarmconfiguration),
   [`Alarm.Schedule.fixed(Date)`](https://developer.apple.com/documentation/alarmkit/alarm/schedule-swift.enum),
   [`AlarmPresentation(alert:countdown:paused:)`](https://developer.apple.com/documentation/alarmkit/alarmpresentation),
-  [`AlarmPresentation.Alert(title:secondaryButton:secondaryButtonBehavior:)`](https://developer.apple.com/documentation/alarmkit/alarmpresentation/alert-swift.struct)
-  (el de `stopButton` está obsoleto: el sistema pone «Parar»),
+  `AlarmPresentation.Alert` (**corregido en la revisión del 10-dic**, ver más abajo: el init sin `stopButton` es solo de iOS 26.1),
   [`AlarmAttributes(presentation:metadata:tintColor:)`](https://developer.apple.com/documentation/alarmkit/alarmattributes) y
   [`AuthorizationState`](https://developer.apple.com/documentation/alarmkit/alarmmanager/authorizationstate-swift.enum).
   `AlarmManager.alarms` se lee con `try?` porque en alguna beta fue `throws`; así compila en los dos casos.
@@ -273,7 +272,8 @@ en `data/Reminders.kt` (`ReminderPlan.planFull`), `data/RecordLogic.kt` (tomas y
   «Todavía no». `PlanBaseTest.funcionesPorModo` cambia a propósito por eso.
 
 Campos nuevos (con valor por defecto y al final; entran en la copia y `CopiasSeguridadTest` los recorre solos; la importación de Android no
-cambia): `AppData.realAlarmsOn` y `Maintenance.kmAlertFor` / `kmAlertAt`. Pruebas cambiadas a propósito: `ResumenAvisosTest.avisosDeTareasLlevanLosBotones`
+cambia): `AppData.realAlarmsOn` y `Maintenance.kmAlertFor` / `kmAlertAt`; en la revisión, `CountdownEvent.cycles` / `cyclesFrom` (la importación de
+Android lee además `event_cycles`). Pruebas cambiadas a propósito: `ResumenAvisosTest.avisosDeTareasLlevanLosBotones`
 (la tarea que insiste va con la categoría nag) , `PlanBaseTest.funcionesPorModo` (AlarmKit ya está), `RegistrosListasTest.insistenciaDelAvisoDeLaRutina` y
 `RegistrosRevisionTest.rutinaSoloLosDiasQueTocaYConRacha` (las rutinas ya se repiten solas).
 
@@ -288,6 +288,53 @@ cerrada para reprogramar (en el modo directo, `BGAppRefreshTask` queda para la z
 Pendiente de probar en el iPhone real: el aviso de prueba con «Fix Local Notification» apagado y encendido; que `getPendingNotificationRequests`
 vea los avisos de otras apps invitadas; avisos repetitivos con AllThis cerrada 4 días; el cuarto botón dentro de LiveContainer; AlarmKit en modo
 directo (permiso, alarma a 2 min en silencio y bloqueado, cancelar al apagar) y en LiveContainer nightly; tras la renovación de 7 días de SideStore.
+
+### Revisión del plan completo (10-dic): lo que encontraron los dos revisores
+
+Pruebas nuevas en `ios-shared/src/desktopTest/.../AvisosRevisionTest.kt` (9) y `CiclosCuentasAtrasTest.kt` (4). Con el código anterior
+(dándole solo las funciones nuevas que usan las pruebas, sin cambiar su comportamiento) fallaban 7 de las 8 primeras de `AvisosRevisionTest`;
+la de la copia antigua pasaba ya, porque el fallo era de la prueba, no del código. Con el arreglo pasan todas.
+
+| # | Hallazgo | ¿Real? | Qué se ha hecho | Prueba |
+|---|---|---|---|---|
+| 1 | Rutina hecha hoy antes de su hora cuyo siguiente día cae fuera de los 3 días: sin avisos ni aviso de seguridad | **Sí** | Sin repetitivos (hoy ya hecha), si no vuelve a tocar en 2 días se busca el siguiente día que toca dentro de una semana (`RecordLogic.kt`, bucle `0..7`). Ese aviso suelto activa también «Abre AllThis» 5 min después | `rutinaHechaHoyQueNoTocaHastaDentroDeVariosDias` (L-X-V hecha el viernes → lunes 18:00 y seguridad a las 18:05; «Fines de semana» hecha el domingo → sábado siguiente) |
+| 2 | Toma que empieza después de mañana: ninguna toma ni aviso de seguridad | **Sí** | Si el tratamiento empieza más tarde, la ventana de 2 días empieza ese día (tomas sueltas del día de inicio y el siguiente) y, si sigue después, «Abre AllThis» tras la última | `tomaQueEmpiezaDespuesDeManana` |
+| 3 | Un lugar que no cabe programaba «Abre AllThis» a +15 min en cada recálculo | **Sí** | `cutAt` solo cuenta los avisos **sueltos** que no caben (entran cuando pasan los primeros). Los lugares y repetitivos que no caben (`TickStatus.cutFixed`) no disparan el aviso de seguridad; «Que los avisos lleguen» lo dice aparte, en rojo (`avisos-no-caben`), con qué hacer (pausar un lugar o rutina; en LiveContainer, quitar avisos de otras apps) | `lugaresQueNoCabenNoDisparanElAvisoDeSeguridad` |
+| 4 | `losCamposNuevosVanEnLaCopia` no leía ninguna copia antigua | **Sí (de la prueba)** | La prueba importa ahora con `importJson` un JSON sin `realAlarmsOn`, `kmAlertFor` ni `kmAlertAt`; y hay otra aparte | `copiaAntiguaSinLosCamposNuevos` y `PlanAvisosTest.losCamposNuevosVanEnLaCopia` |
+| 5 | `KmDue.mark` apuntaba «Avisado» con los avisos apagados | **Sí** | Con `remindersOn = false` no se apunta nada. Se comprueba también al activar los avisos (`LaunchedEffect` con `data.remindersOn` en `App.kt`), así que el aviso de los 500 km sale entonces con ese mismo «próximo» | `avisoDeKmNoSeApuntaConLosAvisosApagados` |
+| 6 | `AlarmPresentation.Alert(title:secondaryButton:secondaryButtonBehavior:)` es solo de iOS 26.1 | **Sí (grave: rompía la compilación en la CI)** | Comprobado en la documentación de Apple: ese init es «iOS 26.1.0 –» ([init nuevo](https://developer.apple.com/documentation/alarmkit/alarmpresentation/alert-swift.struct/init(title:secondarybutton:secondarybuttonbehavior:))) y el de `stopButton:` es «iOS 26.0.0 – 26.1.0», obsoleto pero no retirado ([init con stopButton](https://developer.apple.com/documentation/alarmkit/alarmpresentation/alert-swift.struct/init(title:stopbutton:secondarybutton:secondarybuttonbehavior:))). `AlarmSync.makeAlert` usa el nuevo dentro de `#if compiler(>=6.2.1)` y `if #available(iOS 26.1, *)`, y si no, el de `stopButton:` con «Parar». Xcode 26.1 trae Swift 6.2.1 y el SDK de iOS 26.1 ([notas de Xcode 26](https://developer.apple.com/documentation/xcode-release-notes/xcode-26-release-notes)), así que compila con el SDK 26.0 y con el 26.1 o posterior. **Se comprueba en la CI** | — (Swift) |
+| 7 | `AlarmSync.run` sin serializar: alarmas dobles y huérfanas | **Sí** | Dos capas: en Kotlin, `ReminderDelivery` pone las entregas en cola (la siguiente espera a que AlarmKit conteste; si no contesta en 30 s, esa entrega va sin alarmas y se sigue, y su respuesta tardía no pisa el plan nuevo). En Swift, `AppleAlarms.sync` encadena cada `Task` con la anterior (`await previous?.value`, protegido con `NSLock`). **Lo de Swift se comprueba en la CI** | `lasSincronizacionesDeAlarmasVanUnaTrasOtra` y `siAlarmKitNoContestaSeSigue` (doble de AlarmKit que contesta más tarde) |
+| 8 | El parquímetro (urgente) sonaba como alarma aunque Ajustes dice que no | **Sí** | `AlarmPlan.mark` solo convierte en alarma los avisos urgentes de cuentas atrás (`allthis.event.…`) y los temporizadores. El parquímetro sigue como aviso urgente normal; el texto de Ajustes ya era correcto | `elParquimetroNoVaComoAlarma` |
+
+Comprobado además contra la documentación de Apple el resto del Swift de `AppleAlarms.swift`: `AlarmManager.alarms` es `{ get throws }`
+([alarms](https://developer.apple.com/documentation/alarmkit/alarmmanager/alarms)), `cancel(id:) throws`,
+`schedule(id:configuration:) async throws -> Alarm`, `requestAuthorization() async throws`, `AlarmButton(text:textColor:systemImageName:)`
+([AlarmButton](https://developer.apple.com/documentation/alarmkit/alarmbutton)) y
+`alarm(schedule:attributes:stopIntent:secondaryIntent:sound:)` con valores por defecto, iOS 26.0
+([alarm(…)](https://developer.apple.com/documentation/alarmkit/alarmmanager/alarmconfiguration/alarm(schedule:attributes:stopintent:secondaryintent:sound:))).
+
+## 🆕 Plan completo (10-dic): lo que faltaba de la sección 3.2
+
+**e) Historial de ciclos de cuentas atrás (hueco 22): hecho.** Campos nuevos al final de `CountdownEvent` (con valor por defecto; van en la
+copia): `cycles: List<CycleLog>` (`CycleLog(date, closedAt, reason)`, como `EventCycleEntity` de Android) y `cyclesFrom` (marca de agua).
+- `Countdowns.pastCycles` / `cycleHistory`: los ciclos guardados y, solo después del último guardado y de la marca de agua, los calculados con
+  la regla actual. El historial de la ficha enseña el motivo (« · detenido», « · completado»; `historial-ciclos`, `ciclo-<n>`).
+- `Countdowns.freeze`: al cambiar la regla (fecha, hora, repetición o intervalo) en `saveCountdown` o la fecha en `saveEvent`, y en
+  «Desactivar repetición», se guardan los ciclos calculados y la marca pasa a hoy. Pasar de anual a mensual ya no inventa meses pasados.
+- Importar de Android: se lee `event_cycles` **ordenado por `targetAt`** (no por `cycleIndex`, que Android reinicia), uno por día.
+- `CycleImportFix` (encadenado en `Store.mergeIn`): al volver a importar, los ciclos que falten se unen por fecha a las cuentas atrás ya traídas;
+  si el mismo día viene de los dos lados, gana «STOPPED»/«COMPLETED» sobre «AUTO». No borra nada. El mensaje dice «Añadido(s) N ciclo(s)…»
+  aunque no haya ningún elemento nuevo.
+- Pruebas: `CiclosCuentasAtrasTest` (anual → mensual, quitar la repetición, unir por fecha e importar dos veces).
+
+**f) Lugares (hueco 14): parcial.** El plan pide **primero** comprobar en el iPhone que `UNLocationNotificationTrigger` salta con AllThis
+cerrada dentro de LiveContainer; sin eso no tiene sentido montar encima la regla de 3 h ni la concentración. Lo que no depende de esa prueba:
+- Con más de 20 avisos por lugar, se juntan en uno los de un mismo sitio (mismo punto, radio y llegada/salida) en vez de perder los que
+  sobraban sin decir nada (`PlaceGroups.fit`). Con 20 o menos, igual que antes (cada tarea con «Hecho» y «Posponer»).
+- Lugares › «iOS vigila X de 20 zonas como mucho» (`lugares-vigilando`), con cuántas no caben si pasa.
+- Prueba: `AvisosRevisionTest.masDeVeinteAvisosPorLugarSeJuntanPorSitio`.
+- **Pendiente** (tras probarlo en el iPhone): título de Android «Lista de la compra: N productos», `AppData.lastFix` para ordenar por
+  cercanía, regla de 3 h con `leaveFiredAt` y la concentración propia de 23 a 7.
 
 ## Pendiente de probar en el iPhone real
 

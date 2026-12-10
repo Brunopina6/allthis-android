@@ -16,6 +16,9 @@ final class AppleAlarms: NSObject, NativeAlarms {
     /// Registro propio de las alarmas de AllThis (clave del aviso → «uuid|segundos|título»): dentro de LiveContainer,
     /// `AlarmManager.alarms` también devuelve las de otras apps invitadas, y esas no se tocan nunca.
     static let registryKey = "allthis.alarmas.registro"
+    /// La última sincronización lanzada (la siguiente la espera) y el cerrojo que protege la variable.
+    private let syncLock = NSLock()
+    private var lastSync: Task<Void, Never>?
 
     func available() -> Bool {
         #if canImport(AlarmKit)
@@ -60,10 +63,17 @@ final class AppleAlarms: NSObject, NativeAlarms {
         if #available(iOS 26.0, *) {
             // Se copian a valores de Swift antes de salir del hilo de Kotlin.
             let wanted = alarms.map { WantedAlarm(key: $0.key, title: $0.title, at: $0.epochSeconds) }
-            Task {
+            // Una tras otra (revisión del 10-dic): cada una espera a que acabe la anterior. Si dos corrieran a la vez, las dos verían
+            // la misma alarma como nueva y la pondrían dos veces, y solo una quedaría en el registro (la otra no se cancelaría nunca).
+            // Kotlin ya las pone en cola (ReminderDelivery); esto lo asegura también aquí.
+            syncLock.lock()
+            let previous = lastSync
+            lastSync = Task {
+                _ = await previous?.value
                 let keys = await AlarmSync.run(wanted)
                 done(keys)
             }
+            syncLock.unlock()
             return
         }
         #endif
@@ -117,10 +127,7 @@ enum AlarmSync {
             if date <= Date() { continue }
             let id = UUID()
             do {
-                let alert = AlarmPresentation.Alert(
-                    title: LocalizedStringResource(stringLiteral: w.title),
-                    secondaryButton: nil,
-                    secondaryButtonBehavior: nil)
+                let alert = makeAlert(w.title)
                 let attributes = AlarmAttributes<AllThisAlarmData>(
                     presentation: AlarmPresentation(alert: alert, countdown: nil, paused: nil),
                     metadata: AllThisAlarmData(),
@@ -140,6 +147,23 @@ enum AlarmSync {
         }
         defaults.set(next, forKey: AppleAlarms.registryKey)
         return confirmed
+    }
+
+    /// La alerta de la alarma (revisión del 10-dic). `init(title:secondaryButton:secondaryButtonBehavior:)`, con el botón de parar
+    /// del sistema, solo existe desde iOS 26.1 (y desde el SDK de Xcode 26.1, Swift 6.2.1); en iOS 26.0 hay que usar el de
+    /// `stopButton:`, obsoleto desde 26.1. Así compila con el SDK 26.0 y con el 26.1 o posterior, y funciona en los dos sistemas.
+    private static func makeAlert(_ title: String) -> AlarmPresentation.Alert {
+        let text = LocalizedStringResource(stringLiteral: title)
+        #if compiler(>=6.2.1)
+        if #available(iOS 26.1, *) {
+            return AlarmPresentation.Alert(title: text, secondaryButton: nil, secondaryButtonBehavior: nil)
+        }
+        #endif
+        return AlarmPresentation.Alert(
+            title: text,
+            stopButton: AlarmButton(text: "Parar", textColor: .white, systemImageName: "stop.circle"),
+            secondaryButton: nil,
+            secondaryButtonBehavior: nil)
     }
 
     private static func uuid(of value: String) -> UUID? {
