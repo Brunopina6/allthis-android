@@ -108,12 +108,16 @@ actual object AppleReminders {
         if (holdPending) held += answer else answer()
     }
 
-    actual fun complete(id: String, clearNotes: Boolean): String? {
+    actual fun complete(id: String, clearNotes: Boolean, title: String?): String? {
         completeFails?.let { return it }
         val err = complete(id)
         if (err == null && clearNotes) { notesOf[id] = ""; clearedNotes += id }
+        if (err == null && title != null) stored.replaceAll { if (it.id == id) it.copy(title = title) else it }
         return err
     }
+
+    /** Pruebas: el título que tiene ahora el recordatorio. */
+    fun titleOf(id: String): String? = stored.firstOrNull { it.id == id }?.title
 
     actual fun onChanged(f: () -> Unit): () -> Unit { changed += f; return { changed.remove(f) } }
     /** Pruebas: Recordatorios ha cambiado (lo que hace EKEventStoreChangedNotification con la app abierta). */

@@ -25,7 +25,17 @@ sealed interface Incoming {
      * CarPlay o el Bluetooth del coche). Se guarda solo si hay ubicación y se enseña siempre lo que ha pasado. [receivedAt]: cuándo
      * llegó (distingue dos enlaces iguales; lo pone [IncomingLinks.handle]).
      */
-    data class Park(val note: String = "", val receivedAt: Long = 0) : Incoming
+    data class Park(
+        val note: String = "", val receivedAt: Long = 0,
+        /** Ubicación que ya trae el enlace (`allthis://aparcar?lat=…&lon=…`, 10-dic): se guarda con ella sin pedir la del iPhone. */
+        val lat: Double? = null, val lon: Double? = null,
+    ) : Incoming
+    /**
+     * Evento del coche (10-dic, plan 3.5): `allthis://trayecto?evento=inicio|fin|ubicacion[&lat=…&lon=…]` (también `coche` y `car`) y
+     * `allthis://recoger`. Se aplica con [CarLog] al momento, con la hora en que llegó ([receivedAt], lo pone [IncomingLinks.handle]);
+     * «inicio» y «fin» sin ubicación piden la del iPhone (la app está abierta). Lo mismo, dentro del buzón «AllThis · Coche».
+     */
+    data class Car(val kind: CarEventKind, val lat: Double? = null, val lon: Double? = null, val accuracy: Int? = null, val receivedAt: Long = 0) : Incoming
     /**
      * Abrir una sección, como los accesos directos del icono de Android («Añadir», «Buscar», «Leer QR», «Traducir»):
      * `allthis://buscar`, `allthis://qr`, `allthis://traducir`, `allthis://nuevo` o `allthis://abrir?seccion=garage.fuel`.
@@ -80,6 +90,7 @@ object IncomingLinks {
             is Incoming.Park -> r.copy(receivedAt = Store.now())
             is Incoming.Clock -> r.copy(receivedAt = Store.now())
             is Incoming.Done -> r.copy(receivedAt = Store.now())
+            is Incoming.Car -> r.copy(receivedAt = Store.now())
             else -> r
         }
         return true
@@ -138,8 +149,21 @@ object IncomingLinks {
                 Incoming.Expense(if (foreign) null else amount(raw), merchant, note, date, clean(raw, 40, multiline = false), card, origin, title, body,
                     refund = refund, currency = if (foreign) currency else "")
             }
-            "aparcar", "aparcamiento", "parking", "park" ->
-                Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))
+            "aparcar", "aparcamiento", "parking", "park" -> {
+                val p = CarLog.position(query)
+                Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false), lat = p?.lat, lon = p?.lon)
+            }
+            // Coche (10-dic, plan 3.5): inicio y fin de trayecto, ubicación y recoger. Coma o punto decimal; fuera de rango o 0,0 no vale.
+            "trayecto", "coche", "car", "recoger" -> {
+                val raw = if (host == "recoger") "recoger" else get("evento", "event", "e", "accion").orEmpty()
+                val kind = CarEventKind.of(raw)
+                val p = CarLog.position(query)
+                when {
+                    kind == null -> Incoming.Invalid("«${clean(raw, 30, false)}» no es un evento del coche. Usa evento=inicio, fin o ubicacion.")
+                    kind == CarEventKind.LOCATION && p == null -> Incoming.Invalid("Falta la ubicación (lat y lon) o no es válida; no se ha guardado nada.")
+                    else -> Incoming.Car(kind, p?.lat, p?.lon, CarLog.accuracy(query))
+                }
+            }
             // Fichar desde Atajos (9-dic): entrada, salida, pausa o alternar; sin acción, alterna.
             "fichar", "fichaje", "clock" -> {
                 val raw = get("accion", "acción", "action", "a")
@@ -168,7 +192,7 @@ object IncomingLinks {
                 else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
                 else Incoming.Open(target)
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
         }
     }
 

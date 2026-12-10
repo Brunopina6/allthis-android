@@ -162,10 +162,11 @@ actual object AppleReminders {
         }
     }
 
-    actual fun complete(id: String, clearNotes: Boolean): String? {
+    actual fun complete(id: String, clearNotes: Boolean, title: String?): String? {
         if (status() != CalAccess.GRANTED) return RemindersText.explain(status())
         val r = store.calendarItemWithIdentifier(id) as? EKReminder ?: return "Ese recordatorio ya no está en Recordatorios."
         if (clearNotes) r.notes = null
+        if (title != null) r.title = title
         r.completed = true
         return memScoped {
             val err = alloc<ObjCObjectVar<NSError?>>()

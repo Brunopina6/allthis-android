@@ -109,6 +109,7 @@ object TechLog {
             is Incoming.Open -> "abrir" to true
             is Incoming.Clock -> "fichar" to true
             is Incoming.Done -> "hecho" to true
+            is Incoming.Car -> "coche" to true
             is Incoming.Invalid -> "desconocido" to false
             else -> "otro" to true
         }

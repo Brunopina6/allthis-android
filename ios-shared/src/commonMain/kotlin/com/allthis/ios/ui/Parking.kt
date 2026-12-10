@@ -86,6 +86,9 @@ fun ParkingPanel(data: AppData, store: Store) {
             if (lat != null && lon != null) Text(Places.coords(LatLon(lat, lon)) + (p.extra["accuracy"]?.let { " · ±$it m" } ?: ""),
                 style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             if (p.note.isNotBlank()) Text(p.note, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp))
+            // Guardado por el coche sin ubicación (garaje sin cobertura, o el atajo no la mandó): se dice en vez de inventarla.
+            if (lat == null && p.extra["source"] == com.allthis.ios.data.CarLog.SOURCE) Text("Llegó del coche sin ubicación: no se sabe dónde está. Añade la planta y la plaza o una foto.",
+                style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("aparcamiento-sin-ubicacion"))
             // Foto del sitio (planta, columna, calle), como Android. Se elige del carrete sin ubicación ni datos de la cámara.
             val photo = ParkingPhoto.of(p)
             val img = rememberAvatar(photo)

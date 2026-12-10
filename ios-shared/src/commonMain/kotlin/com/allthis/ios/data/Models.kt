@@ -374,6 +374,13 @@ data class AppData(
      * hasta que la persona lo activa y da el permiso; dentro de LiveContainer solo si LiveContainer declara el permiso ([AlarmSupport]).
      */
     val realAlarmsOn: Boolean = false,
+    // ── Garaje: aparcar y trayectos automáticos (10-dic, plan 3.5) ──
+    /** Qué hace AllThis con los eventos del coche que deja Atajos: guardar el aparcamiento y llevar los trayectos ([CarLog]). */
+    val carAuto: CarAutoSettings = CarAutoSettings(),
+    /** Historial de los eventos del coche (los últimos 100): evento, vía, qué se hizo y con qué registros; sin coordenadas. */
+    val carLog: List<CarLogEntry> = emptyList(),
+    /** Ubicación que llegó antes que su evento y espera a unirse a él (como mucho 2 minutos). */
+    val carPendingLoc: CarPendingLoc = CarPendingLoc(),
 )
 
 @kotlinx.serialization.Serializable
