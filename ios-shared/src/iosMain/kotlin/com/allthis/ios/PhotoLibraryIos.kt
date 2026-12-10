@@ -102,9 +102,15 @@ actual object PhotoLibrary {
 
     private fun granted() = status().let { it == PhotoAccess.FULL || it == PhotoAccess.LIMITED }
 
-    private fun newestFirst(limit: Int): PHFetchOptions = PHFetchOptions().apply {
+    /**
+     * [allBursts] (revisión 10-dic): con `includeAllBurstAssets` = true salen TODAS las fotos de cada ráfaga. Por defecto (false) iOS
+     * solo devuelve la representativa y las que eligió la persona, así que «Ráfagas» agruparía justo las que hay que conservar.
+     * Fuente: https://developer.apple.com/documentation/photos/phfetchoptions/includeallburstassets
+     */
+    private fun newestFirst(limit: Int, allBursts: Boolean = false): PHFetchOptions = PHFetchOptions().apply {
         sortDescriptors = listOf(NSSortDescriptor(key = "creationDate", ascending = false))
         if (limit > 0) fetchLimit = limit.toULong()
+        if (allBursts) includeAllBurstAssets = true
     }
 
     private fun assetsOf(r: PHFetchResult): List<PHAsset> = (0 until r.count.toInt()).mapNotNull { r.objectAtIndex(it.toULong()) as? PHAsset }
@@ -136,13 +142,15 @@ actual object PhotoLibrary {
             burstId = a.burstIdentifier,
             burstPick = (sel and (PHAssetBurstSelectionTypeUserPick or PHAssetBurstSelectionTypeAutoPick)) != 0uL,
             favorite = a.isFavorite(),
+            burstUserPick = (sel and PHAssetBurstSelectionTypeUserPick) != 0uL,
+            burstRepresentative = a.representsBurst,
         )
     }
 
     actual fun assets(max: Int): List<PhotoMeta> {
         if (!granted()) return emptyList()
         val out = ArrayList<PhotoMeta>()
-        val r = PHAsset.fetchAssetsWithOptions(newestFirst(max))
+        val r = PHAsset.fetchAssetsWithOptions(newestFirst(max, allBursts = true))
         for (i in 0 until r.count.toInt()) autoreleasepool {
             (r.objectAtIndex(i.toULong()) as? PHAsset)?.let { out += meta(it, withBytes = true) }
         }

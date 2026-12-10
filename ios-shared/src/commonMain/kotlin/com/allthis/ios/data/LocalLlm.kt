@@ -276,7 +276,7 @@ object LocalAiModel {
 
     /** Partes que se están descargando (CleanThis no las toca). */
     fun activePaths(): Set<String> = if (state.value.phase == LlmPhase.DOWNLOADING || state.value.phase == LlmPhase.VERIFYING)
-        spec.files.map(::part).toSet() + BgQueue.entries(BG_OWNER).filter { it.state == BgState.QUEUED }.map(BgQueue::path) else emptySet()
+        spec.files.map(::part).toSet() + BgQueue.entries(BG_OWNER).filter { it.state == BgState.QUEUED || it.id in bgChecking }.map(BgQueue::path) else emptySet()
 
     /** «Usar la IA local» (AppData.aiEnabled). */
     private var enabled = true
@@ -295,7 +295,7 @@ object LocalAiModel {
         enabled = on
         // Vacío o desconocido: se queda el que hay (de fábrica, el ligero).
         val want = LlmCatalog.byId(modelId)
-        if (want != null && want.id != spec.id && !state.value.busy) { release(); spec = want }
+        if (want != null && want.id != spec.id && !state.value.busy) { release(); spec = want; adoptBackground() }
         if (!on) release()
         refresh()
     }
@@ -369,6 +369,11 @@ object LocalAiModel {
         LlmCatalog.all.firstNotNullOfOrNull { s -> s.files.firstOrNull { bgId(s, it) == e.id }?.let { s to it } } ?: spec.files.firstOrNull { bgId(spec, it) == e.id }?.let { spec to it }
     /** Descargas en segundo plano del modelo elegido que siguen en la cola. */
     private fun bgMine(): List<BgEntry> = BgQueue.entries(BG_OWNER).filter { it.state == BgState.QUEUED && fileOf(it)?.first?.id == spec.id }
+    /**
+     * Revisión (10-dic): archivos ya bajados que se están comprobando ahora (SHA-256 en segundo plano). Mientras quede alguno, la
+     * descarga no ha terminado ni fallado aunque no quede nada en la cola (p. ej. al abrir, con varios terminados a la vez).
+     */
+    private val bgChecking = HashSet<String>()
 
     private val bgHandler = object : BgHandler {
         override fun onProgress(e: BgEntry, received: Long, total: Long) {
@@ -383,13 +388,17 @@ object LocalAiModel {
             val (s, f) = fileOf(e) ?: run { BgQueue.forget(e.id); return }
             // De otro modelo: se queda en la cola hasta que se vuelva a él (no se borra nada).
             if (s.id != spec.id) return
+            // Ya se está comprobando (entregada dos veces): no se lanza otra comprobación sobre el mismo archivo.
+            if (e.id in bgChecking) return
             if (error != null || path == null) {
                 BgQueue.forget(e.id)
                 path?.let { AppDisk.delete(it) }
                 return bgSettle(if (error == DownloadQueue.CANCELLED || stopDownload) null
                     else "«${f.name}»: ${error ?: "no se pudo descargar"} Puedes reintentarlo: lo ya comprobado no se vuelve a descargar.")
             }
+            bgChecking += e.id
             verify(f, path) { problem ->
+                bgChecking -= e.id
                 BgQueue.forget(e.id)
                 bgSettle(problem?.ifEmpty { null })
             }
@@ -407,12 +416,16 @@ object LocalAiModel {
         state.update { it.copy(file = missing.firstOrNull()?.name.orEmpty()) }
     }
 
-    /** Tras cada archivo en segundo plano: listo si están todos; si no, sigue mientras quede alguno en la cola. */
+    /**
+     * Tras cada archivo en segundo plano: listo si están todos; si no, sigue mientras quede alguno en la cola o comprobándose
+     * ([bgChecking]).
+     */
     private fun bgSettle(problem: String?) {
         when {
             installed() -> state.update { it.copy(phase = LlmPhase.IDLE, installed = true, received = spec.totalBytes, background = false, bytesPerSecond = 0.0,
                 message = "Modelo descargado y comprobado (SHA-256). Ya puedes usarlo sin conexión.") }
             bgMine().isNotEmpty() -> state.update { it.copy(phase = LlmPhase.DOWNLOADING, message = problem ?: it.message) }
+            bgChecking.isNotEmpty() -> state.update { it.copy(phase = LlmPhase.VERIFYING, message = problem ?: it.message) }
             else -> { state.update { it.copy(background = false) }; fail(problem) }
         }
     }
@@ -424,11 +437,19 @@ object LocalAiModel {
     fun restore() {
         if (!BgQueue.available()) return
         BgQueue.register(BG_OWNER, bgHandler)
-        if (bgMine().isNotEmpty() && !state.value.busy) {
-            unmetered = bgMine().any { it.wifiOnly }
-            state.update { it.copy(phase = LlmPhase.DOWNLOADING, background = true, total = spec.totalBytes, received = doneBytes(), message = null) }
-        }
+        adoptBackground()
         // [BgQueue.restore] lo llama después quien restaura (ToolsHooks), cuando ya están registrados todos los que descargan.
+    }
+
+    /**
+     * Si el modelo elegido tiene descargas en segundo plano vivas, la tarjeta lo dice (fase «descargando», con «Cancelar»). Se llama al
+     * restaurar y también al cambiar de modelo con [configure]: en un arranque en frío lo restaurado puede llegar antes que el modelo
+     * guardado en AppData (revisión 10-dic).
+     */
+    private fun adoptBackground() {
+        if (!BgQueue.available() || state.value.busy || bgMine().isEmpty()) return
+        unmetered = bgMine().any { it.wifiOnly }
+        state.update { it.copy(phase = LlmPhase.DOWNLOADING, background = true, total = spec.totalBytes, received = doneBytes(), message = null) }
     }
 
     private fun doneBytes() = spec.files.filter(::ok).sumOf { it.size }
@@ -584,6 +605,7 @@ object LocalAiModel {
         spec = newSpec
         enabled = true
         bgReceived.clear()
+        bgChecking.clear()
         state.value = LlmStatus()
         refresh()
     }

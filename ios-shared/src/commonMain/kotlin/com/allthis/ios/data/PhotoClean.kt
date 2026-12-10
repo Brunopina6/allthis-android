@@ -34,6 +34,10 @@ data class PhotoMeta(
     /** La foto que iOS (o la persona) eligió de la ráfaga. */
     val burstPick: Boolean = false,
     val favorite: Boolean = false,
+    /** La persona la marcó como favorita de su ráfaga (`PHAssetBurstSelectionType.userPick`): nunca se propone borrarla. */
+    val burstUserPick: Boolean = false,
+    /** Es la foto que representa la ráfaga en Fotos (`PHAsset.representsBurst`). */
+    val burstRepresentative: Boolean = false,
 )
 
 enum class PhotoAccess(val label: String) {
@@ -70,13 +74,16 @@ expect object PhotoLibrary {
 enum class PhotoCategory(val label: String, val help: String) {
     EXACT("Duplicados exactos", "El mismo archivo guardado más de una vez (huella SHA-256 idéntica). Se conserva una copia."),
     SIMILAR("Parecidas", "Fotos casi iguales hechas seguidas. Se propone conservar la de más resolución; revísalas antes."),
-    BURST("Ráfagas", "Fotos de una ráfaga. Se conserva la que eligió iOS o tú."),
+    BURST("Ráfagas", "Fotos de una ráfaga. Se conserva la que elegiste tú (o, si no elegiste, la que la representa en Fotos); tus otras elegidas no se marcan."),
     OLD_SHOTS("Capturas antiguas", "Capturas de pantalla de hace más de 30 días."),
     BIG_VIDEOS("Vídeos grandes", "Vídeos de más de 200 MB (o de más de 5 minutos si no se sabe el tamaño)."),
 }
 
-/** Un grupo para revisar. [keep]: la que se propone conservar (null en capturas y vídeos: cada una va por su cuenta). */
-data class PhotoGroup(val category: PhotoCategory, val ids: List<String>, val keep: String?, val bytes: Long)
+/**
+ * Un grupo para revisar. [keep]: la que se propone conservar (null en capturas y vídeos: cada una va por su cuenta). [spare]: otras
+ * que tampoco se marcan de partida (en las ráfagas, las demás que eligió la persona); se pueden marcar a mano.
+ */
+data class PhotoGroup(val category: PhotoCategory, val ids: List<String>, val keep: String?, val bytes: Long, val spare: List<String> = emptyList())
 
 data class PhotoCleanResult(
     val groups: List<PhotoGroup>,
@@ -165,10 +172,18 @@ object PhotoSweep {
         return out
     }
 
+    /**
+     * Ráfagas (revisión 10-dic): la fototeca se lee con `includeAllBurstAssets` (por defecto iOS solo da la representativa y las que
+     * eligió la persona, nunca las descartables). Se conserva la primera que eligió la persona; si no eligió ninguna, la que representa
+     * la ráfaga en Fotos; si no, la que propuso iOS; si no, [keeper]. Las demás elegidas por la persona no se marcan de partida
+     * ([PhotoGroup.spare]) ni cuentan en lo que se liberaría.
+     */
     fun bursts(list: List<PhotoMeta>): List<PhotoGroup> = list.filter { !it.burstId.isNullOrBlank() }.groupBy { it.burstId!! }.values
-        .filter { it.size > 1 }.map { items ->
-            val keep = items.firstOrNull { it.burstPick } ?: keeper(items)!!
-            PhotoGroup(PhotoCategory.BURST, items.sortedBy { it.created }.map { it.id }, keep.id, items.filter { it.id != keep.id }.sumOf(::size))
+        .filter { it.size > 1 }.map { all ->
+            val items = all.sortedBy { it.created }
+            val keep = items.firstOrNull { it.burstUserPick } ?: items.firstOrNull { it.burstRepresentative } ?: items.firstOrNull { it.burstPick } ?: keeper(items)!!
+            val spare = items.filter { it.burstUserPick && it.id != keep.id }.map { it.id }
+            PhotoGroup(PhotoCategory.BURST, items.map { it.id }, keep.id, items.filter { it.id != keep.id && it.id !in spare }.sumOf(::size), spare)
         }.sortedByDescending { it.ids.size }
 
     fun oldScreenshots(list: List<PhotoMeta>, now: Long, days: Int = OLD_SHOT_DAYS): List<PhotoGroup> {
@@ -183,8 +198,14 @@ object PhotoSweep {
         return if (big.isEmpty()) emptyList() else listOf(PhotoGroup(PhotoCategory.BIG_VIDEOS, big.map { it.id }, null, big.sumOf(::size)))
     }
 
-    /** Selección de partida: en los grupos con una que se conserva, todas menos esa; capturas y vídeos, ninguna (se eligen a mano). */
-    fun defaultSelection(r: PhotoCleanResult): Set<String> = r.groups.filter { it.keep != null }.flatMap { g -> g.ids.filter { it != g.keep } }.toSet()
+    /**
+     * Selección de partida: en los grupos con una que se conserva, todas menos esa y las [PhotoGroup.spare] (las que eligió la
+     * persona en una ráfaga, aunque salgan también en otro grupo); capturas y vídeos, ninguna (se eligen a mano).
+     */
+    fun defaultSelection(r: PhotoCleanResult): Set<String> {
+        val spared = r.groups.flatMap { it.spare }.toSet()
+        return r.groups.filter { it.keep != null }.flatMap { g -> g.ids.filter { it != g.keep } }.filterNot { it in spared }.toSet()
+    }
 
     /** Lo que se liberaría con [selected] (solo cuenta los tamaños conocidos). */
     fun reclaim(list: List<PhotoMeta>, selected: Set<String>): Long = list.filter { it.id in selected }.sumOf(::size)

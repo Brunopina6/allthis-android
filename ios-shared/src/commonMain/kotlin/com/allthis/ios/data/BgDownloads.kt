@@ -182,6 +182,8 @@ object BgQueue {
     fun enqueue(list: List<BgEntry>) {
         val ok = list.filter { BgQueueLogic.safeRel(it.rel) != null && it.url.startsWith("https://") }
         BgTransfer.listener = ::onEvent
+        // Si vuelve a la cola, su próxima terminación se entrega otra vez.
+        ok.forEach { delivered -= it.id }
         save(BgQueueLogic.merge(load(), ok.map { it.copy(state = BgState.QUEUED, error = null, createdAt = it.createdAt.takeIf { c -> c > 0 } ?: Store.now()) }))
         ok.forEach { BgTransfer.start(BgTask(it.id, it.url, it.rel, it.maxBytes, it.wifiOnly)) }
         TechLog.event("descargas", "encoladas", ok.size.toString())
@@ -226,7 +228,11 @@ object BgQueue {
                 save(BgQueueLogic.finish(load(), ev.id, ev.error))
                 val done = load().first { it.id == ev.id }
                 if (ev.error == null) TechLog.event("descargas", "terminada", e.owner) else TechLog.event("descargas", "fallo", e.owner)
-                handlers[e.owner]?.onDone(done, if (ev.error == null) path(e) else null, ev.error)
+                val h = handlers[e.owner]
+                // Revisión (10-dic): entregada aquí, [restore] (al volver a primer plano mientras se comprueba la huella) no la vuelve a
+                // entregar. Sin nadie registrado (iOS despertó a AllThis en segundo plano), se entrega en el próximo [restore].
+                if (h != null) delivered += ev.id
+                h?.onDone(done, if (ev.error == null) path(e) else null, ev.error)
             }
         }
     }

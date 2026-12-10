@@ -144,6 +144,9 @@ fun PhotoSweepScreen(onBack: () -> Unit) {
                                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                                     Text(if (keep) "Se conserva" else describe(meta), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
                                     if (keep) Text(describe(meta), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                                    // Ráfagas (revisión 10-dic): las otras que elegiste en la ráfaga no se marcan de partida.
+                                    if (id in g.spare) Text("La elegiste en la ráfaga: no se marca sola", style = MaterialTheme.typography.bodySmall,
+                                        color = AllThisColors.SageDark, modifier = Modifier.testTag("foto-elegida-$id"))
                                 }
                             }
                         }

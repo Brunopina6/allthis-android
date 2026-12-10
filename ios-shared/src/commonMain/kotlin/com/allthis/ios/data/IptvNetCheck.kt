@@ -114,10 +114,9 @@ object IptvCheck {
         while (true) {
             IptvState.precheck(current, localNetwork)?.let { return Outcome(it, hops = hops) }
             val host = IptvGuard.host(current) ?: return Outcome(IptvState.UNSUPPORTED, hops = hops)
-            if (!IptvGuard.isLiteral(host)) {
-                val ips = resolve(host) ?: return Outcome(IptvState.DNS, hops = hops)
-                IptvGuard.afterResolve(ips, localNetwork)?.let { return Outcome(it, hops = hops) }
-            }
+            // Una IP escrita tal cual no se resuelve, pero pasa las mismas reglas que las del DNS (revisión 10-dic).
+            val ips = if (IptvGuard.isLiteral(host)) listOf(host) else resolve(host) ?: return Outcome(IptvState.DNS, hops = hops)
+            IptvGuard.afterResolve(ips, localNetwork)?.let { return Outcome(it, hops = hops) }
             val r = head(current)
             val loc = r.location
             if (r.code != null && r.code in 300..399 && !loc.isNullOrBlank()) {

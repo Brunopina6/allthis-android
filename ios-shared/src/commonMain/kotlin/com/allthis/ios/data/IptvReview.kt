@@ -295,7 +295,9 @@ object IptvState {
         val host = (if (authority.startsWith("[")) authority.substringBefore(']') + "]" else authority.substringBefore(':')).lowercase()
         if (host.isBlank()) return UNSUPPORTED
         if (host == "localhost" || host.endsWith(".localhost") || host.endsWith(".local")) return if (localNetwork) null else BLOCKED
-        return when (NetPolicy.classify(host)) {
+        // Revisión (10-dic): una IP escrita en la URL (o en una redirección) se juzga con las mismas reglas que las del DNS
+        // ([IptvGuard.classify]: 198.18/15, redes de documentación, IPv4 dentro de IPv6 y NAT64).
+        return when (IptvGuard.classify(host)) {
             AddrClass.UNSPECIFIED, AddrClass.MULTICAST, AddrClass.RESERVED -> BLOCKED
             AddrClass.PRIVATE, AddrClass.ULA_V6, AddrClass.LOOPBACK, AddrClass.LINK_LOCAL, AddrClass.CGNAT -> if (localNetwork) null else BLOCKED
             else -> null

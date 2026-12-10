@@ -318,9 +318,9 @@ pantallas en `ui/PhotoSweep.kt` (nueva) y cambios en `LocalAiCard.kt`, `CleanThi
 
 Lo que queda y por qué:
 - **DNS rebinding**: entre la resolución de AllThis y la de URLSession pasan milisegundos; iOS no deja fijar la IP de una petición de URLSession.
-- **beginBackgroundTask** no se usa: la descarga ya es de iOS.
+- **beginBackgroundTask**: no hace falta para las descargas (ya son de iOS); sí se pide para la comprobación de versiones de File Finder (revisión, más abajo).
 - **Gemma** no se añade (el plan lo dejaba opcional; el 1,7B es el más capaz que cabe con holgura en 6 GB).
-- Los textos actuales de `NSPhotoLibraryUsageDescription` y `NSSpeechRecognitionUsageDescription` del Info.plist hablan de los usos antiguos (QR/ubicación y notas de voz). No se cambian porque la regla de esta ronda es no tocar claves existentes: conviene que el propietario los actualice. Dentro de LiveContainer cuentan los textos de LiveContainer.
+- ~~Los textos de Fotos, micrófono y voz hablan de los usos antiguos~~: actualizados en la revisión (más abajo). Dentro de LiveContainer cuentan los textos de LiveContainer; la tarjeta `fotos-explicacion` y el aviso del buscador explican el uso real en los dos modos.
 - Swift nuevo (solo se comprueba en la CI): `MemoryProbe.swift`, el registro en `AllThisApp.init`, `handleEventsForBackgroundURLSession` en `QuickActions.swift` y `parameters.maxKVSize` en `LocalLlmMlx.swift` (`maxKVSize` es `public var` en mlx-swift-lm 3.33.0, Evaluate.swift). `project.yml`: se enlaza `Photos`.
 
 Fuentes:
@@ -340,7 +340,29 @@ Fuentes:
 - https://github.com/d-date/google-mlkit-swiftpm (ML Kit 9.0.4, por qué no se añade)
 - https://support.apple.com/en-us/149045 (automatización «Captura de pantalla»)
 
+### Revisión del plan completo (dos revisores, 10-dic)
+
+Cada punto real tiene una prueba en `RevisionPlanHerramientasTest` que falla con el código de antes (comprobado: 7 de 8 fallaban; la de
+ráfagas comprueba campos nuevos) y pasa con el arreglo.
+
+| Hallazgo | ¿Real? | Arreglo | Prueba |
+|---|---|---|---|
+| «Ráfagas» leía la fototeca sin `includeAllBurstAssets` | **Sí** (y el primer revisor acierta en el detalle: por defecto iOS devuelve la representativa **y las que eligió la persona**, no solo la representativa; https://developer.apple.com/documentation/photos/phfetchoptions/includeallburstassets). Se agrupaban justo las que hay que conservar | `PhotoLibraryIos.assets` pide `includeAllBurstAssets = true`. `PhotoMeta` lleva `burstUserPick` (`PHAssetBurstSelectionType.userPick`) y `burstRepresentative` (`representsBurst`). Se conserva la primera elegida por la persona (si no, la representativa; si no, la que propuso iOS) y las demás elegidas van en `PhotoGroup.spare`: no se marcan de partida ni cuentan en lo que se liberaría; la pantalla lo dice (`foto-elegida-<id>`) | `rafagaConVariasElegidasNoMarcaNingunaElegida` (lo de PhotoKit se comprueba en la CI) |
+| Una descarga terminada se entregaba dos veces (al volver a primer plano mientras se calcula la huella) | **Sí** | `BgQueue.onEvent` apunta la entrega en `delivered` si hay alguien registrado; `enqueue` lo quita si vuelve a la cola. `LocalAiModel` además ignora una segunda entrega de un archivo que ya está comprobando | `unaTerminadaSeEntregaUnaSolaVezAunqueSeVuelvaALaApp`, `fileFinderNoSeComprueba2VecesAlVolver` (antes: «No se pudo guardar.» y FAILED) |
+| Varias terminadas a la vez: la primera comprobada daba la descarga por cancelada | **Sí** | `bgChecking`: mientras quede un archivo comprobándose, la fase sigue en «comprobando» (no se ofrece «Descargar» ni se puede volver a bajar sobre el mismo `.part`); CleanThis tampoco toca esas partes (`activePaths`) | `alAbrirSeEntreganVariasTerminadasYNoSeDaPorCancelada` (antes: «Descarga cancelada…» entre las dos comprobaciones) |
+| Arranque en frío: lo restaurado iba antes que el modelo guardado | **Sí** | `ToolsHooks.restoreDownloads` aplica antes `configure(aiModelId, aiEnabled)`, y `configure` adopta las descargas vivas del modelo al que cambia | `arranqueEnFrioConElModeloGrandeDescargandoseEnSegundoPlano` |
+| `shotsSeen` sin recortar al restaurar; `aiModelId` se restauraba | **Sí** | `shotsSeen` va con `inboxSeen` («lo de aquí al final») y se recorta a `ShotInbox.MAX_SEEN`; `aiModelId` pasa a `BackupMerge.never` (sigue en la copia, pero no se aplica: depende de la memoria de cada iPhone y sus archivos no van en ella) | `copiaRecortaCapturasVistasYNoTraeElModeloDeIa` |
+| La prueba «se entregan las terminadas» no lo comprobaba | **Sí** | Renombrada a `alVolverSeReanudanLasPerdidas`; la entrega la cubre la prueba nueva de varias terminadas | — |
+| Texto del permiso de Fotos engañoso | **Sí** | `NSPhotoLibraryUsageDescription` amplía el texto (análisis en el iPhone, borrar o álbum solo lo que confirmas, iOS vuelve a preguntar, nada sale del iPhone). **Nota para el propietario**: la regla de la ronda era no cambiar claves existentes; se ha ampliado el texto (no la clave) porque Apple exige que explique el uso real (precedente: 7da3b8e amplió el de ubicación). Si no lo quieres, basta con revertir esas líneas de `project.yml` | — (texto) |
+| IP escrita en la URL o en `Location` sin las reglas ampliadas | **Sí** | `IptvState.precheck` usa `IptvGuard.classify` y `IptvCheck.run` pasa también la IP escrita por `afterResolve` | `ipEscritaEnLaRedireccionPasaLasMismasReglas` (antes: NAT64 a 192.168.1.1 daba OK) |
+| `FinderUpdates.check` en Dispatchers.Default con `Store.update` sin cerrojo | **Sí** | `ToolsHooks` usa un despachador que ejecuta en el hilo principal (`MainPost`, sobre `MainThread.post`): la red ya es por callback y no bloquea. Además pide un rato a iOS (`beginBackgroundTask`, como pedía el plan) por si se sale a mitad | `versionesSeCompruebanEnElHiloPrincipal` |
+| Textos de micrófono y voz sin la búsqueda por voz | **Sí** | Ampliados: «…o mientras dictas una búsqueda con el micrófono del buscador» y «…y lo que dictas en el buscador…; si no, el audio va a Apple para reconocerlo» | — (texto) |
+
+Swift o `project.yml` de esta revisión: solo los tres textos de permiso (sin claves nuevas). `includeAllBurstAssets` y `representsBurst`
+se comprueban con `compileKotlinIosArm64`.
+
 Pendiente de probar en el iPhone real (plan completo):
+- Una ráfaga con dos favoritas («Mantener todo»): ver que salen las 20, que se conserva la primera favorita y la otra no se marca.
 - Descargar el 1,7B con «Solo con Wi-Fi», salir de AllThis y bloquear el iPhone; volver y ver que está comprobado. Lo mismo dentro de LiveContainer (con y sin «Keep App Extensions»).
 - «Medir la memoria» dentro de LiveContainer e instalada directamente; cargar el 1,7B y ver que no se cierra.
 - Limpiar Fotos con una fototeca real: tiempos con miles de fotos, si las parecidas tienen sentido con «Parecidas», borrar dos y recuperarlas desde «Eliminado».

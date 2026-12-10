@@ -210,11 +210,16 @@ class PlanHerramientasTest {
         assertTrue(m.contains("huella") || m.contains("sin red"), m)
     }
 
-    @Test fun alVolverSeReanudanLasPerdidasYSeEntreganLasTerminadas() {
+    /**
+     * Solo la reanudación de la perdida: config.json se termina y se comprueba en este mismo proceso. La entrega de las que
+     * terminaron con AllThis cerrada la prueba RevisionPlanHerramientasTest.alAbrirSeEntreganVariasTerminadasYNoSeDaPorCancelada
+     * (revisión 10-dic: el nombre de antes prometía las dos cosas).
+     */
+    @Test fun alVolverSeReanudanLasPerdidas() {
         BgTransfer.enabled = true
         LocalLlmBridge.engine = FakeLlm()
         onMain { LocalAiModel.download(roomy, wifiOnly = false, link = NetLink.UNMETERED) }
-        // iOS terminó una con AllThis cerrada (se escribió el archivo y se apuntó en la cola guardada) y perdió la otra.
+        // Una termina (y se comprueba) con AllThis abierta; iOS pierde la otra.
         onMain { BgTransfer.complete("ia-prueba-config.json", config) }
         until("primera") { BgQueue.entries("ia").size == 1 }
         // «Nuevo proceso»: la cola se vuelve a leer del disco y iOS no tiene ninguna viva.
