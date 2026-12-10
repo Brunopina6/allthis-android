@@ -176,6 +176,9 @@ actual object Biometrics {
     actual fun onForeground(f: () -> Unit): () -> Unit { fgListeners += f; return { fgListeners.remove(f) } }
     /** Pruebas: cuántos escuchan la vuelta a primer plano. */
     val foregroundListeners: Int get() = fgListeners.size
+    /** Pruebas: false simula que iOS arrancó la app en segundo plano. */
+    var appInForeground = true
+    actual fun inForeground(): Boolean = appInForeground
 }
 
 actual object PrivacyCover {

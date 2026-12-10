@@ -83,11 +83,14 @@ La app se venderá. Cualquier persona tiene que poder configurarlo sin saber de 
    atajo «Registrar gasto en AllThis». Va como enlace de iCloud o como archivo `.shortcut` firmado.
    - iOS no deja que una app cree atajos por sí misma. Cómo se hace en otras apps (expenses.cash y similares): se reparte
      un atajo ya montado.
-   - Investigar si la CI de macOS puede firmarlo con `shortcuts sign --mode anyone`.
+   - Investigar si la CI de macOS puede firmarlo con `shortcuts sign --mode anyone`. *(Corrección 0.14: no hace falta en
+     iOS 27; ver «Firmar el atajo en la CI».)*
    - Si no puede, el propietario lo monta una vez en su iPhone siguiendo la guía y comparte el enlace de iCloud, que
      queda dentro de la app.
-2. **La automatización, guiada paso a paso.** Las automatizaciones no se pueden repartir: cada persona crea la suya. La app
-   enseña la guía con capturas y el estado de la configuración:
+2. **La automatización, guiada paso a paso.** Hasta iOS 26 las automatizaciones no se podían repartir: cada persona creaba
+   la suya. *(Corrección 0.14: en iOS 27 la automatización va dentro del atajo y viaja con él al compartirlo; llega apagada y
+   la persona activa un interruptor. La guía a mano queda para iOS 26 o anterior, o si al importar se pierden las tarjetas.
+   Ver docs/IOS_ATAJO_GASTOS_LISTO.md.)* La app enseña la guía con capturas y el estado de la configuración:
    - Atajos › Automatización › Transacción › elegir tarjetas › Ejecutar inmediatamente › atajo «Registrar gasto en
      AllThis».
    - El botón «Probar» comprueba que llega un gasto de prueba (marcado y que se puede borrar).
@@ -135,7 +138,7 @@ El propietario pasó dos encargos, uno escrito por ChatGPT y otro por Gemini. Se
 - Solo se dispara con pagos acercando el móvil, no en webs ni apps, y no recoge devoluciones.
 - Puede dispararse también con pagos rechazados ([foro 765516](https://developer.apple.com/forums/thread/765516)).
 - Puede agotar su tiempo si el banco tarda.
-- Si se llama a otro atajo desde la automatización, ese atajo no recibe nada (arc). La lógica tiene que ir dentro del mismo atajo.
+- ~~Si se llama a otro atajo desde la automatización, ese atajo no recibe nada (arc).~~ *Corrección 0.14:* es falso como regla general: «Ejecutar atajo» con Entrada = Texto o Diccionario sí pasa los datos (ActualTap, incidencia #63). La frase salió de arc y se generalizó mal. En iOS 27, además, no hace falta encadenar atajos, porque la automatización va dentro del propio atajo.
 
 **Kutxabank**
 - Su app tiene el aviso push gratuito «Cargos en tarjeta», en tiempo real y a partir del importe que elijas. Se configura en Buzón › Configurar notificaciones › Tarjetas ([Kutxabank, servicio de notificaciones](https://portal.kutxabank.es/)).
@@ -161,6 +164,9 @@ El propietario pasó dos encargos, uno escrito por ChatGPT y otro por Gemini. Se
 - Solución: el propietario firma el atajo una vez en su iPhone (Compartir › Opciones › Archivo › Cualquiera) y saca además un enlace de iCloud.
 - La app lleva dentro el archivo firmado y el enlace. Se abre con `shortcuts://import-shortcut?url=https://www.icloud.com/shortcuts/<id>`, o con la hoja de compartir si no funciona.
 - En iOS 27, las automatizaciones que llegan compartidas vienen **desactivadas**. El comprador tiene que activarlas (el asistente se lo explica en 2 pasos).
+- *Corrección 0.14 (10-dic):* en iOS 27 `shortcuts sign` ya no hace falta: la firma legítima y gratis es la de Apple al compartir desde el iPhone («Copiar enlace de iCloud»), y el enlace lleva dentro la automatización. La app abre **directamente** `https://www.icloud.com/shortcuts/<id>` (lo que documenta Apple) y deja `shortcuts://import-shortcut` como alternativa, porque no está documentado. El atajo compartido se llama «AllThis · Gasto con Apple Pay» y solo usa «Añadir recordatorio» con el título `AT|gasto|<Importe>|<Comercio>|<Tarjeta>`.
+- *Problema de SideStore:* SideStore cambia el bundle ID de cada cuenta (`targetBundleIdentifier.teamID`). Un atajo compartido con la acción «Registrar gasto en AllThis» (App Intent) quedaría ligado al bundle ID del dueño y casi seguro no funcionaría en el iPhone de un comprador. Por eso el atajo para repartir usa solo acciones de Apple.
+- La receta a mano sigue haciendo falta en iOS 26 o anterior, y si al importar se pierden las tarjetas o los permisos.
 - El atajo no debe usar «Ejecutar JavaScript».
 
 **Alarmas y avisos dentro de LiveContainer**

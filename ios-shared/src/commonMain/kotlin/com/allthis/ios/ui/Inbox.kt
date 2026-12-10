@@ -394,7 +394,7 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-gasto")) {
                 Text("Gasto rápido al pagar con Apple Pay", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                 Steps(listOf(
-                    "En Atajos, pestaña «Automatización» › «+» › «Transacción» (iOS 17 o posterior). Elige tus tarjetas de Wallet y «Ejecutar inmediatamente».",
+                    "En Atajos, crea un atajo › Automatización › «Transacción» (en iOS 26 o anterior: pestaña «Automatización» › «+»). Elige tus tarjetas de Wallet y «Ejecutar inmediatamente».",
                     "Añade «Codificar URL» con el «Importe» y otra con el «Comercio» de la transacción.",
                     "Añade «URL» con: allthis://gasto?importe=[importe codificado]&comercio=[comercio codificado].",
                     "Añade «Abrir URLs». Al pagar, AllThis enseña el gasto y solo lo guarda si pulsas «Guardar gasto».",
@@ -408,7 +408,7 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-aparcar")) {
                 Text("Guardar dónde aparcas al bajar del coche", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                 Steps(listOf(
-                    "En Atajos, pestaña «Automatización» › «+» › «CarPlay» y elige «Se desconecta». Si tu coche no tiene CarPlay, elige «Bluetooth», escoge el del coche y «Se desconecta».",
+                    "En Atajos, crea un atajo › Automatización › «CarPlay» y elige «Se desconecta» (en iOS 26 o anterior: pestaña «Automatización» › «+»). Si tu coche no tiene CarPlay, elige «Bluetooth», escoge el del coche y «Se desconecta».",
                     "Marca «Ejecutar inmediatamente» (si no, iOS pregunta cada vez).",
                     "Añade la acción «Abrir URLs» con: allthis://aparcar",
                     "Al desconectar el coche se abre AllThis, lee la ubicación y guarda el aparcamiento. Siempre enseña lo que ha hecho, con «Deshacer». Si no hay ubicación, no guarda nada y lo dice.",

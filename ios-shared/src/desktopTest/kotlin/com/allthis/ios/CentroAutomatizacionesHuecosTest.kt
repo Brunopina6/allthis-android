@@ -222,12 +222,14 @@ class CentroAutomatizacionesHuecosTest {
     @Test fun laRecetaDeGastosVaEnElOrdenDeLaAutomatizacion() {
         val steps = OwnAutomations.byId("receta-gastos-apple-pay")!!.steps
         val list = steps.indexOfFirst { ExpenseCapture.LIST_NAME in it && "Antes de nada" in it }
-        val dict = steps.indexOfFirst { it.contains("«Diccionario»") }
-        val reminder = steps.indexOfFirst { it.startsWith("Añade «Añadir recordatorio nuevo»") }
+        // 0.14: con «Transacción», el recordatorio lleva el gasto en el título (AT|gasto|…), sin «Diccionario».
+        val reminder = steps.indexOfFirst { it.contains("«Añadir recordatorio nuevo»") && "AT|gasto|" in it }
+        val title = steps.indexOfFirst { it.startsWith("Para el título escribe AT|gasto|") }
         val optional = steps.indexOfFirst { TextNorm.normalize(it).startsWith("opcional") }
         val alternative = steps.indexOfFirst { it.startsWith("Alternativa") }
-        assertTrue(list in 0 until dict && dict < reminder && reminder < optional && optional < alternative, steps.joinToString("\n"))
+        assertTrue(list in 0 until reminder && reminder < title && title < optional && optional < alternative, steps.joinToString("\n"))
         assertEquals(0, list)
+        assertTrue(steps.none { it.contains("«Diccionario»") }, steps.joinToString("\n"))
     }
 
     @Test fun lasRecetasEnlazanConLasAccionesPropias() {

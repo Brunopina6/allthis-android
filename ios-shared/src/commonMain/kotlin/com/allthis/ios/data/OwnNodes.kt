@@ -31,4 +31,15 @@ object OwnNodes {
 
     /** Todos los nodos (árbol de Android + los del iPhone). */
     val everything: List<NodeEntry> get() = NodeTree.all + all
+
+    /**
+     * Lo que hace un apartado en el iPhone cuando no es lo del árbol de Android (0.14): «Gastos desde avisos del banco» no lee
+     * notificaciones como en Android, sino que recibe los pagos de Apple Pay por una automatización de Atajos.
+     */
+    private val iosFunctions: Map<String, List<String>> = mapOf(
+        "finance.bank" to listOf("Pagos con Apple Pay mediante Atajos", "Avisos del banco con Atajos (experimental)", "Sin duplicados"),
+    )
+
+    /** Funciones que se enseñan de un apartado: las del iPhone si son distintas; si no, las del árbol. */
+    fun functionsOf(n: NodeEntry): List<String> = iosFunctions[n.id] ?: n.functions
 }

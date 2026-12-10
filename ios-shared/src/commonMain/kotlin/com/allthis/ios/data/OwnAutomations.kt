@@ -148,7 +148,7 @@ object OwnAutomations {
                     "Antes de nada, prepara en AllThis la lista que lee: se llama «${ExpenseCapture.LIST_NAME}» (Finanzas › Captura automática de gastos).",
                 ) + ExpenseCapture.recipe(CaptureSource.TRANSACTION, direct = false).take(2),
                 alternatives = listOf(
-                    "Instalada directamente, en lugar del diccionario y el recordatorio puedes usar la acción «${ExpenseCapture.SHORTCUT_NAME}» (importe, comercio y tarjeta de la entrada del atajo).",
+                    "Instalada directamente, en lugar del recordatorio puedes usar la acción «${ExpenseCapture.SHORTCUT_NAME}» (importe, comercio y tarjeta de la entrada del atajo).",
                     "Alternativa que abre AllThis: «Abrir URL» con allthis://gasto?importe=[Importe]&comercio=[Comercio]&origen=wallet (pasa cada valor por «Codificar URL»). Se abre la vista previa y no se guarda nada sin confirmar."),
                 links = listOf(OwnLink("Gasto rápido (plantilla)", "allthis://gasto?importe=12,50&comercio=Ejemplo&origen=wallet")),
                 inbox = ExpenseCapture.LIST_NAME, screen = "finance.capture", related = listOf("intent-gasto", "accion-movimiento")),

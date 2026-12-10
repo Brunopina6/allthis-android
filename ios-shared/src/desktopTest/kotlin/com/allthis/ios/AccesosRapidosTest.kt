@@ -65,11 +65,11 @@ class AccesosRapidosTest {
         assertEquals(Screen.Translate, IosAvailability.screenFor(Incoming.Open("tools.translate")))
         assertEquals(Screen.Records("mind.inbox"), IosAvailability.screenFor(Incoming.Open("mind.inbox")))
         assertEquals(Screen.Fuel, IosAvailability.screenFor(Incoming.Open("garage.fuel")))
-        // Sección que no existe o imposible en iOS: vista de enlace no válido con el motivo.
+        // Sección que no existe: vista de enlace no válido con el motivo.
         val nada = IosAvailability.screenFor(Incoming.Open("tools.inventada"))
         assertIs<Screen.Incoming>(nada); assertIs<Incoming.Invalid>(nada.item)
-        val banco = IosAvailability.screenFor(Incoming.Open("finance.bank")) as Screen.Incoming
-        assertTrue((banco.item as Incoming.Invalid).reason.contains("notificaciones"))
+        // 0.14: «Gastos desde avisos del banco» lleva a la captura automática (antes, «no disponible en iPhone»).
+        assertEquals(Screen.BankCapture, IosAvailability.screenFor(Incoming.Open("finance.bank")))
         // El resto de enlaces siguen con su vista previa.
         assertEquals(Screen.Incoming(Incoming.Capture("hola")), IosAvailability.screenFor(Incoming.Capture("hola")))
     }

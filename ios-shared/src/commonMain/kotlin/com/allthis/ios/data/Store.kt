@@ -26,6 +26,9 @@ class Store(private val fileName: String = FILE) {
     /** El archivo existía pero iOS no dejó leerlo (p. ej. AllThis arrancó en segundo plano con el iPhone bloqueado). */
     private var unreadable = false
 
+    /** false mientras iOS no deje leer el archivo de datos: entonces no se sabe si el bloqueo con Face ID está activado ([AppLockGate]). */
+    val readable: Boolean get() = !unreadable
+
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data
 

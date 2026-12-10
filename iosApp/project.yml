@@ -2,6 +2,8 @@
 name: AllThis
 options:
   bundleIdPrefix: com.allthis
+  # 0.14: idioma de desarrollo español (región del proyecto).
+  developmentLanguage: es
   deploymentTarget:
     # 17.0: lo pide mlx-swift-lm (IA local). El iPhone de pruebas tiene iOS 27.
     iOS: "17.0"
@@ -34,6 +36,10 @@ targets:
       path: AllThis/Info.plist
       properties:
         CFBundleDisplayName: AllThis
+        # 0.14: la app está en español. Sin esto, los textos del propio iOS dentro de AllThis (Copiar, Pegar, Cancelar,
+        # el aviso de Face ID) podían salir en inglés.
+        CFBundleDevelopmentRegion: es
+        CFBundleLocalizations: [es]
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
@@ -92,8 +98,8 @@ targets:
         PRODUCT_NAME: AllThis
         # Swift 5 en el código de la app (los paquetes usan su propio modo); evita que Xcode 26 aplique Swift 6 estricto.
         SWIFT_VERSION: "5.0"
-        MARKETING_VERSION: "0.13.0"
-        CURRENT_PROJECT_VERSION: "13"
+        MARKETING_VERSION: "0.14.0"
+        CURRENT_PROJECT_VERSION: "14"
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO

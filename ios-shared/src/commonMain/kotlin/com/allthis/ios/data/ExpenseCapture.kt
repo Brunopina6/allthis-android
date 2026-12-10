@@ -527,7 +527,7 @@ object ExpenseCapture {
     /** Huella corta (SHA-256 recortado): nunca el contenido. */
     internal fun hash(s: String): String = Sha256.digest(s.encodeToByteArray()).take(6).joinToString("") { (it.toInt() and 0xFF).toString(16).padStart(2, '0') }
 
-    /** Del mensaje del buzón (JSON, enlace, título `AT|gasto|importe|comercio` o texto suelto) a [CaptureInput]. */
+    /** Del mensaje del buzón (JSON, enlace, título `AT|gasto|importe|comercio|tarjeta` o texto suelto) a [CaptureInput]. */
     fun inputOf(m: InboxMessage, via: String): CaptureInput {
         val f = m.fields
         fun get(vararg k: String) = k.firstNotNullOfOrNull { f[it]?.takeIf { v -> v.isNotBlank() } }.orEmpty()
@@ -793,34 +793,101 @@ object ExpenseCapture {
     /** Gastos «detectados» por Transacción que aún no ha confirmado ningún aviso. */
     fun unconfirmed(d: AppData): List<Movement> = d.movements.filter { it.status == MoveKind.PENDING && CaptureMatch.sourceOf(it) == CaptureSource.TRANSACTION && !it.isDemo }
 
-    /** Valida un enlace de iCloud de un atajo. */
-    fun validShortcutLink(s: String): Boolean = Regex("^https://www\\.icloud\\.com/shortcuts/[A-Za-z0-9]{20,64}/?$").matches(s.trim())
+    /**
+     * Valida un enlace de iCloud de un atajo con la misma regla que el Centro de automatizaciones
+     * ([ShortcutLinks.normalizeIcloud]: https://www.icloud.com/shortcuts/ y 32 hexadecimales).
+     */
+    fun validShortcutLink(s: String): Boolean = ShortcutLinks.normalizeIcloud(s) != null
 
-    /** Enlace para añadir el atajo con la app Atajos. */
+    /**
+     * Alternativa a abrir el enlace de iCloud tal cual: `shortcuts://import-shortcut` (no lo documenta Apple,
+     * docs/IOS_ATAJOS_FUENTES.md). Pone al atajo el nombre del compartido ([sharedShortcutName]).
+     */
     fun importLink(icloud: String): String = "shortcuts://import-shortcut?url=" + IncomingLinks.encodeValue(icloud.trim()) +
-        "&name=" + IncomingLinks.encodeValue(SHORTCUT_NAME)
+        "&name=" + IncomingLinks.encodeValue(sharedShortcutName)
 
+    /** Nombre de la acción de AllThis para Atajos (App Intent, solo instalada directamente). */
     internal const val SHORTCUT_NAME = "Registrar gasto en AllThis"
 
     /**
-     * Receta exacta del atajo (dentro de la automatización: si la automatización llama a otro atajo, ese no recibe los datos).
-     * [mode]: cómo está instalada AllThis; [source]: qué automatización.
+     * Enlace de iCloud del atajo «AllThis · Gasto con Apple Pay» que comparte el dueño (docs/IOS_ATAJO_GASTOS_LISTO.md, apartado 2).
+     * Vacío hasta que lo monte en su iPhone y pase el enlace: nunca se inventa uno.
+     */
+    internal const val sharedShortcutUrl = ""
+
+    /**
+     * Nombre del atajo compartido. Es distinto del de la acción ([SHORTCUT_NAME]) para no confundirlos: el compartido solo usa
+     * acciones de Apple («Añadir recordatorio») y sirve en los dos modos de instalación.
+     */
+    internal const val sharedShortcutName = "AllThis · Gasto con Apple Pay"
+
+    /**
+     * Enlace que se usa para «Añadir el atajo»: el que pegó la persona (si es válido) o, si no, el del dueño ([sharedShortcutUrl]).
+     * Normalizado; null si no hay ninguno válido.
+     */
+    fun effectiveShortcutLink(saved: String, shared: String = sharedShortcutUrl): String? =
+        ShortcutLinks.normalizeIcloud(saved) ?: ShortcutLinks.normalizeIcloud(shared)
+
+    /** Qué ofrece «Añadir el atajo», en este orden: enlace de iCloud (pegado o del dueño), atajo incluido en la app o hacerlo a mano. */
+    fun shortcutChoice(saved: String, hasBundled: Boolean, shared: String = sharedShortcutUrl): ShortcutChoice {
+        effectiveShortcutLink(saved, shared)?.let { url -> return ShortcutChoice.Link(url, importLink(url), pasted = ShortcutLinks.normalizeIcloud(saved) != null) }
+        return if (hasBundled) ShortcutChoice.Bundled else ShortcutChoice.Manual
+    }
+
+    /**
+     * Pasos que impone Apple en iOS 27 después de pulsar «Añadir el atajo»: la automatización llega dentro del atajo, apagada, y hay
+     * que activarla y dar los permisos (support.apple.com/149045).
+     */
+    val importSteps: List<String> = listOf(
+        "En Atajos, pulsa «Añadir atajo».",
+        "Si lo pregunta, elige la lista «$LIST_NAME».",
+        "En Atajos, abre el atajo «$sharedShortcutName» › Automatización.",
+        "Activa el interruptor: las automatizaciones que llegan compartidas vienen apagadas.",
+        "Comprueba que están tus tarjetas y que está marcado «Ejecutar inmediatamente».",
+        "Pulsa ⓘ › Privacidad › «Permitir ejecución con el dispositivo bloqueado».",
+        "En el primer pago, si iOS pregunta por Recordatorios, pulsa «Permitir siempre».",
+    )
+
+    /**
+     * Receta a mano del atajo (iOS 26 o anterior, o si al importar se perdieron las tarjetas). [direct]: con la acción de AllThis
+     * (instalada directamente); si no, por el buzón de Recordatorios. [source]: qué automatización.
      */
     fun recipe(source: String, direct: Boolean): List<String> {
         val fields = when (source) {
             CaptureSource.TRANSACTION -> "importe = «Importe», comercio = «Comercio», tarjeta = «Tarjeta»"
             else -> "titulo = «Título», subtitulo = «Subtítulo», cuerpo = «Cuerpo» (en algunas versiones, «Mensaje» o «Notificación»)"
         }
-        return if (direct) listOf(
-            "Dentro de la automatización, añade la acción «$SHORTCUT_NAME» (busca «AllThis» en las acciones).",
-            "Rellena: Fuente = «${CaptureSource.label(source)}»; $fields. Lo que no tengas, déjalo vacío.",
-            "No hace falta nada más: la acción guarda el gasto en segundo plano, sin abrir AllThis, y entra en Finanzas al abrirla.",
-        ) else listOf(
-            "Dentro de la automatización, añade la acción «Diccionario» con estas claves (todas de tipo Texto): v = 1, tipo = gasto, fuente = $source; $fields.",
-            "Añade «Añadir recordatorio nuevo» (o «Crear recordatorio»): lista «$LIST_NAME», título «AT|gasto» y, en Notas, el «Diccionario».",
-            "No uses «Ejecutar JavaScript» ni «Abrir URLs»: el gasto entra en AllThis la próxima vez que la abras, sin abrirla al pagar.",
-        )
+        val noOpen = "No uses «Ejecutar JavaScript» ni «Abrir URLs»: el gasto entra en AllThis la próxima vez que la abras, sin abrirla al pagar."
+        return when {
+            direct -> listOf(
+                "En la automatización, añade la acción «$SHORTCUT_NAME» (busca «AllThis» en las acciones).",
+                "Rellena: Fuente = «${CaptureSource.label(source)}»; $fields. Lo que no tengas, déjalo vacío.",
+                "No hace falta nada más: la acción guarda el gasto en segundo plano, sin abrir AllThis, y entra en Finanzas al abrirla.",
+            )
+            // «Transacción» trae importe, comercio y tarjeta: van en el título del recordatorio, sin «Diccionario» (menos pasos, y
+            // el importe va siempre como texto). AllThis lo lee con InboxParser (título AT|…) y [inputOf].
+            source == CaptureSource.TRANSACTION -> listOf(
+                "En la automatización, añade «Añadir recordatorio nuevo» (o «Crear recordatorio»): lista «$LIST_NAME» y título «AT|gasto|<Importe>|<Comercio>|<Tarjeta>».",
+                "Para el título escribe AT|gasto| y, con «Seleccionar variable» › Entrada del atajo, añade Importe, una barra |, Comercio, otra barra | y Tarjeta.",
+                noOpen,
+            )
+            else -> listOf(
+                "En la automatización, añade la acción «Diccionario» con estas claves (todas de tipo Texto): v = 1, tipo = gasto, fuente = $source; $fields.",
+                "Añade «Añadir recordatorio nuevo» (o «Crear recordatorio»): lista «$LIST_NAME», título «AT|gasto» y, en Notas, el «Diccionario».",
+                noOpen,
+            )
+        }
     }
+}
+
+/** Lo que ofrece la tarjeta «Añadir el atajo» ([ExpenseCapture.shortcutChoice]). */
+sealed interface ShortcutChoice {
+    /** Enlace de iCloud: se abre tal cual ([url]) y, como alternativa, con `shortcuts://import-shortcut` ([alternative]). */
+    data class Link(val url: String, val alternative: String, val pasted: Boolean) : ShortcutChoice
+    /** El atajo firmado que viaja dentro de la app (respaldo: no consta que lleve la automatización de iOS 27). */
+    data object Bundled : ShortcutChoice
+    /** No hay atajo hecho: queda la receta a mano. */
+    data object Manual : ShortcutChoice
 }
 
 /** Activa o pausa la captura (la marca de la acción lo sabe: en pausa no avisa). */
@@ -847,8 +914,9 @@ fun Store.setCaptureNotify(on: Boolean) {
 /** Guarda el enlace de iCloud del atajo (vacío = quitarlo). Devuelve el error para la persona, o null. */
 fun Store.setCaptureShortcutLink(link: String): String? {
     val t = link.trim()
-    if (t.isNotEmpty() && !ExpenseCapture.validShortcutLink(t)) return "Eso no es un enlace de iCloud de un atajo (https://www.icloud.com/shortcuts/…)."
-    update { it.copy(capture = it.capture.copy(shortcutLink = t)) }
+    // La misma regla que el Centro de automatizaciones (32 hexadecimales); se guarda normalizado (sin consulta ni fragmento).
+    val normal = if (t.isEmpty()) "" else ShortcutLinks.normalizeIcloud(t) ?: return "Eso no es un enlace de iCloud de un atajo (https://www.icloud.com/shortcuts/…)."
+    update { it.copy(capture = it.capture.copy(shortcutLink = normal)) }
     return null
 }
 

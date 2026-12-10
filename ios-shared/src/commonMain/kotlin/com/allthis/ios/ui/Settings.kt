@@ -316,12 +316,12 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     Text("Tus datos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                     Text(
                         "Se guardan solo en este iPhone, en la carpeta de AllThis, y iOS los cifra mientras el teléfono está bloqueado. " +
-                            "Todavía no se sincronizan con la app de Android.",
+                            "AllThis no los envía a ningún servidor propio: las copias van solo adonde tú elijas.",
                         style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
                     )
                 }
             }
-            item { Text("AllThis para iPhone · versión de prueba 0.13", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
+            item { Text("AllThis para iPhone · versión de prueba 0.14", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
         }
     }
 }

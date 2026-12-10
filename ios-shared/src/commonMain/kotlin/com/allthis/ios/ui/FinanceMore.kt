@@ -137,14 +137,18 @@ fun BudgetCards(data: AppData, year: Int, month: Int, onManage: () -> Unit) {
     }
 }
 
-/** Por qué no hay «gastos desde avisos del banco» en iPhone y qué hay en su lugar. */
+/**
+ * Gastos que entran solos en el iPhone (0.14): la captura automática con Apple Pay y Atajos, y el extracto CSV para lo demás.
+ * Antes decía que en iPhone no era posible, y no era verdad: la captura automática ya existía.
+ */
 @Composable
-fun BankInfoCard(onCsv: () -> Unit) {
+fun BankInfoCard(onCsv: () -> Unit, onCapture: () -> Unit) {
     AllThisCard(Modifier.fillMaxWidth()) {
-        Text("Avisos del banco", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
-        Text("En Android, AllThis apuntaba solo los pagos leyendo las notificaciones del banco. iOS no deja a ninguna app leer las notificaciones de otras, así que en iPhone no es posible. " +
-            "En su lugar: importa el extracto en CSV desde la web o la app de tu banco (sin duplicar lo ya importado) o apunta el gasto arriba en dos toques.",
+        Text("Gastos que entran solos", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
+        Text("Con la captura automática, cada pago con Apple Pay llega a AllThis por una automatización de Atajos y se apunta sin duplicados. " +
+            "Para recibos, transferencias o tarjetas que no están en Wallet, importa el extracto en CSV de tu banco (sin duplicar lo ya importado) o apunta el gasto arriba.",
             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
+        SubtleButton("Captura automática de gastos ›", onCapture, Modifier.testTag("ir-captura"))
         SubtleButton("Importar extracto CSV ›", onCsv, Modifier.testTag("ir-csv"))
     }
 }
