@@ -44,6 +44,11 @@ data class OwnAutomation(
     val action: String? = null,
     /** Frase del atajo de app (App Shortcut) que sale sola en Atajos y en Spotlight; null = solo como acción dentro de Atajos. */
     val phrase: String? = null,
+    /**
+     * Qué hace el buzón [inbox] cuando NO es lo mismo que la acción (revisión 10-dic): el de gastos descarta los ingresos y la Bandeja
+     * lleva a «Vaciar mi mente», no a Notas ni a Tareas. Null = el buzón hace lo mismo que la acción.
+     */
+    val inboxNote: String? = null,
 )
 
 object OwnAutomations {
@@ -166,6 +171,7 @@ object OwnAutomations {
     private fun act(
         code: String, title: String, intentName: String, cat: AutoCategory, summary: String, whatFor: String, example: Map<String, String>,
         phrase: String?, keywords: List<String>, inbox: String? = null, extraSteps: List<String> = emptyList(), screen: String? = null,
+        inboxNote: String? = null,
     ) = OwnAutomation(
         "accion-$code", title, OwnKind.INTENT, cat, summary, whatFor,
         steps = listOf(
@@ -176,8 +182,14 @@ object OwnAutomations {
         links = listOf(OwnLink("Ejemplo para «Abrir URL»", OwnActions.link(code, example))),
         inbox = inbox, intentName = intentName, screen = screen, keywords = keywords,
         iosText = "App Intent del target principal (se comprueba en la CI con Xcode 26); solo con AllThis instalada directamente. Pide el iPhone desbloqueado (tus datos están cifrados con el iPhone bloqueado).",
-        sourceUrl = INTENTS_SOURCE, action = code, phrase = phrase,
+        sourceUrl = INTENTS_SOURCE, action = code, phrase = phrase, inboxNote = inboxNote,
     )
+
+    /** Lo que se dice del buzón de una acción: su nombre y, si no hace lo mismo, en qué se diferencia. */
+    fun inboxText(a: OwnAutomation): String? = a.inbox?.let { "el buzón de Recordatorios «$it»" + (a.inboxNote?.let { n -> " ($n)" } ?: "") }
+
+    internal const val EXPENSE_INBOX_NOTE = "solo gastos: los ingresos que lleguen ahí se descartan; para un ingreso usa el enlace"
+    internal const val BANDEJA_NOTE = "no es lo mismo: lo que dejes ahí entra en «Vaciar mi mente» y desde allí lo conviertes tú"
 
     /**
      * Acciones propias de AllThis (apartado 10 del encargo): App Intents de iosApp/AllThis/AllThisActionsIntents.swift y enlaces
@@ -188,17 +200,17 @@ object OwnAutomations {
         act(OwnActions.MOVEMENT, "Apuntar gasto o ingreso", "Apuntar gasto o ingreso en AllThis", AutoCategory.FINANCE,
             "Apunta en Finanzas un gasto o un ingreso con su importe, categoría, nota y fecha.", "Registrar gastos e ingresos sin abrir AllThis (por ejemplo, un pago en efectivo).",
             mapOf("tipo" to "gasto", "importe" to "12,50", "categoria" to "Comida", "nota" to "Menú del día"), "Apuntar un movimiento en AllThis",
-            listOf("registrar gastos", "registrar ingresos", "apuntar gasto", "ingreso", "gasto en efectivo", "finanzas", "movimiento"), inbox = ExpenseCapture.LIST_NAME,
-            extraSteps = listOf("Para los pagos con Apple Pay sigue usando «Registrar gasto en AllThis» o el buzón «${ExpenseCapture.LIST_NAME}»: leen el aviso de Wallet o del banco.")),
+            listOf("registrar gastos", "registrar ingresos", "apuntar gasto", "ingreso", "gasto en efectivo", "finanzas", "movimiento"), inbox = ExpenseCapture.LIST_NAME, inboxNote = EXPENSE_INBOX_NOTE,
+            extraSteps = listOf("Para los pagos con Apple Pay sigue usando «Registrar gasto en AllThis» o el buzón «${ExpenseCapture.LIST_NAME}»: leen el aviso de Wallet o del banco. Ese buzón solo apunta gastos: un ingreso que llegue ahí se descarta.")),
         act(OwnActions.BALANCE, "Consultar saldo y gastos", "Consultar saldo y gastos en AllThis", AutoCategory.FINANCE,
             "Dice los gastos e ingresos del mes, en qué gastas más y el saldo estimado de la cuenta (si lo escribiste en Finanzas › Previsión).", "Saber cómo vas este mes sin abrir AllThis.",
             emptyMap(), "Consultar mi saldo en AllThis", listOf("saldo", "consultar saldo", "cuanto he gastado", "gastos del mes", "balance", "finanzas"),
             extraSteps = listOf("Si Finanzas está protegida con Face ID o AllThis tiene el bloqueo puesto, la acción no dice cifras fuera de la app.")),
         act(OwnActions.REMINDER, "Añadir recordatorio", "Añadir recordatorio en AllThis", AutoCategory.PRODUCTIVITY,
-            "Crea una tarea en Tareas con fecha y hora; AllThis avisa a esa hora (con los avisos activados).", "Añadir recordatorios desde Atajos o el botón de Acción.",
+            "Crea un recordatorio (con campana) en Tareas con fecha y hora; AllThis avisa a esa hora (con los avisos activados).", "Añadir recordatorios desde Atajos o el botón de Acción.",
             mapOf("texto" to "Llamar al dentista", "fecha" to "mañana", "hora" to "10:00"), "Añadir un recordatorio en AllThis",
-            listOf("recordatorio", "añadir recordatorio", "recordar", "tarea", "aviso"), inbox = "AllThis · Bandeja",
-            extraSteps = listOf("Otra vía dentro de LiveContainer: un recordatorio en la lista «AllThis · Bandeja» entra en «Vaciar mi mente» y desde allí lo conviertes en tarea."), screen = null),
+            listOf("recordatorio", "añadir recordatorio", "recordar", "tarea", "aviso"), inbox = Inboxes.bandeja.listName, inboxNote = BANDEJA_NOTE,
+            extraSteps = listOf("Otra vía dentro de LiveContainer, que no es lo mismo: un recordatorio en la lista «${Inboxes.bandeja.listName}» entra en «Vaciar mi mente» (sin fecha ni aviso) y desde allí lo conviertes en tarea."), screen = null),
         act(OwnActions.COUNTDOWN, "Crear cuenta atrás", "Crear cuenta atrás en AllThis", AutoCategory.PRODUCTIVITY,
             "Crea una cuenta atrás para una fecha (y hora, si quieres) y dice cuántos días faltan.", "Crear cuentas atrás para viajes, cumpleaños o exámenes sin abrir AllThis.",
             mapOf("titulo" to "Vacaciones", "fecha" to "2027-07-15"), "Crear una cuenta atrás en AllThis", listOf("cuenta atras", "crear cuenta atras", "cuantos dias faltan", "countdown"),
@@ -220,7 +232,8 @@ object OwnAutomations {
             emptyMap(), "Ver la lista de la compra de AllThis", listOf("lista de la compra", "que falta", "consultar compra", "supermercado")),
         act(OwnActions.NOTE, "Crear nota", "Crear nota en AllThis", AutoCategory.PRODUCTIVITY,
             "Guarda una nota en Notas (título y texto; el texto puede venir de un dictado o de otro paso).", "Crear notas rápidas desde Atajos o el botón de Acción.",
-            mapOf("titulo" to "Idea", "texto" to "Probar la receta nueva"), "Crear una nota en AllThis", listOf("nota", "crear nota", "notas", "apuntar", "dictar"), inbox = "AllThis · Bandeja"),
+            mapOf("titulo" to "Idea", "texto" to "Probar la receta nueva"), "Crear una nota en AllThis", listOf("nota", "crear nota", "notas", "apuntar", "dictar"), inbox = Inboxes.bandeja.listName, inboxNote = BANDEJA_NOTE,
+            extraSteps = listOf("Otra vía dentro de LiveContainer, que no es lo mismo: un recordatorio en la lista «${Inboxes.bandeja.listName}» entra en «Vaciar mi mente», no en Notas; desde allí lo conviertes en nota.")),
         act(OwnActions.ALARMS, "Próximas alarmas", "Próximas alarmas de AllThis", AutoCategory.PRODUCTIVITY,
             "Dice las próximas alarmas de AllThis (cuentas atrás con «Alarma» y temporizadores) y si sonarán como alarma o como aviso urgente.", "Consultar las próximas alarmas antes de dormir.",
             emptyMap(), "Próximas alarmas de AllThis", listOf("alarmas", "proximas alarmas", "consultar alarmas", "despertador"),
@@ -266,7 +279,7 @@ object OwnAutomations {
         a.kind == OwnKind.RECIPE -> "Funciona con AllThis instalada directamente y dentro de LiveContainer."
         h.mode == InstallMode.DIRECT -> "Disponible: AllThis está instalada directamente."
         a.action != null && h.mode == InstallMode.LIVECONTAINER -> "Dentro de LiveContainer esta acción de Atajos no existe (no registra las acciones de la app invitada, LiveContainer #1567): usa el enlace allthis:// de abajo, que abre AllThis y te enseña lo que va a hacer" +
-            (a.inbox?.let { ", o el buzón de Recordatorios «$it»" } ?: "") + ". También puedes probarla aquí."
+            (inboxText(a)?.let { ", o $it" } ?: "") + ". También puedes probarla aquí."
         h.mode == InstallMode.LIVECONTAINER -> "No disponible dentro de LiveContainer: no registra las acciones de la app invitada (LiveContainer #1567). Usa el buzón de Recordatorios" + (a.inbox?.let { " «$it»" } ?: "") + "."
         a.action != null -> "No se sabe cómo está instalada AllThis: la acción de Atajos solo existe con la instalación directa; el enlace allthis:// y «Probar en AllThis» sirven siempre."
         else -> "No se sabe cómo está instalada AllThis: la acción solo existe con la instalación directa."

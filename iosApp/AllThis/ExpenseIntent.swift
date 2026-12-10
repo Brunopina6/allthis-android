@@ -131,11 +131,14 @@ struct AllThisAtajos: AppShortcutsProvider {
             shortTitle: "Registrar gasto",
             systemImageName: "eurosign.circle"
         )
+        // Revisión 10-dic: el tipo va en la frase como parámetro (un AppEnum, valores fijos), así «Apuntar un Ingreso en AllThis»
+        // apunta un ingreso de verdad. Sin tipo en la frase («Apuntar un movimiento…»), Atajos lo pregunta: el parámetro no tiene
+        // valor por defecto (antes valía «gasto» y la frase del ingreso apuntaba un gasto). Se comprueba en la CI.
         AppShortcut(
             intent: ApuntarMovimientoIntent(),
             phrases: [
                 "Apuntar un movimiento en \(.applicationName)",
-                "Apuntar un ingreso en \(.applicationName)",
+                "Apuntar un \(\.$tipo) en \(.applicationName)",
             ],
             shortTitle: "Gasto o ingreso",
             systemImageName: "plusminus.circle"

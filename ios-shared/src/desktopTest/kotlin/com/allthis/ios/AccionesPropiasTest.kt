@@ -216,7 +216,7 @@ class AccionesPropiasTest {
         val pending = s.data.value.shopping.filter { !it.done && !it.isDemo }.map { it.title }
         assertEquals(listOf("Leche", "Manzanas", "Huevos"), pending)
         assertEquals("2 kg", s.data.value.shopping.single { it.title == "Manzanas" }.quantity)
-        assertTrue("ya estaba" in add.message, add.message)
+        assertTrue("Ya estaba: Leche" in add.message && "Añadido a la lista de la compra: Manzanas, Huevos" in add.message, add.message)
         assertTrue("Ya estaba todo" in run(s, "compra", "texto" to "huevo").message)
         val list = run(s, "compras")
         assertTrue(list.ok)
@@ -275,9 +275,10 @@ class AccionesPropiasTest {
         listOf(
             run(s, "movimiento", "importe" to "4"), run(s, "recordatorio", "texto" to "A", "fecha" to "mañana"),
             run(s, "cuenta-atras", "titulo" to "B", "fecha" to "2027-02-02"), run(s, "horas-extra", "horas" to "1"),
-        ).forEach { assertTrue(OwnActions.undo(s, it.undo!!)) }
+        ).forEach { assertNotNull(OwnActions.undo(s, it.undo!!)) }
         val d = s.data.value
         assertTrue(d.movements.isEmpty() && d.tasks.isEmpty() && d.events.isEmpty() && d.workShifts.isEmpty())
+        // Las horas extra no van a la papelera (los turnos no tienen): se quitan y la pantalla lo dice (revisión 10-dic).
         assertEquals(3, d.trash.size)
     }
 

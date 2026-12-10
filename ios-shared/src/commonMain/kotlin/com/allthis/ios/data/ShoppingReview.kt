@@ -155,27 +155,52 @@ object ShopShare {
  * Si un producto ya está pendiente, no se duplica: se actualiza su cantidad. [quantity] (el campo aparte) manda si hay un
  * solo producto. Devuelve cuántos productos nuevos se añadieron.
  */
-fun Store.addShopText(text: String, quantity: String = "", aisle: String? = null): Int {
+fun Store.addShopText(text: String, quantity: String = "", aisle: String? = null): Int = addShopTextDetailed(text, quantity, aisle).added.size
+
+/** Producto que ya estaba pendiente y al que se le cambió la cantidad ([before] → [after]). */
+data class ShopQtyChange(val id: String, val name: String, val before: String, val after: String)
+
+/**
+ * Lo que hizo [addShopTextDetailed]: [added] (id y nombre de los nuevos), [changed] (ya estaban y cambió su cantidad) y [same] (ya
+ * estaban tal cual). Lo usa «Añadir a la compra» desde Atajos para decir la verdad y poder deshacerlo (cantidades incluidas).
+ */
+data class ShopAddResult(val added: List<Pair<String, String>>, val changed: List<ShopQtyChange>, val same: List<String>)
+
+/**
+ * [addShopText] con el detalle de cada producto. Los de ejemplo (`isDemo`) no cuentan como «ya está» (revisión 10-dic, AGENTS.md: no
+ * mezclar datos de ejemplo con los de la persona): lo que escribe va como producto suyo, aunque haya uno de ejemplo con el mismo nombre.
+ */
+fun Store.addShopTextDetailed(text: String, quantity: String = "", aisle: String? = null): ShopAddResult {
     val parsed = ShopText.parseMany(text)
-    if (parsed.isEmpty()) return 0
-    var added = 0
+    if (parsed.isEmpty()) return ShopAddResult(emptyList(), emptyList(), emptyList())
+    val added = mutableListOf<Pair<String, String>>()
+    val changed = mutableListOf<ShopQtyChange>()
+    val same = mutableListOf<String>()
     update { d ->
+        added.clear(); changed.clear(); same.clear()
         var list = d.shopping
         for (p in parsed) {
             val qty = if (parsed.size == 1 && quantity.isNotBlank()) quantity.trim() else p.quantity
             val key = ShopText.key(p.name)
-            val existing = list.firstOrNull { !it.done && ShopText.key(it.title) == key }
+            val existing = list.firstOrNull { !it.done && !it.isDemo && ShopText.key(it.title) == key }
             if (existing != null) {
-                if (qty.isNotBlank() && qty != existing.quantity) list = list.map { if (it.id == existing.id) it.copy(quantity = qty) else it }
+                if (qty.isNotBlank() && qty != existing.quantity) {
+                    list = list.map { if (it.id == existing.id) it.copy(quantity = qty) else it }
+                    val i = changed.indexOfFirst { it.id == existing.id }
+                    if (i < 0) changed += ShopQtyChange(existing.id, existing.title, existing.quantity, qty) else changed[i] = changed[i].copy(after = qty)
+                } else if (added.none { it.first == existing.id } && changed.none { it.id == existing.id }) same += existing.title
             } else {
                 val a = (if (parsed.size == 1) aisle else null)?.takeIf { it.isNotBlank() } ?: Shop.aisle(p.name, d.shopHistory)
-                list = list + ShoppingItem(newKey(), p.name, qty, aisle = a)
-                added++
+                val id = newKey()
+                list = list + ShoppingItem(id, p.name, qty, aisle = a)
+                added += id to p.name
             }
         }
         d.copy(shopping = list)
     }
-    return added
+    // Un producto nuevo que se repite en el mismo texto («leche y leche x2») no es un cambio de cantidad de algo que ya estaba.
+    val newIds = added.map { it.first }.toSet()
+    return ShopAddResult(added.toList(), changed.filter { it.id !in newIds }, same.distinct())
 }
 
 fun Store.setShopQuantity(id: String, quantity: String) = update { d -> d.copy(shopping = d.shopping.map { if (it.id == id) it.copy(quantity = quantity.trim()) else it }) }

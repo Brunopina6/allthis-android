@@ -47,7 +47,8 @@ import com.allthis.ios.data.Store
 
 // Acciones propias de AllThis en pantalla (10-dic): la vista previa de los enlaces `allthis://accion/…` y el botón «Probar en AllThis»
 // de la ficha del Centro. Las dos llaman a OwnActions, igual que las App Intents. Nada se guarda sin pulsar «Hacerlo»; lo hecho se
-// puede deshacer (va a «Eliminados recientemente»). Colores y componentes del tema activo (AllThisColors), para los 7 temas.
+// puede deshacer (va a «Eliminados recientemente», salvo las horas extra, que se quitan y la pantalla lo dice). Colores y componentes
+// del tema activo (AllThisColors), para los 7 temas.
 
 /** Nodos protegidos que siguen bloqueados ahora mismo (como los calcula App.kt). */
 @Composable
@@ -59,12 +60,13 @@ private fun hiddenNow(data: AppData): Set<String> {
 /** Resultado de una acción, con «Deshacer» si se puede y el botón para abrir su sección. */
 @Composable
 private fun ReplyCard(reply: OwnActionReply, code: String, store: Store, go: (Screen) -> Unit, onUndone: () -> Unit) {
-    var undone by remember(reply) { mutableStateOf(false) }
+    // Lo que dice OwnActions.undo de verdad (las horas extra no van a la papelera: se dice que se han quitado).
+    var undone by remember(reply) { mutableStateOf<String?>(null) }
     AllThisCard(Modifier.fillMaxWidth().testTag("auto_accion_resultado")) {
-        Text(if (undone) "Deshecho: está en «Eliminados recientemente»." else reply.message, color = if (reply.ok) AllThisColors.Ink else AllThisColors.InkSoft,
+        Text(undone ?: reply.message, color = if (reply.ok) AllThisColors.Ink else AllThisColors.InkSoft,
             style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("auto_accion_mensaje"))
         val u = reply.undo
-        if (u != null && !undone) SubtleButton("Deshacer", { if (OwnActions.undo(store, u)) { undone = true; onUndone() } }, Modifier.testTag("auto_accion_deshacer"), icon = AllThisIcons.Undo)
+        if (u != null && undone == null) SubtleButton("Deshacer", { OwnActions.undo(store, u)?.let { undone = it; onUndone() } }, Modifier.testTag("auto_accion_deshacer"), icon = AllThisIcons.Undo)
         OwnActions.nodeOf(code)?.let { IosAvailability.ready[it] }?.let { s ->
             SubtleButton("Abrir en AllThis", { go(s) }, Modifier.testTag("auto_accion_abrir"), icon = AllThisIcons.Arrow)
         }
@@ -97,7 +99,7 @@ fun IncomingActionScreen(item: Incoming.Action, data: AppData, store: Store, go:
                 is OwnParsed.Ok -> {
                     if (!query) AllThisCard(Modifier.fillMaxWidth().testTag("auto_accion_vista_previa")) {
                         Text("Llega desde un atajo o un enlace", style = MaterialTheme.typography.labelLarge, color = AllThisColors.SageDark)
-                        Text(OwnActions.describe(parsed.request, Format.today()), style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp))
+                        Text(OwnActions.describe(parsed.request, Format.today(), hidden), style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp))
                         if (reply == null) Row(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             PrimaryButton("Hacerlo", { reply = perform(store, parsed.request, hidden) }, Modifier.weight(1f).testTag("auto_accion_hacer"), icon = AllThisIcons.Check)
                             SubtleButton("Cancelar", onBack, Modifier.testTag("auto_accion_cancelar"))
@@ -175,7 +177,7 @@ internal fun OwnActionTester(code: String, data: AppData, store: Store, go: (Scr
             when (val p = preview) {
                 is OwnParsed.Bad -> Text(p.reason, color = AllThisColors.InkSoft, modifier = Modifier.testTag("auto_prueba_error"))
                 is OwnParsed.Ok -> if (reply == null) {
-                    Text(OwnActions.describe(p.request, Format.today()), color = AllThisColors.Ink, modifier = Modifier.testTag("auto_prueba_vista_previa"))
+                    Text(OwnActions.describe(p.request, Format.today(), hidden), color = AllThisColors.Ink, modifier = Modifier.testTag("auto_prueba_vista_previa"))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         PrimaryButton("Hacerlo", { reply = perform(store, p.request, hidden) }, Modifier.weight(1f).testTag("auto_prueba_hacer"), icon = AllThisIcons.Check)
                         SubtleButton("Cancelar", { preview = null }, Modifier.testTag("auto_prueba_cancelar"))

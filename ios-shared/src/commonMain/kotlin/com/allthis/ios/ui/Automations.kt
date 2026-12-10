@@ -596,7 +596,7 @@ private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onB
             // Acciones propias (10-dic): cómo se usa en cada modo, la frase del atajo de app y «Probar en AllThis».
             if (a.action != null) DetailBlock("Cómo usarla", "auto_como_usarla") {
                 Body("Instalada directamente: acción «${a.intentName}» en la app Atajos" + if (a.phrase != null) ", y además sale sola como atajo de AllThis." else " (no sale sola: añádela a un atajo).")
-                Body("Dentro de LiveContainer: con el enlace allthis:// de abajo (AllThis se abre y lo confirmas)" + (a.inbox?.let { " o con el buzón «$it»" } ?: "") + ".")
+                Body("Dentro de LiveContainer: con el enlace allthis:// de abajo (AllThis se abre y lo confirmas)" + (OwnAutomations.inboxText(a)?.let { " o con $it" } ?: "") + ".")
                 a.phrase?.let { Body("Frase del atajo: «$it».", "auto_frase", AllThisColors.Ink) }
                 Body(OwnAutomations.SIRI_NOTE)
             }
@@ -605,7 +605,10 @@ private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onB
                 val steps = (if (a.kind == OwnKind.RECIPE) OwnAutomations.ios27Steps else emptyList()) + a.steps
                 steps.forEachIndexed { n, s -> Body("${n + 1}. $s") }
             }
-            a.inbox?.let { DetailBlock("Buzón de Recordatorios") { Body("La lista «$it» hace de buzón: lo que entra ahí lo recoge AllThis al abrirse, también dentro de LiveContainer.") } }
+            a.inbox?.let { DetailBlock("Buzón de Recordatorios") {
+                Body("La lista «$it» hace de buzón: lo que entra ahí lo recoge AllThis al abrirse, también dentro de LiveContainer.")
+                a.inboxNote?.let { n -> Body("Ojo: ${n.replaceFirstChar { c -> c.uppercase() }}.", "auto_buzon_diferente", AllThisColors.Ink) }
+            } }
             if (a.links.isNotEmpty()) DetailBlock("Enlaces de AllThis para «Abrir URL»", "auto_enlaces") {
                 Text(InstallModes.shortcutLinkKind(host, lcLaunchUrl), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                 a.links.forEachIndexed { n, l ->

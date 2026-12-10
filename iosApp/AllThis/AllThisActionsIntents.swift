@@ -79,7 +79,9 @@ struct ApuntarMovimientoIntent: AppIntent {
     static var supportedModes: IntentModes { .background }
     static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
 
-    @Parameter(title: "Tipo", default: .gasto)
+    /// Sin valor por defecto (revisión 10-dic): o lo pone la frase del atajo de app («Apuntar un Ingreso en AllThis»), o el atajo de
+    /// la persona, o Atajos lo pregunta. Con `default: .gasto` la frase del ingreso apuntaba un gasto sin preguntar.
+    @Parameter(title: "Tipo")
     var tipo: TipoMovimiento
 
     /// Texto para admitir la coma decimal («12,50»).
@@ -129,7 +131,7 @@ struct ConsultarSaldoIntent: AppIntent {
 
 struct AnadirRecordatorioIntent: AppIntent {
     static let title: LocalizedStringResource = "Añadir recordatorio en AllThis"
-    static let description = IntentDescription("Crea una tarea en AllThis con fecha y hora; AllThis avisa a esa hora si tienes los avisos activados.")
+    static let description = IntentDescription("Crea un recordatorio en AllThis con fecha y hora; AllThis avisa a esa hora si tienes los avisos activados.")
     static let openAppWhenRun: Bool = false
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { .background }
@@ -138,7 +140,8 @@ struct AnadirRecordatorioIntent: AppIntent {
     @Parameter(title: "Qué recordar")
     var texto: String
 
-    /// Sin fecha, queda en Tareas sin aviso.
+    /// Sin fecha, queda en Tareas sin aviso. Si la hora es las 00:00 (una fecha sin hora o un evento de todo el día), avisa a la hora
+    /// general de los avisos de AllThis, no a medianoche (lo decide Kotlin, como en la cuenta atrás).
     @Parameter(title: "Fecha y hora")
     var fecha: Date?
 

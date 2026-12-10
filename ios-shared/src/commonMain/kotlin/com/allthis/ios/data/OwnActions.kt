@@ -19,8 +19,13 @@ import kotlin.math.roundToInt
 // shopping, notes; las alarmas se calculan con ReminderPlan/AlarmPlan y la copia es la de allthis://copia): ninguna base nueva.
 // Los importes, en céntimos. Nunca se escribe en el registro técnico nada de lo que se apunta (solo la acción y si salió bien).
 
-/** Qué se puede deshacer de una acción (lo nuevo va a «Eliminados recientemente», como al borrarlo a mano). */
-data class OwnUndo(val kind: String, val ids: List<String>, val previous: List<String> = emptyList())
+/**
+ * Qué se puede deshacer de una acción. Lo nuevo va a «Eliminados recientemente», como al borrarlo a mano, salvo las horas extra: los
+ * turnos de Trabajo no pasan por la papelera en ningún sitio de AllThis, así que el apunte se quita y la pantalla lo dice tal cual
+ * (revisión 10-dic). [previous]: aparcamientos que la acción marcó como recogidos; [quantities]: productos de la compra que ya estaban
+ * y a los que la acción cambió la cantidad (id → cantidad de antes), para devolvérsela.
+ */
+data class OwnUndo(val kind: String, val ids: List<String>, val previous: List<String> = emptyList(), val quantities: Map<String, String> = emptyMap())
 
 /**
  * Respuesta de una acción: [message] es lo que se dice o se enseña (el diálogo de Atajos), [value] lo que devuelve la acción a Atajos
@@ -103,6 +108,8 @@ object OwnActions {
     }
 
     internal const val MAX_TITLE = 200
+    /** Productos de la compra en una sola acción. */
+    internal const val MAX_SHOP_ITEMS = 30
     internal const val MAX_NOTE_TEXT = IncomingLinks.MAX_TEXT
     /** Horas extra: como mucho 16 h en un apunte. */
     internal const val MAX_OVERTIME_MIN = 16 * 60
@@ -131,7 +138,9 @@ object OwnActions {
             "ayer", "yesterday" -> return today.plus(-1, DateTimeUnit.DAY)
         }
         val s = raw!!.trim()
-        runCatching { return LocalDate.parse(s.take(10)) }
+        // ISO estricto (revisión 10-dic): «2026-12-24» o la fecha y hora ISO 8601 que da «Formatear fecha» de Atajos
+        // («2026-12-24T10:00:00+01:00»). Lo que lleve basura detrás («2027-01-015») no se entiende.
+        if (isoDay.matches(s)) return runCatching { LocalDate.parse(s.take(10)) }.getOrNull()
         val m = Regex("^(\\d{1,2})[/.-](\\d{1,2})(?:[/.-](\\d{2}|\\d{4}))?$").matchEntire(s) ?: return null
         val d = m.groupValues[1].toInt()
         val mo = m.groupValues[2].toInt()
@@ -139,6 +148,8 @@ object OwnActions {
         val base = runCatching { LocalDate(y ?: today.year, mo, d) }.getOrNull() ?: return null
         return if (y == null && future && base < today) runCatching { LocalDate(today.year + 1, mo, d) }.getOrNull() else base
     }
+
+    private val isoDay = Regex("^\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:[.,]\\d{1,9})?)?(?:Z|[+-]\\d{2}(?::?\\d{2})?)?)?$")
 
     /** Hora: «18:30», «18.30», «18h», «9» → «HH:MM»; null si no es una hora. */
     internal fun parseTime(raw: String?): String? {
@@ -161,6 +172,9 @@ object OwnActions {
         Regex("^(\\d{1,2}(?:[.,]\\d{1,2})?)h?$").matchEntire(t)?.let { return (it.groupValues[1].replace(',', '.').toDouble() * 60).roundToInt() }
         return null
     }
+
+    /** Hora de un momento de Atajos; null si son las 00:00 (fecha sin hora o evento de todo el día). */
+    internal fun atTime(at: LocalDateTime): String? = at.takeIf { it.hour != 0 || it.minute != 0 }?.let { HourMin.text(LocalTime(it.hour, it.minute)) }
 
     private fun day(d: LocalDate, today: LocalDate): String = when (d) {
         today -> "hoy"
@@ -210,8 +224,10 @@ object OwnActions {
                 if (title.isBlank()) return bad("Falta qué hay que recordar.")
                 val at = moment(get("momento"))
                 var due = get("fecha", "date")?.let { parseDay(it, today, future = true) ?: return bad("La fecha «${clean(it, 20)}» no se entiende. Usa AAAA-MM-DD, 24/12, «hoy» o «mañana».") } ?: at?.date
+                // Las 00:00 de Atajos son «sin hora» (una fecha sin hora o un evento de todo el día llegan así), como en la cuenta
+                // atrás: avisa a la hora general de los avisos, no a medianoche (revisión 10-dic).
                 val time = get("hora", "time")?.let { parseTime(it) ?: return bad("La hora «${clean(it, 10)}» no se entiende. Usa por ejemplo 18:30.") }
-                    ?: at?.let { HourMin.text(LocalTime(it.hour, it.minute)) }
+                    ?: at?.let { atTime(it) }
                 // Solo con hora: hoy si aún no ha pasado; si no, mañana.
                 if (due == null && time != null) {
                     val t = HourMin.parse(time)!!
@@ -229,7 +245,7 @@ object OwnActions {
                 val date = get("fecha", "date")?.let { parseDay(it, today, future = true) ?: return bad("La fecha «${clean(it, 20)}» no se entiende. Usa AAAA-MM-DD o 24/12.") }
                     ?: at?.date ?: return bad("Falta la fecha de la cuenta atrás.")
                 val time = get("hora", "time")?.let { parseTime(it) ?: return bad("La hora «${clean(it, 10)}» no se entiende. Usa por ejemplo 18:30.") }
-                    ?: at?.takeIf { it.hour != 0 || it.minute != 0 }?.let { HourMin.text(LocalTime(it.hour, it.minute)) }
+                    ?: at?.let { atTime(it) }
                 if (date < today || (time != null && LocalDateTime(date, HourMin.parse(time)!!) <= now)) return bad("Esa fecha ya ha pasado: una cuenta atrás tiene que ser para algo que viene.")
                 if (date > today.plus(MAX_YEARS_AHEAD, DateTimeUnit.YEAR)) return bad("La fecha está demasiado lejos: no se ha creado nada.")
                 OwnParsed.Ok(OwnRequest.AddCountdown(title, date.toString(), time))
@@ -255,8 +271,9 @@ object OwnActions {
             }
             SHOP_ADD -> {
                 val text = clean(get("texto", "productos", "producto", "text"), 1_000, multiline = true)
-                val names = ShopText.parseMany(text).map { it.name }.take(30)
+                val names = ShopText.parseMany(text).map { it.name }
                 if (names.isEmpty()) return bad("Falta qué añadir a la lista. Ejemplo: leche, pan y 2 kg de manzanas.")
+                if (names.size > MAX_SHOP_ITEMS) return bad("Son ${names.size} productos: como mucho $MAX_SHOP_ITEMS de una vez. No se ha añadido nada.")
                 OwnParsed.Ok(OwnRequest.AddShopping(text, names))
             }
             SHOP_LIST -> OwnParsed.Ok(OwnRequest.ListShopping)
@@ -277,10 +294,14 @@ object OwnActions {
         }
     }
 
-    /** Lo que se va a hacer, dicho antes de confirmarlo (vista previa del enlace y del botón «Probar»). */
-    fun describe(r: OwnRequest, today: LocalDate): String = when (r) {
-        is OwnRequest.AddMovement -> "${if (r.income) "Ingreso" else "Gasto"} de ${Format.money(r.cents)} en «${r.category}», ${day(LocalDate.parse(r.date), today)}" +
-            (r.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + "." + (r.categoryNote?.let { " $it" } ?: "")
+    /**
+     * Lo que se va a hacer, dicho antes de confirmarlo (vista previa del enlace y del botón «Probar»). Con Finanzas en [hidden] no se dice
+     * la categoría (diría si una categoría propia existe).
+     */
+    fun describe(r: OwnRequest, today: LocalDate, hidden: Set<String> = emptySet()): String = when (r) {
+        is OwnRequest.AddMovement -> "${if (r.income) "Ingreso" else "Gasto"} de ${Format.money(r.cents)}" +
+            (if (nodeOf(r.code) in hidden) "" else " en «${r.category}»") + ", ${day(LocalDate.parse(r.date), today)}" +
+            (r.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + "." + (r.categoryNote?.takeIf { nodeOf(r.code) !in hidden }?.let { " $it" } ?: "")
         OwnRequest.Balance -> "Consultar los gastos e ingresos de este mes y el saldo estimado."
         is OwnRequest.AddReminder -> "Recordatorio «${r.title}»" + (r.due?.let { " para ${day(LocalDate.parse(it), today)}" } ?: " sin fecha") + (r.time?.let { " a las $it" } ?: "") + "."
         is OwnRequest.AddCountdown -> "Cuenta atrás «${r.title}» para ${day(LocalDate.parse(r.date), today)}" + (r.time?.let { " a las $it" } ?: "") + "."
@@ -311,19 +332,25 @@ object OwnActions {
     fun apply(store: Store, r: OwnRequest, now: LocalDateTime = Format.nowLocal(), hidden: Set<String> = emptySet(), appLocked: Boolean = false): OwnActionReply {
         val today = now.date
         val d = store.data.value
-        if (r.code in queries && (appLocked || nodeOf(r.code) in hidden)) return protectedReply(nodeOf(r.code))
+        // Sección protegida ahora (Face ID por nodo o bloqueo general): las consultas no dicen nada y las escrituras se hacen, pero la
+        // respuesta no deja ver nada guardado (qué productos ya estaban, si una categoría propia existe…). Revisión 10-dic.
+        val shut = appLocked || nodeOf(r.code) in hidden
+        if (r.code in queries && shut) return protectedReply(nodeOf(r.code))
         return when (r) {
             is OwnRequest.AddMovement -> {
                 val id = newKey()
                 store.update { x -> x.copy(movements = x.movements + Movement(id, r.cents, r.income, r.category, r.note, r.date, Store.now())) }
-                val what = "${if (r.income) "Ingreso" else "Gasto"} de ${Format.money(r.cents)} apuntado en «${r.category}», ${day(LocalDate.parse(r.date), today)}."
-                OwnActionReply(true, what + (r.categoryNote?.let { " $it" } ?: ""), Format.money(r.cents), undo = OwnUndo(TrashKind.MOVEMENT, listOf(id)))
+                val kind = if (r.income) "Ingreso" else "Gasto"
+                val what = if (shut) "$kind de ${Format.money(r.cents)} apuntado, ${day(LocalDate.parse(r.date), today)}. La categoría la ves en Finanzas (está protegida: AllThis no la dice fuera de la app)."
+                    else "$kind de ${Format.money(r.cents)} apuntado en «${r.category}», ${day(LocalDate.parse(r.date), today)}." + (r.categoryNote?.let { " $it" } ?: "")
+                OwnActionReply(true, what, Format.money(r.cents), undo = OwnUndo(TrashKind.MOVEMENT, listOf(id)))
             }
             OwnRequest.Balance -> balance(d, today)
             is OwnRequest.AddReminder -> {
-                val id = store.saveTask(TaskItem("", r.title, r.due, createdAt = 0, time = r.time, remind = true))
+                // Tipo «Recordatorio» de la agenda (campana en Tareas y bloque «Recordatorios» en Inicio), no una tarea con casilla.
+                val id = store.saveTask(TaskItem("", r.title, r.due, createdAt = 0, time = r.time, remind = true, reminder = true))
                 val off = if (r.due != null && !d.remindersOn) " Los avisos de AllThis están apagados: actívalos en Ajustes › Avisos para que te avise." else ""
-                val text = if (r.due == null) "Apuntado en Tareas sin fecha: «${r.title}». No avisará hasta que le pongas fecha."
+                val text = if (r.due == null) "Recordatorio «${r.title}» apuntado en Tareas, sin fecha. No avisará hasta que le pongas fecha."
                     else "Recordatorio «${r.title}» para ${day(LocalDate.parse(r.due), today)}" + (r.time?.let { " a las $it" } ?: " (a la hora general de los avisos, las ${d.reminderHour}:00)") + ".$off"
                 OwnActionReply(true, text, r.title, undo = OwnUndo(TrashKind.TASK, listOf(id)))
             }
@@ -337,7 +364,7 @@ object OwnActions {
             is OwnRequest.AddOvertime -> {
                 val id = store.saveShift(WorkShift("", r.jobId, r.date, WorkCalc.WORK, minutes = r.minutes, rate = "Normal", note = r.note,
                     overtime = true, comp = if (r.timeOff) "time" else ""))
-                val job = if ("work.main" in hidden || appLocked) "" else " en «${r.jobName}»"
+                val job = if (shut) "" else " en «${r.jobName}»"
                 OwnActionReply(true, "${WorkCalc.hours(r.minutes)} de horas extra apuntadas$job, ${day(LocalDate.parse(r.date), today)}" +
                     (if (r.timeOff) " (se compensan con descanso)." else "."), WorkCalc.hours(r.minutes), undo = OwnUndo("shift", listOf(id)))
             }
@@ -347,15 +374,21 @@ object OwnActions {
                     undo = OwnUndo("parking", listOf(id), previous))
             }
             is OwnRequest.AddShopping -> {
-                val before = d.shopping.map { it.id }.toSet()
-                val added = store.addShopText(r.text)
-                val newIds = store.data.value.shopping.map { it.id }.filter { it !in before }
+                // Lo que pasó de verdad con cada producto (los de ejemplo no cuentan como «ya estaba»: no se mezclan con los tuyos).
+                val res = store.addShopTextDetailed(r.text)
                 val text = when {
-                    added == 0 -> "Ya estaba todo en la lista de la compra: ${r.names.joinToString(", ")}."
-                    added == r.names.size -> "Añadido a la lista de la compra: ${r.names.joinToString(", ")}."
-                    else -> "Añadidos $added a la lista de la compra; el resto ya estaba."
+                    shut -> "Listo: ${r.names.joinToString(", ")} en la lista de la compra. Está protegida: AllThis no dice fuera de la app qué había ya."
+                    else -> buildList {
+                        if (res.added.isNotEmpty()) add("Añadido a la lista de la compra: ${res.added.joinToString(", ") { it.second }}.")
+                        if (res.changed.isNotEmpty()) add("Ya estaba${if (res.changed.size > 1) "n" else ""}, con la cantidad cambiada: " +
+                            res.changed.joinToString(", ") { "${it.name} (${it.before.ifBlank { "sin cantidad" }} → ${it.after})" } + ".")
+                        if (res.same.isNotEmpty()) add((if (res.added.isEmpty() && res.changed.isEmpty()) "Ya estaba todo en la lista de la compra: " else "Ya estaba${if (res.same.size > 1) "n" else ""}: ") +
+                            res.same.joinToString(", ") + ".")
+                    }.joinToString(" ")
                 }
-                OwnActionReply(true, text, r.names.joinToString(", "), undo = newIds.takeIf { it.isNotEmpty() }?.let { OwnUndo(TrashKind.SHOP, it) })
+                val undo = if (res.added.isEmpty() && res.changed.isEmpty()) null
+                    else OwnUndo(TrashKind.SHOP, res.added.map { it.first }, quantities = res.changed.associate { it.id to it.before })
+                OwnActionReply(true, text, r.names.joinToString(", "), undo = undo)
             }
             OwnRequest.ListShopping -> {
                 val left = d.shopping.filter { !it.done && !it.isDemo }
@@ -421,15 +454,35 @@ object OwnActions {
         return OwnActionReply(true, "Próximas alarmas de AllThis: ${shown.joinToString("; ")}. $how$off", shown.joinToString("\n"))
     }
 
-    /** Deshace lo que hizo una acción (botón «Deshacer» de la pantalla). Lo nuevo va a «Eliminados recientemente»; nada se borra del todo. */
-    fun undo(store: Store, u: OwnUndo): Boolean {
-        when (u.kind) {
-            "shift" -> u.ids.forEach { store.deleteShift(it) }
-            "parking" -> u.ids.forEach { store.undoPark(it, u.previous) }
-            TrashKind.MOVEMENT, TrashKind.TASK, TrashKind.EVENT, TrashKind.NOTE, TrashKind.SHOP -> u.ids.forEach { store.moveToTrash(u.kind, it) }
-            else -> return false
+    /** Lo que dice la pantalla al deshacer lo que va a «Eliminados recientemente». */
+    internal const val UNDONE_TRASH = "Deshecho: está en «Eliminados recientemente» (Ajustes) por si lo quieres recuperar."
+
+    /**
+     * Deshace lo que hizo una acción (botón «Deshacer» de la pantalla) y devuelve lo que hay que decir, o null si no se sabe deshacer.
+     * Lo nuevo va a «Eliminados recientemente» (también el aparcamiento, que es una ficha); las horas extra no, porque los turnos de
+     * Trabajo no tienen papelera: el apunte se quita y se dice así. Las cantidades que cambió «Añadir a la compra» vuelven a las de antes.
+     */
+    fun undo(store: Store, u: OwnUndo): String? = when (u.kind) {
+        "shift" -> {
+            u.ids.forEach { store.deleteShift(it) }
+            "Deshecho: el apunte de horas extra se ha quitado de Trabajo. Los turnos no pasan por «Eliminados recientemente», así que no se puede recuperar."
         }
-        return true
+        "parking" -> {
+            u.ids.forEach { store.moveToTrash(TrashKind.REC, it) }
+            if (u.previous.isNotEmpty()) store.update { d -> d.copy(records = d.records.map { if (it.id in u.previous) it.copy(done = false, doneAt = null) else it }) }
+            UNDONE_TRASH + if (u.previous.isNotEmpty()) " El aparcamiento anterior vuelve a estar sin recoger." else ""
+        }
+        TrashKind.SHOP -> {
+            u.ids.forEach { store.moveToTrash(u.kind, it) }
+            u.quantities.forEach { (id, q) -> if (store.data.value.shopping.any { it.id == id }) store.setShopQuantity(id, q) }
+            when {
+                u.ids.isEmpty() -> "Deshecho: las cantidades vuelven a ser las de antes."
+                u.quantities.isEmpty() -> UNDONE_TRASH
+                else -> "$UNDONE_TRASH Las cantidades que cambiaron vuelven a ser las de antes."
+            }
+        }
+        TrashKind.MOVEMENT, TrashKind.TASK, TrashKind.EVENT, TrashKind.NOTE -> { u.ids.forEach { store.moveToTrash(u.kind, it) }; UNDONE_TRASH }
+        else -> null
     }
 
     // ───────────── Desde Atajos (App Intents) ─────────────
