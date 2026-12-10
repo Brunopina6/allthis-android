@@ -21,13 +21,15 @@ import platform.UIKit.UIActivityViewController
 /**
  * Carpeta «Application Support/BuzonGastos», la misma en la que escribe la acción de Atajos «Registrar gasto en AllThis»
  * (`iosApp/AllThis/ExpenseIntent.swift`, `BuzonGastos.carpeta()`). Cada gasto es un archivo `gasto-<ms>-<uuid>.json`; al
- * tratarlo se renombra a `.hecho` (o `.error`), nunca se borra. Dentro de LiveContainer la acción no existe y no hay archivos.
+ * tratarlo se vacía y se renombra a `.hecho` (lo ilegible, a `.error`, sin vaciar). De los `.hecho` vacíos se guardan los últimos
+ * 200 (no llevan ningún dato). Dentro de LiveContainer la acción no existe y no hay archivos.
  */
 @OptIn(ExperimentalForeignApi::class)
 actual object ExpenseDrop {
     private const val FOLDER = "BuzonGastos"
     private const val NOTIFY_FLAG = "avisar-gasto"
     private const val SHORTCUT = "Registrar gasto en AllThis"
+    private const val SCRUBBED = """{"v":1,"tratado":"1"}"""
     private val fm get() = NSFileManager.defaultManager
 
     private fun dir(create: Boolean): String? {
@@ -57,27 +59,50 @@ actual object ExpenseDrop {
         return out.sortedBy { it.createdAt }
     }
 
-    actual fun finish(name: String, ok: Boolean): String? {
+    @Suppress("CAST_NEVER_SUCCEEDS")
+    private fun write(path: String, text: String): Boolean = (text as NSString).writeToFile(path, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+
+    private fun read(path: String): String? = NSString.stringWithContentsOfFile(path, NSUTF8StringEncoding, null)
+
+    actual fun finish(name: String, ok: Boolean, scrub: Boolean): String? {
         val d = dir(create = false) ?: return "No está la carpeta."
         if (name.contains('/') || !name.endsWith(".json")) return "Nombre no válido."
         val from = "$d/$name"
         val to = "$d/" + name.removeSuffix(".json") + if (ok) ".hecho" else ".error"
         if (!fm.fileExistsAtPath(from)) return "Ya no está el archivo."
         if (fm.fileExistsAtPath(to)) return "Ya estaba tratado."
-        return if (fm.moveItemAtPath(from, toPath = to, error = null)) null else "No se pudo marcar el archivo."
+        // Vaciar antes de renombrar: el texto del aviso (importe, comercio o un código) no se queda en el disco.
+        val emptied = !scrub || write(from, SCRUBBED)
+        if (!fm.moveItemAtPath(from, toPath = to, error = null)) return "No se pudo marcar el archivo."
+        return if (emptied) null else "No se pudo vaciar el archivo."
     }
 
-    actual fun setNotify(on: Boolean) {
-        val d = dir(create = true) ?: return
+    actual fun prune(keep: Int): Int {
+        val d = dir(create = false) ?: return 0
+        if (!fm.fileExistsAtPath(d)) return 0
+        val names = fm.contentsOfDirectoryAtPath(d, error = null)?.mapNotNull { it as? String } ?: return 0
+        // «gasto-<ms>-<uuid>.hecho»: por nombre quedan por orden de llegada. Solo se quitan los ya vaciados (sin ningún dato).
+        val old = names.filter { it.startsWith("gasto-") && it.endsWith(".hecho") }.sorted().dropLast(keep.coerceAtLeast(0))
+        var n = 0
+        for (name in old) {
+            val p = "$d/$name"
+            if (read(p)?.trim() == SCRUBBED && fm.removeItemAtPath(p, error = null)) n++
+        }
+        return n
+    }
+
+    actual fun setNotifyFlag(text: String?) {
+        val d = dir(create = text != null) ?: return
         val p = "$d/$NOTIFY_FLAG"
-        if (on) {
-            @Suppress("CAST_NEVER_SUCCEEDS")
-            ("1" as NSString).writeToFile(p, atomically = true, encoding = NSUTF8StringEncoding, error = null)
+        if (text != null) {
+            if (read(p) != text) write(p, text)
         } else if (fm.fileExistsAtPath(p)) {
             // La marca es un ajuste de AllThis (no un dato de la persona): quitarla es apagar el aviso.
             fm.removeItemAtPath(p, error = null)
         }
     }
+
+    actual fun actionMetadata(): Boolean = fm.fileExistsAtPath(NSBundle.mainBundle.bundlePath + "/Metadata.appintents")
 
     actual fun bundledShortcut(): String? = NSBundle.mainBundle.pathForResource(SHORTCUT, ofType = "shortcut")
 

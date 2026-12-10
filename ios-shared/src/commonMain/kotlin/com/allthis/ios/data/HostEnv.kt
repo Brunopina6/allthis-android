@@ -54,9 +54,10 @@ object InstallModes {
      * (AlarmKit, con `NSAlarmKitUsageDescription` en project.yml) y «segundo-plano» (BGAppRefreshTask, con UIBackgroundModes y
      * BGTaskSchedulerPermittedIdentifiers). Vacío en la base común (10-dic): la zona que añada cada una pone aquí su clave, en el
      * mismo cambio que el Swift y las claves de Info. Mientras falte, la tarjeta dice «Todavía no» en vez de «Sí».
-     * 10-dic (Finanzas, plan 3.1): «acciones» = la acción «Registrar gasto en AllThis» (iosApp/AllThis/ExpenseIntent.swift).
+     * 10-dic (Finanzas, plan 3.1): «acciones» = la acción «Registrar gasto en AllThis» (iosApp/AllThis/ExpenseIntent.swift), solo
+     * si la app trae de verdad `Metadata.appintents` (se mira al ejecutarse: sin él Atajos no la enseña).
      */
-    internal val built: Set<String> = setOf("acciones")
+    internal val built: Set<String> get() = if (runCatching { ExpenseDrop.actionMetadata() }.getOrDefault(false)) setOf("acciones") else emptySet()
 
     /** «27.0» → 27; null si no se entiende. */
     fun iosMajor(v: String): Int? = v.trim().substringBefore('.').toIntOrNull()

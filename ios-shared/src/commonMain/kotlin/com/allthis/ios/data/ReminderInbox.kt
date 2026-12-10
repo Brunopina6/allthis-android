@@ -365,7 +365,7 @@ object Inboxes {
     }
 
     /** Id de la lista; si el guardado ya no existe (otro iPhone, copia restaurada), se busca por título sin crear nada. */
-    private fun resolveList(store: Store, spec: InboxSpec): String? {
+    internal fun resolveList(store: Store, spec: InboxSpec): String? {
         val known = store.data.value.reminderListIds[spec.key] ?: return null
         val (list, _) = AppleReminders.ensureList(spec.listName, known, create = false)
         if (list != null && list.id != known) store.update { it.copy(reminderListIds = it.reminderListIds + (spec.key to list.id)) }

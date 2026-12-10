@@ -125,10 +125,17 @@ data class CaptureInput(
     /** Identificador estable del mensaje (huella del recordatorio o nombre del archivo). */
     val msgId: String = "",
     val isDemo: Boolean = false,
+    /** Moneda que pasó el atajo aparte («EUR», «USD»…; vacío = la del importe o euros). */
+    val currency: String = "",
+    /**
+     * La acción «Registrar gasto en AllThis» ya vio que no era un pago y no guardó el texto (solo este código: «sensible»,
+     * «no-es-un-pago»…). Vacío = mensaje normal.
+     */
+    val discarded: String = "",
 ) {
     /** Los campos que traía, sin su contenido. */
     fun fieldNames(): String = listOf("titulo" to title, "subtitulo" to subtitle, "cuerpo" to body, "importe" to amount, "comercio" to merchant,
-        "tarjeta" to card, "fecha" to (date ?: "")).filter { it.second.isNotBlank() }.joinToString(",") { it.first }
+        "tarjeta" to card, "fecha" to (date ?: ""), "moneda" to currency, "descartado" to discarded).filter { it.second.isNotBlank() }.joinToString(",") { it.first }
 }
 
 /** Resultado del lector de avisos. */
@@ -153,7 +160,24 @@ sealed interface CaptureParse {
 
 /** Importes europeos («12,50 €», «1.234,56 EUR», «12.50 EUR», «€4.80», «+12,34 €») en céntimos. */
 object CaptureAmount {
-    data class Found(val cents: Long, val currency: String, val plus: Boolean, val minus: Boolean)
+    /** [explicit]: el texto traía la moneda («12,34 €», «$9.99»); false = número suelto («12.50»), que se toma en euros. */
+    data class Found(val cents: Long, val currency: String, val plus: Boolean, val minus: Boolean, val explicit: Boolean = true)
+
+    /**
+     * La moneda que pasa el atajo aparte (campo «moneda» del JSON o de la acción): «EUR», «€», «euros», «USD», «$», «dólares»,
+     * «GBP», «£», «libras» o un código ISO de tres letras. Vacío si no se entiende.
+     */
+    fun currencyOf(raw: String): String {
+        val n = Norm.text(raw.take(20))
+        return when {
+            n.isEmpty() -> ""
+            raw.trim() == "€" || n == "eur" || n.startsWith("euro") -> "EUR"
+            raw.trim() == "$" || n == "usd" || n.startsWith("dolar") -> "USD"
+            raw.trim() == "£" || n == "gbp" || n.startsWith("libra") -> "GBP"
+            Regex("^[a-z]{3}$").matches(n) -> n.uppercase()
+            else -> ""
+        }
+    }
 
     private const val NUM = "\\d{1,3}(?:[. ]\\d{3})+(?:[.,]\\d{1,2})?|\\d+(?:[.,]\\d{1,2})?"
     private val after = Regex("([+\\-−]?) ?($NUM) ?(€|eur(?:os)?\\b|usd\\b|\\$|gbp\\b|£)", RegexOption.IGNORE_CASE)
@@ -195,7 +219,7 @@ object CaptureAmount {
         if (s.startsWith("+")) { plus = true; s = s.drop(1) } else if (s.startsWith("-") || s.startsWith("−")) { minus = true; s = s.drop(1) }
         if (!Regex("^(\\d{1,3}(\\.\\d{3})+(,\\d{1,2})?|\\d{1,3}(,\\d{3})+(\\.\\d{1,2})?|\\d+([.,]\\d{1,2})?)$").matches(s)) return null
         val c = cents(s) ?: return null
-        return Found(c, "EUR", plus, minus)
+        return Found(c, "EUR", plus, minus, explicit = false)
     }
 }
 
@@ -206,9 +230,19 @@ object CaptureTemplates {
         "\\b(otp|c[oó]digo|codigo|clave|contrase[nñ]a|pin|cvv|cvc|verificaci[oó]n|firma|token|password|passcode|n[uú]mero secreto)\\b",
         RegexOption.IGNORE_CASE,
     )
+    /** Saldos, límites y promociones (Android `BankNotificationParser`, «informativo»). */
     private val info = Regex("\\b(saldo disponible|tu saldo|saldo actual|limite|promocion|oferta|gana|sorteo|financia)\\b")
+    /**
+     * Palabras de una operación, las mismas que Android: con ellas, un aviso que habla de saldo sí es un movimiento. Sin «tarjeta»
+     * ni «operación» (revisión del 10-dic): «Tu saldo disponible en la tarjeta…» o «Financia tus compras con tu tarjeta» no son pagos.
+     */
+    private val opWords = Regex("\\b(compra|pago|cargo|has pagado|has gastado|gastado|devolucion|abono|ingreso|transferencia|paid|payment|spent)\\b")
+    /** Palabras de un pago, solo para decidir si el lector duda («Por revisar»): aquí sí cuentan «tarjeta» y «operación». */
     private val payWords = Regex("\\b(compra|pago|cargo|has pagado|has gastado|gastado|devolucion|abono|paid|payment|spent|tarjeta|operacion|apple pay)\\b")
-    private val incomeWords = Regex("\\b(has recibido|te han enviado|transferencia recibida|abono de nomina|nomina|bizum recibido|ingreso recibido)\\b")
+    /** Ingresos (los de Android, con «ingreso» y «recibido» sueltos: «Bizum de 20 € recibido de Ana»). */
+    private val incomeWords = Regex("\\b(has recibido|ingreso|te han enviado|transferencia recibida|abono de nomina|nomina|bizum recibido|recibido|recibida)\\b")
+    /** Traspasos entre cuentas propias (Android `TxType.TRANSFER`): no son gastos. */
+    private val transferWords = Regex("\\b(traspaso|transferencia (?:entre|a) (?:tus|mis) cuentas|entre cuentas propias)\\b")
     private val refundWords = Regex("\\b(devolucion|reembolso|abono de (?:la )?compra|te han devuelto|reintegro de compra|refund|refunded)\\b")
     private val declinedWords = Regex("\\b(anulad[ao]|anulacion|cancelad[ao]|denegad[ao]|rechazad[ao]|no autorizad[ao]|fallid[ao]|declined)\\b")
     private val pendingWords = Regex("\\b(pendiente|retenid[ao]|retencion|preautorizacion|en proceso)\\b")
@@ -260,6 +294,17 @@ object CaptureTemplates {
         return ""
     }
 
+    /**
+     * Saldos y promociones («no-es-un-pago»), traspasos e ingresos («no-es-un-gasto»), en el orden de Android. Null = puede ser un
+     * pago. Una devolución («te han devuelto», «devolución recibida») no es un ingreso.
+     */
+    private fun notExpense(norm: String, refund: Boolean): String? = when {
+        info.containsMatchIn(norm) && !opWords.containsMatchIn(norm) -> "no-es-un-pago"
+        refund -> null
+        transferWords.containsMatchIn(norm) || incomeWords.containsMatchIn(norm) -> "no-es-un-gasto"
+        else -> null
+    }
+
     private fun flags(norm: String) = Triple(refundWords.containsMatchIn(norm), declinedWords.containsMatchIn(norm), pendingWords.containsMatchIn(norm))
 
     /** Título = tarjeta o banco; subtítulo = comercio; cuerpo = importe («+» delante = devolución). */
@@ -268,12 +313,17 @@ object CaptureTemplates {
         val amount = CaptureAmount.find(i.body) ?: CaptureAmount.find(i.subtitle) ?: CaptureAmount.find(i.title) ?: CaptureAmount.field(i.amount)
             ?: return CaptureParse.Skip("sin-importe")
         val (refundW, declined, pending) = flags(norm)
+        // Saldos, promociones e ingresos de Cartera: se mira el título y el cuerpo, no el subtítulo (es el comercio: «Oferta Bar»).
+        notExpense(Norm.text(listOf(i.title, i.body).joinToString("\n")), refundW)?.let { return CaptureParse.Skip(it) }
         var merchant = walletMerchant(i.subtitle).ifBlank { cleanMerchant(i.merchant) ?: "" }
         if (merchant.isBlank()) merchant = merchantFrom(full) ?: ""
         val refund = amount.plus || refundW
         val status = when { pending -> MoveKind.PENDING; merchant.isBlank() && !refund -> MoveKind.REVIEW; else -> "" }
-        return CaptureParse.Payment(amount.cents, amount.currency, merchant, cardOf(i.title, i.body, i.card), refund, status, declined)
+        return CaptureParse.Payment(amount.cents, currencyOf(amount, i), merchant, cardOf(i.title, i.body, i.card), refund, status, declined)
     }
+
+    /** La moneda del importe o, si el importe venía sin símbolo («12.50»), la que pasó el atajo aparte («moneda»). */
+    private fun currencyOf(a: CaptureAmount.Found, i: CaptureInput): String = if (!a.explicit && i.currency.isNotBlank()) i.currency else a.currency
 
     /** Importe (texto con símbolo), Comercio y Tarjeta: «detectado» hasta que lo confirme un aviso (puede ser un pago rechazado). */
     private fun transaction(i: CaptureInput, full: String): CaptureParse {
@@ -281,7 +331,7 @@ object CaptureTemplates {
         val merchant = cleanMerchant(i.merchant) ?: merchantFrom(full) ?: ""
         val (_, declined, _) = flags(Norm.text(full))
         // La automatización «Transacción» no avisa de devoluciones: un «+» aquí no se toma como devolución.
-        return CaptureParse.Payment(amount.cents, amount.currency, merchant, cardOf(i.card, full), refund = false, status = MoveKind.PENDING, declined = declined)
+        return CaptureParse.Payment(amount.cents, currencyOf(amount, i), merchant, cardOf(i.card, full), refund = false, status = MoveKind.PENDING, declined = declined)
     }
 
     /** A mano o la prueba: importe y comercio sueltos, confirmado. */
@@ -289,7 +339,7 @@ object CaptureTemplates {
         val amount = CaptureAmount.field(i.amount) ?: CaptureAmount.find(full) ?: return CaptureParse.Skip("sin-importe")
         val merchant = cleanMerchant(i.merchant) ?: merchantFrom(full) ?: ""
         val refund = amount.plus || refundWords.containsMatchIn(Norm.text(full))
-        return CaptureParse.Payment(amount.cents, amount.currency, merchant, cardOf(i.card, full), refund, if (merchant.isBlank() && !refund) MoveKind.REVIEW else "")
+        return CaptureParse.Payment(amount.cents, currencyOf(amount, i), merchant, cardOf(i.card, full), refund, if (merchant.isBlank() && !refund) MoveKind.REVIEW else "")
     }
 
     /**
@@ -299,14 +349,13 @@ object CaptureTemplates {
     private fun bank(i: CaptureInput, full: String): CaptureParse {
         val norm = Norm.text(full)
         val amount = CaptureAmount.find(full) ?: CaptureAmount.field(i.amount) ?: return CaptureParse.Skip("sin-importe")
-        if (info.containsMatchIn(norm) && !payWords.containsMatchIn(norm)) return CaptureParse.Skip("no-es-un-pago")
         val (refundW, declined, pending) = flags(norm)
-        if (incomeWords.containsMatchIn(norm) && !refundW) return CaptureParse.Skip("no-es-un-gasto")
+        notExpense(norm, refundW)?.let { return CaptureParse.Skip(it) }
         val merchant = cleanMerchant(i.merchant) ?: merchantFrom(full) ?: titleMerchant(i) ?: ""
         val refund = refundW || amount.plus
         val doubt = !payWords.containsMatchIn(norm) && !refund
         val status = when { pending -> MoveKind.PENDING; doubt || (merchant.isBlank() && !refund) -> MoveKind.REVIEW; else -> "" }
-        return CaptureParse.Payment(amount.cents, amount.currency, merchant, cardOf(full, i.card), refund, status, declined)
+        return CaptureParse.Payment(amount.cents, currencyOf(amount, i), merchant, cardOf(full, i.card), refund, status, declined)
     }
 
     private fun merchantFrom(full: String): String? {
@@ -372,6 +421,13 @@ object CaptureMatch {
         else -> abs(m.createdAt - at) <= WINDOW_MS
     }
 
+    /**
+     * Comercio de un movimiento para conciliar. Un gasto capturado sin comercio lleva la nota de relleno
+     * [CaptureOutcome.NO_MERCHANT_NOTE]: eso no es un comercio, es un hueco que [merge] rellena (revisión del 10-dic: antes, por la
+     * nota, el mismo pago avisado después con comercio iba a «posible duplicado»).
+     */
+    internal fun matchMerchant(m: Movement): String = if (m.merchant.isBlank() && m.note == CaptureOutcome.NO_MERCHANT_NOTE) "" else FinMath.merchantOf(m)
+
     fun decide(d: AppData, p: CaptureParse.Payment, source: String, at: Long, date: String, isDemo: Boolean): MatchDecision {
         val candidates = d.movements.filter { m ->
             val src = sourceOf(m) ?: return@filter false
@@ -383,7 +439,7 @@ object CaptureMatch {
         }
         if (candidates.isEmpty()) return MatchDecision.New
         fun dist(m: Movement) = if (sourceOf(m) == CaptureSource.CSV) Long.MAX_VALUE / 2 else abs(m.createdAt - at)
-        candidates.filter { merchantsCompatible(FinMath.merchantOf(it), p.merchant) }.minByOrNull(::dist)?.let { return MatchDecision.Merge(it.id) }
+        candidates.filter { merchantsCompatible(matchMerchant(it), p.merchant) }.minByOrNull(::dist)?.let { return MatchDecision.Merge(it.id) }
         // Duda solo con lo que pasó a la vez: un extracto del mismo día con otro comercio es otra compra.
         return candidates.filter { sourceOf(it) != CaptureSource.CSV }.minByOrNull(::dist)?.let { MatchDecision.Doubt(it.id) } ?: MatchDecision.New
     }
@@ -423,6 +479,9 @@ object CaptureOutcome {
     internal const val SOURCE_OFF = "fuente-apagada"
     internal const val BROKEN = "json-roto"
     internal const val NO_MERCHANT_NOTE = "Pago con tarjeta (sin comercio)"
+    internal const val DISCARDED = "descartado"
+    /** Códigos que la acción puede dejar en «descartado» (los del lector); otro valor se apunta como [DISCARDED]. */
+    internal val skipCodes = setOf("sensible", "sin-importe", "no-es-un-pago", "no-es-un-gasto", "vacio")
 
     fun label(code: String): String = when (code) {
         SAVED -> "Guardado"
@@ -443,6 +502,7 @@ object CaptureOutcome {
         "no-es-un-gasto" -> "Es un ingreso, no un gasto"
         "vacio" -> "Vacío"
         "sin-buzon" -> "Falta preparar el buzón de gastos"
+        DISCARDED -> "La acción lo descartó: no era un pago"
         else -> code
     }
 
@@ -481,13 +541,16 @@ object ExpenseCapture {
         if (m.format == InboxFormat.TEXT && body.isBlank()) body = get("texto")
         val card = get("tarjeta", "card").ifBlank { if (m.format == InboxFormat.TITLE) get("p3") else "" }
         val rawSource = get("fuente", "origen", "source")
-        val created = get("creado").toLongOrNull()?.takeIf { it > 0 }
-        val at = created ?: m.createdAt.takeIf { it > 0 } ?: Store.now()
+        val created = get("creado").toLongOrNull()?.takeIf { it > 0 } ?: m.createdAt.takeIf { it > 0 } ?: Store.now()
+        // «momento» (ms): la hora del pago que pasa la acción (la fecha del aviso). Si iOS ejecutó la automatización con retraso,
+        // manda esa y no la de ejecución; solo se cree si cae en la semana anterior a cuando se escribió el mensaje.
+        val at = get("momento").toLongOrNull()?.takeIf { it in (created - 7 * 86_400_000L)..(created + 300_000L) } ?: created
         val date = get("fecha", "date").takeIf { it.isNotBlank() }?.let { BankCsv.date(it.take(30)) }
         val src = CaptureSource.normalize(rawSource, hasNotice = body.isNotBlank() || subtitle.isNotBlank(), hasAmount = amount.isNotBlank())
+        val discarded = get("descartado").let { if (it.isBlank()) "" else if (it in CaptureOutcome.skipCodes) it else CaptureOutcome.DISCARDED }
         return CaptureInput(src, via, IncomingLinks.clean(title, 200, false), IncomingLinks.clean(subtitle, 200, false), IncomingLinks.clean(body, 1_000, true),
             IncomingLinks.clean(amount, 40, false), IncomingLinks.clean(merchant, IncomingLinks.MAX_MERCHANT, false), IncomingLinks.clean(card, 40, false),
-            date, at, m.itemId, isDemo = get("demo") == "1")
+            date, at, m.itemId, isDemo = get("demo") == "1", currency = CaptureAmount.currencyOf(get("moneda", "currency")), discarded = discarded)
     }
 
     /** Lo que hace el buzón con un mensaje de gasto. */
@@ -519,7 +582,9 @@ object ExpenseCapture {
         val s = d0.capture
         if (s.paused && i.source != CaptureSource.TEST) return CaptureResult(CaptureOutcome.PAUSED).also { log(store, i, it.code) }
         if (i.source in s.offSources) return CaptureResult(CaptureOutcome.SOURCE_OFF).also { log(store, i, it.code) }
-        val p = when (val r = CaptureTemplates.parse(i)) {
+        // Lo que la acción ya descartó llega sin texto: solo se apunta en el historial.
+        val parsed = if (i.discarded.isNotBlank()) CaptureParse.Skip(i.discarded, sensitive = i.discarded == "sensible") else CaptureTemplates.parse(i)
+        val p = when (val r = parsed) {
             is CaptureParse.Skip -> return CaptureResult(r.code, sensitive = r.sensitive).also { log(store, i, r.code) }
             is CaptureParse.Payment -> r
         }
@@ -581,11 +646,20 @@ object ExpenseCapture {
     /** Lo que pasó en la última lectura de los archivos de la acción (para el diagnóstico), o null si aún no se ha leído. */
     val lastDrop: StateFlow<String?> = _lastDrop
 
+    /** Marcadores «.hecho» (ya vaciados) que se guardan como mucho; los más antiguos se quitan (no llevan ningún dato). */
+    internal const val MAX_DONE_FILES = 200
+
     /**
-     * Lee los archivos que deja la acción en «Application Support/BuzonGastos» ([ExpenseDrop]) y los marca como tratados (no se
-     * borran). Lo llama [AppTriggers] al abrir AllThis y al volver a ella. Devuelve cuántos se trataron.
+     * Lee los archivos que deja la acción en «Application Support/BuzonGastos» ([ExpenseDrop]) y los marca como tratados. Lo llama
+     * [AppTriggers] al abrir AllThis y al volver a ella. Devuelve cuántos se trataron.
+     *
+     * Revisión del 10-dic: un archivo tratado se **vacía** al marcarlo («.hecho» queda con `{"v":1,"tratado":"1"}`): el gasto ya está
+     * en Finanzas o se descartó (códigos, OTP, saldos, ingresos), y su texto no tiene por qué seguir en el disco ni en las copias del
+     * iPhone. De esos marcadores vacíos se guardan los últimos [MAX_DONE_FILES]. Lo ilegible («.error») se deja como llegó, para verlo.
+     * También pone al día la marca del aviso de la acción ([syncNotifyFlag]): tras restaurar una copia, el ajuste vuelve pero la marca no.
      */
     fun syncDrop(store: Store): Int {
+        syncNotifyFlag(store)
         val files = runCatching { ExpenseDrop.pending() }.getOrElse { TechLog.event("gastos", "accion-error", "leer"); return 0 }
         var n = 0
         for (f in files.sortedBy { it.createdAt }) {
@@ -607,11 +681,64 @@ object ExpenseCapture {
                     ok = true
                 }
             }
-            ExpenseDrop.finish(f.name, ok)?.let { TechLog.event("gastos", "accion-error", "marcar") }
+            ExpenseDrop.finish(f.name, ok, scrub = ok)?.let { TechLog.event("gastos", "accion-error", "marcar") }
             n++
         }
+        if (n > 0) runCatching { ExpenseDrop.prune(MAX_DONE_FILES) }.onFailure { TechLog.event("gastos", "accion-error", "limpiar") }
         _lastDrop.value = if (n == 0) null else "Leídos $n archivo${if (n == 1) "" else "s"} de la acción."
         return n
+    }
+
+    // ── Lo que usa la acción de Atajos (Swift) en segundo plano, sin abrir AllThis ni leer sus datos ──
+
+    /** Los campos que pasa la acción (las claves del JSON) a [CaptureInput], igual que si llegaran por el buzón. */
+    private fun actionInput(fields: Map<String, String>): CaptureInput =
+        inputOf(InboxMessage("gasto", fields.filterValues { it.isNotBlank() }, InboxFormat.JSON, Store.now(), "accion"), CaptureVia.ACTION)
+
+    /**
+     * La acción lo pregunta antes de escribir el archivo: null = parece un pago y se guarda entero; si no, el código del lector
+     * («sensible», «no-es-un-pago», «no-es-un-gasto», «sin-importe», «vacio») y la acción deja solo ese código, sin el texto.
+     * Así los códigos, OTP, saldos e ingresos nunca llegan al disco. Un pago rechazado sí se guarda (anula lo «detectado»).
+     */
+    fun actionCheck(fields: Map<String, String>): String? = when (val r = CaptureTemplates.parse(actionInput(fields))) {
+        is CaptureParse.Skip -> r.code
+        is CaptureParse.Payment -> null
+    }
+
+    /**
+     * Contenido de la marca «avisar-gasto» que lee la acción: null = sin aviso (se quita la marca). Lleva lo que la acción necesita
+     * para no avisar de lo que después no se guarda: pausa, fuentes apagadas y si Finanzas está protegida (sin importe ni comercio).
+     */
+    fun notifyFlag(d: AppData): String? = if (!d.capture.notify) null else listOf(
+        "v=1",
+        "pausa=" + (if (d.capture.paused) "1" else "0"),
+        "apagadas=" + d.capture.offSources.joinToString(","),
+        "oculto=" + (if (FINANCE_NODE in d.lockedNodes) "1" else "0"),
+    ).joinToString("\n")
+
+    internal const val FINANCE_NODE = "finance.main"
+
+    /** Escribe (o quita) la marca según los ajustes de ahora. */
+    fun syncNotifyFlag(store: Store) {
+        runCatching { ExpenseDrop.setNotifyFlag(notifyFlag(store.data.value)) }.onFailure { TechLog.event("gastos", "accion-error", "marca") }
+    }
+
+    /**
+     * El aviso que manda la acción al pagar, «título\ncuerpo», o null si no toca: sin marca o de otra versión, captura en pausa,
+     * fuente apagada, no es un pago (códigos, saldos, ingresos, sin importe) o el banco dice que se rechazó. Con Finanzas protegida
+     * (o si la marca no lo dice), sin importe ni comercio, como los demás avisos de Finanzas.
+     */
+    fun actionNotice(fields: Map<String, String>, flag: String): String? {
+        val f = flag.lines().mapNotNull { l -> l.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0].trim() to it[1].trim() } }.toMap()
+        if (f["v"] != "1" || f["pausa"] != "0") return null
+        val i = actionInput(fields)
+        if (i.source in f["apagadas"].orEmpty().split(',').map { it.trim() }) return null
+        val p = CaptureTemplates.parse(i) as? CaptureParse.Payment ?: return null
+        if (p.declined) return null
+        val title = if (p.refund) "Devolución recibida" else "Gasto recibido"
+        if (f["oculto"] != "0") return title + "\n" + NodeLock.hiddenBody(FINANCE_NODE)
+        val money = if (p.currency == "EUR") Format.money(p.cents) else Format.money(p.cents).removeSuffix(" €") + " " + p.currency
+        return title + "\n" + money + (if (p.merchant.isNotBlank()) " · ${Merchant.display(p.merchant)}" else "") + ". Entrará en Finanzas al abrir AllThis."
     }
 
     // ── Probar ──
@@ -636,8 +763,12 @@ object ExpenseCapture {
                 else "La prueba no ha llegado a Finanzas (${CaptureOutcome.label(r.code)}).")
             return
         }
+        // Primero se comprueba que la lista sigue (borrada, otro iPhone, copia restaurada): con un id que no está, iOS dejaría la
+        // prueba en la lista por defecto de la persona, que el buzón no lee (revisión del 10-dic; como Inboxes.test).
+        val live = Inboxes.resolveList(store, inbox)
+            ?: return onResult("La lista «$LIST_NAME» ya no está en Recordatorios. Pulsa «Preparar otra vez» antes de probar.")
         val json = """{"v":1,"tipo":"gasto","fuente":"prueba","importe":"0,01 €","comercio":"Prueba de AllThis","demo":"1","n":"${Store.now()}"}"""
-        val (rid, err) = AppleReminders.add(listId, "AT|gasto", null, null, json)
+        val (rid, err) = AppleReminders.add(live, "AT|gasto", null, null, json)
         if (rid == null) return onResult(err ?: "No se pudo crear el recordatorio de prueba en «$LIST_NAME».")
         val before = store.data.value.captureLog.map { it.id }.toSet()
         Inboxes.sync(store, AppTrigger.MANUAL) { _ ->
@@ -692,19 +823,25 @@ object ExpenseCapture {
     }
 }
 
-/** Activa o pausa la captura. */
-fun Store.setCapturePaused(paused: Boolean) = update { it.copy(capture = it.capture.copy(paused = paused)) }
+/** Activa o pausa la captura (la marca de la acción lo sabe: en pausa no avisa). */
+fun Store.setCapturePaused(paused: Boolean) {
+    update { it.copy(capture = it.capture.copy(paused = paused)) }
+    ExpenseCapture.syncNotifyFlag(this)
+}
 
 /** Enciende o apaga una fuente. */
-fun Store.setCaptureSource(source: String, on: Boolean) = update { d ->
-    val off = d.capture.offSources.toMutableSet().apply { if (on) remove(source) else add(source) }.sorted()
-    d.copy(capture = d.capture.copy(offSources = off))
+fun Store.setCaptureSource(source: String, on: Boolean) {
+    update { d ->
+        val off = d.capture.offSources.toMutableSet().apply { if (on) remove(source) else add(source) }.sorted()
+        d.copy(capture = d.capture.copy(offSources = off))
+    }
+    ExpenseCapture.syncNotifyFlag(this)
 }
 
 /** Aviso «Gasto anotado». */
 fun Store.setCaptureNotify(on: Boolean) {
     update { it.copy(capture = it.capture.copy(notify = on)) }
-    runCatching { ExpenseDrop.setNotify(on) }
+    ExpenseCapture.syncNotifyFlag(this)
 }
 
 /** Guarda el enlace de iCloud del atajo (vacío = quitarlo). Devuelve el error para la persona, o null. */
@@ -739,10 +876,20 @@ data class DropFile(val name: String, val text: String, val createdAt: Long)
 expect object ExpenseDrop {
     /** Los archivos «.json» sin tratar (los más antiguos primero, como mucho 200). */
     fun pending(): List<DropFile>
-    /** Marca un archivo como tratado (lo renombra a «.hecho», o a «.error» si no se pudo leer); nunca lo borra. Null si fue bien. */
-    fun finish(name: String, ok: Boolean): String?
-    /** Deja (o quita) la marca para que la acción avise «Gasto recibido» al pagar. */
-    fun setNotify(on: Boolean)
+    /**
+     * Marca un archivo como tratado: lo renombra a «.hecho», o a «.error» si no se pudo leer. Con [scrub], antes vacía su contenido
+     * (`{"v":1,"tratado":"1"}`): el gasto ya está en Finanzas o se descartó. Null si fue bien.
+     */
+    fun finish(name: String, ok: Boolean, scrub: Boolean): String?
+    /** Quita los marcadores «.hecho» ya vaciados más antiguos, para dejar como mucho [keep]. No toca nada con datos. Devuelve cuántos. */
+    fun prune(keep: Int): Int
+    /** Deja la marca «avisar-gasto» con [text] ([ExpenseCapture.notifyFlag]) o la quita si es null. */
+    fun setNotifyFlag(text: String?)
+    /**
+     * ¿Trae esta AllThis los metadatos de las acciones de Atajos (`Metadata.appintents` dentro del .app)? Sin ellos, Atajos no
+     * enseña «Registrar gasto en AllThis» aunque esté instalada directamente.
+     */
+    fun actionMetadata(): Boolean
     /** Ruta del atajo firmado que viaja dentro de la app (un archivo .shortcut en la carpeta Resources), o null si no hay. */
     fun bundledShortcut(): String?
     /** Abre la hoja de compartir con el atajo firmado (para «Añadir el atajo»). */

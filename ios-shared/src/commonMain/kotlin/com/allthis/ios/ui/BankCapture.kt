@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -61,6 +62,7 @@ import com.allthis.ios.data.InstallMode
 import com.allthis.ios.data.InstallModes
 import com.allthis.ios.data.Links
 import com.allthis.ios.data.Merchant
+import com.allthis.ios.data.Notifier
 import com.allthis.ios.data.SpendCuts
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.Time
@@ -94,7 +96,8 @@ private fun hostInfo(): HostInfo = runCatching { HostEnv.info() }.getOrNull() ?:
 
 /** Pasos del asistente para iOS 27 (las automatizaciones no se pueden repartir: cada persona crea la suya). */
 internal object CaptureGuide {
-    fun steps(source: String, lc: Boolean): List<String> {
+    /** [action]: la acción «Registrar gasto en AllThis» está de verdad (instalada directamente y con Metadata.appintents). */
+    fun steps(source: String, lc: Boolean, action: Boolean = !lc): List<String> {
         val start = when (source) {
             CaptureSource.TRANSACTION -> listOf(
                 "Abre Atajos › pestaña «Automatización» › «+» (Nueva automatización) › «Transacción».",
@@ -117,7 +120,7 @@ internal object CaptureGuide {
             "Comprueba que la automatización está activada (en iOS 27 las que llegan compartidas vienen desactivadas): ábrela y activa el interruptor de arriba.",
             "Haz un pago pequeño y vuelve a AllThis: el gasto sale en Finanzas y en el historial de abajo. Si no, mira «Diagnóstico».",
         )
-        return start + ExpenseCapture.recipe(source, direct = !lc) + end
+        return start + ExpenseCapture.recipe(source, direct = action) + end
     }
 
     /** Solo para quien prefiera abrir AllThis en cada pago (dentro de LiveContainer, enlace de lanzamiento). */
@@ -134,7 +137,13 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
     val drop by ExpenseCapture.lastDrop.collectAsState()
     val info = remember { hostInfo() }
     val lc = info.mode == InstallMode.LIVECONTAINER
+    // La acción solo se da por disponible si la app trae Metadata.appintents (se mira al ejecutarse, no se da por hecho).
+    val metadata = remember { "acciones" in InstallModes.built }
+    val action = info.mode == InstallMode.DIRECT && metadata
     var msg by remember { mutableStateOf<String?>(null) }
+    // Permiso de avisos de iOS (sin preguntar): para decir si el aviso «Gasto anotado» puede salir.
+    var notifyPermission by remember { mutableStateOf<Boolean?>(true) }
+    LaunchedEffect(Unit) { runCatching { Notifier.permission { notifyPermission = it } } }
     var consent by remember { mutableStateOf(false) }
     var guide by remember { mutableStateOf(CaptureSource.WALLET) }
     var link by remember { mutableStateOf(data.capture.shortcutLink) }
@@ -148,7 +157,8 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                 Title("Estado")
                 Text(InstallModes.headline(info), color = AllThisColors.Ink, modifier = Modifier.testTag("captura-modo"))
                 Soft(if (lc) "Dentro de LiveContainer, los atajos dejan cada gasto en la lista «${ExpenseCapture.LIST_NAME}» de Recordatorios y AllThis lo recoge al abrirla o al volver a ella. Sin abrir AllThis al pagar."
-                    else if (info.mode == InstallMode.DIRECT) "Instalada directamente: la acción «${ExpenseCapture.SHORTCUT_NAME}» guarda el gasto en segundo plano sin abrir AllThis. El buzón de Recordatorios queda como respaldo."
+                    else if (action) "Instalada directamente: la acción «${ExpenseCapture.SHORTCUT_NAME}» guarda el gasto en segundo plano sin abrir AllThis. El buzón de Recordatorios queda como respaldo."
+                    else if (info.mode == InstallMode.DIRECT) "Instalada directamente, pero esta AllThis no trae los datos de sus acciones para Atajos: usa el buzón de Recordatorios, que funciona igual."
                     else "No se sabe cómo está instalada AllThis: usa el buzón de Recordatorios, que funciona en los dos modos.", Modifier.testTag("captura-via"))
                 SwitchRow("Captura automática", !data.capture.paused, { store.setCapturePaused(!it) }, Modifier.testTag("captura-activa"),
                     subtitle = if (data.capture.paused) "En pausa: lo que llegue se marca como completado en Recordatorios y no se guarda." else "Activa: lo que llegue entra en Finanzas.")
@@ -181,6 +191,10 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                 AppleReminders.blocked()?.let { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("captura-buzon-bloqueado")) }
                 if (consent && !prepared) Column(Modifier.testTag("captura-buzon-aviso")) {
                     Text(Inboxes.consentText(ExpenseCapture.inbox), color = AllThisColors.Ink)
+                    // El texto del permiso que enseña iOS es el general de AllThis («No los copia a AllThis»): este buzón es la
+                    // excepción, y se dice aquí antes de pedirlo (revisión del 10-dic).
+                    Soft("En este buzón sí se copia: el importe, el comercio y la tarjeta de cada recordatorio de «${ExpenseCapture.LIST_NAME}» se guardan como gasto en Finanzas. " +
+                        "Es la única lista que AllThis copia; el texto del permiso de iOS habla de tus otros Recordatorios.", Modifier.testTag("captura-buzon-aviso-gastos"))
                     Row {
                         SubtleButton("Preparar", { consent = false; Inboxes.prepare(store, ExpenseCapture.INBOX_KEY) { msg = it } }, Modifier.testTag("captura-buzon-seguir"), icon = AllThisIcons.Check)
                         SubtleButton("Cancelar", { consent = false }, Modifier.testTag("captura-buzon-cancelar"))
@@ -189,19 +203,24 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                     SubtleButton(if (prepared) "Preparar otra vez" else "Preparar", { if (prepared) Inboxes.prepare(store, ExpenseCapture.INBOX_KEY) { msg = it } else consent = true },
                         Modifier.testTag("captura-buzon-preparar"), icon = AllThisIcons.Check)
                     SubtleButton("Revisar ahora", {
+                        // Primero los archivos de la acción (al momento) y después Recordatorios, que contesta más tarde: el mensaje
+                        // final lleva los dos (antes el de Recordatorios pisaba el de la acción).
+                        val n = ExpenseCapture.syncDrop(store)
+                        val fromAction = if (n > 0) " Y $n de la acción «${ExpenseCapture.SHORTCUT_NAME}»." else ""
+                        msg = "Revisando…$fromAction"
                         Inboxes.sync(store, AppTrigger.MANUAL) { st ->
                             val r = st.lists[ExpenseCapture.INBOX_KEY]
-                            msg = st.skipped ?: r?.error ?: "Revisado: ${r?.saved ?: 0} nuevos, ${r?.repeated ?: 0} repetidos, ${r?.discarded ?: 0} descartados."
+                            msg = (st.skipped ?: r?.error ?: "Revisado: ${r?.saved ?: 0} nuevos, ${r?.repeated ?: 0} repetidos, ${r?.discarded ?: 0} descartados.") + fromAction
                         }
-                        val n = ExpenseCapture.syncDrop(store)
-                        if (n > 0) msg = (msg ?: "") + " Y $n de la acción."
                     }, Modifier.testTag("captura-revisar"), icon = AllThisIcons.Refresh)
                 }
                 Title("Acción «${ExpenseCapture.SHORTCUT_NAME}»", Modifier.padding(top = 10.dp))
                 val accion = InstallModes.features(info).firstOrNull { it.key == "acciones" }
                 Text(when {
                     lc -> "No disponible dentro de LiveContainer: LiveContainer no puede registrar acciones de la app invitada (LiveContainer #1567). Usa el buzón de Recordatorios."
-                    info.mode == InstallMode.DIRECT -> "Disponible: en Atajos, busca «AllThis» entre las acciones. Guarda el gasto en segundo plano (iOS 26 o posterior; en versiones anteriores, sin abrir la app igualmente) y entra en Finanzas al abrir AllThis."
+                    action -> "Disponible: en Atajos, busca «AllThis» entre las acciones. Guarda el gasto en segundo plano (iOS 26 o posterior; en versiones anteriores, sin abrir la app igualmente) y entra en Finanzas al abrir AllThis. " +
+                        "Si el aviso no es un pago (un código, el saldo, un ingreso), la acción no guarda su texto."
+                    info.mode == InstallMode.DIRECT -> "No disponible en esta versión: a esta AllThis le faltan los datos de sus acciones (Metadata.appintents) y Atajos no la enseñaría. Usa el buzón de Recordatorios."
                     else -> accion?.why ?: "No se sabe si está disponible."
                 }, color = if (lc) AllThisColors.InkSoft else AllThisColors.Ink, modifier = Modifier.testTag("captura-accion"))
                 drop?.let { Soft(it, Modifier.testTag("captura-accion-leidos")) }
@@ -214,7 +233,7 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                 ChoiceChips(listOf(CaptureSource.WALLET, CaptureSource.TRANSACTION, CaptureSource.KUTXABANK), guide, {
                     when (it) { CaptureSource.WALLET -> "Aviso de Wallet"; CaptureSource.TRANSACTION -> "Transacción"; else -> "Kutxabank" }
                 }, { guide = it })
-                Steps(CaptureGuide.steps(guide, lc), Modifier.testTag("captura-pasos"))
+                Steps(CaptureGuide.steps(guide, lc, action), Modifier.testTag("captura-pasos"))
                 if (lc) Soft(CaptureGuide.immediate.first(), Modifier.padding(top = 6.dp))
                 Soft("Aviso: en iOS 27.0 la automatización «Notificación» a veces no salta (foro de Apple 852334, FB25255777). «Transacción» es la más fiable, pero solo en tienda; por eso se marca «detectado» hasta que la confirma un aviso.",
                     Modifier.padding(top = 6.dp))
@@ -243,7 +262,7 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                     SubtleButton("Guardar enlace", { msg = store.setCaptureShortcutLink(link) ?: if (link.isBlank()) "Enlace quitado." else "Enlace guardado." },
                         Modifier.testTag("captura-atajo-guardar"), icon = AllThisIcons.Check)
                     SubtleButton("Copiar la receta", {
-                        Clipboard.copy(ExpenseCapture.recipe(guide, direct = !lc).mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")); msg = "Receta copiada."
+                        Clipboard.copy(ExpenseCapture.recipe(guide, direct = action).mapIndexed { i, s -> "${i + 1}. $s" }.joinToString("\n")); msg = "Receta copiada."
                     }, Modifier.testTag("captura-receta-copiar"), icon = AllThisIcons.Copy)
                 }
             }
@@ -252,8 +271,22 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                 Title("Probar")
                 Soft("Crea un gasto de prueba de 0,01 € marcado como ejemplo, lo pasa por el buzón (si está preparado), el lector y la clasificación, y lo quita. No queda nada en Finanzas.")
                 PrimaryButton("Probar", { ExpenseCapture.selfTest(store) { msg = it } }, Modifier.testTag("captura-probar"))
-                SwitchRow("Aviso «Gasto anotado»", data.capture.notify, { store.setCaptureNotify(it) }, Modifier.testTag("captura-avisar"),
-                    subtitle = "Opcional. Enseña el importe y el comercio en la pantalla bloqueada. Con la acción, avisa al pagar; con el buzón, al entrar en AllThis.")
+                SwitchRow("Aviso «Gasto anotado»", data.capture.notify, { on ->
+                    store.setCaptureNotify(on)
+                    // Sin el permiso de avisos de iOS no sale nada: se pide al activarlo (no hace falta ninguna clave de Info).
+                    if (on) Notifier.requestPermission { ok -> notifyPermission = ok }
+                }, Modifier.testTag("captura-avisar"),
+                    subtitle = "Opcional. Enseña el importe y el comercio en la pantalla bloqueada (con Finanzas protegida, no). " +
+                        (if (action) "Con la acción, avisa al pagar si es un pago (no con códigos, saldos ni ingresos, ni con la captura en pausa); con el buzón, al entrar en AllThis."
+                        else "Avisa al entrar en AllThis, cuando el gasto llega por el buzón."))
+                if (data.capture.notify) {
+                    val problems = listOfNotNull(
+                        if (notifyPermission == false) "iOS no deja avisar a AllThis: actívalo en Ajustes del iPhone › Notificaciones › ${if (lc) "LiveContainer" else "AllThis"}." else null,
+                        if (!data.remindersOn) "Los avisos de AllThis están apagados (Ajustes › Avisos): los gastos que entran por el buzón no avisarán." else null,
+                    )
+                    if (problems.isNotEmpty()) Text(problems.joinToString(" "), color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.testTag("captura-avisar-problema"))
+                }
             }
             msg?.let { Text(it, color = AllThisColors.SageDeep, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("captura-mensaje")) }
             // ── Detectados sin confirmar ──
@@ -297,7 +330,7 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                     color = AllThisColors.Ink, modifier = Modifier.testTag("captura-diagnostico-ultimo"))
                 Soft(when {
                     data.capture.paused -> "La captura está en pausa."
-                    !prepared && !(info.mode == InstallMode.DIRECT) -> "Falta preparar el buzón: sin él no entra nada."
+                    !prepared && !action ->"Falta preparar el buzón: sin él no entra nada."
                     last == null -> "Si has pagado y no llega nada: comprueba que la automatización está activada, que tiene «Ejecutar inmediatamente» y que el aviso del banco o de Wallet está en «Entrega inmediata»."
                     last.outcome == "sin-importe" -> "El último no traía importe: en «Transacción», pasa la variable «Importe» (si llega a 0, sácala con «Obtener valor del diccionario»)."
                     last.outcome == CaptureOutcome.BROKEN -> "El último no se pudo leer: usa la acción «Diccionario» de Atajos (escapa las comas y comillas)."
@@ -355,8 +388,12 @@ fun SpendCutsScreen(data: AppData, onBack: () -> Unit) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             AllThisCard(Modifier.fillMaxWidth().testTag("recortar-resumen")) {
                 Title("Resumen")
-                Text(if (r.totalSaving > 0) "Podrías ahorrar unos ${Format.moneyShort(r.totalSaving)} al mes con las propuestas de abajo (estimación)."
-                    else "No hay propuestas de recorte con ahorro claro este mes.", color = AllThisColors.Ink, modifier = Modifier.testTag("recortar-ahorro"))
+                Text(when {
+                    r.totalSaving > 0 -> "Podrías ahorrar unos ${Format.moneyShort(r.totalSaving)} al mes con las propuestas de abajo (estimación; si dos hablan del mismo gasto, cuenta una sola vez)."
+                    r.paceSaving > 0 -> "Sin recortes concretos, pero a este ritmo acabarás el mes por encima de tu media (mira «Previsión de fin de mes» abajo)."
+                    else -> "No hay propuestas de recorte con ahorro claro este mes."
+                }, color = AllThisColors.Ink, modifier = Modifier.testTag("recortar-ahorro"))
+                if (r.totalSaving > 0 && r.paceSaving > 0) Soft("La previsión del mes no se suma: ya incluye esos mismos gastos.", Modifier.testTag("recortar-ahorro-ritmo"))
                 Soft("Este mes (${SpendCuts.daysIn(r)} días) frente a la media de " + when (r.monthsBack) { 0 -> "ningún mes anterior (aún no hay historial)"; 1 -> "1 mes anterior"; else -> "${r.monthsBack} meses anteriores" } +
                     ". Incluye ${r.captured} gasto${if (r.captured == 1) "" else "s"} capturado${if (r.captured == 1) "" else "s"} al pagar; los de ejemplo no cuentan.", Modifier.testTag("recortar-base"))
                 Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {

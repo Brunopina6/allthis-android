@@ -1,15 +1,20 @@
 import AppIntents
 import Foundation
 import UserNotifications
+import AllThisShared
 
 // Acción de Atajos «Registrar gasto en AllThis» (10-dic, plan 3.1 y docs/IOS_CAPTURA_GASTOS_ENCARGO.md, «Modo doble»).
 // Solo sirve con AllThis instalada directamente (SideStore o App Store): dentro de LiveContainer iOS no registra las acciones de
 // la app invitada (LiveContainer #1567) y se usa el buzón de Recordatorios.
 //
-// La acción NO toca la parte Kotlin ni los datos de AllThis (con el iPhone bloqueado podrían no poder leerse): deja cada gasto
-// como un archivo JSON en «Application Support/BuzonGastos», con el mismo formato que el buzón de Recordatorios
-// ({"v":1,"tipo":"gasto","fuente":…}). AllThis lo lee al abrirse o al volver a ella (ExpenseCapture.syncDrop) y lo marca como
-// tratado (no lo borra). No se compila en Windows: se comprueba en la CI (macos-26, Xcode 26).
+// La acción NO toca los datos de AllThis (con el iPhone bloqueado podrían no poder leerse): deja cada gasto como un archivo JSON en
+// «Application Support/BuzonGastos», con el mismo formato que el buzón de Recordatorios ({"v":1,"tipo":"gasto","fuente":…}).
+// AllThis lo lee al abrirse o al volver a ella (ExpenseCapture.syncDrop), lo vacía y lo marca como tratado.
+// Revisión del 10-dic: antes de escribir, pregunta al lector de AllThis (Kotlin, funciones puras que no leen datos) si es un pago:
+//   - si no lo es (un código, OTP, saldo, promoción, ingreso o sin importe), el archivo lleva solo ese código, nunca el texto;
+//   - el aviso «Gasto recibido» sale solo si es un pago que se va a guardar (no en pausa, ni con la fuente apagada, ni rechazado)
+//     y, con Finanzas protegida, sin importe ni comercio.
+// No se compila en Windows: se comprueba en la CI (macos-26, Xcode 26).
 
 /// De dónde viene el gasto (lo que se elige en la acción). Los valores son los de `CaptureSource` en Kotlin.
 enum FuenteGasto: String, AppEnum {
@@ -53,17 +58,27 @@ struct RegistrarGastoIntent: AppIntent {
     @Parameter(title: "Importe")
     var importe: String?
 
+    /// Solo hace falta si el importe llega sin símbolo («12.50»): «EUR», «USD», «€», «$»… Con símbolo manda el del importe.
+    @Parameter(title: "Moneda")
+    var moneda: String?
+
     @Parameter(title: "Comercio")
     var comercio: String?
 
     @Parameter(title: "Tarjeta")
     var tarjeta: String?
 
+    /// La fecha del aviso o del pago. Si iOS ejecuta la automatización con retraso, el gasto queda con esta y no con la de ejecución.
+    @Parameter(title: "Fecha del pago")
+    var fecha: Date?
+
     static var parameterSummary: some ParameterSummary {
         Summary("Registrar gasto de \(\.$fuente) en AllThis") {
             \.$importe
+            \.$moneda
             \.$comercio
             \.$tarjeta
+            \.$fecha
             \.$titulo
             \.$subtitulo
             \.$cuerpo
@@ -77,12 +92,25 @@ struct RegistrarGastoIntent: AppIntent {
         campos["subtitulo"] = subtitulo ?? ""
         campos["cuerpo"] = cuerpo ?? ""
         campos["importe"] = importe ?? ""
+        campos["moneda"] = moneda ?? ""
         campos["comercio"] = comercio ?? ""
         campos["tarjeta"] = tarjeta ?? ""
         let vacio = campos.values.allSatisfy { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         if vacio { return .result(value: "No llegó ningún dato del pago: no se ha anotado nada.") }
+        if let f = fecha {
+            let dia = ISO8601DateFormatter()
+            dia.formatOptions = [.withFullDate]
+            dia.timeZone = TimeZone.current
+            campos["fecha"] = dia.string(from: f)
+            campos["momento"] = String(Int64(f.timeIntervalSince1970 * 1000))
+        }
+        // Lo que no es un pago no se guarda: solo el código, para el historial de AllThis.
+        if let codigo = ExpenseCapture.shared.actionCheck(fields: campos) {
+            try BuzonGastos.guardar(["fuente": campos["fuente"] ?? "", "descartado": codigo])
+            return .result(value: "No parece un pago: AllThis no guarda el texto del aviso.")
+        }
         try BuzonGastos.guardar(campos)
-        await BuzonGastos.avisarSiToca(importe: importe ?? "", comercio: comercio ?? subtitulo ?? "")
+        await BuzonGastos.avisarSiToca(campos)
         return .result(value: "Gasto enviado a AllThis. Entrará en Finanzas al abrir la app.")
     }
 }
@@ -125,16 +153,19 @@ enum BuzonGastos {
         try data.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
 
-    /// «Gasto recibido» al pagar, solo si la persona lo activó en AllThis (marca `avisar-gasto` que deja Kotlin) y hay permiso.
-    static func avisarSiToca(importe: String, comercio: String) async {
-        guard let dir = try? carpeta(), FileManager.default.fileExists(atPath: dir.appendingPathComponent("avisar-gasto").path) else { return }
+    /// Aviso al pagar, solo si la persona lo activó en AllThis (marca `avisar-gasto` que deja Kotlin, con la pausa, las fuentes
+    /// apagadas y si Finanzas está protegida), si es un pago que se va a guardar y si hay permiso. El texto lo decide Kotlin.
+    static func avisarSiToca(_ campos: [String: String]) async {
+        guard let dir = try? carpeta() else { return }
+        guard let marca = try? String(contentsOf: dir.appendingPathComponent("avisar-gasto"), encoding: .utf8) else { return }
+        guard let aviso = ExpenseCapture.shared.actionNotice(fields: campos, flag: marca) else { return }
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        let partes = aviso.split(separator: "\n", maxSplits: 1, omittingEmptySubsequences: false).map(String.init)
         let content = UNMutableNotificationContent()
-        content.title = "Gasto anotado"
-        let partes = [importe, comercio].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        content.body = partes.isEmpty ? "Entrará en Finanzas al abrir AllThis." : partes.joined(separator: " · ") + ". Entrará en Finanzas al abrir AllThis."
+        content.title = partes.first ?? "Gasto recibido"
+        content.body = partes.count > 1 ? partes[1] : "Entrará en Finanzas al abrir AllThis."
         // Identificador propio de AllThis (no lo pisa la reprogramación de avisos, que solo toca los pendientes).
         let request = UNNotificationRequest(identifier: "allthis.captura.\(UUID().uuidString)", content: content, trigger: nil)
         try? await center.add(request)

@@ -17,8 +17,11 @@ data class CutBar(val key: String, val now: Long, val avg: Long?, val count: Int
 /** Tipos de propuesta. */
 enum class CutKind { SUB_EXPENSIVE, SUB_OVERLAP, PRICE_RISE, MERCHANT_UP, SMALL_REPEATED, UNUSUAL, PACE }
 
-/** Una propuesta de recorte con el ahorro estimado al mes ([savingCents] 0 = solo para revisar). */
-data class CutTip(val key: String, val kind: CutKind, val title: String, val text: String, val savingCents: Long)
+/**
+ * Una propuesta de recorte con el ahorro estimado al mes ([savingCents] 0 = solo para revisar). [group]: lo que recorta (un
+ * comercio, una suscripción…); dos propuestas del mismo grupo hablan del mismo dinero y en el total cuenta solo la mayor.
+ */
+data class CutTip(val key: String, val kind: CutKind, val title: String, val text: String, val savingCents: Long, val group: String = key)
 
 data class SpendCutReport(
     val from: LocalDate,
@@ -33,7 +36,13 @@ data class SpendCutReport(
     /** Gastos de este mes que llegaron solos (captura automática). */
     val captured: Int,
 ) {
-    val totalSaving: Long get() = tips.sumOf { it.savingCents }
+    /**
+     * Ahorro al mes sin contar dos veces el mismo dinero (revisión del 10-dic): de cada grupo (un comercio, una suscripción) solo la
+     * propuesta mayor, y sin la previsión del mes ([CutKind.PACE]), que ya incluye todos esos gastos.
+     */
+    val totalSaving: Long get() = tips.filter { it.kind != CutKind.PACE && it.savingCents > 0 }.groupBy { it.group }.values.sumOf { l -> l.maxOf { it.savingCents } }
+    /** Lo que la previsión del mes pasa de tu media (se enseña aparte, no se suma a [totalSaving]); 0 si no la pasa. */
+    val paceSaving: Long get() = tips.firstOrNull { it.kind == CutKind.PACE }?.savingCents ?: 0
 }
 
 object SpendCuts {
@@ -114,7 +123,7 @@ object SpendCuts {
         subs.filter { it.id !in overlapped && Subs.monthly(it) >= EXPENSIVE_SUB_CENTS }.sortedByDescending { Subs.monthly(it) }.take(3).forEach { s ->
             tips += CutTip("cara:${s.id}", CutKind.SUB_EXPENSIVE, "Suscripción cara",
                 "${s.title}: ${Format.money(Subs.monthly(s))} al mes (${Format.money(SubMath.yearly(s))} al año). AllThis no sabe cuánto la usas: si apenas la usas, darte de baja ahorra eso.",
-                Subs.monthly(s))
+                Subs.monthly(s), group = "comercio:" + Merchant.statsKey(s.title).ifBlank { s.id })
         }
         // Subidas de precio (las de la tanda anterior, sin las descartadas).
         SpendAnomaly.priceRises(d, today).filter { it.key !in d.anomalyDismissed }.take(4).forEach { f ->
@@ -127,7 +136,8 @@ object SpendCuts {
             if (avg <= 0 || sum - avg < GROWTH_MIN_CENTS || (sum - avg) * 100 < avg * GROWTH_PCT) return@forEach
             val pct = FinMath.roundHalfUp((sum - avg) * 100, avg)
             tips += CutTip("sube:$k", CutKind.MERCHANT_UP, "Gastas más en ${names[k] ?: k}",
-                "Este mes llevas ${Format.money(sum)} en ${names[k] ?: k}, un $pct % más que tu media (${Format.money(avg)}). Volver a tu media ahorra ${Format.money(sum - avg)}.", sum - avg)
+                "Este mes llevas ${Format.money(sum)} en ${names[k] ?: k}, un $pct % más que tu media (${Format.money(avg)}). Volver a tu media ahorra ${Format.money(sum - avg)}.", sum - avg,
+                group = "comercio:$k")
         }
         // Pequeños gastos repetidos (últimos 30 días).
         val since = today.minus(30, DateTimeUnit.DAY).toString()
@@ -135,7 +145,8 @@ object SpendCuts {
             .groupBy(::mKey).filter { it.value.size >= SMALL_MIN_TIMES }.forEach { (k, l) ->
                 val sum = l.sumOf { it.cents }
                 tips += CutTip("poco:$k", CutKind.SMALL_REPEATED, "Pequeños gastos que suman",
-                    "${l.size} veces en ${names[k] ?: k} en 30 días: ${Format.money(sum)}. La mitad de veces ahorraría unos ${Format.money(sum / 2)} al mes.", sum / 2)
+                    "${l.size} veces en ${names[k] ?: k} en 30 días: ${Format.money(sum)}. La mitad de veces ahorraría unos ${Format.money(sum / 2)} al mes.", sum / 2,
+                    group = "comercio:$k")
             }
         // Gastos fuera de lo normal de este mes (solo para revisar).
         SpendAnomaly.ofMonth(d, today.year, today.month.ordinal + 1, today).filter { it.kind != FlagKind.PRICE_RISE }.take(3).forEach { f ->

@@ -15,6 +15,10 @@ sealed interface Incoming {
         val cents: Long?, val merchant: String, val note: String = "", val date: String? = null, val rawAmount: String = "",
         /** Captura (10-dic): tarjeta, fuente («wallet-aviso», «transaccion», «kutxabank»…) y el texto del aviso, si venían. */
         val card: String = "", val origin: String = "", val title: String = "", val body: String = "",
+        /** El aviso es una devolución («+30,00 €», «te han devuelto»): se guarda como devolución, no como gasto. */
+        val refund: Boolean = false,
+        /** Moneda que no es el euro («USD»): [cents] queda null y la persona escribe lo que le cobró el banco en euros. */
+        val currency: String = "",
     ) : Incoming
     /**
      * `allthis://aparcar[?nota=…]` → guardar dónde está aparcado el coche (p. ej. desde una automatización de Atajos al desconectar
@@ -110,15 +114,29 @@ object IncomingLinks {
                 val title = clean(get("titulo", "title").orEmpty(), 200, multiline = false)
                 val subtitle = clean(get("subtitulo", "subtitle").orEmpty(), 200, multiline = false)
                 val body = clean(get("cuerpo", "texto", "mensaje", "body").orEmpty(), 1_000, multiline = true)
+                // Moneda (revisión del 10-dic): la del importe («$9.99») o la que venga aparte («moneda=USD»). El gasto rápido guarda en
+                // euros: con otra moneda no se rellena el importe (se escribe lo que cobró el banco en euros).
+                val given = CaptureAmount.currencyOf(get("moneda", "currency").orEmpty())
+                var currency = CaptureAmount.field(raw)?.let { if (it.explicit) it.currency else given.ifBlank { "EUR" } } ?: given
+                var refund = false
                 // Captura (10-dic): un aviso del banco o de Wallet sin importe suelto se lee con las plantillas para rellenar la vista previa.
                 if ((raw.isBlank() || merchant.isBlank()) && (title.isNotBlank() || subtitle.isNotBlank() || body.isNotBlank())) {
                     val src = CaptureSource.normalize(origin.ifBlank { if (host == "aviso") CaptureSource.BANK else "" }, true, raw.isNotBlank())
-                    (CaptureTemplates.parse(CaptureInput(src, CaptureVia.LINK, title, subtitle, body, raw, merchant, card, at = 0)) as? CaptureParse.Payment)?.let { p ->
-                        if (raw.isBlank()) raw = Format.money(p.cents).removeSuffix(" €")
-                        if (merchant.isBlank()) merchant = p.merchant
+                    when (val r = CaptureTemplates.parse(CaptureInput(src, CaptureVia.LINK, title, subtitle, body, raw, merchant, card, at = 0, currency = given))) {
+                        is CaptureParse.Payment -> {
+                            // Un pago rechazado o anulado no es un gasto; una devolución se guarda como devolución.
+                            if (r.declined) return Incoming.Invalid("El aviso dice que el pago se rechazó o se anuló: no hay gasto que guardar.")
+                            refund = r.refund
+                            if (raw.isBlank()) { raw = Format.money(r.cents).removeSuffix(" €") + if (r.currency == "EUR") "" else " ${r.currency}"; currency = r.currency }
+                            if (merchant.isBlank()) merchant = r.merchant
+                        }
+                        is CaptureParse.Skip -> if (raw.isBlank() && r.code in setOf("sensible", "no-es-un-pago", "no-es-un-gasto"))
+                            return Incoming.Invalid("${CaptureOutcome.label(r.code)}. No hay gasto que guardar.")
                     }
                 }
-                Incoming.Expense(amount(raw), merchant, note, date, clean(raw, 40, multiline = false), card, origin, title, body)
+                val foreign = currency.isNotBlank() && currency != "EUR"
+                Incoming.Expense(if (foreign) null else amount(raw), merchant, note, date, clean(raw, 40, multiline = false), card, origin, title, body,
+                    refund = refund, currency = if (foreign) currency else "")
             }
             "aparcar", "aparcamiento", "parking", "park" ->
                 Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))

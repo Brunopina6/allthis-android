@@ -46,15 +46,20 @@ jobs:
             -skipMacroValidation -skipPackagePluginValidation \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
       # Captura de gastos (10-dic, plan 3.1): sin Metadata.appintents dentro del .app, la acción «Registrar gasto en AllThis» no
-      # sale en Atajos. Xcode lo genera en el paso «Extract App Intents Metadata»; aquí solo se comprueba y se avisa (no corta la IPA).
+      # sale en Atajos. Xcode lo genera en el paso «Extract App Intents Metadata». Revisión del 10-dic: si falta, la IPA NO se
+      # empaqueta (antes solo avisaba). La app además lo mira al ejecutarse (ExpenseDrop.actionMetadata) y no da la acción por
+      # disponible sin él.
       - name: Comprobar los metadatos de App Intents
         run: |
           META=iosApp/build/Build/Products/Release-iphoneos/AllThis.app/Metadata.appintents
-          if [ -d "$META" ]; then
-            ls -la "$META"
-            grep -c "RegistrarGastoIntent" "$META"/extract.actionsdata || echo "::warning::Metadata.appintents no nombra RegistrarGastoIntent"
-          else
-            echo "::warning::Falta Metadata.appintents en AllThis.app: la acción «Registrar gasto en AllThis» no saldrá en Atajos"
+          if [ ! -d "$META" ]; then
+            echo "::error::Falta Metadata.appintents en AllThis.app: la acción «Registrar gasto en AllThis» no saldría en Atajos"
+            exit 1
+          fi
+          ls -la "$META"
+          if ! grep -rq "RegistrarGastoIntent" "$META"; then
+            echo "::error::Metadata.appintents no nombra RegistrarGastoIntent"
+            exit 1
           fi
       - name: Empaquetar el IPA
         run: |
