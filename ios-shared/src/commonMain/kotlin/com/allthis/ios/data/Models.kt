@@ -397,6 +397,8 @@ data class AppData(
     // ── CyberLab: Mi Wi-Fi (10-dic, plan completo) ──
     /** Último inventario de los aparatos de la Wi-Fi propia, con los alias que pone la persona ([LanInventory]). */
     val cyberInventory: CyberInventory = CyberInventory(),
+    /** Inventarios de las otras Wi-Fi analizadas (una por subred), para no perder sus aparatos ni sus alias al cambiar de red. */
+    val cyberOtherInventories: List<CyberInventory> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

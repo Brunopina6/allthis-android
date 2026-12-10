@@ -342,9 +342,11 @@ class PlanCyberlabTest {
         var calls = 0
         Http.fullHandler = { _, _, _, _ -> calls++; HttpReply(200, nvd.encodeToByteArray()) }
         val base = 5_000_000_000L
-        repeat(5) { assertIs<NvdCve.Outcome.Ok>(NvdCve.search("openssh", base + it)) }
+        // 42 resultados (más de una página): primera página, la más reciente y los explotados = 3 de las 5 consultas.
+        assertIs<NvdCve.Outcome.Ok>(NvdCve.search("openssh", base))
+        assertEquals(3, calls)
         assertIs<NvdCve.Outcome.Wait>(NvdCve.search("openssh", base + 10))
-        assertEquals(5, calls, "la sexta no llega a enviarse")
+        assertEquals(3, calls, "la segunda búsqueda no cabe en el límite y no llega a enviarse")
         Http.fullHandler = { _, _, _, _ -> HttpReply(403, null) }
         assertContains(assertIs<NvdCve.Outcome.Failed>(NvdCve.search("openssh", base + 60_000)).message, "5 cada 30 s")
         NetPath.link = NetLink.OFFLINE
@@ -561,6 +563,8 @@ class PlanCyberlabTest {
                 url.startsWith("https://cloudflare-dns.com/") -> { assertEquals("application/dns-json", headers["accept"]); HttpReply(200, dohMx.encodeToByteArray()) }
                 url.startsWith("https://rdap.org/domain/") -> HttpReply(200, rdapDominio.encodeToByteArray())
                 url == "https://ejemplo.com/" -> { assertEquals("HEAD", method); HttpReply(200, null, headersOk) }
+                url.startsWith("https://services.nvd.nist.gov/") && "hasKev" in url ->
+                    HttpReply(200, nvd.replace("\"totalResults\":42", "\"totalResults\":1").encodeToByteArray())
                 url.startsWith("https://services.nvd.nist.gov/") -> HttpReply(200, nvd.encodeToByteArray())
                 url == "https://api.ipify.org" -> HttpReply(200, "81.40.1.2".encodeToByteArray())
                 url == "https://api6.ipify.org" -> HttpReply(0, null)
@@ -596,7 +600,8 @@ class PlanCyberlabTest {
         tap("cve-buscar")
         rule.waitForIdle()
         scrollTo("cve-total")
-        assertEquals("42 resultados; se muestran 3 (primero los explotados y los más graves).", textOf("cve-total"))
+        assertEquals("42 resultados. Se muestran los 20 más recientes y el único que se está explotando; primero los explotados y después los más graves. " +
+            "Para ver el resto, afina la búsqueda (modelo o versión).", textOf("cve-total"))
 
         scrollTo("ipv6-comprobar")
         tap("ipv6-comprobar")

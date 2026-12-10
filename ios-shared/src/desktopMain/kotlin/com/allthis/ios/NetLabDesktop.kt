@@ -26,5 +26,25 @@ actual object NetLab {
         onResult(f(ip, port, broadcast))
     }
 
-    fun reset() { fakeEcho = null; fakeReverse = null; fakeUdp = null; echoLog.clear(); udpLog.clear() }
+    /** (ip, puerto, datos) → respuesta UDP (NetBIOS); sin gancho, nadie contesta. */
+    var fakeQuery: ((String, Int, ByteArray) -> ByteArray?)? = null
+    val queryLog = java.util.Collections.synchronizedList(mutableListOf<Pair<String, Int>>())
+    /** Puertas de enlace que «da» el sistema. */
+    var fakeGateways: List<String> = emptyList()
+    /** Tipos de NSBonjourServices de la app que «se ejecuta»; null = no se sabe. Por defecto, los de AllThis (instalada directamente). */
+    var fakeBonjour: List<String>? = LanInventory.bonjourTypes
+
+    actual fun udpQuery(ip: String, port: Int, data: ByteArray, timeoutMs: Int, onResult: (ByteArray?) -> Unit) {
+        queryLog += ip to port
+        onResult(fakeQuery?.invoke(ip, port, data))
+    }
+
+    actual fun gateways(onResult: (List<String>) -> Unit) = onResult(fakeGateways)
+
+    actual fun declaredBonjour(): List<String>? = fakeBonjour
+
+    fun reset() {
+        fakeEcho = null; fakeReverse = null; fakeUdp = null; fakeQuery = null; fakeGateways = emptyList(); fakeBonjour = LanInventory.bonjourTypes
+        echoLog.clear(); udpLog.clear(); queryLog.clear()
+    }
 }

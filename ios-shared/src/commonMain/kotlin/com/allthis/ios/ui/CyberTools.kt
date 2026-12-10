@@ -56,6 +56,7 @@ import com.allthis.ios.data.IpVersionsReport
 import com.allthis.ios.data.LanDevice
 import com.allthis.ios.data.LanInventory
 import com.allthis.ios.data.MailAuth
+import com.allthis.ios.data.Nbns
 import com.allthis.ios.data.NetLab
 import com.allthis.ios.data.NetPolicy
 import com.allthis.ios.data.NetProbe
@@ -72,9 +73,12 @@ import com.allthis.ios.data.SubnetResult
 import com.allthis.ios.data.Time
 import com.allthis.ios.data.Traceroute
 import com.allthis.ios.data.WakeOnLan
+import com.allthis.ios.data.WifiNow
 import com.allthis.ios.data.WolSender
 import com.allthis.ios.data.echoAwait
 import com.allthis.ios.data.formatMillis
+import com.allthis.ios.data.gatewaysAwait
+import com.allthis.ios.data.udpQueryAwait
 import com.allthis.ios.data.isoDay
 import com.allthis.ios.data.reverseAwait
 import com.allthis.ios.data.tcpAwait
@@ -135,6 +139,25 @@ private val echoIdent = kotlin.random.Random.nextInt(1, 0xFFFF)
 fun CyberWifiPanel(store: Store?, onMsg: (String) -> Unit) {
     val scope = rememberCoroutineScope()
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // ── Mi Wi-Fi ahora ──
+        var wifi by remember { mutableStateOf<List<String>?>(null) }
+        var wifiBusy by remember { mutableStateOf(false) }
+        AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-wifi-actual")) {
+            CtTitle("Mi Wi-Fi ahora")
+            CtNote("La IP del iPhone, la máscara, la red y la IP del router (puerta de enlace), como en Network Analyzer o Fing. Lo da el propio iPhone: no se envía nada. El nombre de la Wi-Fi (SSID) no se puede: iOS exige un permiso que AllThis no tiene.")
+            SubtleButton(if (wifiBusy) "Leyendo…" else "Ver los datos de mi Wi-Fi", {
+                if (wifiBusy) return@SubtleButton
+                wifiBusy = true
+                scope.launch {
+                    try {
+                        val d = WifiNow.details(NetProbe.interfaces(), NetLab.gatewaysAwait())
+                        wifi = d?.let { WifiNow.lines(it) } ?: listOf("No estás conectado a una Wi-Fi (o iOS no da sus direcciones).")
+                    } finally { wifiBusy = false }
+                }
+            }, Modifier.testTag("wifi-datos"), icon = AllThisIcons.Wifi)
+            wifi?.forEach { CtLine(it, "wifi-linea", mono = true) }
+        }
+
         InventoryCard(store, onMsg)
 
         // ── Ping ──
@@ -180,7 +203,7 @@ fun CyberWifiPanel(store: Store?, onMsg: (String) -> Unit) {
         var trJob by remember { mutableStateOf<Job?>(null) }
         AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-traceroute")) {
             CtTitle("Traceroute (ruta)")
-            CtNote("Muestra por qué routers pasa tu conexión hasta un servidor y cuánto tarda cada salto. Sirve para ver si el corte está en tu casa, en tu operador o más allá. Un eco por salto, hasta ${Traceroute.MAX_HOPS}.")
+            CtNote("Muestra por qué routers pasa tu conexión hasta un servidor y cuánto tarda cada salto. Sirve para ver si el corte está en tu casa, en tu operador o más allá. Un eco por salto, hasta ${Traceroute.MAX_HOPS}. El nombre de cada salto se pregunta por DNS inverso al DNS de tu conexión (como hace el traceroute de un ordenador).")
             AllThisTextField(trHost, { trHost = it; trMsg = null }, "Destino (p. ej. ejemplo.com o 1.1.1.1)", Modifier.fillMaxWidth().testTag("traza-host"))
             if (trJob == null) SubtleButton("Trazar ruta", {
                 val (host, err) = Ping.target(trHost)
@@ -188,7 +211,9 @@ fun CyberWifiPanel(store: Store?, onMsg: (String) -> Unit) {
                 hops.clear(); trMsg = null
                 trJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.LAZY) {
                     try {
-                        val r = Traceroute.run(probe = { ttl -> NetLab.echoAwait(host, ttl, echoIdent, 1000 + ttl, Traceroute.TIMEOUT_MS) }, onHop = { hops += it })
+                        val r = Traceroute.run(probe = { ttl -> NetLab.echoAwait(host, ttl, echoIdent, 1000 + ttl, Traceroute.TIMEOUT_MS) },
+                            reverse = { ip -> NetLab.reverseAwait(ip) },
+                            onHop = { h -> val i = hops.indexOfFirst { it.ttl == h.ttl }; if (i >= 0) hops[i] = h else hops += h })
                         trMsg = when {
                             Traceroute.reached(r) -> "Destino alcanzado en ${r.size} saltos."
                             r.lastOrNull()?.kind == IcmpKind.ERROR -> "No se pudo: error en el salto ${r.last().ttl}."
@@ -237,8 +262,13 @@ fun CyberWifiPanel(store: Store?, onMsg: (String) -> Unit) {
 @Composable
 private fun InventoryCard(store: Store?, onMsg: (String) -> Unit) {
     val scope = rememberCoroutineScope()
-    val inventory = store?.data?.collectAsState()?.value?.cyberInventory
+    val data = store?.data?.collectAsState()?.value
+    val inventory = data?.cyberInventory
     var mine by remember { mutableStateOf(false) }
+    var lastFirstRun by remember { mutableStateOf(true) }
+    var routerIp by remember { mutableStateOf<String?>(null) }
+    var confirmForget by remember { mutableStateOf<String?>(null) }
+    var confirmStale by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var progress by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     var phase by remember { mutableStateOf("") }
@@ -255,7 +285,7 @@ private fun InventoryCard(store: Store?, onMsg: (String) -> Unit) {
 
     AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-inventario")) {
         CtTitle("Aparatos de mi Wi-Fi")
-        CtNote("Como Fing: lista lo que hay conectado a TU Wi-Fi para que veas si hay algo que no reconoces. Escucha lo que anuncian los aparatos (Bonjour) y toca con suavidad cada dirección de tu red (/24 como mucho, ${LanInventory.CONCURRENCY} a la vez): un ping y, si no contesta, un intento de conexión a los puertos 80, 443 y 62078 sin enviar nada. iOS pedirá permiso de «Red local».")
+        CtNote("Como Fing: lista lo que hay conectado a TU Wi-Fi para que veas si hay algo que no reconoces. Escucha lo que anuncian los aparatos (Bonjour) y toca con suavidad cada dirección de tu red (/24 como mucho, ${LanInventory.CONCURRENCY} a la vez): un ping y, si no contesta, un intento de conexión a los puertos 80, 443 y 62078 sin enviar nada. A los que responden les pregunta su nombre por DNS inverso y por NetBIOS (PC con Windows y NAS). iOS pedirá permiso de «Red local».")
         Text("Solo en tu red de casa o de la oficina, o con permiso de quien la lleva. Analizar redes ajenas puede ser ilegal.",
             color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aviso-inventario"))
         CtCheck(mine, { mine = it }, "Es mi red o tengo permiso", "inventario-mi-red")
@@ -269,31 +299,45 @@ private fun InventoryCard(store: Store?, onMsg: (String) -> Unit) {
                 try {
                     phase = "Escuchando anuncios Bonjour y comprobando ${plan.hosts.size} direcciones de ${plan.subnet}…"
                     progress = 0 to plan.hosts.size
-                    stopBrowse = NetProbe.browse(LanInventory.bonjourTypes, { s ->
+                    // Solo los tipos que declara la app que se ejecuta: dentro de LiveContainer 3.8.0 no están los de ADB.
+                    val (types, skipped) = LanInventory.browseTypes(NetLab.declaredBonjour())
+                    var browseErr: String? = null
+                    if (types.isNotEmpty()) stopBrowse = NetProbe.browse(types, { s ->
                         val i = found.indexOfFirst { it.name == s.name && it.type == s.type }
                         if (i < 0) found += s else if (s.ip != null) found[i] = s
-                    }, { _ -> })
+                    }, { e -> browseErr = e })
+                    val gateway = NetLab.gatewaysAwait().firstOrNull { plan.contains(it) }
+                    routerIp = gateway
                     val started = Store.now()
                     var seq = 0
-                    val alive = LanInventory.sweep(plan, { ip ->
+                    val sweep = LanInventory.sweepFull(plan, { ip ->
                         LanInventory.probe(ip, { h -> NetLab.echoAwait(h, 64, echoIdent, 20_000 + (seq++ % 10_000), LanInventory.TIMEOUT_MS) },
                             { h, p -> NetProbe.tcpAwait(h, p, LanInventory.TIMEOUT_MS) })
-                    }) { d, t -> progress = d to t }
+                    }, gateway) { d, t -> progress = d to t }
+                    if (sweep.permissionLikely) {
+                        msg = LanInventory.PERMISSION_TEXT
+                        return@launch
+                    }
+                    val alive = sweep.alive
                     val left = LanInventory.bonjourMs - (Store.now() - started)
                     if (left > 0) { phase = "Terminando de escuchar Bonjour…"; delay(left) }
                     stopBrowse?.invoke(); stopBrowse = null
                     phase = "Buscando los nombres…"
                     val ips = (alive.map { it.ip } + found.mapNotNull { it.ip }.filter { plan.contains(it) }).distinct()
                     val rdns = LanInventory.reverseNames(ips) { NetLab.reverseAwait(it) }
+                    val netbios = LanInventory.netbiosNames(ips.filter { plan.contains(it) }) { ip, q -> NetLab.udpQueryAwait(ip, Nbns.PORT, q, Nbns.TIMEOUT_MS) }
                     val now = Store.now()
-                    val cur = LanInventory.merge(plan, alive, found.toList(), rdns, now)
-                    val prev = inventory?.takeIf { it.subnet == plan.subnet }?.devices.orEmpty()
+                    val cur = LanInventory.merge(plan, alive, found.toList(), rdns, now, netbios)
+                    // Se compara con el inventario guardado DE ESTA RED (aunque se analizara otra entre medias).
+                    val prevInv = store?.data?.value?.let { LanInventory.previous(it, plan.subnet) }
+                    val prev = prevInv?.devices.orEmpty()
                     val firstRun = prev.isEmpty()
                     val diff = LanInventory.diff(prev, cur)
                     if (store != null) LanInventory.save(store, plan.subnet, diff, now)
                     current = diff.kept + diff.added
                     lastDiff = diff
-                    lastFindings = LanInventory.findings(diff, firstRun)
+                    lastFirstRun = firstRun
+                    lastFindings = LanInventory.findings(diff, firstRun, prevInv?.at ?: 0) + LanInventory.bonjourFindings(skipped, browseErr) + listOfNotNull(LanInventory.blockedFinding(sweep))
                     msg = "${current!!.size} aparatos vistos en ${plan.subnet}" + (if (plan.narrowed) " (tu red es mayor: solo se mira la /24 del iPhone)" else "") + "."
                 } finally { stopBrowse?.invoke(); stopBrowse = null; job = null; progress = null }
             }
@@ -305,16 +349,18 @@ private fun InventoryCard(store: Store?, onMsg: (String) -> Unit) {
             SubtleButton("Cancelar", { job?.cancel(); msg = "Cancelado: no se ha guardado nada." }, Modifier.testTag("cancelar-inventario"), color = AllThisColors.Danger)
         }
         msg?.let { CtLine(it, "inventario-mensaje") }
-        lastFindings.filter { it.severity != Severity.INFO || it.title.startsWith("Ya no") }.forEach { CtFinding(it, "inventario-aviso") }
+        // El primero es el recuento, que ya va en el mensaje.
+        lastFindings.drop(1).forEach { CtFinding(it, "inventario-aviso") }
 
         // Lista: lo recién analizado o, si no, el último inventario guardado.
         val list = current ?: inventory?.devices.orEmpty()
-        val newKeys = lastDiff?.added?.map { it.key + it.ip }?.toSet().orEmpty()
+        // «NUEVO» solo si había un inventario anterior de esta red con el que comparar (en el primero, todo sería «nuevo»).
+        val newKeys = if (lastDiff != null && !lastFirstRun) lastDiff?.added?.map { it.key + it.ip }?.toSet().orEmpty() else emptySet()
         if (current == null && inventory != null && inventory.at > 0) CtNote("Último análisis: ${formatMillis(inventory.at)} · ${inventory.subnet}", "inventario-fecha")
         list.forEach { d ->
             AllThisCard(Modifier.fillMaxWidth().testTag("aparato"), onClick = { editing = d; alias = d.alias }) {
-                Text(d.displayName + if ((d.key + d.ip) in newKeys && lastDiff != null && (inventory?.devices?.size ?: 0) > 0) "  · NUEVO" else "",
-                    fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                Text(d.displayName + (if (d.ip == routerIp) "  · router" else "") + if ((d.key + d.ip) in newKeys) "  · NUEVO" else "",
+                    fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink, modifier = Modifier.testTag("aparato-nombre"))
                 CtNote(listOfNotNull(d.ip, d.names.drop(if (d.alias.isBlank()) 1 else 0).take(2).joinToString(", ").ifBlank { null }).joinToString(" · "))
                 if (d.services.isNotEmpty()) CtNote("Servicios: " + d.services.joinToString(", "))
                 if (d.vendor.isNotBlank()) CtNote("Fabricante (por la MAC que anuncia): ${d.vendor}")
@@ -338,13 +384,37 @@ private fun InventoryCard(store: Store?, onMsg: (String) -> Unit) {
                 list.map { Finding("Aparato: ${it.reportName}", listOfNotNull(it.services.joinToString(", ").ifBlank { null }, it.vendor.ifBlank { null }).joinToString(" · "), Severity.INFO, true) }
             CtSaveShare(store, "Inventario de mi Wi-Fi", "Red ${NetPolicy.mask(subnet.substringBefore('/'))}", findings,
                 listOf("Wi-Fi propia confirmada por el usuario. Bonjour y toque suave (ping y TCP 80/443/62078). iOS no deja leer la MAC de otros equipos.", "El informe no lleva las IP completas."), "inventario", onMsg)
+            val stale = if (current == null && inventory != null) LanInventory.stale(inventory) else emptyList()
+            if (store != null && job == null && stale.isNotEmpty())
+                SubtleButton("Quitar ${stale.size} aparatos no vistos en más de ${LanInventory.STALE_DAYS} días", { confirmStale = true }, Modifier.testTag("quitar-no-vistos"), icon = AllThisIcons.Delete)
             if (store != null && job == null) SubtleButton("Borrar inventario", { confirmClear = true }, Modifier.testTag("borrar-inventario"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
         }
+        // Otras Wi-Fi analizadas: se conservan con sus alias y vuelven a usarse al analizar esa red.
+        val others = data?.cyberOtherInventories.orEmpty()
+        if (others.isNotEmpty()) {
+            CtNote("Otras redes guardadas (sus aparatos y los nombres que les diste se conservan y se vuelven a usar al analizar esa red; las redes se distinguen por su subred):", "inventario-otras")
+            others.forEach { o ->
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("${o.subnet} · ${o.devices.size} aparatos · ${formatMillis(o.at)}", color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.weight(1f).testTag("otra-red"))
+                    if (store != null && job == null) SubtleButton("Borrar", { confirmForget = o.subnet }, Modifier.testTag("borrar-otra-red"), color = AllThisColors.Danger)
+                }
+            }
+        }
     }
-    if (confirmClear && store != null) ConfirmDelete("¿Borrar el inventario de tu Wi-Fi y los nombres que diste a los aparatos? No se puede deshacer.", {
+    if (confirmClear && store != null) ConfirmDelete("¿Borrar el inventario de esta red (${inventory?.subnet.orEmpty()}) y los nombres que diste a sus aparatos? Las otras redes guardadas no se tocan. No se puede deshacer.", {
         store.update { it.copy(cyberInventory = com.allthis.ios.data.CyberInventory()) }
         current = null; lastDiff = null; lastFindings = emptyList(); confirmClear = false
     }, { confirmClear = false })
+    confirmForget?.let { net ->
+        if (store != null) ConfirmDelete("¿Borrar el inventario guardado de la red $net y los nombres que diste a sus aparatos? No se puede deshacer.", {
+            LanInventory.forgetOther(store, net); confirmForget = null
+        }, { confirmForget = null })
+    }
+    if (confirmStale && store != null) ConfirmDelete("¿Quitar de la lista los aparatos que no se ven desde hace más de ${LanInventory.STALE_DAYS} días (y sus nombres)? Si vuelven a aparecer, saldrán como nuevos. No se puede deshacer.", {
+        onMsg("Quitados ${LanInventory.removeStale(store)} aparatos.")
+        confirmStale = false
+    }, { confirmStale = false })
 }
 
 // ════════════════════════════════════ Consultas ════════════════════════════════════
@@ -495,12 +565,12 @@ fun CyberLookupPanel(store: Store?, onMsg: (String) -> Unit) {
         var product by remember { mutableStateOf("") }
         var version by remember { mutableStateOf("") }
         var cves by remember { mutableStateOf<List<CveItem>?>(null) }
-        var cveTotal by remember { mutableStateOf(0) }
+        var cveHead by remember { mutableStateOf("") }
         var cveMsg by remember { mutableStateOf<String?>(null) }
         var cveBusy by remember { mutableStateOf(false) }
         AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-cve")) {
             CtTitle("Fallos conocidos (CVE) de un producto")
-            CtNote("¿Tu router, NAS o programa tiene fallos de seguridad publicados? Busca en la base oficial NVD (NIST, gratuita y sin clave; como mucho 5 búsquedas cada 30 s). Se envían solo las palabras que escribes. Es una búsqueda por palabras: comprueba que cada CVE es de tu modelo y versión.")
+            CtNote("¿Tu router, NAS o programa tiene fallos de seguridad publicados? Busca en la base oficial NVD (NIST, gratuita y sin clave). Se envían solo las palabras que escribes. Si hay muchos resultados se piden los más recientes y los que se están explotando: cada búsqueda gasta hasta 3 de las 5 consultas que el NVD deja cada 30 s. Es una búsqueda por palabras: comprueba que cada CVE es de tu modelo y versión.")
             AllThisTextField(product, { product = it; cveMsg = null }, "Producto (p. ej. openssh, synology dsm)", Modifier.fillMaxWidth().testTag("cve-producto"))
             AllThisTextField(version, { version = it; cveMsg = null }, "Versión (opcional, p. ej. 9.6)", Modifier.fillMaxWidth().testTag("cve-version"))
             SubtleButton(if (cveBusy) "Buscando…" else "Buscar", {
@@ -510,7 +580,7 @@ fun CyberLookupPanel(store: Store?, onMsg: (String) -> Unit) {
                 scope.launch {
                     try {
                         when (val o = NvdCve.search(k)) {
-                            is NvdCve.Outcome.Ok -> { cves = o.items; cveTotal = o.total; if (o.total == 0) cveMsg = "Sin CVE para «$k»." }
+                            is NvdCve.Outcome.Ok -> { cves = o.items; cveHead = NvdCve.headline(o); if (o.total == 0) cveMsg = "Sin CVE para «$k»." }
                             is NvdCve.Outcome.Wait -> cveMsg = "Límite del NVD sin clave: espera ${(o.ms + 999) / 1000} s y vuelve a buscar."
                             is NvdCve.Outcome.Failed -> cveMsg = o.message
                         }
@@ -518,7 +588,7 @@ fun CyberLookupPanel(store: Store?, onMsg: (String) -> Unit) {
                 }
             }, Modifier.testTag("cve-buscar"), icon = AllThisIcons.Search)
             cves?.let { l ->
-                if (l.isNotEmpty()) CtLine(if (cveTotal > l.size) "$cveTotal resultados; se muestran ${l.size} (primero los explotados y los más graves)." else "$cveTotal resultados.", "cve-total")
+                if (l.isNotEmpty()) CtLine(cveHead, "cve-total")
                 l.forEach { c ->
                     Column(Modifier.testTag("cve-item")) {
                         Text("${c.id} · ${c.severity ?: "sin puntuar"}${c.score?.let { " ($it)" } ?: ""}${if (c.kev) " · SE ESTÁ EXPLOTANDO" else ""}", fontWeight = FontWeight.SemiBold,
@@ -553,7 +623,7 @@ fun CyberLookupPanel(store: Store?, onMsg: (String) -> Unit) {
         AllThisCard(Modifier.fillMaxWidth().testTag("tarjeta-no-posible")) {
             CtTitle("Lo que no se puede en el iPhone")
             CtNote("• Prueba de velocidad: no hay un servicio gratuito, sin clave y documentado para apps (el de Cloudflare pide un token). Para medir, usa la web speed.cloudflare.com en Safari.\n" +
-                "• Nombre y señal de la Wi-Fi (SSID, BSSID): iOS exige el permiso «Access Wi-Fi Information», que AllThis no tiene.\n" +
+                "• Nombre y señal de la Wi-Fi (SSID, BSSID): iOS exige el permiso «Access Wi-Fi Information», que AllThis no tiene. La IP del router sí sale, en «Mi Wi-Fi ahora».\n" +
                 "• MAC y fabricante de los aparatos de la red, tabla ARP, captura de tráfico, modo monitor y barridos SYN: iOS no lo permite a ninguna app.\n" +
                 "• Difusión UDP (descubrir por SSDP/UPnP, Wake-on-LAN a toda la red): necesita el permiso de multidifusión de Apple.", "nota-no-posible")
         }

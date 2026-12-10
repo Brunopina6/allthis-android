@@ -21,6 +21,21 @@ import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
+import platform.Foundation.NSBundle
+import platform.Foundation.NSDictionary
+import platform.Foundation.dictionaryWithContentsOfFile
+import platform.Network.nw_endpoint_copy_address_string
+import platform.Network.nw_endpoint_get_type
+import platform.Network.nw_endpoint_type_address
+import platform.Network.nw_interface_type_wifi
+import platform.Network.nw_path_enumerate_gateways
+import platform.Network.nw_path_get_status
+import platform.Network.nw_path_monitor_cancel
+import platform.Network.nw_path_monitor_create_with_type
+import platform.Network.nw_path_monitor_set_queue
+import platform.Network.nw_path_monitor_set_update_handler
+import platform.Network.nw_path_monitor_start
+import platform.Network.nw_path_status_satisfied
 import platform.darwin.DISPATCH_QUEUE_PRIORITY_DEFAULT
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_global_queue
@@ -42,6 +57,7 @@ import platform.posix.SO_BROADCAST
 import platform.posix.addrinfo
 import platform.posix.close
 import platform.posix.errno
+import platform.posix.free
 import platform.posix.freeaddrinfo
 import platform.posix.getaddrinfo
 import platform.posix.getnameinfo
@@ -125,7 +141,10 @@ actual object NetLab {
             val pkt = Icmp.echoRequest(ident, seq)
             val t0 = TimeSource.Monotonic.markNow()
             val sent = pkt.usePinned { sendto(fd, it.addressOf(0), pkt.size.convert(), 0, dest.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) }
-            if (sent < 0) return@memScoped IcmpOutcome(IcmpKind.ERROR, error = "No se pudo enviar: ${errText(errno)}")
+            if (sent < 0) {
+                val e = errno
+                return@memScoped IcmpOutcome(IcmpKind.ERROR, error = "No se pudo enviar: ${errText(e)}", localDenied = e == EHOSTUNREACH || e == EPERM || e == EACCES)
+            }
             val buf = allocArray<ByteVar>(1500)
             val from = alloc<sockaddr_in>()
             val len = alloc<socklen_tVar>()
@@ -186,4 +205,82 @@ actual object NetLab {
     actual fun udpSend(ip: String, port: Int, data: ByteArray, broadcast: Boolean, onResult: (String?) -> Unit) {
         bg { val r = udpOnce(ip, port, data, broadcast); main { onResult(r) } }
     }
+
+    /** Un datagrama de unidifusión y la primera respuesta que llegue DE ESA IP (lo demás se ignora) antes de [timeoutMs]. */
+    private fun queryOnce(ip: String, port: Int, data: ByteArray, timeoutMs: Int): ByteArray? = memScoped {
+        val v = IpLiteral.parseV4(ip) ?: return@memScoped null
+        val fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
+        if (fd < 0) return@memScoped null
+        try {
+            val dest = alloc<sockaddr_in>()
+            fill(dest.ptr, v, port)
+            val sent = data.usePinned { sendto(fd, it.addressOf(0), data.size.convert(), 0, dest.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) }
+            if (sent < 0) return@memScoped null
+            val buf = allocArray<ByteVar>(1500)
+            val from = alloc<sockaddr_in>()
+            val len = alloc<socklen_tVar>()
+            val pfd = alloc<pollfd>()
+            val t0 = TimeSource.Monotonic.markNow()
+            while (true) {
+                val left = timeoutMs - t0.elapsedNow().inWholeMilliseconds.toInt()
+                if (left <= 0) return@memScoped null
+                pfd.fd = fd
+                pfd.events = POLLIN.toShort()
+                pfd.revents = 0
+                if (poll(pfd.ptr, 1u, left) <= 0) return@memScoped null
+                len.value = sizeOf<sockaddr_in>().convert()
+                val n = recvfrom(fd, buf, 1500u, 0, from.ptr.reinterpret<sockaddr>(), len.ptr).toInt()
+                if (n <= 0) return@memScoped null
+                if (ipOf(from.ptr) == v) return@memScoped buf.readBytes(n)
+            }
+            @Suppress("UNREACHABLE_CODE")
+            null
+        } finally { close(fd) }
+    }
+
+    actual fun udpQuery(ip: String, port: Int, data: ByteArray, timeoutMs: Int, onResult: (ByteArray?) -> Unit) {
+        bg { val r = queryOnce(ip, port, data, timeoutMs.coerceIn(100, 5_000)); main { onResult(r) } }
+    }
+
+    /**
+     * Puertas de enlace de la Wi-Fi con un `nw_path_monitor` solo de Wi-Fi: se lee la primera ruta que da y se para. Es
+     * `NWPath.gateways` (iOS 13+, framework Network, sin derechos especiales).
+     */
+    actual fun gateways(onResult: (List<String>) -> Unit) {
+        val m = nw_path_monitor_create_with_type(nw_interface_type_wifi) ?: return onResult(emptyList())
+        var done = false
+        nw_path_monitor_set_update_handler(m) { path ->
+            if (!done) {
+                done = true
+                val out = ArrayList<String>()
+                if (path != null && nw_path_get_status(path) == nw_path_status_satisfied) {
+                    nw_path_enumerate_gateways(path) { ep ->
+                        if (ep != null && nw_endpoint_get_type(ep) == nw_endpoint_type_address) {
+                            val s = nw_endpoint_copy_address_string(ep)
+                            if (s != null) {
+                                s.toKString().substringBefore('%').takeIf { it.isNotBlank() }?.let { a -> if (a !in out) out += a }
+                                free(s)
+                            }
+                        }
+                        true
+                    }
+                }
+                nw_path_monitor_cancel(m)
+                onResult(out)
+            }
+        }
+        nw_path_monitor_set_queue(m, dispatch_get_main_queue())
+        nw_path_monitor_start(m)
+    }
+
+    /** `NSBonjourServices` de la app que se ejecuta: el de AllThis instalada directamente; dentro de LiveContainer, el de LiveContainer. */
+    actual fun declaredBonjour(): List<String>? = runCatching {
+        val own = NSBundle.mainBundle.bundlePath
+        val raw: Any? = if (own.contains("/Bundle/Application/")) NSBundle.mainBundle.objectForInfoDictionaryKey("NSBonjourServices")
+        else {
+            val host = HostApp.hostBundle() ?: return@runCatching null
+            NSDictionary.dictionaryWithContentsOfFile("$host/Info.plist")?.get("NSBonjourServices")
+        }
+        (raw as? List<*>)?.mapNotNull { it as? String }
+    }.getOrNull()
 }

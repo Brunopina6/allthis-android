@@ -310,8 +310,11 @@ object SecHeaders {
 
     private fun hsts(v: String?): HeaderCheck {
         if (v == null) return HeaderCheck("HSTS (Strict-Transport-Security)", HeaderState.MISSING, null, "El navegador podría entrar por http y un intermediario quitar el cifrado.", 0)
-        val age = Regex("(?i)max-age\\s*=\\s*\"?(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull() ?: 0
+        val age = Regex("(?i)max-age\\s*=\\s*\"?(\\d+)").find(v)?.groupValues?.get(1)?.toLongOrNull()
+            ?: return HeaderCheck("HSTS (Strict-Transport-Security)", HeaderState.MISSING, v, "No vale: le falta «max-age» y el navegador la ignora (RFC 6797).", 0)
         val sub = "includesubdomains" in v.lowercase()
+        // RFC 6797, 6.1.1: «max-age=0» le dice al navegador que BORRE la política HSTS. No es un HSTS corto: es quitarlo.
+        if (age == 0L) return HeaderCheck("HSTS (Strict-Transport-Security)", HeaderState.MISSING, v, "Desactivado: «max-age=0» ordena al navegador olvidar el HSTS de esta web.", 0)
         return if (age >= 15_552_000) HeaderCheck("HSTS (Strict-Transport-Security)", HeaderState.OK, v, "Obliga a usar https durante ${age / 86_400} días" + if (sub) ", también en los subdominios." else ".", 25)
         else HeaderCheck("HSTS (Strict-Transport-Security)", HeaderState.WEAK, v, "Dura poco (${age / 86_400} días); lo recomendable son al menos 180.", 12)
     }
@@ -385,12 +388,16 @@ class RateWindow(private val max: Int = 5, private val windowMs: Long = 30_000) 
     /** Olvida lo enviado (pruebas). */
     fun clear() = sent.clear()
 
-    /** 0 si se puede enviar ya (y queda anotado); si no, los milisegundos que faltan. */
-    fun tryAcquire(now: Long): Long {
+    /** 0 si se pueden enviar ya [n] peticiones (y quedan anotadas); si no, los milisegundos que faltan para que quepan. */
+    fun tryAcquire(now: Long, n: Int = 1): Long {
         sent.removeAll { now - it >= windowMs }
-        if (sent.size < max) { sent += now; return 0 }
-        return windowMs - (now - sent.min())
+        if (sent.size + n <= max) { repeat(n) { sent += now }; return 0 }
+        val oldest = sent.sorted()
+        return windowMs - (now - oldest[(sent.size + n - max - 1).coerceIn(0, oldest.size - 1)])
     }
+
+    /** Devuelve [n] huecos reservados con [tryAcquire] que al final no se usaron. */
+    fun giveBack(n: Int) { repeat(n.coerceAtMost(sent.size)) { sent.removeAt(sent.lastIndex) } }
 }
 
 object NvdCve {
@@ -404,7 +411,18 @@ object NvdCve {
         return k
     }
 
-    fun url(keywords: String): String = "$API?keywordSearch=${Decoders.urlEncode(keywords)}&resultsPerPage=20"
+    /** CVE que se enseñan de cada lista (los más recientes y los explotados). */
+    internal const val PAGE = 20
+    /** Explotados (KEV) que se piden como mucho. */
+    internal const val KEV_PAGE = 50
+
+    /**
+     * La API 2.0 devuelve los resultados SIEMPRE ordenados por fecha de publicación, de los más antiguos a los más nuevos, y no
+     * deja cambiar el orden. Por eso: una página desde [startIndex] y, aparte, solo los de la lista KEV (`hasKev`).
+     */
+    fun url(keywords: String, startIndex: Int = 0, kev: Boolean = false): String =
+        "$API?keywordSearch=${Decoders.urlEncode(keywords)}" + (if (kev) "&hasKev" else "") +
+            "&resultsPerPage=${if (kev) KEV_PAGE else PAGE}" + (if (startIndex > 0) "&startIndex=$startIndex" else "")
 
     private fun metric(m: JsonObject?, key: String): Pair<Double, String?>? {
         val first = m?.get(key).arr()?.firstOrNull().obj() ?: return null
@@ -441,19 +459,49 @@ object NvdCve {
     }
 
     sealed interface Outcome {
-        data class Ok(val total: Int, val items: List<CveItem>) : Outcome
+        /**
+         * [total]: CVE que encuentra el NVD. Si caben en una página, [items] son todos. Si no, [items] son los [PAGE] más recientes
+         * más todos los explotados (KEV, hasta [KEV_PAGE]; [kevTotal] dice cuántos hay), sin repetir. [partial]: si no se pudo
+         * completar la selección (se dice en la pantalla).
+         */
+        data class Ok(val total: Int, val items: List<CveItem>, val newest: Boolean = false, val kevTotal: Int = 0, val partial: String? = null) : Outcome
         data class Wait(val ms: Long) : Outcome
         data class Failed(val message: String) : Outcome
     }
 
+    private val order = compareByDescending<CveItem> { it.kev }.thenByDescending { it.score ?: -1.0 }.thenByDescending { it.published.orEmpty() }
+
+    /**
+     * Hasta 3 peticiones (cuentan en el límite de 5 cada 30 s y se reservan antes de empezar): la primera página da el total; si
+     * hay más de [PAGE], se piden la última página (los más recientes) y los explotados (KEV).
+     */
     suspend fun search(keywords: String, now: Long = Store.now()): Outcome {
         if (NetPath.current() == NetLink.OFFLINE) return Outcome.Failed("Sin conexión.")
-        val wait = window.tryAcquire(now)
+        val wait = window.tryAcquire(now, 3)
         if (wait > 0) return Outcome.Wait(wait)
         val r = httpAwait("GET", url(keywords))
-        if (r.status != 200) return Outcome.Failed(failure(r.status))
-        val (total, items) = parse(r.body) ?: return Outcome.Failed("Respuesta no válida del NVD.")
-        return Outcome.Ok(total, items)
+        if (r.status != 200) { window.giveBack(2); return Outcome.Failed(failure(r.status)) }
+        val (total, first) = parse(r.body) ?: run { window.giveBack(2); return Outcome.Failed("Respuesta no válida del NVD.") }
+        if (total <= PAGE) { window.giveBack(2); return Outcome.Ok(total, first) }
+        val newest = httpAwait("GET", url(keywords, startIndex = total - PAGE)).let { n -> if (n.status == 200) parse(n.body)?.second else null }
+        val kevReply = httpAwait("GET", url(keywords, kev = true))
+        val kev = if (kevReply.status == 200) parse(kevReply.body) else null
+        val items = ((newest ?: first) + kev?.second.orEmpty()).distinctBy { it.id }.sortedWith(order)
+        val partial = listOfNotNull(
+            "no llegaron los más recientes (se muestran los $PAGE más antiguos)".takeIf { newest == null },
+            "no llegó la lista de explotados".takeIf { kev == null },
+        ).joinToString(" y ").ifBlank { null }
+        return Outcome.Ok(total, items, newest = newest != null, kevTotal = kev?.first ?: 0, partial = partial)
+    }
+
+    /** Frase de cabecera de los resultados, que dice qué se está viendo. */
+    fun headline(o: Outcome.Ok): String = when {
+        o.items.isEmpty() -> "Sin CVE."
+        o.total <= o.items.size && o.partial == null && !o.newest -> "${o.total} resultados. Primero los explotados y después los más graves."
+        else -> "${o.total} resultados. Se muestran " + (if (o.newest) "los $PAGE más recientes" else "los $PAGE más antiguos") +
+            (if (o.kevTotal > 0) " y " + (if (o.kevTotal > KEV_PAGE) "$KEV_PAGE (los más antiguos) de los ${o.kevTotal} que se están explotando" else if (o.kevTotal == 1) "el único que se está explotando" else "los ${o.kevTotal} que se están explotando") else "") +
+            "; primero los explotados y después los más graves." + (o.partial?.let { " Ojo: $it." } ?: "") +
+            " Para ver el resto, afina la búsqueda (modelo o versión)."
     }
 }
 
