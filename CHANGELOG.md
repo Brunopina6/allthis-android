@@ -2,9 +2,161 @@
 
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
-Ronda de mejoras por zonas (9-dic): seis agentes revisaron cada zona contra Android, un revisor escéptico buscó fallos en cada
-cambio y se corrigieron los de gravedad media. Detalle en los docs/IOS_*_REVIEW.md (marca 🆕 9-dic). 815 pruebas en
-Windows (`:ios-shared:desktopTest`); compila para iPhone y simulador. **Sin probar en el iPhone real.**
+La 0.13 junta tres tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic y el plan de paridad total
+con Android en «modo doble» (10-dic). 1316 pruebas en Windows (`:ios-shared:desktopTest`, 0 fallos); compila para iPhone y
+simulador (`compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`). El Swift nuevo y los cambios de `iosApp/project.yml`
+solo se compilan en GitHub Actions (lista al final). **Nada se ha probado todavía en el iPhone real.** Qué probar y en qué
+orden: docs/IOS_PROBAR_EN_EL_IPHONE.md.
+
+**Modo doble.** AllThis puede ir dentro de LiveContainer (como hasta ahora) o instalada directamente con SideStore. La app
+detecta dónde está al abrirse y enciende lo que funciona en cada caso; lo que no, lo explica en la pantalla (Ajustes ›
+Diagnóstico › «Cómo está instalada AllThis»). Lo marcado con **[solo instalada directamente]** no funciona dentro de
+LiveContainer. AllThis nunca pide un permiso que LiveContainer no declare (iOS cerraría la app).
+
+### Plan de paridad total (10-dic)
+
+Detalle, fuentes y límites en los docs/IOS_*_REVIEW.md (apartado «🆕 Plan completo (10-dic)») y en
+docs/IOS_PARIDAD_TOTAL_PLAN.md. Cada zona la programó un agente y la revisaron dos revisores.
+
+- **Base común.**
+  - *Cómo está instalada AllThis:* tarjeta en Diagnóstico que dice si va dentro de LiveContainer (y qué versión) o instalada
+    directamente, la versión de iOS y qué funciona en cada caso.
+  - *Enlace para Atajos:* AllThis calcula el enlace de lanzamiento de LiveContainer (`livecontainer://livecontainer-launch…`)
+    o lee el «Copy Launch URL» que pegues; instalada directamente da `allthis://`. Todos los enlaces para Atajos de la app
+    usan el que toca.
+  - *Buzones de Recordatorios:* un atajo o Siri deja un recordatorio en una lista «AllThis · …» (Bandeja, Gastos, Coche) y
+    AllThis lo recoge al abrirse, al volver a ella o cuando cambian los Recordatorios. Lo marca como completado (nunca lo
+    borra) y no lo repite. Antes de pedir el permiso explica qué se copia. Las listas-buzón no salen en Tareas.
+  - *Registro técnico:* Diagnóstico › Registro técnico guarda 14 días de líneas sin datos personales (ni importes, ni
+    comercios, ni textos tuyos) y el último cierre de la app; se puede copiar, compartir o vaciar.
+  - *Llavero:* las claves se guardan solo en este iPhone. Cambiar de LiveContainer a instalación directa no se las lleva.
+- **Gastos automáticos al pagar.** Finanzas › «Captura automática de gastos».
+  - Un atajo de Apple (Wallet «Transacción», aviso de Wallet o aviso de Kutxabank u otro banco) manda el pago a AllThis por
+    el buzón «AllThis · Gastos». AllThis lee el importe en céntimos, el comercio, la tarjeta, si es devolución, pendiente
+    o rechazado.
+  - Descarta códigos y claves, saldos, límites, promociones, ingresos (Bizum recibido, nómina) y traspasos entre tus
+    cuentas. Si duda, deja el gasto «Por revisar»; nunca inventa importes ni comercios.
+  - El mismo pago avisado por dos vías se junta en uno (10 minutos de margen). Dos compras reales iguales nunca se borran.
+  - **[solo instalada directamente]** Acción de Atajos «Registrar gasto en AllThis»: guarda el gasto sin abrir la app. Si
+    lo que llega es un código, no guarda el texto.
+  - Asistente para iOS 27 (Wallet, Transacción y Kutxabank), historial con «Cambiar categoría» (aprende la categoría del
+    comercio), «Probar», «Revisar ahora» y aviso opcional «Gasto anotado» (sin importe ni comercio si Finanzas está
+    protegida).
+  - «Dónde puedes recortar»: compara el mes con la media de los 3 anteriores y propone recortes (suscripciones que se
+    solapan, subidas de precio, pequeños gastos repetidos) sin contar dos veces el mismo gasto.
+  - Enlaces `allthis://gasto` y `allthis://aviso`: si es un rechazo, un código o un saldo, explican por qué no hay gasto.
+- **Avisos fiables y alarmas.** Ajustes › Avisos › «Que los avisos lleguen».
+  - Aviso de prueba a 10 s que comprueba si iOS lo ha guardado, y explica cómo activar «Fix Local Notification» en
+    LiveContainer.
+  - Tomas sin fecha de fin y rutinas usan avisos que se repiten solos: llegan aunque no abras AllThis en días.
+  - Cupo real de 64 avisos: cuenta los de otras apps y, si algo no cabe, programa un aviso «Abre AllThis» a tiempo.
+  - Recalcula al volver a la app, al cambiar la hora o la zona horaria y con `allthis://reprogramar` (para una
+    automatización «Hora del día»).
+  - Botón «Dejar de insistir» en el propio aviso y tarjeta en Tareas, sin borrar nada.
+  - **[solo instalada directamente]** «Alarmas de verdad» (AlarmKit): las cuentas atrás marcadas como «Alarma» y los
+    temporizadores suenan como el despertador, también en silencio. Dentro de LiveContainer 3.8.0 no (la nightly 3.8.7+
+    sí declara el permiso); la app lo explica. Sin «Posponer» ni «Hecho» en la alarma.
+  - Aviso de mantenimiento cuando faltan menos de 500 km para el próximo.
+  - Historial de ciclos de las cuentas atrás que no inventa ciclos al cambiar la repetición; trae los de Android.
+  - Lugares: con más de 20 avisos por lugar, los de un mismo sitio se juntan; Lugares dice «iOS vigila X de 20 zonas».
+    *Parcial:* falta comprobar en el iPhone que el aviso por lugar salta con AllThis cerrada.
+- **Familia.**
+  - Ficha de cada persona: nombre, parentesco, cumpleaños con o sin año, foto sin ubicación, teléfono y nota.
+  - «Desde Contactos» sin pedir permiso (*parcial:* sin probar si el selector se abre dentro de LiveContainer).
+  - El cumpleaños crea una cuenta atrás anual con aviso el día antes y el mismo día y la edad que cumple (29-feb bien).
+    Nunca avisa dos veces por la misma persona, aunque ya tuvieras su cumpleaños en «Personas y acontecimientos».
+  - Acontecimientos (aniversario, santo, cita, colegio, vacaciones) por persona o para todos.
+  - Con Familia protegida, sus fechas no salen en el resumen, el calendario «AllThis», el buscador ni el Inicio.
+  - Ciclo: un manchado suelto ya no se pinta como regla.
+- **Aparcar y trayectos automáticos.** Garaje › «Aparcar y trayectos automáticos».
+  - Una automatización de Atajos al conectar o desconectar CarPlay o el Bluetooth del coche avisa a AllThis por el buzón
+    «AllThis · Coche»: al arrancar empieza (o sigue) el trayecto y recoge el coche; al parar cierra el trayecto (km en
+    línea recta) y guarda dónde has aparcado. Usa la hora real del evento y nunca borra nada.
+  - **[solo instalada directamente]** Acción «Evento del coche en AllThis», sin abrir la app. *Parcial:* sin probar.
+  - Asistente CarPlay, Bluetooth o «Conducción» con los pasos para cada modo, botones de respaldo con enlaces e historial.
+- **Copias, documentos y lo compartido.**
+  - Copia automática al abrir AllThis (con la contraseña en el Llavero) en Documents/Copias y, si quieres, en una carpeta
+    de Archivos o iCloud Drive, que guarda la copia más nueva de cada día de los N últimos días. También con
+    `allthis://copia` desde Atajos. Las que sobran van a la papelera.
+  - Copia y restauración por bloques: sin el tope de 150 MB (hasta unos 3,8 GB). Si el iPhone se bloquea a mitad, lo dice.
+  - Google Drive con subida reanudable y las N copias más recientes (*parcial:* sigue inactivo hasta tener el ID de cliente
+    OAuth de iOS).
+  - «Recibido»: enlaces y archivos compartidos (también desde la hoja de compartir de LiveContainer) se guardan para
+    mandarlos a su sitio. **[solo instalada directamente]** «Abrir con… › AllThis» para PDF, imágenes, audio, ZIP, CSV,
+    calendarios, listas M3U, texto y copias `.allthis`.
+  - Importar audio (m4a, mp3, wav, aac, caf, aiff, flac), suelto o dentro del ZIP de Android, con su fecha; un .txt con el
+    mismo nombre pasa a ser su transcripción. Opus y ogg de WhatsApp se rechazan con aviso.
+- **Inicio y ajustes.**
+  - La barra de pestañas del tema sale en la raíz de todas las pestañas (antes solo en el Inicio).
+  - Ajustes › Accesos rápidos: seis accesos (Añadir, Hoy, Vaciar mi mente, Buscar, Tareas, Leer QR) listos para la acción
+    «Abrir URLs» de Atajos, para el Centro de control, la pantalla de inicio o «Tocar atrás».
+  - Centro de permisos: estado real de cada permiso; solo ofrece «Pedir» si iOS no ha preguntado aún y el anfitrión lo
+    declara.
+  - Pantalla privada: tapa AllThis mientras se graba o se duplica la pantalla (iOS no deja bloquear capturas).
+  - Widget con Scriptable: AllThis escribe un archivo sin datos sensibles que el script lee; dice «Datos del…» si es de
+    otro día y queda neutro al apagarlo.
+  - **[solo instalada directamente]** Tareas en segundo plano: cuando iOS da un rato, AllThis lee los buzones, recalcula
+    los avisos y pone al día el widget. Sin hora garantizada; con el iPhone bloqueado no hace nada.
+- **Herramientas.**
+  - Descargas en segundo plano para la IA y File Finder: siguen con la app cerrada y se entregan una sola vez.
+  - IA local más capaz: Qwen3 1,7B además del 0,6B, con recomendación según la memoria del iPhone y «Usar la IA local».
+  - CleanThis › «Limpiar Fotos»: duplicados, parecidas, ráfagas (respeta las que elegiste), capturas antiguas y vídeos
+    grandes; borrar con doble confirmación o mandarlas al álbum «AllThis – revisar».
+  - «Buscar capturas nuevas al abrir»: propone las capturas que aún no has visto y las lee.
+  - Búsqueda por voz en el buscador (*dentro de LiveContainer, no en su modo multitarea*).
+  - Traductor: catalán y gallego en línea con Apertium (solo se envía el texto). *Parcial:* sin conexión no.
+  - IPTV: cada petición y cada redirección se comprueban contra direcciones privadas.
+  - File Finder comprueba las versiones de los favoritos al volver y con `allthis://versiones`.
+- **CyberLab.**
+  - «Mi Wi-Fi ahora»: tu IP, máscara, red, IPv6 y la IP del router, sin enviar nada.
+  - «Aparatos de mi Wi-Fi»: inventario por red con nombres (Bonjour, DNS inverso y NetBIOS), alias, «NUEVO», «Ya no
+    visto» y el router marcado. Si iOS bloquea la red local, no guarda nada y explica qué hacer.
+  - Ping que no cuenta como enviados los ecos que no salen, traceroute con el nombre de cada salto, Wake-on-LAN directo a
+    la IP (*parcial:* la difusión suele estar bloqueada) y CVE de un producto con los más recientes y los que se están
+    explotando (KEV). HSTS con max-age=0 cuenta como «Falta».
+
+**Lo que no es posible (y se explica en la app).** Leer los avisos de otras apps como en Android (se usan automatizaciones
+de Atajos), FinanceKit, push, iCloud, Siri, NFC, widgets y extensiones propios, App Intents y alarmas dentro de
+LiveContainer 3.8.0, ejecutar AllThis con la app cerrada dentro de LiveContainer, SSID de la Wi-Fi y MAC de otros
+aparatos, y bloquear capturas de pantalla.
+
+**Solo se comprueba en la CI (macOS).** `iosApp/AllThis/ExpenseIntent.swift` (acción de gastos y `AppShortcutsProvider`),
+`AllThisCarIntents.swift` (acción del coche), `AppleAlarms.swift` (AlarmKit), `MemoryProbe.swift`, el `maxKVSize` de
+`LocalLlmMlx.swift`, los cambios de `AllThisApp.swift`, `QuickActions.swift` (tareas en segundo plano, descargas en segundo
+plano, enlaces web) y `Shake.swift` (pantalla privada); en `iosApp/project.yml`, `NSAlarmKitUsageDescription`,
+`BGTaskSchedulerPermittedIdentifiers`, `UIBackgroundModes`, `CFBundleDocumentTypes`, `UTExportedTypeDeclarations`, los
+textos ampliados de Fotos, micrófono y voz, y los frameworks Photos, Contacts, ContactsUI, BackgroundTasks y AlarmKit
+(débil); y en `.github/workflows/ios.yml`, el paso que corta la IPA si `Metadata.appintents` no nombra las dos acciones.
+
+### Funciones nuevas del 9-dic
+
+- **Agenda.** Calendario «AllThis» en el Calendario de Apple (sustituye al widget): cuentas atrás, turnos, vencimientos del
+  garaje, documentos, garantías y cobros, con un interruptor por tipo; solo toca sus propios eventos. Repaso semanal del
+  domingo con su aviso «Tu semana». Recordatorios de Apple (y lo que dictas a Siri) en Tareas y en «Hoy», y enviar tareas
+  a Recordatorios. Gestos de deslizar en Tareas y en el Calendario con vibración. Sugerencias: tareas atascadas,
+  repeticiones que haces a mano y tu hora habitual.
+- **Finanzas y Trabajo.** «¿Llego a fin de mes?»: previsión del mes y de 60 días con cuánto queda al día y el día más justo,
+  en Finanzas y en el Inicio. Recibos y nómina habituales que faltan, con «Mañana se cargará» y «Silenciar». Gastos fuera de
+  lo normal y subidas de precio. Fichar desde Atajos (`allthis://fichar`) con «Deshacer». Informe del mes en PDF y CSV de
+  movimientos del mes o del año, sin salud, bóveda ni secciones protegidas.
+- **Documentos.** Avisos de la copia de la bóveda y «Comprobar copia». Lectura de DNI, pasaporte, NIE/TIE y carné de
+  conducir. Seguros con su prima a Finanzas. Modo «Enseñar» para mostrar un documento a pantalla completa. Plan «He perdido
+  el iPhone» con lo que hay que hacer y a quién llamar.
+- **Garaje.** Mantenimiento por km con fecha prevista según tus km al mes. Repostaje desde la foto del tique y del
+  cuentakilómetros (se revisa antes de guardar). Multas con su plazo del 50 % y de alegaciones, avisos y pago a Finanzas
+  sin duplicar.
+- **Herramientas.** CyberLab «¿Está filtrada?» con Have I Been Pwned (solo salen 5 caracteres de la huella) y revisión de
+  las contraseñas de las listas IPTV. Copiar lo sensible solo en este iPhone y con caducidad (30 s, 1 min o 5 min). «Hecho
+  hoy» desde un atajo o una pegatina NFC (`allthis://hecho`), con «Deshacer».
+- **Inicio y seguridad.** Borrar ya no pregunta: barra «Deshacer», agitar el iPhone y Ajustes › Eliminados recientemente.
+  Buscador con destinos «Ir a» (pantallas, herramientas y apartados de Ajustes). Precio de la luz de hoy y mañana (PVPC de
+  REE) con aviso de la hora más barata. «Seguir donde lo dejaste» en el Inicio. Chequeo de seguridad con nota, «Arreglar»,
+  quitar el GPS de las fotos de Documentos e informe.
+
+### Ronda de mejoras por zonas (9-dic)
+
+Seis agentes revisaron cada zona contra Android, un revisor escéptico buscó fallos en cada cambio y se corrigieron los de
+gravedad media. Detalle en los docs/IOS_*_REVIEW.md (marca 🆕 9-dic).
 
 - **Agenda.** Salir de la Grabadora mientras graba para y guarda la nota (antes el micrófono seguía encendido); notas de voz
   más recientes primero y «Nota de voz guardada». Desmarcar por error una tarea que se repite ya no la duplica. «Todas» enseña
