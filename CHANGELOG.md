@@ -3,11 +3,22 @@
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total
-con Android en «modo doble» (10-dic) y el Centro de automatizaciones (10-dic). 1417 pruebas en Windows
-(`:ios-shared:desktopTest`, 104 clases, 0 fallos); compila para iPhone y
+con Android en «modo doble» (10-dic) y el Centro de automatizaciones (10-dic). 1419 pruebas en Windows
+(`:ios-shared:desktopTest`, 105 clases, 0 fallos); compila para iPhone y
 simulador (`compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`). El Swift nuevo y los cambios de `iosApp/project.yml`
 solo se compilan en GitHub Actions (lista al final). **Nada se ha probado todavía en el iPhone real.** Qué probar y en qué
 orden: docs/IOS_PROBAR_EN_EL_IPHONE.md.
+
+**Arreglos tras la primera compilación en GitHub (10-dic).**
+- **La app se cerraba nada más abrirse** (lo detectó la prueba del iPhone simulado, con su informe de cierre): el registro
+  técnico llamaba a `NSLog` desde Kotlin con un argumento variable (`"%@"`), y iOS leía el texto como una dirección de memoria.
+  Ahora se pasa solo el texto. La IPA de esa compilación se descartó.
+- Si iOS abría AllThis en segundo plano con el iPhone bloqueado (tarea en segundo plano, acción de Atajos o botón de un aviso),
+  los datos se cargaban vacíos y así se quedaban al abrir la app. Ahora se vuelven a leer al abrirla o al volver a ella; los
+  botones «Posponer» y «Hecho» de los avisos piden desbloquear (los datos están cifrados con el iPhone bloqueado).
+- Faltaba el texto del permiso para guardar imágenes en Fotos («Guardar imagen» al compartir); sin él, iOS cierra la app.
+- Choque de nombres entre los dos traductores al pasar a Swift (no compilaba) y más tiempo para la CI: el enlace Release de
+  Kotlin tarda ~55 min. La prueba del simulador va ahora antes que la IPA.
 
 **Modo doble.** AllThis puede ir dentro de LiveContainer (como hasta ahora) o instalada directamente con SideStore. La app
 detecta dónde está al abrirse y enciende lo que funciona en cada caso; lo que no, lo explica en la pantalla (Ajustes ›

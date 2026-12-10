@@ -23,6 +23,9 @@ class Store(private val fileName: String = FILE) {
      */
     private var savingBlocked = false
 
+    /** El archivo existía pero iOS no dejó leerlo (p. ej. AllThis arrancó en segundo plano con el iPhone bloqueado). */
+    private var unreadable = false
+
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data
 
@@ -42,6 +45,7 @@ class Store(private val fileName: String = FILE) {
             LocalFiles.read(fileName) ?: return AppData()
         } catch (e: Exception) {
             savingBlocked = true
+            unreadable = true
             _problem.value = "No se pudieron abrir tus datos (¿iPhone bloqueado?). Cierra AllThis y vuelve a abrirla; no se ha borrado nada."
             return AppData()
         }
@@ -65,6 +69,23 @@ class Store(private val fileName: String = FILE) {
             }
             AppData()
         }
+    }
+
+    /**
+     * 10-dic: si iOS arrancó AllThis en segundo plano con el iPhone bloqueado (tarea en segundo plano, acción de Atajos, botón
+     * de un aviso), el archivo no se pudo leer y el almacén quedó vacío y sin guardar. Al abrir la app o volver a primer plano
+     * (ya desbloqueado) se vuelve a leer: si ahora se puede, se recuperan los datos y se vuelve a guardar con normalidad.
+     * Lo cambiado en memoria mientras tanto no se había guardado (savingBlocked) y se descarta. Devuelve true si se recuperó.
+     */
+    fun retryIfUnreadable(): Boolean {
+        if (!unreadable) return false
+        unreadable = false
+        savingBlocked = false
+        _problem.value = null
+        val fresh = load()
+        if (unreadable) return false
+        _data.value = fresh
+        return true
     }
 
     fun update(change: (AppData) -> AppData) {

@@ -43,6 +43,7 @@ targets:
         CADisableMinimumFrameDurationOnPhone: true
         ITSAppUsesNonExemptEncryption: false
         NSLocationWhenInUseUsageDescription: "AllThis usa tu ubicación solo cuando pulsas «Cerca de mí», para ordenar gasolineras y puntos de recarga por distancia o guardar dónde aparcas (también con el atajo «al desconectar el coche»)."
+        NSPhotoLibraryAddUsageDescription: "AllThis guarda en Fotos la imagen que tú eliges (por ejemplo, un código QR o una tarjeta) solo cuando pulsas «Guardar imagen»."
         NSCameraUsageDescription: "AllThis usa la cámara para leer códigos QR y escanear documentos cuando tú lo pides."
         NSMicrophoneUsageDescription: "AllThis usa el micrófono solo mientras grabas una nota de voz o mientras dictas una búsqueda con el micrófono del buscador."
         NSSpeechRecognitionUsageDescription: "AllThis transcribe tus notas de voz y lo que dictas en el buscador cuando tú lo pides; si el iPhone lo permite, sin enviar el audio a ningún sitio (si no, el audio va a Apple para reconocerlo)."

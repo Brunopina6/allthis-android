@@ -1,7 +1,7 @@
 # Probar AllThis 0.13 en el iPhone
 
 Lista para el propietario (10-dic-2026). iPhone 13 Pro Max, iOS 27.0. Todo lo de la 0.13 está hecho en código y pasa
-1417 pruebas en Windows, pero **nada se ha probado aún en el iPhone real**. Ve en orden: cada bloque necesita lo anterior.
+1419 pruebas en Windows, pero **nada se ha probado aún en el iPhone real**. Ve en orden: cada bloque necesita lo anterior.
 Apunta el resultado de cada paso (✅, ❌ y qué salió) y, si algo falla, mira antes Ajustes › Diagnóstico › Registro técnico
 y pulsa «Compartir»: no lleva datos personales.
 

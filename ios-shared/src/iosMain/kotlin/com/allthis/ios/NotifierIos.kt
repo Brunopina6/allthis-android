@@ -299,14 +299,18 @@ private var actionsMinutes: Int? = null
 fun installNotificationActions() {
     val center = UNUserNotificationCenter.currentNotificationCenter()
     if (center.delegate == null) center.delegate = foreground
-    val minutes = runCatching { AppStore.shared.data.value.snoozeMinutes }.getOrDefault(10)
-    if (actionsMinutes == minutes) return
-    actionsMinutes = minutes
-    // Sin la opción «foreground»: posponer o marcar hecho no abre la app.
-    val actions = NotificationActions.taskButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
+    // 10-dic: se llama en AllThisApp.init, también cuando iOS arranca la app en segundo plano con el iPhone bloqueado. No se crea
+    // el almacén aquí (quedaría vacío): si aún no existe, se usan 10 min y se vuelve a registrar al programar avisos desde la app.
+    val store = AppStore.peek()
+    val minutes = store?.let { s -> runCatching { s.data.value.snoozeMinutes }.getOrNull() } ?: 10
+    if (store != null && actionsMinutes == minutes) return
+    actionsMinutes = if (store != null) minutes else null
+    // Sin la opción «foreground»: posponer o marcar hecho no abre la app. Con «pedir desbloqueo» (10-dic): los datos están
+    // cifrados mientras el iPhone está bloqueado, así que iOS pide desbloquear antes de entregar el botón.
+    val actions = NotificationActions.taskButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, platform.UserNotifications.UNNotificationActionOptionAuthenticationRequired) }
     val task = platform.UserNotifications.UNNotificationCategory.categoryWithIdentifier(NotificationActions.taskCategory, actions, emptyList<String>(), 0uL)
     // Tareas que insisten: los mismos botones y «Dejar de insistir» (plan 3.2 c, 10-dic).
-    val nagActions = NotificationActions.nagButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
+    val nagActions = NotificationActions.nagButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, platform.UserNotifications.UNNotificationActionOptionAuthenticationRequired) }
     val nag = platform.UserNotifications.UNNotificationCategory.categoryWithIdentifier(NotificationActions.taskNagCategory, nagActions, emptyList<String>(), 0uL)
     center.setNotificationCategories(setOf(task, nag))
 }

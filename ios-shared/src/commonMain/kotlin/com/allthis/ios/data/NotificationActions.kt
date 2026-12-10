@@ -90,5 +90,9 @@ object NotificationActions {
 
 /** Datos de la app compartidos por la pantalla y el delegado de avisos (un solo [Store] para el mismo archivo). */
 object AppStore {
-    val shared: Store by lazy { Store() }
+    private var instance: Store? = null
+    val shared: Store get() = instance ?: Store().also { instance = it }
+
+    /** El almacén si ya existe, sin crearlo (crearlo con el iPhone bloqueado lo dejaría vacío: [Store.retryIfUnreadable]). */
+    fun peek(): Store? = instance
 }

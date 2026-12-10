@@ -413,6 +413,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             if (com.allthis.ios.data.Prefs.lockOnLeave(store.data.value) && Biometrics.kind() != null) locked = true
         }
         val stopFg = Biometrics.onForeground {
+            // Si iOS arrancó la app en segundo plano con el iPhone bloqueado, ahora se pueden leer los datos (10-dic).
+            store.retryIfUnreadable()
             // Al volver (p. ej. de Ajustes del iPhone tras dar o quitar el permiso de avisos) se pregunta otra vez a iOS.
             store.checkNotifyPermission()
             // Y se pone al día el calendario «AllThis» (lo cambiado mientras tanto, p. ej. desde un aviso).
@@ -496,7 +498,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     // Permiso de avisos de iOS: al abrir la app y al volver del segundo plano. Si acaba de dejar avisar, se programa todo otra vez
     // (lo que se programó sin permiso, iOS lo rechazó).
     val notifyPermission by store.notifyPermission.collectAsState()
-    LaunchedEffect(Unit) { store.checkNotifyPermission() }
+    LaunchedEffect(Unit) { store.retryIfUnreadable(); store.checkNotifyPermission() }
     LaunchedEffect(notifyPermission) {
         val p = notifyPermission ?: return@LaunchedEffect
         if (reminderSync.permission(p.allowed)) runCatching { com.allthis.ios.data.ReminderTick.run(store.data.value, Format.nowLocal(), reminderSync, force = true) }

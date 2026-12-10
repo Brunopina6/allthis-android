@@ -124,7 +124,9 @@ actual object TechLogDisk {
      * se escribe entero como antes, con la protección de archivo.
      */
     actual fun append(line: String) {
-        NSLog("AllThis %@", line)
+        // 10-dic: NUNCA pasar argumentos variádicos a NSLog desde Kotlin/Native ("%@" con un String cerraba la app al arrancar:
+        // EXC_BAD_ACCESS en _NSDescriptionWithStringProxyFunc). Se pasa solo el formato, con los % escapados.
+        NSLog("AllThis " + line.replace("%", "%%"))
         val bytes = (line + "\n").encodeToByteArray().toNSData()
         locked {
             val handle = if (NSFileManager.defaultManager.fileExistsAtPath(logPath())) NSFileHandle.fileHandleForWritingAtPath(logPath()) else null
@@ -143,7 +145,7 @@ actual object TechLogDisk {
     actual fun readCrash(): String? = locked { readFile(crashPath()) }
 
     actual fun writeCrash(text: String) {
-        NSLog("AllThis cierre %@", text)
+        NSLog("AllThis cierre " + text.replace("%", "%%"))
         locked { writeFile(crashPath(), text) }
     }
 

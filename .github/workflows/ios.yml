@@ -15,6 +15,10 @@ concurrency:
 
 jobs:
   ipa:
+    # 10-dic: va DESPUÉS del simulador, que en ~35 min detecta si la app se cierra al arrancar (el enlace Release tarda ~55 min).
+    # Se compila igualmente aunque falle la prueba del simulador (!cancelled), pero no antes.
+    needs: simulador
+    if: ${{ !cancelled() }}
     # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
     runs-on: macos-26
     # 10-dic: con el plan completo, enlazar el framework Release de Kotlin tarda unos 55 min en esta máquina (antes, 25).
@@ -100,8 +104,7 @@ jobs:
 
   # Prueba de uso en un iPhone simulado: notas, tareas, finanzas, tema, gesto de volver y datos tras reabrir.
   simulador:
-    # Va después de la IPA: con dos trabajos macOS 26 a la vez, uno se quedaba sin máquina y se cancelaba a los 15 min.
-    needs: ipa
+    # Va ANTES de la IPA: con dos trabajos macOS 26 a la vez, uno se quedaba sin máquina y se cancelaba a los 15 min.
     # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
     runs-on: macos-26
     timeout-minutes: 120
