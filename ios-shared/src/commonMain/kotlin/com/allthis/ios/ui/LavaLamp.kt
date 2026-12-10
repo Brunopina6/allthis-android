@@ -45,6 +45,17 @@ object LavaLamp {
     /** Gotas como mucho (las cápsulas usan 6 y 4). */
     val maxDrops = 7
 
+    /** Altura máxima de la ola de la superficie, en fracción del alto de la cápsula grande (como en LiquidPill). */
+    val surfaceAmp = 0.045f
+
+    /**
+     * Zona de las gotas en la cápsula grande de [w] × [h] px con el líquido al [level] (0..1 del alto): [inset] px hacia dentro
+     * del cristal, y el techo [margin] px por debajo del valle más hondo que puede tener la ola. El techo no depende de la
+     * ola de ese instante: si la siguiera, el tamaño y el recorrido de las gotas latirían con ella.
+     */
+    fun pillZone(w: Float, h: Float, level: Float, inset: Float, margin: Float): LavaZone =
+        LavaZone(inset, inset, w - inset, h - inset, ceiling = h * (1f - level) + h * surfaceAmp + margin)
+
     private const val twoPi = (2 * PI).toFloat()
 
     // Una fila por gota: sitio a lo ancho (0..1), periodo de subida y bajada (s), periodo del vaivén (s), fase y tamaño relativo.

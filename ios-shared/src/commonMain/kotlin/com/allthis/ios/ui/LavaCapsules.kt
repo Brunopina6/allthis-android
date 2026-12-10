@@ -206,7 +206,9 @@ fun HorizontalLavaCapsule(
  * vertical (de [fromY] a [toY]) para que al juntarse no se note la costura; y un brillo pequeño arriba a la izquierda.
  */
 private fun DrawScope.drawLava(drops: List<LavaDrop>, top: Color, bottom: Color, fromY: Float, toY: Float, glowAlpha: Float) {
+    // Las colas no llevan halo propio: el de su gota ya las cubre (radio 1,9 r) y así hay la mitad de degradados por fotograma.
     drops.forEach { d ->
+        if (d.tail) return@forEach
         val c = Offset(d.x, d.y)
         drawCircle(Brush.radialGradient(listOf(top.copy(alpha = glowAlpha), Color.Transparent), center = c, radius = d.r * 1.9f), d.r * 1.9f, c)
     }
@@ -285,7 +287,7 @@ private fun DrawScope.drawLavaPill(
     if (level > 0.003f) clipPath(shape) {
         // La superficie sigue ondulando y «respirando», pero despacio (ciclo de 8 s), a juego con la cera.
         val phase = (seconds / 8f) * twoPi
-        val amp = h * 0.045f * (0.6f + 0.4f * sin(phase))
+        val amp = h * LavaLamp.surfaceAmp * (0.6f + 0.4f * sin(phase))
         val y0 = h * (1f - level)
         fun surface(x: Float, shift: Float, k: Float, scale: Float) = y0 + amp * scale * sin((x / w) * k * twoPi + phase + shift)
         fun wave(shift: Float, k: Float, scale: Float): Path = Path().apply {
@@ -303,9 +305,9 @@ private fun DrawScope.drawLavaPill(
             front,
             Brush.verticalGradient(listOf(lerp(top, bottom, 0.55f).copy(alpha = 0.45f), lerp(bottom, Color.Black, 0.22f).copy(alpha = 0.62f)), startY = y0 - amp, endY = h),
         )
-        // Gotas de cera: dentro del cristal (6 dp hacia dentro, como las burbujas) y siempre por debajo de la superficie.
-        val ins = 6.dp.toPx()
-        val zone = LavaZone(ins, ins, w - ins, h - ins, ceiling = y0 + amp + 1.5.dp.toPx())
+        // Gotas de cera: dentro del cristal (6 dp hacia dentro, como las burbujas) y siempre por debajo de la superficie. El techo
+        // va bajo el valle más hondo posible de la ola (no el de este instante), para que las gotas no latan con ella.
+        val zone = LavaLamp.pillZone(w, h, level, inset = 6.dp.toPx(), margin = 1.5.dp.toPx())
         val drops = LavaLamp.drops(seconds, progress, zone, count = 6, rise = true, moving = moving, maxRadius = h * 0.12f)
         if (drops.isNotEmpty()) clipPath(front) {
             drawLava(drops, top, bottom, fromY = zone.ceiling, toY = zone.bottom, glowAlpha = if (darkLook) 0.55f else 0.45f)

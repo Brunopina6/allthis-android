@@ -146,6 +146,29 @@ class LavaCumpleTest {
         antes.zip(luego).forEach { (x, y) -> assertTrue(hypot(x.x - y.x, x.y - y.y) < 3f, "$x → $y") }
     }
 
+    @Test fun elTechoDeLaCapsulaGrandeQuedaBajoLaOlaYNoLate() {
+        // Cápsula de la cuenta atrás: 320 × 118 dp a 3×, con el nivel de LiquidPill (17 %..43 %).
+        val w = 960f
+        val h = 354f
+        for (p in listOf(0.05f, 0.5f, 1f)) {
+            val level = 0.17f + 0.26f * p
+            val z = LavaLamp.pillZone(w, h, level, inset = 18f, margin = 4.5f)
+            // El valle más hondo de la ola (amplitud máxima) sigue por encima del techo de las gotas.
+            assertTrue(z.ceiling >= h * (1f - level) + h * LavaLamp.surfaceAmp, "techo $z")
+            assertEquals(LavaZone(18f, 18f, w - 18f, h - 18f, z.ceiling), z)
+            // A lo largo del bucle, cada gota mantiene su tamaño (antes latía con la ola) y queda dentro.
+            val radios = LavaLamp.drops(0f, p, z, 6, rise = true, moving = true).filterNot { it.tail }.map { it.r }
+            assertTrue(radios.isNotEmpty(), "sin gotas al $p")
+            var s = 0f
+            while (s <= LavaLamp.loopSeconds) {
+                val ds = LavaLamp.drops(s, p, z, 6, rise = true, moving = true)
+                assertEquals(radios, ds.filterNot { it.tail }.map { it.r })
+                ds.forEach { assertTrue(LavaLamp.inside(it, z), "fuera: $it") }
+                s += 1.3f
+            }
+        }
+    }
+
     @Test fun lasGotasSuben() {
         // En la cápsula grande, cada gota recorre de abajo arriba la parte llena a lo largo del ciclo.
         val z = zonas[0]
