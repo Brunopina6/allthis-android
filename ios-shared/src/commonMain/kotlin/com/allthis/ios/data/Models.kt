@@ -407,6 +407,11 @@ data class AppData(
     val shotsSeen: List<String> = emptyList(),
     /** Traductor: catalán y gallego con Apertium en línea (se envía el texto a apertium.org). Apagado por defecto. */
     val translateOnline: Boolean = false,
+    // ── CyberLab: Mi Wi-Fi (10-dic, plan completo) ──
+    /** Último inventario de los aparatos de la Wi-Fi propia, con los alias que pone la persona ([LanInventory]). */
+    val cyberInventory: CyberInventory = CyberInventory(),
+    /** Inventarios de las otras Wi-Fi analizadas (una por subred), para no perder sus aparatos ni sus alias al cambiar de red. */
+    val cyberOtherInventories: List<CyberInventory> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
