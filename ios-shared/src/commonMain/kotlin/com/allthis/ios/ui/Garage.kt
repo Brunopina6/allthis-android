@@ -346,6 +346,8 @@ private fun MaintenanceCard(m: Maintenance, v: Rec, store: Store, pace: KmPace.P
                     GarageCalc.nextDate(m)?.let { "próximo ${Format.date(it)}" }, GarageCalc.nextKm(m)?.let { "a los ${GarageCalc.fmtKm(it)} km" }).joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                 GarageCalc.badge(m, v.number, today)?.let { BadgePill(it) }
+                // Aviso de los 500 km ya enviado con el «próximo» actual (hueco 15, 10-dic).
+                com.allthis.ios.data.KmDue.line(m)?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp).testTag("aviso-km-${m.type}")) }
                 // Con pocos datos o viejos no hay previsión: solo la insignia.
                 pace?.let { p -> KmPace.text(m, p, today)?.let { t -> p to t } }?.let { (p, t) ->
                     // Revisión 9-dic: solo promete el aviso si se va a programar (sin archivar, avisos activados y alguna etapa).

@@ -57,7 +57,12 @@ object InstallModes {
      * 10-dic (Finanzas, plan 3.1): «acciones» = la acción «Registrar gasto en AllThis» (iosApp/AllThis/ExpenseIntent.swift), solo
      * si la app trae de verdad `Metadata.appintents` (se mira al ejecutarse: sin él Atajos no la enseña).
      */
-    internal val built: Set<String> get() = if (runCatching { ExpenseDrop.actionMetadata() }.getOrDefault(false)) setOf("acciones") else emptySet()
+    internal val built: Set<String> get() = buildSet {
+        // Finanzas (10-dic): la acción «Registrar gasto en AllThis», solo si la app trae `Metadata.appintents`.
+        if (runCatching { ExpenseDrop.actionMetadata() }.getOrDefault(false)) add("acciones")
+        // Agenda (10-dic): AlarmKit con el puente iosApp/AllThis/AppleAlarms.swift, `NSAlarmKitUsageDescription` y `-weak_framework AlarmKit`.
+        add("alarmas")
+    }
 
     /** «27.0» → 27; null si no se entiende. */
     fun iosMajor(v: String): Int? = v.trim().substringBefore('.').toIntOrNull()

@@ -20,6 +20,10 @@ data class Maintenance(
     val everyKm: Double? = null,
     val note: String = "",
     val history: List<RecEntry> = emptyList(),
+    /** «Próximo a los X km» con el que ya se mandó el aviso de los 500 km ([KmDue], 10-dic): no se repite con ese mismo «próximo». */
+    val kmAlertFor: Double? = null,
+    /** Cuándo se apuntó ese aviso (ms; 0 = nunca). El aviso sale un minuto después. */
+    val kmAlertAt: Long = 0,
 )
 
 /** Tramo entre dos llenados completos: consumo real. [date]: día del lleno que cierra el tramo. */

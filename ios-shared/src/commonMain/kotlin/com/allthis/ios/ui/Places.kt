@@ -79,6 +79,9 @@ fun PlacesScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 SubtleButton("Elegir el sitio en el mapa", { msg = null; editing = Places.blank(data.places) }, Modifier.fillMaxWidth().testTag("anadir-en-mapa"))
                 Text("iOS vigila los lugares aunque la app esté cerrada y avisa al llegar o al salir. AllThis no guarda tu recorrido.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                // «Vigilando X de 20» (hueco 14, 10-dic): iOS no vigila más de 20 zonas por app.
+                val watching = remember(data) { runCatching { com.allthis.ios.data.PlaceGroups.watchingText(data, com.allthis.ios.data.Format.nowLocal()) }.getOrNull() }
+                watching?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("lugares-vigilando")) }
             }
             msg?.let { item { Text(it, color = AllThisColors.InkSoft, modifier = Modifier.testTag("mensaje-lugares")) } }
             if (data.places.isNotEmpty()) item(key = "mapa-lugares") { PlacesMap(data.places) { p -> msg = null; editing = Places.newAt(p, data.places) } }

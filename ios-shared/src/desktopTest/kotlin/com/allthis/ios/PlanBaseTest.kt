@@ -150,16 +150,19 @@ class PlanBaseTest {
         assertEquals(FeatureState.NO, state(lc380, "segundo-plano"))
         assertEquals(FeatureState.YES, state(lc380, "recordatorios"))
         assertEquals(FeatureState.PARTIAL, state(lc380, "avisos"))
-        // Nightly con la clave de alarmas: «Todavía no» mientras AllThis no traiga AlarmKit; con él, con condiciones (sin botones propios).
+        // Nightly con la clave de alarmas: con condiciones (sin botones propios). Desde el 10-dic AllThis trae AlarmKit (zona Agenda);
+        // sin él en InstallModes.built sería «Todavía no».
         val nightly = lc380.copy(declared = lc380.declared + InstallModes.ALARMS_KEY)
-        assertEquals(FeatureState.NOT_YET, state(nightly, "alarmas"))
+        assertEquals(FeatureState.PARTIAL, state(nightly, "alarmas"))
+        assertEquals(FeatureState.NOT_YET, InstallModes.features(nightly, emptySet()).first { it.key == "alarmas" }.state)
         assertEquals(FeatureState.PARTIAL, InstallModes.features(nightly, setOf("alarmas")).first { it.key == "alarmas" }.state)
         // Un LiveContainer sin la clave de Recordatorios: el buzón no se puede usar.
         assertEquals(FeatureState.NO, state(lc380.copy(declared = emptySet()), "recordatorios"))
         // Instalada directamente con iOS 27: el modo permite App Intents, AlarmKit y segundo plano, pero esta AllThis aún no los
         // trae (revisión 10-dic): «Todavía no», nunca «Sí».
         val direct = HostInfo(InstallMode.DIRECT, iosVersion = "27.0", declared = InstallModes.keysOfInterest.toSet())
-        assertEquals(FeatureState.NOT_YET, state(direct, "alarmas"))
+        assertEquals(FeatureState.YES, state(direct, "alarmas"))
+        assertEquals(FeatureState.NOT_YET, InstallModes.features(direct, emptySet()).first { it.key == "alarmas" }.state)
         // 10-dic (Finanzas, plan 3.1): ya trae la acción «Registrar gasto en AllThis» (InstallModes.built = acciones).
         assertEquals(FeatureState.YES, state(direct, "acciones"))
         assertEquals(FeatureState.NOT_YET, state(direct, "segundo-plano"))

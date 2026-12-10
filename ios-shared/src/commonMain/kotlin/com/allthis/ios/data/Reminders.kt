@@ -12,6 +12,13 @@ data class PlannedReminder(
     val id: String, val title: String, val body: String, val at: LocalDateTime, val place: PlaceTrigger? = null, val category: String? = null,
     /** Aviso urgente de iOS (time-sensitive): los que en Android eran «Alarma sonora». Suena una vez, como los demás. */
     val urgent: Boolean = false,
+    /**
+     * Aviso que iOS repite solo (`repeats = true`): cuenta como uno en el tope de 64 y sigue llegando aunque AllThis no se abra
+     * (tomas sin fecha de fin y rutinas; plan 3.2 b, 10-dic). [at] es la próxima vez que suena.
+     */
+    val repeat: RepeatRule? = null,
+    /** Va también como alarma de AlarmKit ([AlarmPlan]); tras [ReminderDelivery], solo si iOS la confirmó (y el aviso va sin sonido). */
+    val alarm: Boolean = false,
 )
 
 /** Aviso por ubicación: iOS lo lanza al entrar o salir del círculo. */
@@ -29,7 +36,15 @@ object ReminderPlan {
     /** iOS solo guarda 64 avisos pendientes por app; se dejan los más próximos. */
     const val MAX = 60
 
-    fun plan(d: AppData, now: LocalDateTime): List<PlannedReminder> {
+    fun plan(d: AppData, now: LocalDateTime, slots: Int = MAX): List<PlannedReminder> = planFull(d, now, slots).list
+
+    /**
+     * Como [plan], con lo que hace falta para el aviso de seguridad ([Watchdog]): el primer aviso que no cupo en [slots] y cuándo
+     * se acaban los avisos sueltos de algo que sigue (tomas con fecha de fin, rutinas ya hechas hoy). Orden de prioridad (10-dic):
+     * primero los que se repiten solos, luego los lugares (como mucho 20) y luego los sueltos, los más próximos antes.
+     */
+    internal fun planFull(d: AppData, now: LocalDateTime, slots: Int = MAX): PlanResult {
+        val dry = mutableListOf<LocalDateTime>()
         val out = mutableListOf<PlannedReminder>()
         // Nodos protegidos ([NodeLock]): sus avisos siguen llegando, pero sin enseñar el contenido en la pantalla bloqueada.
         val hidden = d.lockedNodes.toSet()
@@ -55,15 +70,25 @@ object ReminderPlan {
                 PlannedReminder("${PREFIX}task.${t.id}.place", (if (t.placeLeave) "Al salir de " else "Has llegado a ") + p.name,
                     body("agenda.reminders", t.title), now, PlaceTrigger(p.lat, p.lon, p.radius, !t.placeLeave), NotificationActions.taskCategory)
             },
-        ).take(20)
+        ).let(PlaceGroups::fit)
         // Lo demás respeta las horas de descanso; [group] junta los avisos de una misma cosa (p. ej. las insistencias de una tarea).
         val timed = mutableListOf<Pair<String, PlannedReminder>>()
-        fun done(): List<PlannedReminder> {
-            val shifted = timed.map { (g, r) -> g to if (d.quietOn) r.copy(at = Quiet.shift(r.at, d.quietFrom, d.quietTo)) else r }
+        fun done(): PlanResult {
+            // Los que se repiten ya traen su regla movida fuera del descanso ([RepeatRule.outsideQuiet]).
+            val repeating = timed.map { it.second }.filter { it.repeat != null }.distinctBy { it.id }.sortedBy { it.at }
+            val shifted = timed.filter { it.second.repeat == null }.map { (g, r) -> g to if (d.quietOn) r.copy(at = Quiet.shift(r.at, d.quietFrom, d.quietTo)) else r }
                 // Dos avisos de lo mismo que el descanso junta a la misma hora: basta uno.
                 .distinctBy { (g, r) -> g to r.at }.map { it.second }
             val all = (out + shifted).distinctBy { it.id }.filter { it.at > now }.sortedBy { it.at }
-            return places + all.take(MAX - places.size)
+            val room = slots.coerceAtLeast(0)
+            val rep = repeating.take(room)
+            val pl = places.take((room - rep.size).coerceAtLeast(0))
+            val loose = all.take((room - rep.size - pl.size).coerceAtLeast(0))
+            // Los repetitivos y los lugares que no caben no entran al abrir AllThis (van siempre antes que los sueltos): cuentan como
+            // fuera, pero no adelantan el aviso de seguridad. Solo los sueltos que no cupieron entrarán cuando pasen los primeros.
+            val fixed = repeating.size - rep.size + places.size - pl.size
+            val looseLeft = all.drop(loose.size)
+            return PlanResult(rep + pl + loose, looseLeft.firstOrNull()?.at, dry.minOrNull(), fixed + looseLeft.size, fixed)
         }
         // Resumen de la mañana y de la noche: el texto corto de sus apartados, solo los días en que hay algo.
         if (d.dailyOn || d.eveningOn) {
@@ -102,7 +127,8 @@ object ReminderPlan {
                 t.time != null -> "Tarea a las ${t.time}"
                 else -> "Tarea para hoy"
             }
-            val cat = NotificationActions.taskCategory
+            // Con insistencia, la categoría con el cuarto botón «Dejar de insistir» (plan 3.2 c). El aviso por lugar no cambia.
+            val cat = if (Tasks.nags(t)) NotificationActions.taskNagCategory else NotificationActions.taskCategory
             val taskText = body("agenda.reminders", t.title)
             timed += group to PlannedReminder("$PREFIX$group", title, taskText, at, category = cat)
             // Insistir hasta completarla, con límite (iOS no deja repetir sin fin y se pierde el resto de avisos). Pausada, no insiste.
@@ -161,7 +187,9 @@ object ReminderPlan {
             timed += "rec.${r.id}" to PlannedReminder("${PREFIX}rec.${r.id}", "AllThis", body(NodeLock.nodeOfKind(r.kind), text), LocalDateTime(day, time))
         }
         // Tomas de medicación, rutinas a su hora, gestiones sin respuesta y ciclo (si se activa).
-        timed += RecordReminders.plan(d, now) { node, text -> body(node, text) }
+        timed += RecordReminders.plan(d, now, { node, text -> body(node, text) }) { dry += it }
+        // Mantenimiento por km (hueco 15): un aviso único al pasar a menos de 500 km ([KmDue]).
+        KmDue.reminders(d, now).forEach { r -> timed += r.id.removePrefix(PREFIX) to r.copy(body = body("garage.vehicles", r.body)) }
         MoreReminders.plan(d, now).forEach { r ->
             val key = r.id.removePrefix(PREFIX)
             val node = when { key.startsWith("budget.") -> "finance.subscriptions"; key.startsWith("warranty.") -> "shopping.orders"; key.startsWith("garage.") -> "garage.vehicles"; key.startsWith("fin.") -> "finance.main"; else -> null }
@@ -196,7 +224,8 @@ class ReminderSync {
         if (!force && s == last) return false
         // Sin permiso, iOS rechaza cada aviso: no se guarda la firma, para volver a programarlos cuando deje (9-dic).
         last = if (blocked) null else s
-        Notifier.schedule(list)
+        // Primero las alarmas de AlarmKit (si las hay) y después los avisos, sin sonido los que ya suenan como alarma (10-dic).
+        ReminderDelivery.send(list)
         return true
     }
 
@@ -216,7 +245,8 @@ class ReminderSync {
     internal companion object {
         /** Lo que define un aviso. Los de lugar no tienen hora (la suya es «ahora», que cambia en cada cálculo): no cuenta. */
         fun signature(list: List<PlannedReminder>): List<String> = list.map { r ->
-            listOf(r.id, r.title, r.body, if (r.place == null) r.at.toString() else r.place.toString(), r.category.orEmpty(), r.urgent.toString()).joinToString("\u0001")
+            listOf(r.id, r.title, r.body, if (r.place == null) r.at.toString() else r.place.toString(), r.category.orEmpty(), r.urgent.toString(),
+                r.repeat?.toString().orEmpty(), r.alarm.toString()).joinToString("\u0001")
         }
     }
 }
@@ -225,6 +255,24 @@ class ReminderSync {
 expect object Notifier {
     /** Pide permiso a iOS; [onResult] llega en el hilo principal. */
     fun requestPermission(onResult: (Boolean) -> Unit)
+    /**
+     * Como [requestPermission], y además el error de iOS si lo hubo (dominio y código del `NSError`, sin nada personal). Dentro de
+     * LiveContainer sin «Fix Local Notification» iOS puede contestar con un error en vez de preguntar (plan 3.2 a, 10-dic).
+     */
+    fun requestPermissionDetailed(onResult: (granted: Boolean, error: String?) -> Unit)
+    /**
+     * Cuántos avisos pendientes de iOS no son de AllThis (no empiezan por [ReminderPlan.PREFIX]): dentro de LiveContainer pueden ser
+     * de otras apps invitadas. Null si iOS no contesta. [onResult] llega en el hilo principal.
+     */
+    fun otherPending(onResult: (Int?) -> Unit)
+    /** Programa el aviso de prueba [NotifyCheck.TEST_ID] a +[seconds] s y mira si iOS lo tiene pendiente. [onResult] en el hilo principal. */
+    fun sendTest(seconds: Int, onResult: (NotifyProbe) -> Unit)
+    /** Quita del centro de notificaciones los avisos ya entregados con esos identificadores (no toca los pendientes). */
+    fun removeDelivered(ids: List<String>)
+    /** Vuelve a registrar los botones de los avisos (al volver a primer plano: en LiveContainer otras apps comparten el registro). */
+    fun refreshCategories()
+    /** Avisa cuando cambia la hora del sistema o la zona horaria; devuelve cómo dejar de escuchar. */
+    fun onTimeChange(f: () -> Unit): () -> Unit
     /**
      * Qué permite iOS ahora mismo (sin preguntar nada): true si deja avisar, false si se denegó (o se quitó después en Ajustes
      * del iPhone) y null si aún no se ha preguntado. [onResult] llega en el hilo principal.

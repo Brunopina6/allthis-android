@@ -16,6 +16,33 @@ actual object Notifier {
         if (permissionState != true) { scheduled = emptyList(); schedules++; onResult(0, list.size) }
         else { schedule(list); onResult(list.size, 0) }
     }
+
+    // ── Avisos fiables (10-dic): dobles deterministas ──
+    /** Error que «devuelve» iOS al pedir permiso (null = ninguno). */
+    var permissionError: String? = null
+    actual fun requestPermissionDetailed(onResult: (granted: Boolean, error: String?) -> Unit) = onResult(granted && permissionError == null, permissionError)
+    /** Avisos de otras apps que «tiene» iOS (null = iOS no contesta). */
+    var others: Int? = 0
+    actual fun otherPending(onResult: (Int?) -> Unit) = onResult(others)
+    /** Cómo responde iOS al aviso de prueba: error al añadirlo y si lo guarda (como dentro de LiveContainer sin «Fix Local Notification»). */
+    var testError: String? = null
+    var testKept = true
+    var tests = 0
+    actual fun sendTest(seconds: Int, onResult: (NotifyProbe) -> Unit) {
+        tests++
+        onResult(NotifyProbe(permissionState, testError, testError == null && testKept && permissionState == true, scheduled.size, others))
+    }
+    /** Avisos entregados que se han quitado. */
+    val removed = mutableListOf<String>()
+    actual fun removeDelivered(ids: List<String>) { removed += ids }
+    var categoryRefreshes = 0
+    actual fun refreshCategories() { categoryRefreshes++ }
+    private val timeListeners = mutableListOf<() -> Unit>()
+    actual fun onTimeChange(f: () -> Unit): () -> Unit { timeListeners += f; return { timeListeners.remove(f) } }
+    /** Pruebas: como si cambiara la hora del iPhone o la zona horaria. */
+    fun fireTimeChange() = timeListeners.toList().forEach { it() }
+    val timeChangeListeners: Int get() = timeListeners.size
+    fun resetReliable() { permissionError = null; others = 0; testError = null; testKept = true; tests = 0; removed.clear(); categoryRefreshes = 0 }
 }
 
 actual object BackupFiles {

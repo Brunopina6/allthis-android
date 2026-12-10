@@ -163,6 +163,14 @@ object AndroidImport {
             val alarmAlerts = enabledAlerts.mapValues { (_, l) -> l.filter { it.s("mode") == "ALARM" }.mapNotNull(::alertCode).map(Alerts::base).distinct() }
             // Fotos de las cuentas atrás (`files/photos/…` en la copia de Android).
             val photoBytes = mutableListOf<Pair<String, ByteArray>>()
+            // Historial de ciclos (tabla event_cycles, hueco 22): ordenado por la fecha del ciclo (`targetAt`), no por `cycleIndex`,
+            // que Android reinicia al cambiar la regla. Uno por día.
+            val cyclesOf = rows("event_cycles").filter { it.l("eventId") != null && it.l("targetAt") != null }.groupBy { it.l("eventId")!! }
+                .mapValues { (_, l) ->
+                    l.sortedBy { it.l("targetAt") }.map { c -> CycleLog(day(c.l("targetAt")!!), c.l("closedAt") ?: 0, c.so("reason") ?: CycleReason.AUTO) }
+                        .let { CycleImportFix.merge(emptyList(), it) }
+                }
+            count("ciclos de cuentas atrás", cyclesOf.values.sumOf { it.size })
             val events = rows("events").map { r ->
                 // anchorLocal: fecha y hora local original (la serie se cuenta desde ahí); si falta, la del objetivo.
                 val anchor = r.so("anchorLocal")?.let { runCatching { kotlinx.datetime.LocalDateTime.parse(it) }.getOrNull() }
@@ -176,6 +184,7 @@ object AndroidImport {
                     alerts = alerts[r.id] ?: if ("event_alerts" in t) emptyList() else null,
                     alertsOn = !(r.has("alarmsEnabled") && !r.b("alarmsEnabled")),
                     alarmAlerts = alarmAlerts[r.id].orEmpty(),
+                    cycles = cyclesOf[r.id].orEmpty(),
                     note = r.s("description"), category = r.s("category").trim(),
                     photo = r.so("photoPath")?.let { rel ->
                         val bytes = fileBytes(rel) ?: return@let null

@@ -182,7 +182,9 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
                 }
                 if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
                 Hint(iosNotice)
-                Hint("«Urgente» usa los avisos urgentes de iOS: no esperan al resumen programado y pasan las concentraciones que los permitan. Suenan una vez; iOS no deja a una app normal sonar con el iPhone en silencio ni a pantalla completa (la alarma del reloj de iOS sí).")
+                Hint("«Urgente» usa los avisos urgentes de iOS: no esperan al resumen programado y pasan las concentraciones que los permitan. Suenan una vez. " +
+                    if (data.realAlarmsOn) "Con «Alarmas de verdad» activado en Ajustes, además suena como el despertador (también en silencio y a pantalla completa, con «Parar»), si iOS lo deja en este iPhone."
+                    else "Para que suene como el despertador (también en silencio y a pantalla completa), activa «Alarmas de verdad» en Ajustes › Avisos (iOS 26 o posterior; dentro de LiveContainer, solo si LiveContainer lo permite).")
             }
             AllThisCard(Modifier.fillMaxWidth()) {
                 SwitchRow("Destacar en Inicio", pinned, { pinned = it }, subtitle = "Sale primero en «Próximos eventos».")
@@ -230,11 +232,15 @@ private fun CountdownDetail(e: CountdownEvent, now: kotlinx.datetime.LocalDateTi
         Countdowns.cycleStart(e, now)?.let { Text("Ciclo desde ${Format.date(it.toString())} · ${Countdowns.whenText(e, now)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted) }
         val img = rememberAvatar(e.photo)
         if (img != null) Image(img, "Foto de ${e.title}", Modifier.padding(top = 8.dp).fillMaxWidth().height(160.dp).clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
-        val cycles = Countdowns.pastCycles(e, now)
+        // Guardados (de Android o congelados al cambiar la regla) y calculados con la regla actual (hueco 22, 10-dic).
+        val cycles = Countdowns.cycleHistory(e, now)
         if (cycles.isNotEmpty()) {
             Spacer(Modifier.height(8.dp))
-            Text("Historial de ciclos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-            cycles.forEach { Text(Format.longDate(it), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft) }
+            Text("Historial de ciclos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.testTag("historial-ciclos"))
+            cycles.forEachIndexed { i, (day, reason) ->
+                Text(Format.longDate(day) + Countdowns.reasonText(reason), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
+                    modifier = Modifier.testTag("ciclo-$i"))
+            }
         }
         if (Repeat.isOn(e.repeat)) SubtleButton("Desactivar repetición (mantener solo esta fecha)", { onKeepOnly(e) }, Modifier.testTag("quitar-repeticion"), icon = AllThisIcons.Repeat)
     }

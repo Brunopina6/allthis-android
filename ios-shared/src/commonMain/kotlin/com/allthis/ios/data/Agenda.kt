@@ -200,7 +200,8 @@ internal object Alerts {
     /**
      * ¿Es urgente? Los avisos que en Android eran «Alarma sonora» ([CountdownEvent.alarmAlerts]). iOS no deja a una app normal
      * sonar con el teléfono en silencio ni a pantalla completa: se envían con el nivel «urgente» de iOS (time-sensitive), que no
-     * espera al resumen programado y se enseña durante una concentración que permita los avisos urgentes.
+     * espera al resumen programado y se enseña durante una concentración que permita los avisos urgentes. Desde el 10-dic, con
+     * «Alarmas de verdad» (AlarmKit, iOS 26+) además suenan como alarma ([AlarmPlan]).
      */
     fun urgent(e: CountdownEvent, code: String): Boolean = e.alarmAlerts.any { base(it) == base(code) }
 
@@ -345,28 +346,89 @@ internal object Countdowns {
     fun percent(progress: Float): Int = if (progress >= 1f) 100 else (progress * 100).toInt().coerceIn(0, 99)
 
     /**
-     * Ciclos ya cerrados de una cuenta atrás que se repite (el «Historial de ciclos» de Android), del más reciente al más antiguo:
-     * las ocurrencias anteriores a la actual desde el día en que se creó, como mucho [limit].
+     * Ciclos ya cerrados de una cuenta atrás que se repite (el «Historial de ciclos» de Android), del más reciente al más antiguo,
+     * como mucho [limit]: los guardados ([CountdownEvent.cycles]) y, después del último guardado y de la marca de agua
+     * ([CountdownEvent.cyclesFrom]), las ocurrencias de la regla actual anteriores a la de ahora desde el día en que se creó.
      */
-    fun pastCycles(e: CountdownEvent, now: LocalDateTime, limit: Int = 10): List<LocalDate> {
+    fun pastCycles(e: CountdownEvent, now: LocalDateTime, limit: Int = 10): List<LocalDate> = cycleHistory(e, now, limit).map { it.first }
+
+    /** Como [pastCycles], con el motivo de cierre de los guardados ([CycleReason]; los calculados, «AUTO»). */
+    fun cycleHistory(e: CountdownEvent, now: LocalDateTime, limit: Int = 10): List<Pair<LocalDate, String>> {
+        val saved = e.cycles.mapNotNull { c -> isoDate(c.date)?.let { it to c.reason } }
+        val have = saved.map { it.first }.toSet()
+        val computed = computedCycles(e, now, limit).filter { it !in have }.map { it to CycleReason.AUTO }
+        return (saved + computed).sortedByDescending { it.first }.take(limit)
+    }
+
+    /** Ocurrencias ya pasadas de la regla actual que cuentan como ciclos (después del último guardado y de la marca de agua). */
+    private fun computedCycles(e: CountdownEvent, now: LocalDateTime, limit: Int): List<LocalDate> {
         val s = series(e)?.takeIf { it.repeating } ?: return emptyList()
         val created = isoDate(e.start) ?: s.anchor
+        val floor = listOfNotNull(e.cycles.mapNotNull { isoDate(it.date) }.maxOrNull(), isoDate(e.cyclesFrom)).maxOrNull()
         val out = mutableListOf<LocalDate>()
         var n = index(e, now) - 1
         while (n >= 0 && out.size < limit) {
             val d = s.date(n)
-            if (d < created) break
+            if (d < created || (floor != null && d <= floor)) break
             out += d
             n--
         }
         return out
     }
 
-    /** «Desactivar repetición (mantener solo esta fecha)»: la ocurrencia actual queda como única; la cápsula no se vacía. */
+    /** Máximo de ciclos que se guardan al congelar (Android los guarda todos; aquí, los de los últimos años de sobra). */
+    internal const val FREEZE_MAX = 400
+
+    /**
+     * Congela el historial antes de cambiar la regla (fecha, hora, repetición o intervalo) o de quitar la repetición: guarda como ciclos
+     * los calculados hasta ahora y pone la marca de agua en hoy, para que la regla nueva no invente ciclos pasados (hueco 22, 10-dic).
+     */
+    fun freeze(e: CountdownEvent, now: LocalDateTime): CountdownEvent {
+        val add = computedCycles(e, now, FREEZE_MAX).map { CycleLog(it.toString(), reason = CycleReason.AUTO) }
+        val cycles = (e.cycles + add).distinctBy { it.date }.sortedBy { it.date }
+        return e.copy(cycles = cycles, cyclesFrom = now.date.toString())
+    }
+
+    /** Coletilla del motivo en el historial: « · detenido» o « · completado» (los que pasaron solos, sin nada, como en Android). */
+    fun reasonText(reason: String): String = when (reason) {
+        CycleReason.STOPPED -> " · detenido"
+        CycleReason.COMPLETED -> " · completado"
+        else -> ""
+    }
+
+    /** ¿Cambia la regla de la serie (lo que decide qué días son ciclos)? */
+    fun ruleChanged(old: CountdownEvent, new: CountdownEvent): Boolean =
+        old.date != new.date || old.time != new.time || old.repeat != new.repeat || old.every != new.every
+
+    /** «Desactivar repetición (mantener solo esta fecha)»: la ocurrencia actual queda como única; la cápsula no se vacía. Los ciclos ya cerrados se conservan. */
     fun keepOnlyCurrent(e: CountdownEvent, now: LocalDateTime): CountdownEvent {
         if (!Repeat.isOn(e.repeat)) return e
         val d = next(e, now) ?: return e
-        return e.copy(date = d.toString(), repeat = Repeat.NONE, every = 1, start = cycleStart(e, now)?.toString() ?: e.start)
+        return freeze(e, now).copy(date = d.toString(), repeat = Repeat.NONE, every = 1, start = cycleStart(e, now)?.toString() ?: e.start)
+    }
+}
+
+/**
+ * Al volver a importar la copia de Android, las cuentas atrás ya traídas no se añaden otra vez ([Store.mergeIn] va por id), pero sí sus
+ * ciclos de `event_cycles` que falten (hueco 22): se unen por fecha y, si el mismo día viene de los dos lados, gana el cierre explícito
+ * de Android («STOPPED» o «COMPLETED») sobre «AUTO». No borra ningún ciclo.
+ */
+internal object CycleImportFix {
+    private fun rank(reason: String) = if (reason == CycleReason.STOPPED || reason == CycleReason.COMPLETED) 1 else 0
+
+    fun merge(mine: List<CycleLog>, theirs: List<CycleLog>): List<CycleLog> {
+        val byDate = LinkedHashMap<String, CycleLog>()
+        (mine + theirs).forEach { c ->
+            val old = byDate[c.date]
+            if (old == null || rank(c.reason) > rank(old.reason) || (rank(c.reason) == rank(old.reason) && old.closedAt == 0L && c.closedAt != 0L)) byDate[c.date] = c
+        }
+        return byDate.values.sortedBy { it.date }
+    }
+
+    fun repair(mine: List<CountdownEvent>, theirs: List<CountdownEvent>): List<CountdownEvent> {
+        val incoming = theirs.filter { it.cycles.isNotEmpty() }.associateBy { it.id }
+        if (incoming.isEmpty()) return mine
+        return mine.map { e -> incoming[e.id]?.let { o -> merge(e.cycles, o.cycles).let { m -> if (m == e.cycles) e else e.copy(cycles = m) } } ?: e }
     }
 }
 

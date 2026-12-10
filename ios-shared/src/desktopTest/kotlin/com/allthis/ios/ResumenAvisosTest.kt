@@ -201,8 +201,10 @@ class ResumenAvisosTest {
         val plan = ReminderPlan.plan(d, LocalDateTime(2026, 12, 8, 8, 0))
         val tasks = plan.filter { it.id.startsWith("allthis.task.") }
         assertEquals(listOf("allthis.task.abc", "allthis.task.abc.n1", "allthis.task.abc.n2"), tasks.map { it.id })
-        assertTrue(tasks.all { it.category == NotificationActions.taskCategory })
+        // 10-dic (plan 3.2 c): la tarea insiste, así que va con la categoría que trae el cuarto botón «Dejar de insistir».
+        assertTrue(tasks.all { it.category == NotificationActions.taskNagCategory })
         assertEquals(listOf("Posponer 10 min", "Posponer 1 h", "Hecho"), NotificationActions.taskButtons.map { it.second })
+        assertEquals(listOf("Posponer 10 min", "Posponer 1 h", "Hecho", "Dejar de insistir"), NotificationActions.nagButtons(10).map { it.second })
         assertEquals("abc", NotificationActions.taskId("allthis.task.abc"))
         assertEquals("abc", NotificationActions.taskId("allthis.task.abc.n2"))
         assertNull(NotificationActions.taskId("allthis.daily.2026-12-08"))

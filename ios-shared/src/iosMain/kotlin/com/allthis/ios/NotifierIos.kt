@@ -35,10 +35,75 @@ import platform.darwin.dispatch_get_main_queue
 actual object Notifier {
     private val center get() = UNUserNotificationCenter.currentNotificationCenter()
 
-    actual fun requestPermission(onResult: (Boolean) -> Unit) {
-        center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge) { granted, _ ->
-            dispatch_async(dispatch_get_main_queue()) { onResult(granted) }
+    actual fun requestPermission(onResult: (Boolean) -> Unit) = requestPermissionDetailed { ok, _ -> onResult(ok) }
+
+    /** Antes se descartaba el `NSError` (plan 3.2 a): ahora se devuelve su dominio y código (nada personal) y queda en el registro técnico. */
+    actual fun requestPermissionDetailed(onResult: (granted: Boolean, error: String?) -> Unit) {
+        center.requestAuthorizationWithOptions(UNAuthorizationOptionAlert or UNAuthorizationOptionSound or UNAuthorizationOptionBadge) { granted, error ->
+            val e = error?.let { "${it.domain} ${it.code}" }
+            dispatch_async(dispatch_get_main_queue()) {
+                if (e != null) runCatching { TechLog.event("avisos", "permiso-error", e) }
+                onResult(granted, e)
+            }
         }
+    }
+
+    actual fun otherPending(onResult: (Int?) -> Unit) {
+        center.getPendingNotificationRequestsWithCompletionHandler { p ->
+            val n = p?.count { (it as? UNNotificationRequest)?.identifier?.startsWith(ReminderPlan.PREFIX) == false }
+            dispatch_async(dispatch_get_main_queue()) { onResult(n) }
+        }
+    }
+
+    /**
+     * Aviso de prueba a +[seconds] s y, en cuanto iOS contesta, si lo tiene pendiente (`getPendingNotificationRequests`). Dentro de
+     * LiveContainer sin «Fix Local Notification», iOS lo rechaza o no lo guarda (plan 3.2 a).
+     */
+    actual fun sendTest(seconds: Int, onResult: (NotifyProbe) -> Unit) {
+        installNotificationActions()
+        center.getNotificationSettingsWithCompletionHandler { settings ->
+            val perm: Boolean? = when (settings?.authorizationStatus) {
+                platform.UserNotifications.UNAuthorizationStatusNotDetermined, null -> null
+                platform.UserNotifications.UNAuthorizationStatusDenied -> false
+                else -> true
+            }
+            val content = UNMutableNotificationContent().apply {
+                setTitle("Prueba de AllThis")
+                setBody("Si ves esto, los avisos de AllThis llegan.")
+                setSound(UNNotificationSound.defaultSound())
+            }
+            val trigger = platform.UserNotifications.UNTimeIntervalNotificationTrigger.triggerWithTimeInterval(seconds.coerceAtLeast(1).toDouble(), false)
+            val request = UNNotificationRequest.requestWithIdentifier(NotifyCheck.TEST_ID, content, trigger)
+            center.addNotificationRequest(request, withCompletionHandler = { err: platform.Foundation.NSError? ->
+                val e = err?.let { "${it.domain} ${it.code}" }
+                center.getPendingNotificationRequestsWithCompletionHandler { p ->
+                    val ids = p.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }
+                    val probe = NotifyProbe(perm, e, NotifyCheck.TEST_ID in ids, ids.count { NotifyCheck.managed(it) }, ids.count { !it.startsWith(ReminderPlan.PREFIX) })
+                    dispatch_async(dispatch_get_main_queue()) {
+                        runCatching { TechLog.event("avisos", "prueba", if (probe.pending) "pendiente" else "no-pendiente" + (e?.let { " error=$it" } ?: "")) }
+                        onResult(probe)
+                    }
+                }
+            })
+        }
+    }
+
+    actual fun removeDelivered(ids: List<String>) {
+        if (ids.isNotEmpty()) center.removeDeliveredNotificationsWithIdentifiers(ids)
+    }
+
+    actual fun refreshCategories() {
+        actionsMinutes = null
+        installNotificationActions()
+    }
+
+    /** Cambio de hora importante (medianoche, cambio de horario de verano) o de zona horaria. */
+    actual fun onTimeChange(f: () -> Unit): () -> Unit {
+        val nc = platform.Foundation.NSNotificationCenter.defaultCenter
+        val queue = platform.Foundation.NSOperationQueue.mainQueue
+        val a = nc.addObserverForName(platform.UIKit.UIApplicationSignificantTimeChangeNotification, `object` = null, queue = queue) { _ -> f() }
+        val b = nc.addObserverForName(platform.Foundation.NSSystemTimeZoneDidChangeNotification, `object` = null, queue = queue) { _ -> f() }
+        return { nc.removeObserver(a); nc.removeObserver(b) }
     }
 
     actual fun permission(onResult: (Boolean?) -> Unit) {
@@ -60,14 +125,15 @@ actual object Notifier {
 
     /** Avisos de AllThis que iOS tiene pendientes ahora mismo (en el hilo principal). */
     private fun countPending(onResult: (Int) -> Unit) = center.getPendingNotificationRequestsWithCompletionHandler { p ->
-        val n = p.orEmpty().count { (it as? UNNotificationRequest)?.identifier?.startsWith(ReminderPlan.PREFIX) == true }
+        val n = p.orEmpty().count { (it as? UNNotificationRequest)?.identifier?.let(NotifyCheck::managed) == true }
         dispatch_async(dispatch_get_main_queue()) { onResult(n) }
     }
 
     private fun scheduleAll(list: List<PlannedReminder>, onResult: ((Int, Int) -> Unit)?) {
         installNotificationActions()
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->
-            val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter { it.startsWith(ReminderPlan.PREFIX) }
+            // Solo los que gestiona el plan: el aviso de prueba sigue hasta que llegue (10-dic).
+            val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter(NotifyCheck::managed)
             if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
             if (list.isEmpty() && onResult != null) countPending { n -> onResult(n, 0) }
             // El recuento solo se toca en el hilo principal.
@@ -77,7 +143,8 @@ actual object Notifier {
                 val content = UNMutableNotificationContent().apply {
                     setTitle(r.title)
                     setBody(r.body)
-                    setSound(UNNotificationSound.defaultSound())
+                    // Si ya suena como alarma de AlarmKit (confirmada), el aviso va en silencio: no suenan dos veces.
+                    setSound(if (r.alarm) null else UNNotificationSound.defaultSound())
                     r.category?.let { setCategoryIdentifier(it) }
                     // «Alarma» de Android: aviso urgente de iOS (una sola vez, sin repetir el sonido). iOS solo lo trata como
                     // urgente si la app tiene ese permiso; si no, llega como un aviso normal.
@@ -88,6 +155,15 @@ actual object Notifier {
                     val region = platform.CoreLocation.CLCircularRegion(center = platform.CoreLocation.CLLocationCoordinate2DMake(place.lat, place.lon), radius = place.radius.toDouble(), identifier = r.id)
                     region.notifyOnEntry = place.onEntry; region.notifyOnExit = !place.onEntry
                     platform.UserNotifications.UNLocationNotificationTrigger.triggerWithRegion(@Suppress("CAST_NEVER_SUCCEEDS") (region as objcnames.classes.CLRegion), repeats = true)
+                } else if (r.repeat != null) {
+                    // Aviso que iOS repite solo (tomas sin fecha de fin y rutinas): hora y minuto y, si es semanal, el día.
+                    // `weekday` de Apple: 1 = domingo … 7 = sábado; el nuestro es ISO (1 = lunes … 7 = domingo).
+                    val rule = r.repeat
+                    val comps = NSDateComponents().apply {
+                        hour = rule.hour.toLong(); minute = rule.minute.toLong()
+                        rule.weekday?.let { weekday = (it % 7 + 1).toLong() }
+                    }
+                    UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(comps, repeats = true)
                 } else {
                     val when_ = NSDateComponents().apply {
                     year = r.at.year.toLong(); month = r.at.month.ordinal.toLong() + 1; day = r.at.day.toLong()
@@ -229,7 +305,10 @@ fun installNotificationActions() {
     // Sin la opción «foreground»: posponer o marcar hecho no abre la app.
     val actions = NotificationActions.taskButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
     val task = platform.UserNotifications.UNNotificationCategory.categoryWithIdentifier(NotificationActions.taskCategory, actions, emptyList<String>(), 0uL)
-    center.setNotificationCategories(setOf(task))
+    // Tareas que insisten: los mismos botones y «Dejar de insistir» (plan 3.2 c, 10-dic).
+    val nagActions = NotificationActions.nagButtons(minutes).map { (id, title) -> platform.UserNotifications.UNNotificationAction.actionWithIdentifier(id, title, 0uL) }
+    val nag = platform.UserNotifications.UNNotificationCategory.categoryWithIdentifier(NotificationActions.taskNagCategory, nagActions, emptyList<String>(), 0uL)
+    center.setNotificationCategories(setOf(task, nag))
 }
 
 private class Foreground : NSObject(), platform.UserNotifications.UNUserNotificationCenterDelegateProtocol {
