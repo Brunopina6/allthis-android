@@ -442,12 +442,13 @@ class Store(private val fileName: String = FILE) {
      * 4) si algo cambió, guarda cómo estaba todo antes para «Deshacer la última restauración».
      * La bóveda nunca va en la copia general. Devuelve el mensaje para la persona.
      */
-    fun restoreIPhone(text: String, files: Map<String, ByteArray> = emptyMap()): String {
+    fun restoreIPhone(text: String, files: Map<String, ByteArray> = emptyMap(), preSaved: Set<String> = emptySet(), preLost: Int = 0): String {
         val other = try { json.decodeFromString(AppData.serializer(), text) } catch (e: Exception) { return "Ese archivo no es una copia de AllThis para iPhone. No se ha cambiado nada." }
         val before = _data.value
         val snapshot = json.encodeToString(AppData.serializer(), before)
-        val available = HashSet<String>()
-        var lost = 0
+        // [preSaved]/[preLost]: archivos que ya guardó la restauración por bloques (BlockRestore, 10-dic) antes de llegar aquí.
+        val available = HashSet<String>(preSaved)
+        var lost = preLost
         for ((path, bytes) in files) {
             if (!IPhoneBackup.safePath(path)) { lost++; continue }
             val ok = runCatching { FileIo.exists(path) || Device.writeBytes(path, bytes) }.getOrDefault(false)

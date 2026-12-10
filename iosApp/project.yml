@@ -62,6 +62,25 @@ targets:
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         NSAlarmKitUsageDescription: "AllThis pone alarmas que suenan aunque el iPhone esté en silencio solo si activas «Alarmas de verdad» en Ajustes: para las cuentas atrás marcadas como «Alarma» y los temporizadores. Las paras con el botón del sistema."
+        # «Abrir con… › AllThis» / «Copiar a AllThis» (10-dic, plan 3.4; instalada directamente). iOS deja una copia en
+        # Documents/Inbox y la entrega por onOpenURL; AllThis la pasa a «Recibido» y no hace nada hasta que eliges qué hacer.
+        # «Alternate»: AllThis nunca pasa a ser la app por defecto de esos archivos. No pide ningún permiso.
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: "Documento para AllThis"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf, public.image, public.audio, public.zip-archive, public.comma-separated-values-text, public.calendar-event, public.m3u-playlist, public.plain-text]
+          - CFBundleTypeName: "Copia de AllThis"
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.allthis.copia]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.allthis.copia
+            UTTypeDescription: "Copia de AllThis"
+            UTTypeConformsTo: [public.data]
+            UTTypeTagSpecification:
+              public.filename-extension: [allthis]
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.allthis.ios

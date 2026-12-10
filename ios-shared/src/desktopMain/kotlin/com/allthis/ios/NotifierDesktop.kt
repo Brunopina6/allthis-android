@@ -207,6 +207,13 @@ actual object Http {
         val (c, b) = handler?.invoke(method, url, headers, body) ?: (0 to null)
         onResult(c, b)
     }
+    /** En las pruebas: respuesta completa (con cabeceras). Sin él, se usa [handler] sin cabeceras. */
+    var fullHandler: ((String, String, Map<String, String>, ByteArray?) -> HttpReply)? = null
+    actual fun requestFull(method: String, url: String, headers: Map<String, String>, body: ByteArray?, onResult: (HttpReply) -> Unit) {
+        val full = fullHandler
+        if (full != null) { log += method to url; onResult(full(method, url, headers, body)); return }
+        request(method, url, headers, body) { c, b -> onResult(HttpReply(c, b)) }
+    }
 }
 
 actual object WebAuth {

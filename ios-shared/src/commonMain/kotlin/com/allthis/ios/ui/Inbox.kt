@@ -127,6 +127,14 @@ fun InboxCaptureCard(store: Store, go: (Screen) -> Unit) {
         }
         msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("bandeja-mensaje")) }
     }
+    // Lo compartido desde otras apps que aún está en Documents/Recibido (10-dic, plan 3.4).
+    val received = remember(store.data.collectAsState().value) { com.allthis.ios.data.SharedIntake.pending() }
+    if (received.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("bandeja-recibido")) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Recibido sin organizar (${received.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.weight(1f))
+            SubtleButton("Ver ›", { go(Screen.Received) }, Modifier.testTag("bandeja-recibido-ver"))
+        }
+    }
     // «Archivos recibidos» de Android: documentos que llegaron a la bandeja (de la copia de Android) y aún no se han organizado.
     val pendingDocs = store.data.collectAsState().value.docs.filter { it.inInbox }
     if (pendingDocs.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("bandeja-archivos")) {
@@ -192,6 +200,10 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
         is Incoming.Done -> IncomingDoneScreen(item, store, go, onBack)
         // Los accesos rápidos no tienen vista previa: App.kt los manda a su sección. Por si acaso, se abre desde aquí.
         is Incoming.Open -> LaunchedEffect(item) { onBack(); go(IosAvailability.screenFor(item)) }
+        // Lo compartido desde otras apps (10-dic, plan 3.4): se elige qué hacer (ui/Received.kt).
+        is Incoming.Shared -> ReceivedScreen(item, data, store, go, onBack)
+        // allthis://copia desde un atajo (ui/AutoBackup.kt).
+        is Incoming.Backup -> IncomingBackupScreen(item, data, store, go, onBack)
         is Incoming.Invalid -> Column(Modifier.fillMaxSize()) {
             ScreenTopBar("Enlace de AllThis", onBack)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

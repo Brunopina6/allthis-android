@@ -110,6 +110,8 @@ object TechLog {
             is Incoming.Clock -> "fichar" to true
             is Incoming.Done -> "hecho" to true
             is Incoming.Car -> "coche" to true
+            is Incoming.Backup -> "copia" to true
+            is Incoming.Shared -> (if (r.file != null) "compartido-archivo" else "compartido-enlace") to true
             is Incoming.Invalid -> "desconocido" to false
             else -> "otro" to true
         }

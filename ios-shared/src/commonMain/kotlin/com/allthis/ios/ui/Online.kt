@@ -83,6 +83,8 @@ fun FinderScreen(data: AppData, store: Store, onBack: () -> Unit) {
             status = when { r == null -> "GitHub no responde o se ha llegado al límite de búsquedas (10 por minuto sin cuenta). Espera un poco."; r.isEmpty() -> "Sin resultados."; else -> null }
         }
     }
+    // Un enlace de GitHub compartido desde otra app (10-dic, plan 3.4): se abre como si se hubiera pegado aquí.
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.allthis.ios.data.SharedHandoff.takeGithub()?.let { q = it; search(it) } }
     open?.let { repo -> RepoScreen(repo, repo in data.finderFavs, { store.toggleFinderFav(repo) }, { open = null }, store, data.finderFileFavs); return }
     val pending = com.allthis.ios.data.FinderUpdates.pending(data).toMap()
     Column(Modifier.fillMaxSize()) {

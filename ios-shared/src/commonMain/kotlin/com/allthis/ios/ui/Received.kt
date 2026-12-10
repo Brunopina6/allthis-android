@@ -1,0 +1,232 @@
+package com.allthis.ios.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.EmptyState
+import com.allthis.core.designsystem.component.PrimaryButton
+import com.allthis.core.designsystem.component.ScreenTopBar
+import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.formatBytes
+import com.allthis.core.designsystem.icon.AllThisIcons
+import com.allthis.core.designsystem.theme.AllThisColors
+import com.allthis.ios.Screen
+import com.allthis.ios.data.AppData
+import com.allthis.ios.data.AppDisk
+import com.allthis.ios.data.Device
+import com.allthis.ios.data.Docs
+import com.allthis.ios.data.FileIo
+import com.allthis.ios.data.Incoming
+import com.allthis.ios.data.IncomingLinks
+import com.allthis.ios.data.M3u
+import com.allthis.ios.data.ReceivedFile
+import com.allthis.ios.data.SharedHandoff
+import com.allthis.ios.data.SharedIntake
+import com.allthis.ios.data.SharedKind
+import com.allthis.ios.data.Store
+import com.allthis.ios.data.TechLog
+import com.allthis.ios.data.VoiceImport
+import com.allthis.ios.data.captureInbox
+import com.allthis.ios.data.saveLinkDoc
+import com.allthis.ios.data.setDocInbox
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+// Recibir lo compartido (10-dic, plan 3.4). Nada se guarda en AllThis hasta que la persona elige qué hacer; «Quitar de Recibido»
+// solo borra la copia que hizo AllThis al recibirlo (el original sigue en la app de la que vino).
+
+/** Lo que llega de otra app (un enlace o un archivo): qué es y adónde puede ir. */
+@Composable
+fun ReceivedScreen(item: Incoming.Shared, data: AppData, store: Store, go: (Screen) -> Unit, onBack: () -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Recibido", onBack, icon = AllThisIcons.Inbox)
+        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { ReceivedHelp() }
+            item.link?.let { l -> item { ReceivedLinkCard(l, store, go, onBack) } }
+            item.file?.let { f -> item { ReceivedFileCard(f, data, store, go, onDone = onBack) } }
+        }
+    }
+}
+
+/** Bandeja › Recibido: los archivos compartidos que siguen sin organizar. */
+@Composable
+fun ReceivedListScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: () -> Unit) {
+    var tick by remember { mutableIntStateOf(0) }
+    val files = remember(tick, data) { SharedIntake.pending() }
+    Column(Modifier.fillMaxSize()) {
+        ScreenTopBar("Recibido", onBack, icon = AllThisIcons.Inbox)
+        LazyColumn(Modifier.testTag("recibido-lista"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { ReceivedHelp() }
+            if (files.isEmpty()) item { EmptyState(AllThisIcons.Inbox, "Nada pendiente", "Lo que compartas con AllThis desde otras apps aparecerá aquí hasta que lo organices.") }
+            items(files, key = { it.path }) { f -> ReceivedFileCard(f, data, store, go, onDone = { tick++ }) }
+        }
+    }
+}
+
+@Composable
+private fun ReceivedHelp() = AllThisCard(Modifier.fillMaxWidth().testTag("recibido-ayuda")) {
+    Text("Elige qué hacer con lo que has compartido. Hasta entonces no se guarda nada en tus datos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+    Text("Instalada directamente: «Compartir › AllThis» o «Abrir con…». En LiveContainer: «Compartir › LiveContainer» con AllThis como app; " +
+        "Fotos y Mail no lo ofrecen: guarda antes el archivo en Archivos y compártelo desde allí.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ReceivedLinkCard(link: String, store: Store, go: (Screen) -> Unit, onBack: () -> Unit) {
+    var msg by remember(link) { mutableStateOf<String?>(null) }
+    val github = remember(link) { SharedIntake.isGithub(link) }
+    AllThisCard(Modifier.fillMaxWidth().testTag("recibido-enlace")) {
+        Text("Enlace", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+        Text(link, color = AllThisColors.Ink, maxLines = 4, modifier = Modifier.testTag("recibido-enlace-texto"))
+        if (msg == null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            SubtleButton("Guardar en Documentos", {
+                msg = if (store.saveLinkDoc(link, inInbox = true) != null) "Guardado en Documentos (queda en la bandeja hasta que lo organices)." else "La dirección no es válida."
+            }, Modifier.testTag("recibido-enlace-documentos"), icon = AllThisIcons.Link)
+            SubtleButton("Apuntar en la bandeja", { store.captureInbox(link); msg = "Apuntado en la bandeja." }, Modifier.testTag("recibido-enlace-bandeja"), icon = AllThisIcons.Inbox)
+            if (github) SubtleButton("Abrir en File Finder", { SharedHandoff.putGithub(link); onBack(); go(Screen.Finder) }, Modifier.testTag("recibido-enlace-github"), icon = AllThisIcons.Search)
+        }
+        msg?.let { Text(it, color = AllThisColors.SageDeep, modifier = Modifier.testTag("recibido-mensaje")) }
+    }
+}
+
+/** Un archivo recibido con lo que se puede hacer según su tipo. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun ReceivedFileCard(f: ReceivedFile, data: AppData, store: Store, go: (Screen) -> Unit, onDone: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val kind = remember(f.path) { SharedIntake.kindOf(f.name) }
+    var msg by remember(f.path) { mutableStateOf<String?>(null) }
+    var busy by remember(f.path) { mutableStateOf(false) }
+    var finished by remember(f.path) { mutableStateOf(false) }
+    var restoring by remember(f.path) { mutableStateOf(false) }
+    fun finish(text: String) { msg = text; finished = true; SharedIntake.done(f) }
+    fun readText(): String? = if (f.size > 20L * 1024 * 1024) null else AppDisk.readText(f.path)
+    AllThisCard(Modifier.fillMaxWidth().testTag("recibido-archivo")) {
+        Text(f.name, style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, modifier = Modifier.testTag("recibido-nombre"))
+        Text("${kind.label} · ${formatBytes(f.size)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("recibido-tipo"))
+        if (busy) Text("Un momento…", color = AllThisColors.InkSoft)
+        if (!finished && !busy && !restoring) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            when (kind) {
+                SharedKind.BACKUP -> SubtleButton("Restaurar esta copia", { restoring = true }, Modifier.testTag("recibido-restaurar"), icon = AllThisIcons.Restore)
+                SharedKind.PLAYLIST -> SubtleButton("Añadir a IPTV", {
+                    val t = readText() ?: return@SubtleButton run { msg = "No se pudo leer la lista (o pasa de 20 MB)." }
+                    val p = M3u.parse(t)
+                    if (p.channels.isEmpty()) msg = "La lista no tiene canales que se puedan leer."
+                    else { store.addPlaylist(VoiceImport.baseName(f.name).take(60), p.channels, p.epg); finish("Lista añadida a IPTV con ${p.channels.size} canales.") }
+                }, Modifier.testTag("recibido-iptv"), icon = AllThisIcons.Tv)
+                SharedKind.CALENDAR -> SubtleButton("Añadir al calendario", {
+                    val t = readText() ?: return@SubtleButton run { msg = "No se pudo leer el calendario." }
+                    val r = store.importIcs(t)
+                    if (r.startsWith("Ese archivo no") || r.startsWith("El calendario no")) msg = r else finish(r)
+                }, Modifier.testTag("recibido-ics"), icon = AllThisIcons.Calendar)
+                SharedKind.CSV -> SubtleButton("Importar extracto", {
+                    val t = readText() ?: return@SubtleButton run { msg = "No se pudo leer el CSV." }
+                    // El CSV pasa a «Importar extracto», donde se ve todo antes de añadir nada. La copia recibida se queda aquí hasta
+                    // que pulses «Quitar de Recibido».
+                    SharedHandoff.putCsv(t); go(Screen.CsvImport)
+                }, Modifier.testTag("recibido-csv"), icon = AllThisIcons.Bank)
+                SharedKind.AUDIO, SharedKind.ZIP, SharedKind.TEXT -> SubtleButton(if (kind == SharedKind.TEXT) "Usar como transcripción" else "Importar como notas de voz", {
+                    busy = true
+                    val existing = store.data.value.files
+                    val now = Store.now()
+                    scope.launch {
+                        val plan = withContext(Dispatchers.Default) { VoiceImport.prepare(listOf(f.path), existing, now) }
+                        VoiceImport.apply(store, plan)
+                        busy = false
+                        if (plan.files.isNotEmpty()) finish(VoiceImport.message(plan)) else msg = VoiceImport.message(plan)
+                    }
+                }, Modifier.testTag("recibido-voz"), icon = AllThisIcons.Mic)
+                else -> Unit
+            }
+            if (kind == SharedKind.TEXT) SubtleButton("Apuntar en la bandeja", {
+                val t = readText()?.trim()?.take(IncomingLinks.MAX_TEXT)
+                if (t.isNullOrBlank()) msg = "El texto está vacío." else { store.captureInbox(t); finish("Apuntado en la bandeja.") }
+            }, Modifier.testTag("recibido-texto-bandeja"), icon = AllThisIcons.Inbox)
+            if (kind != SharedKind.BACKUP) SubtleButton("Guardar en Documentos", {
+                if (f.size > Docs.MAX_BYTES) { msg = "Pasa de 200 MB: Documentos no lo admite."; return@SubtleButton }
+                busy = true
+                scope.launch {
+                    val bytes = withContext(Dispatchers.Default) { AppDisk.read(f.path, 0, f.size.toInt()) }
+                    val r = Docs.import(store, bytes, f.name, "compartido")
+                    busy = false
+                    when (r) {
+                        is Docs.Imported.Added -> { store.setDocInbox(r.doc.id, true); finish("Guardado en Documentos (en la bandeja hasta que lo organices).") }
+                        is Docs.Imported.Duplicate -> finish("Ya estaba en Documentos: «${r.existing.title}».")
+                        is Docs.Imported.Failed -> msg = r.reason
+                    }
+                }
+            }, Modifier.testTag("recibido-documentos"), icon = AllThisIcons.Files)
+            SubtleButton("Quitar de Recibido", { SharedIntake.done(f); TechLog.event("compartir", "descartado"); msg = "Quitado. El original sigue en la app de la que vino."; finished = true },
+                Modifier.testTag("recibido-quitar"), color = AllThisColors.Danger)
+        }
+        if (restoring && !finished) BlockRestoreCard(store, folder = null, refresh = 0, presetPath = f.path, presetName = f.name) { r -> finish(r) }
+        msg?.let { Text(it, color = if (finished) AllThisColors.SageDeep else AllThisColors.Danger, modifier = Modifier.testTag("recibido-mensaje")) }
+        if (finished) SubtleButton("Listo", onDone, Modifier.testTag("recibido-listo"))
+    }
+}
+
+/** En la Grabadora: importar audios (sueltos o en ZIP, con su .txt) y transcribir las notas que faltan. */
+@Composable
+internal fun VoiceImportCard(data: AppData, store: Store, onSaved: (String) -> Unit, onError: (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf<String?>(null) }
+    val missing = remember(data.files) { VoiceImport.untranscribed(data.files) }
+    // Transcribe una a una (iOS no deja varias a la vez); si una falla, se para y lo dice.
+    fun transcribeNext(queue: List<String>, done: Int) {
+        val id = queue.firstOrNull()
+        val f = id?.let { i -> store.data.value.files.firstOrNull { it.id == i } }
+        if (f == null) { busy = null; onSaved(if (done == 0) "No había nada que transcribir." else "Transcritas $done nota${if (done == 1) "" else "s"} de voz."); return }
+        busy = "Transcribiendo ${done + 1} de ${done + queue.size}…"
+        Device.transcribe(f.path) { t, err ->
+            if (t != null) { store.setFileText(f.id, t); transcribeNext(queue.drop(1), done + 1) }
+            else { busy = null; onError((err ?: "No se pudo transcribir.") + if (done > 0) " ($done ya transcritas)." else "") }
+        }
+    }
+    AllThisCard(Modifier.fillMaxWidth().testTag("voz-importar-tarjeta")) {
+        Text("Las notas de voz de Android: en Android, Grabadora › «Exportar todas (ZIP)», y aquí «Importar audio». También vale cualquier m4a, mp3 o wav; " +
+            "un .txt con el mismo nombre se usa como transcripción.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        busy?.let { Text(it, color = AllThisColors.SageDark, modifier = Modifier.testTag("voz-importando")) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            SubtleButton("Importar audio", {
+                if (busy != null) return@SubtleButton
+                FileIo.pickAny { paths ->
+                    if (paths.isEmpty()) return@pickAny
+                    busy = "Importando…"
+                    val existing = store.data.value.files
+                    val now = Store.now()
+                    scope.launch {
+                        val plan = withContext(Dispatchers.Default) { VoiceImport.prepare(paths, existing, now) }
+                        VoiceImport.apply(store, plan)
+                        busy = null
+                        if (plan.files.isNotEmpty()) onSaved(VoiceImport.message(plan)) else onError(VoiceImport.message(plan))
+                    }
+                }
+            }, Modifier.testTag("voz-importar"), icon = AllThisIcons.Download)
+            if (missing.isNotEmpty()) SubtleButton("Transcribir las que faltan (${missing.size})", {
+                if (busy == null) transcribeNext(missing.map { it.id }, 0)
+            }, Modifier.testTag("voz-transcribir-faltan"), icon = AllThisIcons.Text)
+        }
+    }
+}

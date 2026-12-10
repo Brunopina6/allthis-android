@@ -381,6 +381,12 @@ data class AppData(
     val carLog: List<CarLogEntry> = emptyList(),
     /** Ubicación que llegó antes que su evento y espera a unirse a él (como mucho 2 minutos). */
     val carPendingLoc: CarPendingLoc = CarPendingLoc(),
+    // ── Documentos, bandeja y copias (10-dic, plan 3.4) ──
+    /**
+     * Copia automática al abrir AllThis: cada cuánto, cuántas versiones en la carpeta y en Google Drive. La carpeta (marcador) y la
+     * contraseña no van aquí: son de este iPhone (archivo local y Llavero).
+     */
+    val autoBackup: AutoBackupSettings = AutoBackupSettings(),
 )
 
 @kotlinx.serialization.Serializable

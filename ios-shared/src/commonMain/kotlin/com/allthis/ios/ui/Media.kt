@@ -147,6 +147,9 @@ fun RecorderScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                 }
             }
+            // «Importar audio» y «Transcribir las que faltan» (10-dic, plan 3.4): las notas de voz de Android (ZIP de «Exportar todas»)
+            // o cualquier audio suelto, con su .txt como transcripción.
+            if (path == null) item { VoiceImportCard(data, store, { saved = it; msg = null }) { msg = it } }
             msg?.let { item { Text(it, color = AllThisColors.Danger, modifier = Modifier.testTag("mensaje-grabadora")) } }
             saved?.let { item { Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.SageDeep, modifier = Modifier.testTag("grabacion-guardada")) } }
             // Las más recientes primero, como en Android.

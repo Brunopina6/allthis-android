@@ -34,6 +34,24 @@ actual object Http {
             dispatch_async(dispatch_get_main_queue()) { onResult(code, bytes) }
         }.resume()
     }
+
+    /** Igual, con las cabeceras de la respuesta (nombres en minúsculas). Una respuesta 308 de Drive sin `Location` no se redirige. */
+    actual fun requestFull(method: String, url: String, headers: Map<String, String>, body: ByteArray?, onResult: (HttpReply) -> Unit) {
+        val u = NSURL.URLWithString(url) ?: return onResult(HttpReply(0, null))
+        val req = NSMutableURLRequest(uRL = u)
+        req.HTTPMethod = method
+        req.setTimeoutInterval(120.0)
+        headers.forEach { (k, v) -> req.setValue(v, forHTTPHeaderField = k) }
+        if (body != null) req.HTTPBody = body.toNSData()
+        NSURLSession.sharedSession.dataTaskWithRequest(req) { data: platform.Foundation.NSData?, response: NSURLResponse?, error: NSError? ->
+            val http = response as? NSHTTPURLResponse
+            val code = if (error != null) 0 else (http?.statusCode ?: 0L).toInt()
+            val out = HashMap<String, String>()
+            http?.allHeaderFields?.forEach { (k, v) -> if (k != null && v != null) out[k.toString().lowercase()] = v.toString() }
+            val bytes = data?.toByteArray()
+            dispatch_async(dispatch_get_main_queue()) { onResult(HttpReply(code, bytes, out)) }
+        }.resume()
+    }
 }
 
 /** Ventana para la hoja de inicio de sesión. Una clase (no un object): Kotlin/Native no genera objects que heredan de NSObject. */

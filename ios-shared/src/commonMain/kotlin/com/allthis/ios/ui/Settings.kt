@@ -249,6 +249,13 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
             }
             item(key = SettingsAnchor.BACKUP) { Section("Copia de seguridad") }
             item { BackupCard(data, store) { message = it } }
+            // Copia automática (10-dic, plan 3.4): al abrir, a una carpeta con versiones y a Drive cuando esté activo.
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    NavLine(AllThisIcons.Backup, "Copia automática", com.allthis.ios.data.AutoBackupPolicy.label(data.autoBackup.days) +
+                        " · carpeta con versiones · restaurar copias grandes", Modifier.testTag("ir-copia-automatica")) { go(Screen.AutoBackup) }
+                }
+            }
             message?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("mensaje-ajustes")) { Text(m, color = AllThisColors.Ink) } } }
             item { DriveCard(store) { message = it } }
             item { AndroidImportCard(store) { message = it } }

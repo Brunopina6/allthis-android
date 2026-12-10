@@ -55,6 +55,17 @@ sealed interface Incoming {
      * hecho hoy no se duplica ([DoneLinks]). [receivedAt]: cuándo llegó (distingue dos enlaces iguales; lo pone [IncomingLinks.handle]).
      */
     data class Done(val recordId: String, val note: String = "", val receivedAt: Long = 0) : Incoming
+    /**
+     * Algo compartido con AllThis desde otra app (10-dic, plan 3.4 «Recibir lo compartido»): un enlace web ([link]) o un archivo ya
+     * copiado a `Documents/Recibido` ([file]). Llega por «Abrir con…» (instalada directamente) o por la hoja de compartir de
+     * LiveContainer. No se guarda nada hasta que la persona elige qué hacer en la pantalla «Recibido».
+     */
+    data class Shared(val link: String? = null, val file: ReceivedFile? = null, val receivedAt: Long = 0) : Incoming
+    /**
+     * `allthis://copia[?destino=carpeta|drive][&forzar=1]` (10-dic): hacer la copia automática ahora desde un atajo («Hora del día»).
+     * Pasa por Face ID si hay bloqueo; sin `forzar=1` solo se hace si toca.
+     */
+    data class Backup(val target: BackupTarget, val force: Boolean, val receivedAt: Long = 0) : Incoming
     /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
     data class Invalid(val reason: String) : Incoming
 }
@@ -83,6 +94,8 @@ object IncomingLinks {
 
     /** Lo llama Swift con la URL recibida. Devuelve false si no es un enlace de AllThis (se ignora). */
     fun handle(url: String): Boolean {
+        // Lo compartido desde otras apps (10-dic): enlaces web y archivos. Se trata como texto ajeno.
+        if (SharedIntake.receive(url) { _pending.value = it }) return true
         val r = parse(url) ?: return false
         // Registro técnico: solo el tipo de enlace y si es válido (nunca importes, comercios ni textos).
         runCatching { TechLog.link(r) }
@@ -91,6 +104,7 @@ object IncomingLinks {
             is Incoming.Clock -> r.copy(receivedAt = Store.now())
             is Incoming.Done -> r.copy(receivedAt = Store.now())
             is Incoming.Car -> r.copy(receivedAt = Store.now())
+            is Incoming.Backup -> r.copy(receivedAt = Store.now())
             else -> r
         }
         return true
@@ -186,13 +200,21 @@ object IncomingLinks {
             // Automatización «Hora del día» de Atajos (plan 3.2 b, 10-dic): abrir AllThis ya pone los avisos al día (al abrir y al volver a
             // primer plano se recalculan); se abre Tareas, donde se ve lo que sigue insistiendo.
             "reprogramar", "reschedule" -> Incoming.Open("agenda.reminders")
+            // Copia automática desde un atajo (10-dic, plan 3.4).
+            "copia", "backup" -> {
+                val raw = get("destino", "target", "a").orEmpty().trim().lowercase()
+                val target = when (raw) { "", "todo", "all" -> BackupTarget.ALL; "carpeta", "folder" -> BackupTarget.FOLDER; "drive", "google" -> BackupTarget.DRIVE; else -> null }
+                val force = get("forzar", "force")?.trim()?.lowercase() in setOf("1", "si", "sí", "true")
+                if (target == null) Incoming.Invalid("«${clean(raw, 30, false)}» no es un destino de copia. Usa destino=carpeta o destino=drive (o nada, para los dos).")
+                else Incoming.Backup(target, force)
+            }
             "abrir", "open", "ir" -> {
                 val target = (get("seccion", "sección", "section", "nodo") ?: rest.substringBefore('?').trim('/').substringAfter('/', "")).trim().lowercase()
                 if (target.isEmpty()) Incoming.Invalid("Falta la sección. Ejemplo: allthis://abrir?seccion=garage.fuel")
                 else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
                 else Incoming.Open(target)
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo o allthis://abrir?seccion=….")
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo, allthis://copia o allthis://abrir?seccion=….")
         }
     }
 

@@ -11,7 +11,15 @@ import kotlinx.serialization.json.longOrNull
 /** Petición HTTPS. [onResult] recibe (código HTTP, cuerpo) en el hilo principal; código 0 = sin conexión. */
 expect object Http {
     fun request(method: String, url: String, headers: Map<String, String>, body: ByteArray?, onResult: (Int, ByteArray?) -> Unit)
+    /**
+     * Como [request], pero devuelve también las cabeceras de la respuesta (10-dic: la subida reanudable de Drive necesita
+     * `Location` y `Range`). Los nombres de las cabeceras llegan en minúsculas. En el hilo principal.
+     */
+    fun requestFull(method: String, url: String, headers: Map<String, String>, body: ByteArray?, onResult: (HttpReply) -> Unit)
 }
+
+/** Respuesta completa: código HTTP (0 = sin conexión), cuerpo y cabeceras con el nombre en minúsculas. */
+class HttpReply(val status: Int, val body: ByteArray?, val headers: Map<String, String> = emptyMap())
 
 /** Inicio de sesión en la página segura del sistema (ASWebAuthenticationSession). Devuelve la URL de vuelta o null y el motivo. */
 expect object WebAuth {
@@ -24,7 +32,16 @@ expect object WebAuth {
  * El inicio de sesión usa OAuth con PKCE (cliente de tipo iOS, sin secreto). Nunca se guarda la contraseña de Google.
  */
 object GoogleDrive {
-    /** ID de cliente OAuth de tipo iOS del proyecto `allthis-516813` (es público; no es un secreto). Vacío = sin configurar. */
+    /**
+     * ID de cliente OAuth de tipo iOS del proyecto `allthis-516813` (es público; no es un secreto). Vacío = sin configurar: la
+     * tarjeta de Drive lo dice y no se conecta nada. No se inventa: lo crea la propietaria.
+     *
+     * **Cómo activarlo (una vez):** Google Cloud Console › APIs y servicios › Credenciales › «Crear credenciales» › «ID de cliente
+     * de OAuth» › tipo **iOS**, con el ID de paquete `com.allthis.ios`. Copiar el «ID de cliente» (termina en
+     * `.apps.googleusercontent.com`) y pegarlo aquí. No hace falta secreto ni tocar el Info.plist: la vuelta la recoge
+     * ASWebAuthenticationSession con el esquema `com.googleusercontent.apps.…` ([scheme]). Mientras la app de Google siga en modo
+     * «Pruebas», el permiso caduca a los 7 días: publicarla «En producción» (el ámbito `drive.appdata` no es sensible).
+     */
     const val CLIENT_ID = ""
     const val SCOPE = "https://www.googleapis.com/auth/drive.appdata"
     private const val AUTH = "https://accounts.google.com/o/oauth2/v2/auth"
@@ -32,6 +49,14 @@ object GoogleDrive {
     const val API = "https://www.googleapis.com/drive/v3"
     const val UPLOAD = "https://www.googleapis.com/upload/drive/v3"
     const val KEEP = 5
+    /** Copias del iPhone que se pueden conservar en Drive (Android deja elegir de 1 a 30). */
+    val keepRange = 1..30
+    /** Trozo de la subida reanudable: múltiplo de 256 KB, como pide Google (8 MB). */
+    internal const val CHUNK = 32 * 256 * 1024
+    /** Correo de la cuenta (lo admite el ámbito drive.appdata): solo para enseñarlo en la tarjeta. */
+    const val ABOUT = "https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)"
+    /** Primera petición de la subida reanudable (Google responde con la sesión en `Location`). */
+    const val RESUMABLE = "https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id"
     val ANDROID_NAME = Regex("^AllThis-copia-\\d{8}-\\d{6}\\.allthis$")
     val IPHONE_NAME = Regex("^AllThis-iPhone-\\d{8}-\\d{6}\\.allthis$")
 
@@ -121,8 +146,27 @@ object GoogleDrive {
         return head.encodeToByteArray() + bytes + "\r\n--$boundary--\r\n".encodeToByteArray()
     }
 
-    /** Qué copias del iPhone sobran (se guardan las [KEEP] más recientes; las de Android no se tocan nunca). */
-    fun toDelete(files: List<DriveFile>): List<DriveFile> = files.filter { IPHONE_NAME.matches(it.name) }.sortedByDescending { it.name }.drop(KEEP)
+    /** Qué copias del iPhone sobran (se guardan las [keep] más recientes, de 1 a 30; las de Android no se tocan nunca). */
+    fun toDelete(files: List<DriveFile>, keep: Int = KEEP): List<DriveFile> =
+        files.filter { IPHONE_NAME.matches(it.name) }.sortedByDescending { it.name }.drop(keep.coerceIn(keepRange))
+
+    /** Metadatos de la copia en la subida reanudable: nombre y carpeta privada appDataFolder. */
+    fun resumableMeta(name: String) = """{"name":"$name","parents":["appDataFolder"]}"""
+
+    /** «bytes 0-8388607/20000000» para el trozo que empieza en [from] y tiene [len] bytes. */
+    fun contentRange(from: Long, len: Int, total: Long) = "bytes $from-${from + len - 1}/$total"
+
+    /** Cuántos bytes tiene ya Google según la cabecera `Range` de una respuesta 308 («bytes=0-42» → 43; sin cabecera, 0). Null si no se entiende. */
+    fun receivedFrom(range: String?): Long? {
+        if (range.isNullOrBlank()) return 0
+        val m = Regex("^bytes=0-(\\d+)$").find(range.trim()) ?: return null
+        return m.groupValues[1].toLongOrNull()?.plus(1)
+    }
+
+    /** Correo de la respuesta de [ABOUT], o null. */
+    fun emailFrom(json: String): String? = runCatching {
+        Json.parseToJsonElement(json).jsonObject["user"]?.jsonObject?.get("emailAddress")?.jsonPrimitive?.contentOrNull
+    }.getOrNull()
 }
 
 /**

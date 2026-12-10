@@ -40,7 +40,7 @@ import kotlinx.coroutines.withContext
  * las del iPhone y las que subió AllThis para Android. Al restaurar solo se añade lo que falta.
  */
 @Composable
-fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync() }, onMessage: (String) -> Unit) {
+fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync.shared() }, onMessage: (String) -> Unit) {
     var connected by remember { mutableStateOf(drive.connected) }
     var busy by remember { mutableStateOf<String?>(null) }
     var password by remember { mutableStateOf("") }
@@ -124,10 +124,10 @@ fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync() }, onMessa
                             // Copia completa (datos y archivos, sin la bóveda), la misma que «Exportar copia cifrada».
                             val enc = withContext(Dispatchers.Default) { runCatching { IPhoneBackup.encrypt(snapshot, pw, at, FileIo::readBytes) } }
                             val e = enc.getOrNull() ?: run { busy = null; onMessage("No se pudo preparar la copia. Comprueba el espacio libre."); return@launch }
-                            drive.upload(e.bytes) { err ->
+                            drive.upload(e.bytes, snapshot.autoBackup.driveKeep) { err ->
                                 busy = null
                                 if (err == null) { store.markBackup(at); confirm = "" }
-                                onMessage(err ?: "Copia subida a Google Drive (cifrada, con ${e.built.files} archivo${if (e.built.files == 1) "" else "s"}). Se guardan las 5 más recientes del iPhone.")
+                                onMessage(err ?: "Copia subida a Google Drive (cifrada, con ${e.built.files} archivo${if (e.built.files == 1) "" else "s"}). Se guardan las ${snapshot.autoBackup.driveKeep} más recientes del iPhone.")
                             }
                         }
                     }

@@ -1,17 +1,60 @@
 package com.allthis.ios.data
 
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * Sesión con Google Drive del iPhone. Los tokens se guardan en un archivo propio de la app (protegido y cifrado por iOS mientras el
- * iPhone está bloqueado); nunca la contraseña de Google. Todas las respuestas llegan en el hilo principal.
+ * Estado de la conexión con Drive en este iPhone (10-dic, plan 3.4). Va en un archivo local, nunca en [AppData] ni en las copias:
+ * describe esta instalación. Nada secreto: los tokens van en el Llavero ([SecretStore]).
+ */
+@Serializable
+data class DriveState(
+    /** Correo de la cuenta conectada (lo da Google con el mismo permiso), solo para enseñarlo. */
+    val email: String = "",
+    /** Google retiró el permiso o caducó: hace falta «Volver a conectar». */
+    val reconnect: Boolean = false,
+    /** Último problema, ya explicado para la persona (sin datos). */
+    val lastError: String = "",
+    /** Última copia subida bien (ms). */
+    val lastUploadAt: Long = 0,
+    /** Subida a medias que se retoma al abrir la app. */
+    val pending: DrivePending? = null,
+)
+
+/** Una subida reanudable a medias: la sesión de Google (válida una semana), qué archivo y cuánto mide. */
+@Serializable
+data class DrivePending(val session: String, val name: String, val source: String, val total: Long, val startedAt: Long, val keep: Int = GoogleDrive.KEEP)
+
+/**
+ * Sesión con Google Drive del iPhone. Los tokens se guardan en el Llavero (desde el 10-dic; antes en `google-drive.json`, que se
+ * migra sin perder nada) y nunca la contraseña de Google. Todas las respuestas llegan en el hilo principal.
  */
 class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private val now: () -> Long = { Store.now() }) {
-    private val json = Json { ignoreUnknownKeys = true }
-    private var tokens: GoogleDrive.Tokens? = LocalFiles.read(FILE)?.let { runCatching { json.decodeFromString(GoogleDrive.Tokens.serializer(), it) }.getOrNull() }
+    private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
+    private var tokens: GoogleDrive.Tokens? = loadTokens()
 
     val configured get() = GoogleDrive.configured(clientId)
     val connected get() = tokens != null
+
+    /** Estado guardado (correo, «volver a conectar», subida a medias). */
+    var state: DriveState = readState(); private set
+
+    private fun readState(): DriveState =
+        runCatching { LocalFiles.read(STATE)?.takeIf { it.isNotBlank() }?.let { json.decodeFromString(DriveState.serializer(), it) } }.getOrNull() ?: DriveState()
+
+    private fun saveState(s: DriveState) { state = s; runCatching { LocalFiles.write(STATE, json.encodeToString(DriveState.serializer(), s)) } }
+
+    /**
+     * Tokens del Llavero. Si aún están en el archivo antiguo, se pasan al Llavero y solo entonces se vacía el archivo: si el Llavero
+     * no deja guardarlos, se siguen usando desde el archivo (no se pierde la conexión).
+     */
+    private fun loadTokens(): GoogleDrive.Tokens? {
+        SecretKeys.loadText(SecretKeys.DRIVE, ACCOUNT)?.let { t -> runCatching { json.decodeFromString(GoogleDrive.Tokens.serializer(), t) }.getOrNull()?.let { return it } }
+        val old = runCatching { LocalFiles.read(FILE) }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val t = runCatching { json.decodeFromString(GoogleDrive.Tokens.serializer(), old) }.getOrNull() ?: return null
+        if (SecretKeys.saveText(SecretKeys.DRIVE, ACCOUNT, old) == null) { runCatching { LocalFiles.write(FILE, "") }; TechLog.event("drive", "migrado-llavero") }
+        return t
+    }
 
     /** Abre el inicio de sesión de Google (pantalla segura de iOS) y guarda el permiso para la carpeta privada de la app. */
     fun connect(done: (String?) -> Unit) {
@@ -25,7 +68,15 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
             Http.request("POST", GoogleDrive.TOKEN, mapOf("Content-Type" to "application/x-www-form-urlencoded"), body.encodeToByteArray()) { status, resp ->
                 val t = if (status == 200) resp?.decodeToString()?.let { GoogleDrive.parseTokens(it, now()) } else null
                 if (t == null) return@request done(if (status == 0) "Sin conexión con Google." else "Google rechazó el inicio de sesión ($status).")
-                save(t); done(null)
+                save(t)
+                saveState(this.state.copy(reconnect = false, lastError = ""))
+                TechLog.event("drive", "conectado")
+                // El correo, solo para enseñarlo; si falla, no pasa nada.
+                Http.request("GET", GoogleDrive.ABOUT, auth(t.access), null) { s, b ->
+                    val email = if (s == 200) b?.decodeToString()?.let(GoogleDrive::emailFrom) else null
+                    if (email != null) saveState(this.state.copy(email = email))
+                    done(null)
+                }
             }
         }
     }
@@ -34,7 +85,9 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
     fun disconnect() {
         tokens?.let { t -> Http.request("POST", "https://oauth2.googleapis.com/revoke?token=${t.refresh.encodeUrl()}", emptyMap(), null) { _, _ -> } }
         tokens = null
-        LocalFiles.write(FILE, "")
+        runCatching { SecretStore.delete(SecretKeys.DRIVE, ACCOUNT) }
+        runCatching { LocalFiles.write(FILE, "") }
+        saveState(DriveState(lastUploadAt = state.lastUploadAt))
     }
 
     fun list(done: (List<GoogleDrive.DriveFile>?, String?) -> Unit) = withToken(done) { access ->
@@ -42,18 +95,113 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
         Http.request("GET", url, auth(access), null) { s, b -> if (s == 200 && b != null) done(GoogleDrive.parseList(b.decodeToString()), null) else done(null, problem(s)) }
     }
 
-    /** Sube una copia ya cifrada y borra las copias del iPhone que sobran (nunca las de Android). */
-    fun upload(encrypted: ByteArray, done: (String?) -> Unit) = withToken({ _: Unit?, e -> done(e) }) { access ->
+    /** Sube una copia ya cifrada (en memoria, de una vez) y borra las copias del iPhone que sobran (nunca las de Android). */
+    fun upload(encrypted: ByteArray, keep: Int = GoogleDrive.KEEP, done: (String?) -> Unit) = withToken({ _: Unit?, e -> done(e) }) { access ->
         val boundary = "allthis-" + GoogleDrive.base64Url(SecureBytes.next(9))
         val name = GoogleDrive.backupName(now())
         Http.request("POST", "${GoogleDrive.UPLOAD}/files?uploadType=multipart&fields=id", auth(access) + ("Content-Type" to "multipart/related; boundary=$boundary"),
             GoogleDrive.multipart(name, encrypted, boundary)) { s, _ ->
             if (s !in 200..299) return@request done(problem(s))
-            list { files, _ ->
-                GoogleDrive.toDelete(files.orEmpty()).forEach { f -> Http.request("DELETE", "${GoogleDrive.API}/files/${f.id}", auth(access), null) { _, _ -> } }
-                done(null)
+            saveState(state.copy(lastUploadAt = now(), lastError = ""))
+            rotate(access, keep) { done(null) }
+        }
+    }
+
+    /**
+     * Sube por trozos (subida reanudable de Google) el archivo cifrado [source] (ruta absoluta). Si se corta (sin conexión, la app
+     * se cierra), queda anotada y [resume] la sigue al volver a abrir la app. Al acabar, borra las copias del iPhone que pasan de
+     * [keep]. [progress] recibe (enviados, total).
+     */
+    fun uploadFile(source: String, keep: Int, progress: (Long, Long) -> Unit = { _, _ -> }, done: (String?) -> Unit) {
+        val total = runCatching { AppDisk.size(source) }.getOrNull() ?: return done("No se encuentra la copia que había que subir.")
+        withToken({ _: Unit?, e -> done(e) }) { access ->
+            val name = GoogleDrive.backupName(now())
+            val headers = auth(access) + mapOf("Content-Type" to "application/json; charset=UTF-8", "X-Upload-Content-Type" to "application/octet-stream",
+                "X-Upload-Content-Length" to total.toString())
+            Http.requestFull("POST", GoogleDrive.RESUMABLE, headers, GoogleDrive.resumableMeta(name).encodeToByteArray()) { r ->
+                val session = r.headers["location"]
+                if (r.status !in 200..299 || session.isNullOrBlank()) { fail(r.status); return@requestFull done(problem(r.status)) }
+                val p = DrivePending(session, name, source, total, now(), keep.coerceIn(GoogleDrive.keepRange))
+                saveState(state.copy(pending = p))
+                TechLog.event("drive", "subida-inicio")
+                send(p, 0, progress, done)
             }
         }
+    }
+
+    /** ¿Hay una subida a medias? */
+    val hasPending get() = state.pending != null
+
+    /**
+     * Retoma la subida a medias: pregunta a Google cuánto tiene (`Content-Range: bytes * /total`) y sigue desde ahí. Si la sesión
+     * caducó (una semana) o el archivo ya no es el mismo, la olvida (la copia local sigue ahí y la próxima copia vuelve a subirse).
+     */
+    fun resume(progress: (Long, Long) -> Unit = { _, _ -> }, done: (String?) -> Unit) {
+        val p = state.pending ?: return done(null)
+        if (now() - p.startedAt > SESSION_MS || runCatching { AppDisk.size(p.source) }.getOrNull() != p.total) {
+            saveState(state.copy(pending = null)); TechLog.event("drive", "subida-olvidada")
+            return done("La subida que quedó a medias ya no se puede seguir. La próxima copia se subirá entera.")
+        }
+        withToken({ _: Unit?, e -> done(e) }) { _ ->
+            Http.requestFull("PUT", p.session, mapOf("Content-Range" to "bytes */${p.total}", "Content-Length" to "0"), ByteArray(0)) { r ->
+                when (r.status) {
+                    200, 201 -> finished(p, done)
+                    308 -> {
+                        val from = GoogleDrive.receivedFrom(r.headers["range"])
+                        if (from == null) { saveState(state.copy(pending = null)); done("Google respondió algo inesperado. La próxima copia se subirá entera.") }
+                        else send(p, from, progress, done)
+                    }
+                    404, 410 -> { saveState(state.copy(pending = null)); done("La subida que quedó a medias ha caducado en Google. La próxima copia se subirá entera.") }
+                    else -> { fail(r.status); done(problem(r.status)) }
+                }
+            }
+        }
+    }
+
+    /** Manda el trozo que empieza en [from] y sigue hasta el final (o hasta que algo falle; entonces queda a medias). */
+    private fun send(p: DrivePending, from: Long, progress: (Long, Long) -> Unit, done: (String?) -> Unit) {
+        progress(from, p.total)
+        if (from >= p.total && p.total > 0) return finished(p, done)
+        val len = minOf(GoogleDrive.CHUNK.toLong(), p.total - from).toInt()
+        val chunk = runCatching { AppDisk.read(p.source, from, len) }.getOrNull()
+        if (chunk == null || chunk.size != len) return done("No se pudo leer la copia para subirla. Se intentará otra vez.")
+        Http.requestFull("PUT", p.session, mapOf("Content-Range" to GoogleDrive.contentRange(from, len, p.total), "Content-Length" to len.toString()), chunk) { r ->
+            when (r.status) {
+                200, 201 -> finished(p, done)
+                308 -> {
+                    val next = GoogleDrive.receivedFrom(r.headers["range"])
+                    when {
+                        next == null -> { saveState(state.copy(pending = null)); done("Google respondió algo inesperado. La próxima copia se subirá entera.") }
+                        // Sin avance: no se insiste en bucle; queda a medias y se sigue al volver a abrir AllThis.
+                        next <= from -> { TechLog.event("drive", "subida-sin-avance"); done("Se cortó la subida a Google Drive. Se seguirá al volver a abrir AllThis.") }
+                        else -> send(p, next, progress, done)
+                    }
+                }
+                404, 410 -> { saveState(state.copy(pending = null)); done("La sesión de subida ha caducado. La próxima copia se subirá entera.") }
+                0, in 500..599 -> { TechLog.event("drive", "subida-cortada"); done("Se cortó la subida a Google Drive. Se seguirá al volver a abrir AllThis.") }
+                else -> { saveState(state.copy(pending = null)); fail(r.status); done(problem(r.status)) }
+            }
+        }
+    }
+
+    private fun finished(p: DrivePending, done: (String?) -> Unit) {
+        saveState(state.copy(pending = null, lastUploadAt = now(), lastError = "", reconnect = false))
+        TechLog.event("drive", "subida-ok")
+        val t = tokens ?: return done(null)
+        rotate(t.access, p.keep) { done(null) }
+    }
+
+    /** Borra (en Drive) las copias del iPhone que pasan de [keep]. Las de Android nunca. Si algo falla, no pasa nada. */
+    private fun rotate(access: String, keep: Int, then: () -> Unit) {
+        list { files, _ ->
+            GoogleDrive.toDelete(files.orEmpty(), keep).forEach { f -> Http.request("DELETE", "${GoogleDrive.API}/files/${f.id}", auth(access), null) { _, _ -> } }
+            then()
+        }
+    }
+
+    private fun fail(status: Int) {
+        val reconnect = status == 401 || status == 403
+        saveState(state.copy(lastError = problem(status), reconnect = state.reconnect || reconnect))
     }
 
     fun download(file: GoogleDrive.DriveFile, done: (ByteArray?, String?) -> Unit) = withToken(done) { access ->
@@ -71,20 +219,46 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
 
     /** Llama a [block] con un token válido, renovándolo si ha caducado. */
     private fun <T> withToken(done: (T?, String?) -> Unit, block: (String) -> Unit) {
-        val t = tokens ?: return done(null, "Conecta primero con Google.")
+        val t = tokens ?: return done(null, if (state.reconnect) "El permiso de Google ha caducado. Vuelve a conectar." else "Conecta primero con Google.")
         if (t.expiresAt > now()) return block(t.access)
         val body = "client_id=${clientId.encodeUrl()}&refresh_token=${t.refresh.encodeUrl()}&grant_type=refresh_token"
         Http.request("POST", GoogleDrive.TOKEN, mapOf("Content-Type" to "application/x-www-form-urlencoded"), body.encodeToByteArray()) { s, b ->
             val n = if (s == 200) b?.decodeToString()?.let { GoogleDrive.parseTokens(it, now(), t.refresh) } else null
             when {
                 n != null -> { save(n); block(n.access) }
-                s == 400 || s == 401 -> { tokens = null; LocalFiles.write(FILE, ""); done(null, "El permiso de Google ha caducado. Vuelve a conectar.") }
+                s == 400 || s == 401 -> {
+                    // El permiso ya no vale: se olvida aquí y la tarjeta ofrece «Volver a conectar» (las copias de Drive siguen ahí).
+                    tokens = null
+                    runCatching { SecretStore.delete(SecretKeys.DRIVE, ACCOUNT) }; runCatching { LocalFiles.write(FILE, "") }
+                    saveState(state.copy(reconnect = true, lastError = "El permiso de Google ha caducado. Vuelve a conectar."))
+                    TechLog.event("drive", "volver-a-conectar")
+                    done(null, "El permiso de Google ha caducado. Vuelve a conectar.")
+                }
                 else -> done(null, problem(s))
             }
         }
     }
 
-    private fun save(t: GoogleDrive.Tokens) { tokens = t; LocalFiles.write(FILE, json.encodeToString(GoogleDrive.Tokens.serializer(), t)) }
+    private fun save(t: GoogleDrive.Tokens) {
+        tokens = t
+        val text = json.encodeToString(GoogleDrive.Tokens.serializer(), t)
+        // En el Llavero (solo este iPhone). Si el Llavero no deja, en el archivo protegido de siempre, para no perder la conexión.
+        if (SecretKeys.saveText(SecretKeys.DRIVE, ACCOUNT, text) == null) runCatching { LocalFiles.write(FILE, "") }
+        else runCatching { LocalFiles.write(FILE, text) }
+    }
 
-    companion object { const val FILE = "google-drive.json" }
+    companion object {
+        /** Archivo antiguo de los tokens (hasta el 10-dic). Hoy solo se usa si el Llavero no deja guardar. */
+        const val FILE = "google-drive.json"
+        /** Estado de la conexión (sin secretos). */
+        const val STATE = "google-drive-estado.json"
+        internal const val ACCOUNT = "tokens"
+        /** Google guarda la sesión de subida una semana; se da por caducada un poco antes. */
+        internal const val SESSION_MS = 6L * 24 * 3600 * 1000
+
+        private var instance: DriveSync? = null
+        /** La sesión de la app (la tarjeta de Drive y la copia automática comparten tokens y estado). */
+        fun shared(): DriveSync = instance ?: DriveSync().also { instance = it }
+        internal fun resetShared() { instance = null }
+    }
 }

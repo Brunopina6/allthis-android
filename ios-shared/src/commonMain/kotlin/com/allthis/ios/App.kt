@@ -210,6 +210,10 @@ sealed interface Screen {
     data class MemberEdit(val id: String?) : Screen
     /** Acontecimiento familiar (null = nuevo; [memberId]: persona con la que empieza). */
     data class FamilyEventEdit(val id: String?, val memberId: String? = null) : Screen
+    /** Ajustes › Copia de seguridad › Copia automática (10-dic, plan 3.4): frecuencia, carpeta, Drive y restaurar por bloques. */
+    data object AutoBackup : Screen
+    /** Bandeja › Recibido (10-dic, plan 3.4): lo compartido desde otras apps que sigue sin organizar. */
+    data object Received : Screen
 }
 
 /**
@@ -398,6 +402,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
             if (com.allthis.ios.data.Electricity.active(store.data.value)) com.allthis.ios.data.Electricity.refresh(Format.nowLocal())
         }
         onDispose { stopBg(); stopFg() }
+    }
+    // Copia automática (10-dic, plan 3.4): al abrir y al volver a primer plano, si toca, se hace en segundo plano. Se registra antes
+    // de [AppTriggers.start] para que también reciba el aviso de «al abrir».
+    androidx.compose.runtime.DisposableEffect(store) {
+        val stop = com.allthis.ios.data.AppTriggers.add("copia") { s, t -> com.allthis.ios.data.AutoBackupRunner.maybeRun(s, t) }
+        onDispose { stop() }
     }
     // Base común (10-dic): al abrir, al volver a primer plano y cuando cambia Recordatorios con la app abierta se leen los buzones
     // y se avisa a los oyentes de cada zona ([com.allthis.ios.data.AppTriggers]).
@@ -665,6 +675,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Trash -> com.allthis.ios.ui.TrashScreen(visible, data, store, lockedNodes, back)
                         Screen.SafetyCheck -> com.allthis.ios.ui.SafetyCheckScreen(data, store, go, back)
                         Screen.Electricity -> com.allthis.ios.ui.ElectricityScreen(data, store, back)
+                        Screen.AutoBackup -> com.allthis.ios.ui.AutoBackupScreen(data, store, back)
+                        Screen.Received -> com.allthis.ios.ui.ReceivedListScreen(data, store, go, back)
                     }
                 }
             }

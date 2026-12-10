@@ -348,6 +348,8 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
         msg = res.error ?: ("${res.rows.size} movimientos leídos" + (if (res.skipped > 0) " · ${res.skipped} líneas sin fecha o importe" else "") +
             rows.count { it.status == CsvPreview.Status.ALREADY }.let { if (it > 0) " · $it ya estaban" else "" })
     }
+    // Un CSV compartido desde otra app (10-dic, plan 3.4): se lee al abrir; se ve todo antes de añadir nada.
+    androidx.compose.runtime.LaunchedEffect(Unit) { com.allthis.ios.data.SharedHandoff.takeCsv()?.let { text = it; load(it) } }
     val toAdd = rows.filter { chosen[it.source] == true && it.status != CsvPreview.Status.ALREADY }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Importar extracto", onBack, icon = AllThisIcons.Bank)
