@@ -21,7 +21,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Más memoria para Kotlin/Native (solo en esta máquina de CI)
-        run: sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
+        run: sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,6 +38,11 @@ jobs:
         run: |
           brew install xcodegen
           cd iosApp && xcodegen
+      # 10-dic: con todo el plan completo, enlazar el framework de Kotlin DENTRO de xcodebuild agotó la memoria (Java heap space
+      # en linkReleaseFrameworkIosArm64) porque Xcode compila Swift a la vez. Se enlaza antes, solo, con el compilador dentro del
+      # proceso de Gradle (sin un segundo demonio que reserve otros 2 GB); luego el paso de Xcode lo encuentra hecho.
+      - name: Enlazar el framework de Kotlin antes de Xcode
+        run: ./gradlew --no-daemon -Pallthis.iosOnly=true -Pkotlin.compiler.execution.strategy=in-process :ios-shared:linkReleaseFrameworkIosArm64
       - name: Compilar (sin firmar)
         run: |
           cd iosApp
@@ -92,7 +97,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Más memoria para Kotlin/Native (solo en esta máquina de CI)
-        run: sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx5g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
+        run: sed -i '' 's/^org.gradle.jvmargs=.*/org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=1g -Dfile.encoding=UTF-8/' gradle.properties
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
