@@ -51,6 +51,7 @@ import com.allthis.ios.data.Store
 import com.allthis.ios.data.StoredFile
 import com.allthis.ios.data.Time
 import com.allthis.ios.data.Location
+import com.allthis.ios.data.LatLon
 import com.allthis.ios.data.addQuickExpense
 import com.allthis.ios.data.addRefund
 import com.allthis.ios.data.parkAt
@@ -183,6 +184,8 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
         is Incoming.Capture -> IncomingCapture(item, store, onBack)
         is Incoming.Expense -> QuickExpenseScreen(item, data, store, onBack)
         is Incoming.Park -> IncomingPark(item, store, go, onBack)
+        // Eventos del coche (10-dic, plan 3.5): se aplican al momento y se enseña qué ha pasado (ui/CarAuto.kt).
+        is Incoming.Car -> IncomingCarScreen(item, store, go, onBack)
         // Fichar desde Atajos (9-dic): se aplica al momento, con «Deshacer» (ui/FinanzasNuevas.kt).
         is Incoming.Clock -> IncomingClockScreen(item, store, { onBack(); go(Screen.Clock) }, onBack)
         // 9-dic (2.ª ronda): «Hecho hoy» desde un atajo o una pegatina NFC; se confirma y se puede deshacer.
@@ -215,6 +218,13 @@ internal object ParkLinks {
     fun locate(item: Incoming.Park, store: Store) {
         if (states.value[item] == State.Locating) return
         put(item, State.Locating)
+        // El enlace ya trae la ubicación (`allthis://aparcar?lat=…&lon=…`): no se pide la del iPhone.
+        val given = item.lat?.let { la -> item.lon?.let { lo -> LatLon(la, lo).takeIf { it.valid } } }
+        if (given != null) {
+            val (id, previous) = store.parkAt(given.lat, given.lon, item.note, source = "atajo")
+            put(item, State.Saved(id, previous, store.data.value.records.firstOrNull { it.id == id }?.title ?: "Aparcado", given.lat, given.lon))
+            return
+        }
         Location.current { p, err ->
             put(item, if (p == null) State.NoLocation(err ?: "No se pudo leer la ubicación.") else {
                 val (id, previous) = store.parkAt(p.lat, p.lon, item.note, source = "atajo")

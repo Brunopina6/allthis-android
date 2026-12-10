@@ -163,8 +163,8 @@ object Trips {
         else -> when { r.number != null -> "Km escritos"; DriveKm.odometerKm(r) != null -> "Cuentakilómetros"; else -> "Sin distancia" }
     }
 
-    /** Cómo se apuntó (columna «Detección»): Bluetooth en Android, Movimiento en el iPhone o a mano. */
-    fun detection(r: Rec): String = when { r.extra["auto"] == "1" -> "Bluetooth"; r.extra["source"] == MotionTrips.SOURCE -> "Movimiento"; else -> "Manual" }
+    /** Cómo se apuntó (columna «Detección»): Bluetooth en Android; en el iPhone, Atajos (evento del coche, 10-dic) o Movimiento; o a mano. */
+    fun detection(r: Rec): String = when { r.extra[CarLog.KEY_MINE] == "1" -> "Atajos (coche)"; r.extra["auto"] == "1" -> "Bluetooth"; r.extra["source"] == MotionTrips.SOURCE -> "Movimiento"; else -> "Manual" }
 
     /**
      * CSV detallado del mes con las columnas del de Android (salida, llegada, duración, de dónde salen los km, km del

@@ -130,7 +130,7 @@ Ahora `ui/CarCalc.kt` (`Screen.TripCalc`) tiene lo de `CalculatorTab`:
 | Android | iPhone | Estado |
 |---|---|---|
 | Guardar dónde aparcas (botón) | «Aparcar aquí» (solo cuando se pulsa; los anteriores pasan a recogidos) | ✅ |
-| Guardar solo al desconectar el Bluetooth del coche | Enlace `allthis://aparcar` para una automatización de Atajos (CarPlay o Bluetooth) | ➖ iOS no deja a ninguna app detectarlo en segundo plano |
+| Guardar solo al desconectar el Bluetooth del coche | Enlace `allthis://aparcar` y, desde el 10-dic, el buzón «AllThis · Coche» o la acción «Evento del coche en AllThis» con una automatización de Atajos (CarPlay, Bluetooth o «Conducción»): ver «Plan completo (10-dic)» | 🆕 10-dic con Atajos (iOS no deja a la app detectarlo sola) |
 | Mapa con el coche y «Cómo volver» | `ParkingMap` + tarjeta «Tu coche está en» con «Cómo volver» a pie | ✅ |
 | Hora, «hace…», nota (planta y plaza), precisión | Tarjeta del aparcamiento actual | 🆕 |
 | «Ya he recogido el coche» | Botón en la tarjeta (`pickUpParking`); no se borra. 9-dic: «Deshacer» justo después, por si se pulsó sin querer (`undoPickUpParking`: vuelve con su parquímetro y su aviso; si ya se borró, no se recrea). Android no lo tiene | 🆕 / 🆕 9-dic deshacer |
@@ -145,7 +145,7 @@ Ahora `ui/CarCalc.kt` (`Screen.TripCalc`) tiene lo de `CalculatorTab`:
 |---|---|---|
 | Trayecto a mano: salida, llegada, km, laboral o personal, vehículo, nota | `RecordSpecs` («drive») | ✅ |
 | Km del cuentakilómetros (iniciales y finales, con su validación) | Campos «Km iniciales/finales» (`DriveKm.parseMeters`, `checkOdometer`, como `Drives.parseKm`); cuentan si no se escriben los km | 🆕 |
-| Inicio y fin automáticos por Bluetooth | Trayectos detectados con Movimiento (Core Motion) al abrir la pantalla | ➖ límite de iOS (ya documentado) |
+| Inicio y fin automáticos por Bluetooth | Desde el 10-dic, con Atajos (`CarLog`, como Android: reanudar en 3 min, km en línea recta); además, trayectos detectados con Movimiento | 🆕 10-dic con Atajos |
 | Resumen del mes: laborales, personales, por vehículo, coste por km | `GarageTripsScreen` | ✅ |
 | Minutos al volante | «Al volante: …» del mes (`Trips.monthMinutes`) | 🆕 |
 | CSV del mes | «Exportar CSV» (el formato del iPhone no cambia) y «CSV detallado» con las columnas de Android (salida, llegada con «(+1)», duración, cálculo, km del cuentakilómetros, detección), CRLF | 🆕 |
@@ -288,10 +288,110 @@ del iPhone; la copia de Android no tiene multas (no cambia `AndroidImport`).
 **Sin probar en el iPhone real:** la lectura con Vision de tiques y notificaciones reales (la calidad del OCR del tablero, con
 reflejos, es la parte más incierta) y los avisos de la fecha prevista y de las multas.
 
+## 🆕 Plan completo (10-dic): aparcar y trayectos automáticos (plan 3.5)
+
+Lo que en Android hace `CarBluetoothReceiver` + `CarLogRepository` (`onCarConnected` / `onCarDisconnected`) llega al iPhone por
+Atajos: ninguna app de iOS puede saber sola cuándo se conecta o desconecta el coche, pero una automatización de Atajos sí, y se lo
+pasa a AllThis. **Hecho en código, sin probar en el iPhone real.**
+
+**Archivos.** Lógica en `data/CarLog.kt` (`CarEventKind`, `CarEvent`, `CarLog`, `CarOutcome`, `Store.applyCarEvent`,
+`Store.pickUpParkingAt`, `CarDrop`); enlaces en `data/IncomingLinks.kt` (`Incoming.Car`, `allthis://aparcar?lat=…&lon=…`); el buzón
+se engancha en `data/ReminderInbox.kt` (`Inboxes.builtIn` y `AppTriggers.fire`, una línea cada uno); pantalla `ui/CarAuto.kt`
+(`CarAutoScreen`, `IncomingCarScreen`), enlazada desde Aparcamiento y Trayectos («Aparcar y trayectos automáticos (Atajos) ›») y
+desde el resumen de trayectos; aviso «Llegó del coche sin ubicación» en `ui/Parking.kt`. Nativo: `iosMain/CarDropIos.kt`
+(carpeta «Application Support/BuzonCoche») con su doble `desktopMain/CarDropDesktop.kt`, y la acción Swift
+`iosApp/AllThis/AllThisCarIntents.swift`. Pruebas: `PlanGarajeTest.kt` (19: lógica, buzón, acción, copia y tres recorridos de
+pantalla con la regla de Compose).
+
+### Cómo llega cada evento (modo doble)
+
+| Vía | (A) dentro de LiveContainer | (B) instalada directamente | Estado |
+|---|---|---|---|
+| Buzón de Recordatorios «AllThis · Coche» (JSON versionado `{"v":1,"tipo":"coche","evento":"inicio\|fin\|ubicacion"}`, también enlace `allthis://trayecto?…`, título `AT\|coche\|fin\|lat\|lon` o el texto «fin») | Sí: LiveContainer declara Recordatorios | Sí (respaldo) | 🆕 |
+| Acción de Atajos «Evento del coche en AllThis» (App Intent, Evento + Ubicación de «Obtener ubicación actual» + Fecha), deja `coche-<ms>-<uuid>.json` | ➖ LiveContainer no registra las acciones de la app invitada ([LC #1567](https://github.com/LiveContainer/LiveContainer/issues/1567)) | Sí, en segundo plano (`supportedModes = .background` en iOS 26+); entra al abrir AllThis | 🆕 se comprueba en la CI |
+| Enlace `allthis://trayecto?evento=…` (botones «Empiezo/Termino trayecto» de la pantalla de inicio) | Con el enlace de lanzamiento de LiveContainer (lo calcula la pantalla) | allthis:// tal cual | 🆕 abre AllThis, pide la ubicación y aplica |
+
+La acción **no** pide permisos (la ubicación se la da Atajos como `CLPlacemark`, tipo admitido por `IntentParameter`:
+[Apple, IntentParameter › Placemarks](https://developer.apple.com/documentation/appintents/intentparameter)) y **no** abre los datos
+de AllThis: escribe el archivo con protección «hasta el primer desbloqueo», como la de gastos. No se añade ninguna clave a
+`project.yml` ni ningún entitlement. No se ha añadido a `AppShortcutsProvider` (sale igual entre las acciones de Atajos al buscar
+«AllThis»; así no se toca `ExpenseIntent.swift`).
+
+### Qué hace cada evento (`CarLog`, portado de `CarLogRepository`)
+
+| Android | iPhone | Estado |
+|---|---|---|
+| Conectar: el aparcamiento actual pasa a recogido | «inicio»: recoge el aparcamiento **solo si se aparcó antes** del evento (no uno posterior) y quita su parquímetro y su aviso (`pickUpParkingAt`) | ✅ |
+| Reanudar si vuelve a conectar en menos de 3 min (`Drives.RESUME_MINUTES`) | Igual (`CarLog.RESUME_MS`): reabre el mismo trayecto | ✅ |
+| Trayecto nuevo con el único vehículo del garaje | Igual (con dos o más vehículos, sin vehículo) | ✅ |
+| Desconectar: termina el trayecto con km en línea recta (`Drives.resolve`) | «fin»: `Geo.distanceMeters` entre salida y llegada, `src=line`, `auto=1`; la llegada nunca antes de la salida | ✅ |
+| Aparcar al desconectar, sin duplicar en 2 min (`DUPLICATE_PARKING_MS`) | Igual; el antiduplicado compara con **cualquier** aparcamiento y completa la ubicación si el primero no la tenía | ✅ |
+| Sin ubicación se guarda igual | Igual, y la tarjeta del aparcamiento lo dice en vez de inventar un sitio | ✅ / 🆕 aviso |
+| Todo con la hora del Bluetooth | Con la hora del evento: `creationDate` del recordatorio o «momento» de la acción; nunca la hora de lectura | ✅ |
+| — | Ubicación en un **segundo recordatorio** (para no perder el evento si falla el GPS): se une al «fin» o «inicio» a menos de 2 min; si llega antes que su evento, espera (`AppData.carPendingLoc`) | 🆕 |
+| — | Eventos desordenados: un «inicio» que llega después de su «fin» cierra el trayecto con ese fin (`trayecto-tardio`); un «fin» más antiguo que el trayecto en curso no lo cierra y su aparcamiento entra como recogido; si ya hay un aparcamiento posterior, el importado entra como recogido | 🆕 |
+| — | `motionStart`/`motionEnd` con las horas del evento: «Detectar trayectos con Movimiento» no vuelve a proponer el mismo tramo | 🆕 |
+| — | «recoger» (`allthis://recoger`) | 🆕 |
+| Ajustes «Aparcar al desconectar» y «Trayectos automáticos» | `AppData.carAuto` (los dos encendidos por defecto; apagados, el evento solo se apunta en el historial) | ✅ |
+
+Nada se borra: los aparcamientos anteriores pasan a «Recogido» y los recordatorios del buzón se **completan** (no se borran); al
+completar uno que traía coordenadas se le **vacían las notas**, para que la ubicación no se quede en Recordatorios ni en iCloud.
+Los archivos de la acción se vacían al tratarlos.
+
+### Pantalla «Aparcar y trayectos automáticos»
+
+Estado (modo, interruptores, trayecto en curso, último evento), buzón (Preparar con explicación previa, Probar, Revisar ahora),
+acción (disponible / por qué no), asistente con tres caminos y la receta según el modo, botones de respaldo (copiar el enlace
+`allthis://trayecto` o el de lanzamiento de LiveContainer), historial (los últimos 20, sin coordenadas) y diagnóstico. Todo con
+`testTag` nuevos `coche-…`; no se ha cambiado ninguno existente.
+
+- **CarPlay:** «Se conecta» / «Se desconecta», documentado por Apple
+  ([Apple, activadores de viaje](https://support.apple.com/guide/shortcuts/apd8ebfc4e8e/ios)).
+- **Bluetooth:** Apple documenta el activador al conectar un dispositivo
+  ([Apple, activadores de ajustes](https://support.apple.com/en-gu/guide/shortcuts/apde31e9638b/ios)); la **desconexión hay que
+  probarla** en el coche, y la pantalla lo avisa en rojo.
+- **Concentración «Conducción»:** se activa al conectar el Bluetooth del coche o CarPlay
+  ([Apple, Conducción](https://support.apple.com/en-ie/108384)) y Atajos tiene «Al activarse» / «Al desactivarse». Con
+  «Automáticamente» (por el movimiento) también saltaría en un autobús: se advierte.
+- En iOS 27 las automatizaciones compartidas llegan desactivadas
+  ([MacStories](https://www.macstories.net/stories/ios-and-ipados-27-review/13/)) y hay quejas de que solo se ejecutan con el
+  iPhone desbloqueado ([Apple Community](https://discussions.apple.com/thread/256170075)); también de que «Conducción» no siempre
+  se activa con el Bluetooth ([Apple Community](https://discussions.apple.com/thread/254000775)). La pantalla lo dice y el
+  diagnóstico lo recuerda.
+- Ejecutar sin preguntar: [Apple, automatizaciones](https://support.apple.com/guide/shortcuts/apdfbdbd7123/).
+
+### Datos y copia
+
+- `AppData` (al final, con valor por defecto): `carAuto: CarAutoSettings`, `carLog: List<CarLogEntry>` (los últimos 100, sin
+  coordenadas) y `carPendingLoc: CarPendingLoc`. En los registros, solo claves nuevas en `Rec.extra` (`carlog`, `open`,
+  `fromLat/fromLon`, `toLat/toLon`, `source=coche`). Entran en la copia (prueba genérica `CopiasSeguridadTest` y
+  `laCopiaLlevaLosAjustesYElHistorial`); `carLog` no cuenta como «elementos nuevos» y se recorta a 100 al juntar. `AndroidImport` no
+  cambia. En el CSV detallado, la «Detección» de estos trayectos es «Atajos (coche)».
+- Registro técnico: solo `coche <código> <evento> <vía>`; nunca coordenadas ni horas del aparcamiento.
+
+### Cómo probarlo en el iPhone
+
+1. Garaje › Aparcamiento › «Aparcar y trayectos automáticos (Atajos) ›» › «Preparar» › aceptar Recordatorios › «Probar».
+2. (A) LiveContainer: crear las dos automatizaciones CarPlay (o Bluetooth/«Conducción») con la receta del asistente
+   (`AT|coche` + JSON en Notas y un segundo recordatorio con la ubicación). Ejecutarlas una vez a mano.
+3. (B) Instalada directamente: en Atajos, «Obtener ubicación actual» + «Evento del coche en AllThis».
+4. Conducir 5 minutos, aparcar y abrir AllThis: el trayecto (con km aproximados) y el aparcamiento salen en Trayectos,
+   Aparcamiento y el historial de la pantalla. Probar también con el iPhone bloqueado, en un garaje sin cobertura y apagando y
+   encendiendo el coche en menos de 3 minutos.
+
+### Límites
+
+- No se puede leer el estado del Bluetooth ni de CarPlay desde la app, ni los km reales del coche (sin API pública).
+- Los km son en línea recta (como «Aprox. en línea recta» de Android): siempre menos que los reales.
+- (A) Si la automatización no salta (iPhone bloqueado, «Bluetooth» sin desconexión), no hay forma de que AllThis lo sepa; queda
+  «Detectar trayectos con Movimiento» y los botones de respaldo.
+- Sin probar en el iPhone real: todo lo de este apartado, en especial si «Obtener ubicación actual» devuelve coordenadas con el
+  iPhone bloqueado y con coma decimal (se aceptan las dos), y la acción Swift (se comprueba en la CI).
+
 ## Límites y lo que queda
 
-- **Bluetooth del coche:** iOS no permite detectar la conexión o desconexión en segundo plano. Alternativas: automatización
-  de Atajos con `allthis://aparcar` y trayectos de Movimiento (ya existentes).
+- **Bluetooth del coche:** iOS no permite a la app detectar la conexión o desconexión. Desde el 10-dic lo hace Atajos y lo pasa a
+  AllThis (ver «Plan completo (10-dic)»); quedan los trayectos de Movimiento como respaldo.
 - **Aviso por km del mantenimiento, enfriamiento y horas de silencio del aviso al salir de casa:** no se pueden
   aplicar sin que la app se despierte. Para el mantenimiento por km, desde el 9-dic hay fecha prevista con el ritmo de km
   (ver «Funciones nuevas»); el aviso en el momento exacto de pasar de los km sigue sin ser posible.

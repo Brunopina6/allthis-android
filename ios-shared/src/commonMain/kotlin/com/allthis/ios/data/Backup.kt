@@ -221,7 +221,7 @@ internal object BackupMerge {
     private val localLast = setOf("inboxSeen")
 
     /** Listas que se juntan pero no cuentan como «elementos nuevos» (no salen en ninguna lista de la app): lo último abierto. */
-    private val quiet = setOf("recent", "captureLog")
+    private val quiet = setOf("recent", "captureLog", "carLog")
     /** «Eliminados recientemente»: se juntan y se cuentan aparte ([Result.trashed]). */
     private const val TRASH = "trash"
 
@@ -268,7 +268,9 @@ internal object BackupMerge {
         // Historial de la captura de gastos (10-dic): como mucho los últimos [ExpenseCapture.MAX_LOG], por fecha.
         val logCapped = if (seenCapped.captureLog.size > ExpenseCapture.MAX_LOG)
             seenCapped.copy(captureLog = seenCapped.captureLog.sortedBy { it.at }.takeLast(ExpenseCapture.MAX_LOG)) else seenCapped
-        return Result(logCapped, items, settings, trashed)
+        // Historial del coche (10-dic, plan 3.5): como mucho los últimos [CarLog.MAX_LOG], por fecha.
+        val carCapped = if (logCapped.carLog.size > CarLog.MAX_LOG) logCapped.copy(carLog = logCapped.carLog.sortedBy { it.at }.takeLast(CarLog.MAX_LOG)) else logCapped
+        return Result(carCapped, items, settings, trashed)
     }
 
     private fun key(e: JsonElement): String = ((e as? JsonObject)?.get("id") as? JsonPrimitive)?.content?.let { "id:$it" } ?: e.toString()

@@ -141,6 +141,7 @@ fun GarageScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -
                     SubtleButton("Trayectos ›", { go(Screen.Records("garage.trips")) })
                     SubtleButton("Resumen de trayectos ›", { go(Screen.GarageTrips) }, Modifier.testTag("resumen-trayectos-ir"))
                     SubtleButton("Gasolineras ›", { go(Screen.Fuel) })
+                    SubtleButton("Aparcar y trayectos automáticos ›", { go(Screen.CarAuto) }, Modifier.testTag("garaje-coche-automatico"))
                 }
             }
         }

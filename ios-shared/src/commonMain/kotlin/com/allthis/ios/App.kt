@@ -185,6 +185,8 @@ sealed interface Screen {
     data class Vehicle(val id: String, val tab: Int = 0) : Screen
     /** Resumen mensual de los trayectos (km, coste, por vehículo y CSV). */
     data object GarageTrips : Screen
+    /** Garaje › «Aparcar y trayectos automáticos» con Atajos (10-dic, plan 3.5). */
+    data object CarAuto : Screen
     data object CleanThis : Screen
     data object DeviceTools : Screen
     // Captura: tiques, nóminas, Atajos y enlaces allthis://
@@ -295,10 +297,16 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
+    Screen.CarAuto -> "garage.parking"
     Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport, Screen.BankCapture, Screen.SpendCuts -> "finance.main"
     Screen.Payslip -> "work.main"
     // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
-    is Screen.Incoming -> if (s.item is com.allthis.ios.data.Incoming.Clock) "work.clock" else null
+    is Screen.Incoming -> when (s.item) {
+        is com.allthis.ios.data.Incoming.Clock -> "work.clock"
+        // Un evento del coche cambia el aparcamiento y los trayectos: con Aparcamiento protegido, Face ID antes.
+        is com.allthis.ios.data.Incoming.Car -> "garage.parking"
+        else -> null
+    }
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
 }
 
@@ -309,6 +317,8 @@ internal fun screenNode(s: Screen): String? = when (s) {
  */
 internal fun screenNodes(s: Screen): List<String> = when (s) {
     Screen.LostPhone -> listOfNotNull("files.documents", com.allthis.ios.data.NodeLock.nodeOfKind("emergency")).distinct()
+    // Aparcar y trayectos automáticos enseña los dos (10-dic): pide Face ID si cualquiera está protegido.
+    Screen.CarAuto -> listOf("garage.parking", "garage.trips")
     else -> listOfNotNull(screenNode(s))
 }
 
@@ -571,6 +581,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
                         is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back, s.tab)
                         Screen.GarageTrips -> com.allthis.ios.ui.GarageTripsScreen(data, store, back, go)
+                        Screen.CarAuto -> com.allthis.ios.ui.CarAutoScreen(store, back, go)
                         Screen.Countdown -> CountdownsScreen(data, store, { go(Screen.CountdownEdit(it)) }, back)
                         Screen.Shopping -> com.allthis.ios.ui.ShoppingListScreen(data, store, back, store::deleteShopping)
                         Screen.Calendar -> CalendarScreen(data, store, go, back)
@@ -621,6 +632,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "subscription") com.allthis.ios.ui.SubSuggestionsCard(data, store)
                                     if (k == "vehicle" || k == "refuel" || k == com.allthis.ios.data.Fines.KIND) com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
                                     if (k == "drive") com.allthis.core.designsystem.component.SubtleButton("Resumen del mes, coste por km y CSV ›", { go(Screen.GarageTrips) }, Modifier.testTag("ir-resumen-trayectos"))
+                                    // En Aparcamiento, solo sin coche aparcado (con él, la tarjeta del coche y el mapa van primero; se llega también desde Trayectos).
+                                    if (k == "drive" || (k == "parking" && com.allthis.ios.data.ParkingMeter.current(data.records) == null)) com.allthis.core.designsystem.component.SubtleButton("Aparcar y trayectos automáticos (Atajos) ›", { go(Screen.CarAuto) }, Modifier.testTag("ir-coche-automatico"))
                                 })
                         }
                         is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { base ->
