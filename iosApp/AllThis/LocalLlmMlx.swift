@@ -69,7 +69,9 @@ final class MlxLocalLlm: NSObject, LocalLlmEngine {
                 // Qwen3: sin «pensar» (enable_thinking = false en su plantilla), como en Android: responde antes.
                 let input = UserInput(chat: [.system(system), .user(prompt)], additionalContext: ["enable_thinking": false])
                 let prepared = try await c.prepare(input: input)
-                let parameters = GenerateParameters(maxTokens: limit, temperature: 0.3, topP: 0.9)
+                var parameters = GenerateParameters(maxTokens: limit, temperature: 0.3, topP: 0.9)
+                // Plan 3.7: caché de atención acotada (4096 posiciones) para que el modelo de 1,7B no crezca sin límite en memoria.
+                parameters.maxKVSize = 4096
                 let stream = try await c.generate(input: prepared, parameters: parameters)
                 for await event in stream {
                     if Task.isCancelled { break }

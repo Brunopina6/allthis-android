@@ -279,6 +279,17 @@ object DataSearch {
      * (2 letras o más) y no son ella misma, las más frecuentes primero; delante va lo ya escrito. Solo mira los datos que se le
      * pasan (sin la bóveda ni las secciones protegidas cerradas). [group] filtra por sección.
      */
+    /**
+     * Palabras de tus títulos (las más repetidas, de 4 letras o más, tal cual se escribieron) para ayudar al dictado del buscador
+     * (plan 3.7, `contextualStrings` del reconocimiento de voz). [suggestions] con la consulta vacía no vale: devuelve una lista vacía.
+     */
+    fun vocabulary(d: AppData, limit: Int = 100): List<String> = items(d).asSequence()
+        .flatMap { it.hit.title.split(Regex("[^\\p{L}\\p{N}]+")).asSequence() }
+        .filter { w -> w.length >= 4 && w.any { it.isLetter() } }
+        .groupingBy { it }.eachCount().entries
+        .sortedWith(compareByDescending<Map.Entry<String, Int>> { it.value }.thenBy { it.key })
+        .map { it.key }.distinctBy { TextNorm.normalize(it) }.take(limit).toList()
+
     fun suggestions(d: AppData, query: String, limit: Int = 6, group: String? = null): List<String> {
         if (query.isEmpty() || query.last().isWhitespace()) return emptyList()
         val words = TextNorm.words(query)

@@ -30,6 +30,7 @@ class OnlineTest {
     @Before fun limpio() {
         System.setProperty("allthis.ios.dir", kotlin.io.path.createTempDirectory("allthis-ios-online").toFile().path)
         Net.fake = null; Net.fakeProbe = null; Links.opened = null; BackupFiles.toPick = null; BackupFiles.lastShared = null
+        com.allthis.ios.data.NetProbe.fakeResolve = null
         com.allthis.ios.data.NetPath.link = com.allthis.ios.data.NetLink.UNKNOWN
     }
 
@@ -105,6 +106,8 @@ class OnlineTest {
     @Test fun importarComprobarYExportar() {
         BackupFiles.toPick = m3u
         Net.fakeProbe = { url -> if (url.contains("1234")) 200 else 404 }
+        // Plan 3.7: la comprobación resuelve antes el nombre (DNS): en las pruebas, una IP pública fija.
+        com.allthis.ios.data.NetProbe.fakeResolve = { listOf("93.184.216.34") }
         val store = Store()
         rule.setContent { AllThisIosApp(store, Screen.Iptv) }
         rule.onNodeWithTag("abrir-m3u").performClick()

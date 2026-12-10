@@ -52,7 +52,7 @@ class MejorasHerramientasTest {
         NetPath.link = NetLink.UNKNOWN
     }
 
-    @After fun despues() { Net.fakeProbe = null; NetPath.link = NetLink.UNKNOWN; ThemeState.current = AppThemes.Classic }
+    @After fun despues() { Net.fakeProbe = null; com.allthis.ios.data.NetProbe.fakeResolve = null; NetPath.link = NetLink.UNKNOWN; ThemeState.current = AppThemes.Classic }
 
     // ───────────── 1. Temporizadores: «Crear sin empezar» con duración no válida ─────────────
 
@@ -167,6 +167,7 @@ class MejorasHerramientasTest {
     @Test fun sinPermisoOSinConexionNoSeHaceNingunaPeticion() {
         var calls = 0
         Net.fakeProbe = { calls++; 200 }
+        com.allthis.ios.data.NetProbe.fakeResolve = { listOf("93.184.216.34") }
         val store = Store()
         store.update { it.copy(playlists = listOf(Playlist("p1", "Mía", listOf(Channel("Uno", "https://a.example/1"), Channel("Dos", "https://a.example/2")), 1))) }
         rule.setContent { AllThisIosApp(store, Screen.Iptv) }

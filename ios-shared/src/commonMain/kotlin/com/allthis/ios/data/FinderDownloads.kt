@@ -149,7 +149,8 @@ object DownloadQueue {
     private fun newId() = Store.now().toString(36) + kotlin.random.Random.nextInt(0, 1 shl 24).toString(36)
     fun partial(id: String) = AppDisk.temp() + "/descargas/$id.part"
     /** Partes que se están descargando ahora (CleanThis no las toca). */
-    fun activePaths(): Set<String> = jobs.filter { !it.finished }.map { partial(it.id) }.toSet()
+    fun activePaths(): Set<String> = jobs.filter { !it.finished }.map { partial(it.id) }.toSet() +
+        BgQueue.entries(BG_OWNER).filter { it.state == BgState.QUEUED }.map(BgQueue::path)
 
     /** Motivo por el que no se puede descargar, o null. */
     fun refusal(asset: GitHub.Asset, maxMb: Int): String? = when {
@@ -170,9 +171,58 @@ object DownloadQueue {
     fun cancel(job: DownloadJob) {
         when (job.state) {
             DownloadJob.State.QUEUED -> { job.state = DownloadJob.State.CANCELLED; next() }
-            DownloadJob.State.RUNNING -> Downloader.cancel(job.id)
+            DownloadJob.State.RUNNING -> if (BgQueue.entries(BG_OWNER).any { it.id == job.id }) BgQueue.cancel(job.id) else Downloader.cancel(job.id)
             else -> Unit
         }
+    }
+
+    // ── En segundo plano (plan 3.7, 10-dic): con la sesión de iOS, todas a la vez y aunque se salga de AllThis ──
+
+    internal const val BG_OWNER = "finder"
+
+    private val bgHandler = object : BgHandler {
+        override fun onProgress(e: BgEntry, received: Long, total: Long) {
+            val job = jobs.firstOrNull { it.id == e.id } ?: return
+            job.received = received
+            if (total > 0) job.total = total
+        }
+
+        override fun onDone(e: BgEntry, path: String?, error: String?) {
+            val st = store ?: return
+            val job = jobs.firstOrNull { it.id == e.id } ?: jobOf(e).also { jobs += it }
+            if (error != null || path == null) {
+                path?.let { AppDisk.delete(it) }
+                BgQueue.forget(e.id)
+                job.state = if (error == CANCELLED) DownloadJob.State.CANCELLED else DownloadJob.State.FAILED
+                job.message = if (error == CANCELLED) null else error
+                return
+            }
+            finish(st, job, path) { BgQueue.forget(e.id) }
+        }
+    }
+
+    /** La tarjeta de la cola a partir de lo guardado (si AllThis se cerró mientras se descargaba). */
+    private fun jobOf(e: BgEntry) = DownloadJob(e.id, e.meta["repo"].orEmpty(), e.meta["tag"].orEmpty(), SafeName.sanitize(e.meta["name"]), e.url,
+        e.meta["size"]?.toLongOrNull() ?: 0L, e.meta["sha256"]?.takeIf { it.isNotBlank() }).apply { state = DownloadJob.State.RUNNING }
+
+    private fun startInBackground(st: Store) {
+        BgQueue.register(BG_OWNER, bgHandler)
+        val max = st.data.value.finderMaxMb.toLong() * 1024 * 1024
+        val todo = jobs.filter { it.state == DownloadJob.State.QUEUED }
+        if (todo.isEmpty()) return
+        todo.forEach { it.state = DownloadJob.State.RUNNING }
+        BgQueue.enqueue(todo.map { j ->
+            BgEntry(j.id, BG_OWNER, j.url, "finder/${j.id}.part", max, wifiOnly = false,
+                meta = mapOf("repo" to j.repo, "tag" to j.tag, "name" to j.name, "size" to j.size.toString(), "sha256" to j.expected.orEmpty()))
+        })
+    }
+
+    /** Al abrir AllThis: vuelve a enseñar las descargas que siguen (o terminaron) en segundo plano. */
+    fun restore(store: Store) {
+        if (!BgQueue.available()) return
+        this.store = store
+        BgQueue.register(BG_OWNER, bgHandler)
+        BgQueue.entries(BG_OWNER).filter { e -> e.state == BgState.QUEUED && jobs.none { it.id == e.id } }.forEach { jobs += jobOf(it) }
     }
 
     fun clearFinished() { jobs.removeAll { it.finished } }
@@ -181,6 +231,8 @@ object DownloadQueue {
     internal fun reset() { jobs.clear(); running = null; store = null }
 
     private fun next() {
+        val bgStore = store
+        if (bgStore != null && BgQueue.available()) return startInBackground(bgStore)
         if (running != null) return
         val job = jobs.firstOrNull { it.state == DownloadJob.State.QUEUED } ?: return
         val st = store ?: return
@@ -200,14 +252,13 @@ object DownloadQueue {
     internal const val CANCELLED = "cancelada"
 
     /** La huella se calcula fuera del hilo principal (puede ser un archivo de 2 GB) y el resultado vuelve a él. */
-    private fun finish(st: Store, job: DownloadJob) {
+    private fun finish(st: Store, job: DownloadJob, part: String = partial(job.id), after: () -> Unit = {}) {
         job.state = DownloadJob.State.VERIFYING
-        val part = partial(job.id)
         val max = st.data.value.finderMaxMb.toLong() * 1024 * 1024
         work.launch {
             val size = AppDisk.size(part) ?: -1
             val hash = if (size in 0..max) Digests.fileSha256(part) else null
-            MainThread.post { complete(st, job, part, size, max, hash) }
+            MainThread.post { complete(st, job, part, size, max, hash); after() }
         }
     }
 

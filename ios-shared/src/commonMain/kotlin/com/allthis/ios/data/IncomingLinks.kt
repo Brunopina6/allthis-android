@@ -41,7 +41,7 @@ sealed interface Incoming {
      * `allthis://buscar`, `allthis://qr`, `allthis://traducir`, `allthis://nuevo` o `allthis://abrir?seccion=garage.fuel`.
      * [target] es el id de un nodo o «search»; no se guarda nada y las secciones protegidas siguen pidiendo Face ID.
      */
-    data class Open(val target: String) : Incoming
+    data class Open(val target: String, val query: String = "") : Incoming
     /**
      * `allthis://fichar?accion=entrada|salida|pausa|alternar` (alias `allthis://clock`): fichar desde una automatización de Atajos
      * («Al llegar a», «Al salir de», NFC). Se aplica al momento con la hora real y se enseña con «Deshacer». [receivedAt]: cuándo
@@ -90,6 +90,8 @@ object IncomingLinks {
     const val OPEN_QUICK_ADD = "quickadd"
     /** Destino de `allthis://hoy`: el Inicio (vacía la pila, como la pestaña «Inicio»). */
     const val OPEN_HOME = "home"
+    /** Destino de `allthis://versiones`: comprobar ya las versiones de los favoritos de File Finder (plan 3.7). */
+    const val OPEN_VERSIONS = "versions"
     /** Ids de nodo que se aceptan en `allthis://abrir` («garage.fuel», «tools.qr»…). */
     private val openTarget = Regex("^[a-z]{2,12}(\\.[a-z]{2,20})?$")
 
@@ -215,7 +217,12 @@ object IncomingLinks {
                 }
             }
             // Accesos rápidos (los del icono en Android y en el iPhone, o un atajo de la pantalla de inicio).
-            "buscar", "search" -> Incoming.Open(OPEN_SEARCH)
+            // 10-dic (plan 3.7): allthis://buscar?q=… abre el buscador con esa búsqueda (solo texto, recortado).
+            "buscar", "search" -> Incoming.Open(OPEN_SEARCH, clean(get("q", "texto", "query").orEmpty(), 80, multiline = false))
+            // Capturas nuevas (plan 3.7): el activador «Captura de pantalla» de Atajos (iOS 27) abre allthis://capturas?nuevas=1.
+            "capturas", "screenshots" -> Incoming.Open(ShotInbox.NODE, if (get("nuevas", "new") != null) "nuevas" else "")
+            // Versiones de File Finder (plan 3.7): comprueba ya los favoritos y abre File Finder.
+            "versiones", "updates" -> Incoming.Open(OPEN_VERSIONS)
             "qr", "leerqr", "leer-qr" -> Incoming.Open("tools.qr")
             "traducir", "translate" -> Incoming.Open("tools.translate")
             // 10-dic (plan 3.6): «Añadir» abre «¿Qué quieres añadir?», como en Android; la bandeja sigue en allthis://abrir?seccion=mind.inbox.

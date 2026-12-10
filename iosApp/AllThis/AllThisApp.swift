@@ -14,6 +14,8 @@ struct AllThisApp: App {
         #if !targetEnvironment(simulator)
         LocalLlmBridge.shared.engine = MlxLocalLlm()
         #endif
+        // Medidor de memoria para recomendar el modelo de IA (plan 3.7): solo mide, no carga nada.
+        LocalLlmBridge.shared.memory = AppleMemoryProbe()
         // Alarmas de verdad (AlarmKit, iOS 26+): solo se registran; Kotlin decide cuándo pedir el permiso y qué alarmas poner.
         AlarmsBridge.shared.impl = AppleAlarms()
         // Delegado y botones de los avisos («Posponer 10 min», «Posponer 1 h», «Hecho»): iOS lo pide antes de terminar

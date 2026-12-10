@@ -287,7 +287,13 @@ object IosAvailability {
      */
     fun screenFor(item: com.allthis.ios.data.Incoming): Screen {
         if (item !is com.allthis.ios.data.Incoming.Open) return Screen.Incoming(item)
-        if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_SEARCH) return Screen.Search
+        if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_SEARCH) {
+            // allthis://buscar?q=… (plan 3.7): abre el buscador con esa búsqueda.
+            if (item.query.isNotBlank()) { com.allthis.ios.ui.SearchMemory.query = item.query; com.allthis.ios.ui.SearchMemory.group = "Todo" }
+            return Screen.Search
+        }
+        // allthis://versiones (plan 3.7): File Finder (la comprobación la lanza la app al recibir el enlace).
+        if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_VERSIONS) return Screen.Finder
         // Accesos rápidos (10-dic, plan 3.6): «Añadir» y «Hoy».
         if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_QUICK_ADD) return Screen.QuickAdd
         if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_HOME) return Screen.Home
@@ -417,6 +423,13 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         val stop = com.allthis.ios.data.AppTriggers.add("copia") { s, t -> com.allthis.ios.data.AutoBackupRunner.maybeRun(s, t) }
         onDispose { stop() }
     }
+    // Herramientas (10-dic, plan 3.7): descargas en segundo plano, capturas nuevas y versiones de File Finder al abrir y al volver.
+    androidx.compose.runtime.DisposableEffect(store) {
+        val stop = com.allthis.ios.data.ToolsHooks.install()
+        onDispose { stop() }
+    }
+    // IA local (plan 3.7): modelo elegido y «Usar la IA local».
+    LaunchedEffect(data.aiModelId, data.aiEnabled) { runCatching { com.allthis.ios.data.LocalAiModel.configure(data.aiModelId, data.aiEnabled) } }
     // Base común (10-dic): al abrir, al volver a primer plano y cuando cambia Recordatorios con la app abierta se leen los buzones
     // y se avisa a los oyentes de cada zona ([com.allthis.ios.data.AppTriggers]).
     androidx.compose.runtime.DisposableEffect(store) {
@@ -492,6 +505,14 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val incoming by com.allthis.ios.data.IncomingLinks.pending.collectAsState()
     LaunchedEffect(incoming) {
         incoming?.let {
+            // Herramientas (10-dic, plan 3.7): allthis://versiones comprueba ya los favoritos de File Finder (sin esperar las 6 h).
+            if (it is com.allthis.ios.data.Incoming.Open && it.target == com.allthis.ios.data.IncomingLinks.OPEN_VERSIONS) {
+                com.allthis.ios.data.ToolsHooks.checkVersionsNow(store)
+            }
+            // allthis://capturas?nuevas=1: mira ya si hay capturas nuevas (si está activado y hay permiso).
+            if (it is com.allthis.ios.data.Incoming.Open && it.target == com.allthis.ios.data.ShotInbox.NODE && it.query == "nuevas") {
+                runCatching { com.allthis.ios.data.ShotInbox.check(store, locked = com.allthis.ios.data.ShotInbox.NODE in lockedNodes) }
+            }
             val s = IosAvailability.screenFor(it)
             // allthis://hoy vacía la pila, como la pestaña «Inicio» (no se apila otro Inicio encima).
             if (s == Screen.Home) { focus.clearFocus(); stack.removeRange(1, stack.size) } else go(s)
@@ -656,7 +677,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Finder -> com.allthis.ios.ui.FinderScreen(data, store, back)
                         Screen.Iptv -> com.allthis.ios.ui.IptvScreen(data, store, back)
                         Screen.QrGen -> com.allthis.ios.ui.QrGenScreen(store, back)
-                        Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back)
+                        Screen.Translate -> com.allthis.ios.ui.TranslateScreen(back, data, store)
                         Screen.Assistant -> com.allthis.ios.ui.AssistantScreen(visible, store, back, go)
                         Screen.CyberLab -> com.allthis.ios.ui.CyberLabScreen(store, back)
                         Screen.CleanThis -> com.allthis.ios.ui.CleanThisScreen(data, store, back)

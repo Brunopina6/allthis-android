@@ -126,6 +126,10 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
     }
     val chosen = all.filter { it.selectable && it.path in selected }
 
+    // Limpiar Fotos (plan 3.7, 10-dic): la fototeca sí se puede revisar con permiso (PhotoKit).
+    var photos by remember { mutableStateOf(false) }
+    if (photos) { PhotoSweepScreen { photos = false }; return }
+
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("CleanThis", onBack, icon = AllThisIcons.CleanDroid)
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -157,6 +161,13 @@ fun CleanThisScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     val prot = all.count { !it.selectable }
                     if (prot > 0) item { Text("$prot archivos protegidos o en uso (no se pueden seleccionar).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("protegidos")) }
                     item { SubtleButton("Volver a analizar", { scan() }, Modifier.testTag("analizar"), icon = AllThisIcons.Refresh) }
+                    item {
+                        AllThisCard(Modifier.fillMaxWidth().testTag("limpiar-fotos"), onClick = { photos = true }) {
+                            Text("Limpiar Fotos", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink, fontWeight = FontWeight.SemiBold)
+                            Text("Duplicados, fotos parecidas, ráfagas, capturas antiguas y vídeos grandes de tu fototeca. Necesita el permiso de Fotos; nada se borra sin tu confirmación y la de iOS.",
+                                style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                        }
+                    }
                     if (data.cleanHistory.isNotEmpty()) {
                         item { Text("Últimas limpiezas", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink) }
                         items(data.cleanHistory.take(10), key = { "h-${it.at}-${it.kind}" }) { r ->

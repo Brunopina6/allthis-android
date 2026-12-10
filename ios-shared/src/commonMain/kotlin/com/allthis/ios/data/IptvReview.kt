@@ -265,13 +265,16 @@ object Extinf {
 object IptvState {
     const val OK = "OK"; const val AUTH = "AUTH"; const val MISSING = "MISSING"; const val ERROR = "ERROR"
     const val NO_ANSWER = "NO_ANSWER"; const val BLOCKED = "BLOCKED"; const val UNSUPPORTED = "UNSUPPORTED"
+    /** 10-dic (plan 3.7): el nombre no existe o el DNS no contestó en 5 s; demasiadas redirecciones (más de [IptvCheck.MAX_REDIRECTS]). */
+    const val DNS = "DNS"; const val TOO_MANY_REDIRECTS = "TOO_MANY_REDIRECTS"
 
     /** Orden de «Estado» (lo que responde primero), como `CheckStatus` de Android. */
-    val ORDER = listOf(OK, AUTH, MISSING, ERROR, NO_ANSWER, BLOCKED, UNSUPPORTED)
+    val ORDER = listOf(OK, AUTH, MISSING, ERROR, TOO_MANY_REDIRECTS, NO_ANSWER, DNS, BLOCKED, UNSUPPORTED)
 
     fun label(s: String) = when (s) {
         OK -> "Responde"; AUTH -> "Sin permiso (401/403)"; MISSING -> "No existe (404)"; ERROR -> "Error del servidor"
-        NO_ANSWER -> "No responde"; BLOCKED -> "Bloqueado: red local"; UNSUPPORTED -> "No se puede comprobar"; else -> "Sin comprobar"
+        NO_ANSWER -> "No responde"; BLOCKED -> "Bloqueado: red local"; UNSUPPORTED -> "No se puede comprobar"
+        DNS -> "El nombre no existe (DNS)"; TOO_MANY_REDIRECTS -> "Demasiadas redirecciones"; else -> "Sin comprobar"
     }
 
     fun of(code: Int?): String = when (StreamCheck.state(code)) {

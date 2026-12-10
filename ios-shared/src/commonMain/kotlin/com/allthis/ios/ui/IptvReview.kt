@@ -94,7 +94,8 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val groups = IptvQuery.groups(p.channels)
     val statusFilters = linkedMapOf("Cualquier estado" to null, "Responden" to IptvState.OK, "Sin permiso" to IptvState.AUTH, "No existen" to IptvState.MISSING,
-        "Error" to IptvState.ERROR, "No responden" to IptvState.NO_ANSWER, "Bloqueados" to IptvState.BLOCKED, "Sin comprobar" to "")
+        "Error" to IptvState.ERROR, "No responden" to IptvState.NO_ANSWER, "Bloqueados" to IptvState.BLOCKED,
+        "Sin DNS" to IptvState.DNS, "Redirecciones" to IptvState.TOO_MANY_REDIRECTS, "Sin comprobar" to "")
     val shown = IptvQuery.apply(
         p.channels, q,
         group = group.takeIf { it != "Todos" && it != "Favoritos" },
@@ -105,8 +106,9 @@ internal fun PlaylistScreen(p: Playlist, store: Store, onBack: () -> Unit) {
         val pre = IptvState.precheck(c.url, p.localNetwork)
         if (pre != null) { store.setChannelCheck(p.id, c.url, pre, -1); return }
         val t0 = Store.now()
-        val code = suspendCancellableCoroutine<Int?> { k -> Net.probe(c.url) { code, _ -> if (k.isActive) k.resumeWith(Result.success(code)) } }
-        store.setChannelCheck(p.id, c.url, IptvState.of(code), Store.now() - t0)
+        // 10-dic (plan 3.7): DNS antes de conectar (5 s como mucho) y cada redirección comprobada otra vez (anti-SSRF), 5 como mucho.
+        val out = com.allthis.ios.data.IptvCheck.run(c.url, p.localNetwork)
+        store.setChannelCheck(p.id, c.url, out.state, Store.now() - t0)
     }
     // 9-dic: aviso (sin permiso o sin conexión), confirmación del permiso y progreso de la pasada, como Android.
     var notice by remember { mutableStateOf<String?>(null) }

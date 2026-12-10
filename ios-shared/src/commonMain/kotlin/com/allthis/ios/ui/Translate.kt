@@ -32,10 +32,15 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.ios.data.Clipboard
 import com.allthis.ios.data.Languages
 import com.allthis.ios.data.Translator
+import com.allthis.ios.data.Apertium
+import com.allthis.ios.data.ExtraTranslatorBridge
+import com.allthis.ios.data.TranslateEngine
+import com.allthis.ios.data.TranslateRoute
 
 /** Traductor con la traducción de Apple, en el propio iPhone. */
 @Composable
-fun TranslateScreen(onBack: () -> Unit) {
+fun TranslateScreen(onBack: () -> Unit, data: com.allthis.ios.data.AppData? = null, store: com.allthis.ios.data.Store? = null) {
+    val online = data?.translateOnline == true
     var text by remember { mutableStateOf("") }
     var from by remember { mutableStateOf<String?>(null) }
     var to by remember { mutableStateOf("en") }
@@ -105,9 +110,26 @@ fun TranslateScreen(onBack: () -> Unit) {
                 PrimaryButton(if (busy) "Traduciendo…" else "Traducir", {
                     if (busy || text.isBlank()) return@PrimaryButton
                     if ((from ?: detected) == to) { msg = "El texto ya está en ${Languages.name(to)}."; return@PrimaryButton }
-                    busy = true; msg = null
-                    Translator.translate(text.trim(), from, to) { r, err -> busy = false; result = r; msg = err }
+                    // Plan 3.7: catalán y gallego no los traduce Apple; van con el traductor extra (si lo hay) o en línea con Apertium (si lo activaste).
+                    val src = from ?: detected?.takeIf { it in TranslateRoute.notApple }
+                    when (TranslateRoute.engineFor(src, to, online)) {
+                        TranslateEngine.APPLE -> { busy = true; msg = null; Translator.translate(text.trim(), from, to) { r, err -> busy = false; result = r; msg = err } }
+                        TranslateEngine.EXTRA -> { busy = true; msg = null; ExtraTranslatorBridge.impl?.translate(text.trim(), src!!, to) { r, err -> busy = false; result = r; msg = err } }
+                        TranslateEngine.ONLINE -> { busy = true; msg = null; Apertium.translate(text.trim(), src!!, to) { r, err -> busy = false; result = r; msg = err } }
+                        TranslateEngine.NONE -> msg = TranslateRoute.why(src, to, online)
+                    }
                 }, Modifier.fillMaxWidth().testTag("traducir"))
+            }
+            // Catalán y gallego (plan 3.7): se explica qué se envía antes de activarlo; apagado, no sale nada del iPhone.
+            val needsOther = to in TranslateRoute.notApple || (from ?: detected) in TranslateRoute.notApple
+            if (needsOther && store != null && ExtraTranslatorBridge.impl == null) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("traductor-catalan-gallego")) {
+                    Text("Catalán y gallego", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                    Text("La traducción de Apple no los tiene. Si lo activas, se traducen con Apertium (apertium.org, software libre y gratuito): se envía solo el texto que escribes, cifrado (HTTPS). AllThis no guarda nada allí.",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    com.allthis.core.designsystem.component.SwitchRow("Catalán y gallego en línea", online, { on -> store.update { it.copy(translateOnline = on) } },
+                        Modifier.testTag("traductor-en-linea"), subtitle = "Con español, inglés, francés, italiano y portugués.")
+                }
             }
             msg?.let { m -> item { Text(m, color = AllThisColors.InkSoft, modifier = Modifier.testTag("mensaje-traductor")) } }
             result?.let { r ->
@@ -123,7 +145,7 @@ fun TranslateScreen(onBack: () -> Unit) {
             }
             item {
                 Text(
-                    "La traducción la hace el iPhone. La primera vez, iOS pide descargar cada idioma; después funciona sin Internet y el texto no sale del teléfono.",
+                    "La traducción la hace el iPhone. La primera vez, iOS pide descargar cada idioma; después funciona sin Internet y el texto no sale del teléfono (salvo catalán y gallego en línea, si lo activas).",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft,
                 )
             }

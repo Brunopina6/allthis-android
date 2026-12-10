@@ -297,6 +297,58 @@ Lo que no se ha podido comprobar en el ordenador: que `UIPasteboard` borre de ve
 | «Tomada hoy» (pegatina o tarjeta) sobrescribía «Desde» de la medicación con la fecha de hoy | `Store.recAction`: en «med» solo se toca el historial | `tomadaHoyNoCambiaLaFechaDeInicio` |
 | La tabla daba por bueno «Abrir URLs» con LiveContainer | Fila corregida: queda pendiente de probar en el iPhone real; la tarjeta del atajo avisa de que, si solo se abre LiveContainer, no se ha apuntado nada | — (documentación y texto) |
 
+## 🆕 Plan completo (10-dic)
+
+Plan de paridad total, §3.7 (zona Herramientas). Lógica en commonMain (`data/BgDownloads.kt`, `data/PhotoClean.kt`,
+`data/ShotInbox.kt`, `data/VoiceSearch.kt`, `data/IptvNetCheck.kt`, `data/TranslateMore.kt`, `data/ToolsHooks.kt` y cambios en
+`LocalLlm.kt`, `FinderDownloads.kt`, `Translate.kt`, `IncomingLinks.kt`); lo nativo en iosMain (`BgDownloadsIos.kt`,
+`PhotoLibraryIos.kt`, `SpeechInputIos.kt`, `IptvNetIos.kt`) con dobles deterministas en `desktopMain/PlanHerramientasDesktop.kt`;
+pantallas en `ui/PhotoSweep.kt` (nueva) y cambios en `LocalAiCard.kt`, `CleanThis.kt`, `Screenshots.kt`, `Search.kt`,
+`Translate.kt` e `IptvReview.kt`. Pruebas en `PlanHerramientasTest`.
+
+| Función | Qué hace | Modo LiveContainer | Instalada directamente | Estado |
+|---|---|---|---|---|
+| Descargas en segundo plano (IA y File Finder) | Dos sesiones `URLSession` de fondo (`com.allthis.ios.descargas` y `.wifi`, sin datos móviles ni redes caras), `sessionSendsLaunchEvents`, 24 h de espera por descarga. Cada tarea lleva «id\|ruta relativa\|máximo» en `taskDescription`; la cola vive en Application Support/descargas.json (protección «hasta el primer desbloqueo», no va en la copia). Al terminar se mueve el archivo, se comprueba el código HTTP y el tamaño, y quien la pidió comprueba el SHA-256. Si se corta, se guardan los datos para reanudar (`<id>.resume`). Al abrir: se vuelven a escuchar las vivas, se vuelven a pedir una vez las perdidas y se entregan las que terminaron con la app cerrada. `AppDelegate` recibe `handleEventsForBackgroundURLSession` | Funciona desde LiveContainer 3.8.0 (LiveContainer #1415); en el modo multitarea hace falta «Keep App Extensions». Sin probar en el iPhone real | Sí | hecha (se comprueba en la CI y en el iPhone) |
+| IA local más capaz | Catálogo con Qwen3 0,6B (ligero) y **Qwen3 1,7B 4-bit** (`mlx-community/Qwen3-1.7B-4bit`, revisión `3b1b1768…`, 7 archivos, 968 MB de pesos). Las SHA-256 de los LFS salen de la API de Hugging Face; las de los JSON pequeños se calcularon y se comprobaron con el SHA-1 de objeto git contra el `oid` de la API. Selector de modelo (`modelo-ia-<id>`), «Recomendado» según `os_proc_available_memory` y la RAM física (medida con el modelo liberado; ≥ 5 GB de RAM y ≥ 2 GB libres → 1,7B), aviso si no cabe, «Usar la IA local» (`ia-activada`; apagada, el Asistente usa reglas y no se borra nada), borrar otros modelos con confirmación, caché KV acotada a 4096 (`maxKVSize`) | Dentro de LiveContainer suele haber menos memoria: la recomendación lo dice | Sí | hecha |
+| Limpiar Fotos (CleanThis) | Tarjeta `limpiar-fotos` → pantalla nueva: duplicados exactos (SHA-256 del original, solo de candidatas con el mismo tamaño y dimensiones, sin descargar de iCloud), parecidas (huella de Vision, revisión 2 fija, corte relativo a la mediana de la propia fototeca: 0,35 / 0,5 / 0,65), ráfagas (se conserva la elegida), capturas de más de 30 días y vídeos de más de 200 MB (o de más de 5 min si no se sabe el tamaño). Se marca por defecto todo menos la que se conserva (sin casilla). Borrar: confirmación de AllThis, luego la alerta de iOS (`deleteAssets`); va a «Eliminado» (30 días). Si iOS no deja, se ofrece el álbum «AllThis – revisar» | LiveContainer declara Fotos: funciona si se concede «Todas las fotos» | Sí | hecha |
+| Capturas nuevas al abrir | Interruptor `capturas-auto` en Capturas: al activarlo pide Fotos y solo cuentan las capturas desde ese momento. Al abrir o volver a AllThis (si la sección no está cerrada con Face ID) mira el álbum de capturas, propone las no vistas (`capturas-leer-nuevas`), las copia sin metadatos y pasan por el mismo OCR y propuesta. Guardar o descartar las apunta como vistas (`shotsSeen`, 300 como mucho); nunca se toca Fotos. Enlace `allthis://capturas?nuevas=1` para un atajo con el activador «Captura de pantalla» de iOS 27 | Sí (al abrir) | Sí (al abrir) | hecha |
+| Catalán y gallego | Idiomas nuevos en el traductor. Apple no los tiene: si se activa «Catalán y gallego en línea» (`traductor-en-linea`), van por Apertium APy (POST a apertium.org con `langpair`/`q`, sin clave; se envía solo el texto, la pantalla lo dice; 2000 caracteres como mucho; catalán↔gallego pasando por el español). **ML Kit no se añade** en esta ronda: el paquete SwiftPM pide `-ObjC -all_load` en toda la app (que ya enlaza el framework de Kotlin y MLX) y copiar a mano su bundle de recursos, sin poder compilarlo aquí. Queda `ExtraTranslatorBridge` para registrarlo más adelante | Sí (con red) | Sí (con red) | parcial (sin conexión, no) |
+| Búsqueda por voz | Botón `buscar-voz` en el buscador: `SFSpeechAudioBufferRecognitionRequest` + `AVAudioEngine` en español de España, resultados mientras hablas, 30 s como mucho. En el dispositivo si se puede (entonces se le pasan las palabras de tus títulos como `contextualStrings`); si no, el aviso dice que el audio va a Apple. Antes comprueba que la app anfitriona declara micrófono y voz | En el modo multitarea de LiveContainer no graba (LiveContainer #1441); a pantalla completa, sí | Sí | hecha |
+| IPTV: DNS y anti-SSRF | Antes de cada petición se resuelve el nombre (5 s) y se rechaza si alguna IP es local o reservada (también 198.18/15, redes de documentación, IPv4 dentro de IPv6 y NAT64). HEAD por una sesión efímera cuyo delegado no sigue redirecciones: cada salto se valida igual, 5 como mucho. Estados nuevos «Sin DNS» y «Demasiadas redirecciones» (filtros nuevos) | Sí | Sí | hecha |
+
+Lo que queda y por qué:
+- **DNS rebinding**: entre la resolución de AllThis y la de URLSession pasan milisegundos; iOS no deja fijar la IP de una petición de URLSession.
+- **beginBackgroundTask** no se usa: la descarga ya es de iOS.
+- **Gemma** no se añade (el plan lo dejaba opcional; el 1,7B es el más capaz que cabe con holgura en 6 GB).
+- Los textos actuales de `NSPhotoLibraryUsageDescription` y `NSSpeechRecognitionUsageDescription` del Info.plist hablan de los usos antiguos (QR/ubicación y notas de voz). No se cambian porque la regla de esta ronda es no tocar claves existentes: conviene que el propietario los actualice. Dentro de LiveContainer cuentan los textos de LiveContainer.
+- Swift nuevo (solo se comprueba en la CI): `MemoryProbe.swift`, el registro en `AllThisApp.init`, `handleEventsForBackgroundURLSession` en `QuickActions.swift` y `parameters.maxKVSize` en `LocalLlmMlx.swift` (`maxKVSize` es `public var` en mlx-swift-lm 3.33.0, Evaluate.swift). `project.yml`: se enlaza `Photos`.
+
+Fuentes:
+- https://developer.apple.com/documentation/foundation/downloading-files-in-the-background
+- https://developer.apple.com/documentation/uikit/uiapplicationdelegate/application(_:handleeventsforbackgroundurlsession:completionhandler:)
+- https://github.com/LiveContainer/LiveContainer/issues/1415 y https://github.com/LiveContainer/LiveContainer/issues/1441
+- https://developer.apple.com/documentation/os/os_proc_available_memory y https://developer.apple.com/documentation/foundation/processinfo/physicalmemory
+- https://huggingface.co/api/models/mlx-community/Qwen3-1.7B-4bit/tree/main
+- https://github.com/ml-explore/mlx-swift-lm (etiqueta 3.33.0, `GenerateParameters.maxKVSize`)
+- https://developer.apple.com/documentation/photokit/phassetchangerequest/deleteassets(_:)
+- https://developer.apple.com/documentation/photokit/phassetresourcemanager/requestdata(for:options:datareceivedhandler:completionhandler:)
+- https://developer.apple.com/documentation/vision/vngenerateimagefeatureprintrequest y https://developer.apple.com/documentation/vision/vnfeatureprintobservation/computedistance(_:to:)
+- Foros de Apple sobre la escala de distancias de Vision: https://developer.apple.com/forums/thread/721760 y https://developer.apple.com/forums/thread/732876
+- https://developer.apple.com/documentation/speech/recognizing-speech-in-live-audio y https://developer.apple.com/documentation/speech/sfspeechrecognitionrequest/contextualstrings
+- https://developer.apple.com/documentation/foundation/urlsessiontaskdelegate/urlsession(_:task:willperformhttpredirection:newrequest:completionhandler:)
+- https://wiki.apertium.org/wiki/Apertium-apy y https://apertium.org/apy/listPairs
+- https://github.com/d-date/google-mlkit-swiftpm (ML Kit 9.0.4, por qué no se añade)
+- https://support.apple.com/en-us/149045 (automatización «Captura de pantalla»)
+
+Pendiente de probar en el iPhone real (plan completo):
+- Descargar el 1,7B con «Solo con Wi-Fi», salir de AllThis y bloquear el iPhone; volver y ver que está comprobado. Lo mismo dentro de LiveContainer (con y sin «Keep App Extensions»).
+- «Medir la memoria» dentro de LiveContainer e instalada directamente; cargar el 1,7B y ver que no se cierra.
+- Limpiar Fotos con una fototeca real: tiempos con miles de fotos, si las parecidas tienen sentido con «Parecidas», borrar dos y recuperarlas desde «Eliminado».
+- Capturas nuevas al abrir: hacer una captura, volver a AllThis y leerla; el atajo con `allthis://capturas?nuevas=1`.
+- Buscar por voz a pantalla completa y en el modo multitarea de LiveContainer.
+- Traducir catalán y gallego en línea y en modo avión.
+- Comprobar canales IPTV que redirigen (CDN) y uno que apunte a la red local.
+
 ## Pendiente de probar en el iPhone real
 
 - «¿Está filtrada?» con una contraseña conocida («password») y en modo avión.

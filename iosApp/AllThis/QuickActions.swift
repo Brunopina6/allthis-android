@@ -35,6 +35,14 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         return true
     }
 
+    /// Plan 3.7 (10-dic): iOS despierta a AllThis cuando terminan las descargas en segundo plano (modelo de IA, File Finder).
+    /// Kotlin vuelve a crear la sesión con ese identificador y llama a `completionHandler` cuando ha recibido todo.
+    /// Fuente: https://developer.apple.com/documentation/uikit/uiapplicationdelegate/application(_:handleeventsforbackgroundurlsession:completionhandler:)
+    func application(_ application: UIApplication, handleEventsForBackgroundURLSession identifier: String,
+                     completionHandler: @escaping () -> Void) {
+        BgDownloadsIosKt.backgroundSessionEvents(identifier: identifier, completion: completionHandler)
+    }
+
     func application(_ application: UIApplication, configurationForConnecting connectingSceneSession: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         // Con la app cerrada, el acceso pulsado llega aquí al abrirla.

@@ -46,6 +46,12 @@ import com.allthis.ios.data.ShotDraft
 import com.allthis.ios.data.ShotTarget
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.saveShot
+import com.allthis.ios.data.PhotoAccess
+import com.allthis.ios.data.PhotoLibrary
+import com.allthis.ios.data.ShotInbox
+import com.allthis.ios.data.markShotsSeen
+import com.allthis.ios.data.setShotsAuto
+import androidx.compose.runtime.LaunchedEffect
 import com.allthis.ios.data.setDocOcr
 import com.allthis.ios.data.shotProblem
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +63,9 @@ import kotlinx.coroutines.withContext
 internal enum class ShotState { READING, READY, SAVING, SAVED }
 
 /** Una captura elegida: su archivo temporal (sin ubicación), el texto leído y la propuesta. */
-internal data class ShotItem(val key: String, val path: String, val state: ShotState, val draft: ShotDraft? = null, val message: String? = null)
+internal data class ShotItem(val key: String, val path: String, val state: ShotState, val draft: ShotDraft? = null, val message: String? = null,
+    /** Captura que llegó sola (capturas nuevas al abrir, plan 3.7): su `localIdentifier`, para no volver a proponerla. */
+    val photoId: String? = null)
 
 /**
  * Organizar capturas de pantalla (mind.screenshots): se eligen en Fotos, se leen con Vision en el iPhone y se propone qué hacer con
@@ -103,6 +111,41 @@ fun ScreenshotsScreen(data: AppData, store: Store, onBack: () -> Unit) {
     fun discard(item: ShotItem) {
         runCatching { Device.delete(item.path) }
         items.update { l -> l.filterNot { it.key == item.key } }
+        // Solo se apunta como vista en AllThis: la captura sigue en Fotos.
+        item.photoId?.let { store.markShotsSeen(listOf(it)) }
+    }
+
+    // Capturas nuevas al abrir (plan 3.7): se copian sin ubicación y pasan por el mismo OCR y propuesta que las elegidas a mano.
+    val fresh by ShotInbox.pending.collectAsState()
+    var access by remember { mutableStateOf(runCatching { PhotoLibrary.status() }.getOrDefault(PhotoAccess.NOT_ASKED)) }
+    val photoBlocked = remember { runCatching { PhotoLibrary.blocked() }.getOrNull() }
+    LaunchedEffect(Unit) { ShotInbox.check(store) }
+
+    fun readNew() {
+        msg = null
+        val inList = items.value.mapNotNull { it.photoId }.toSet()
+        val free = Screenshots.MAX - items.value.count { it.state != ShotState.SAVED }
+        if (free <= 0) { msg = "Termina antes con las capturas de la lista (como mucho ${Screenshots.MAX} a la vez)."; return }
+        fresh.filter { it.id !in inList }.take(free).forEach { p ->
+            PhotoLibrary.exportImage(p.id) { path, err ->
+                if (path == null) { msg = err ?: "No se pudo copiar una captura."; return@exportImage }
+                items.update { l -> l + ShotItem("foto-${p.id}", path, ShotState.READING, photoId = p.id) }
+                ShotInbox.drop(listOf(p.id))
+                if (!reading[0]) readNext()
+            }
+        }
+    }
+
+    fun setAuto(on: Boolean) {
+        msg = null
+        if (!on) { store.setShotsAuto(false); return }
+        photoBlocked?.let { msg = it; return }
+        fun enable(a: PhotoAccess) {
+            access = a
+            if (a == PhotoAccess.FULL || a == PhotoAccess.LIMITED) { store.setShotsAuto(true); msg = "Activado: desde ahora, al abrir AllThis se buscan las capturas nuevas." }
+            else msg = "Sin permiso de Fotos no se pueden buscar capturas nuevas. Actívalo en Ajustes del iPhone."
+        }
+        if (access == PhotoAccess.NOT_ASKED) PhotoLibrary.requestAccess(::enable) else enable(access)
     }
 
     fun save(item: ShotItem, draft: ShotDraft, keepImage: Boolean) {
@@ -121,6 +164,7 @@ fun ScreenshotsScreen(data: AppData, store: Store, onBack: () -> Unit) {
             }
             val text = runCatching { store.saveShot(draft, docId) }.getOrElse { e -> change(item.key) { it.copy(state = ShotState.READY, message = e.message) }; return@launch }
             runCatching { Device.delete(item.path) }
+            item.photoId?.let { store.markShotsSeen(listOf(it)) }
             change(item.key) { it.copy(state = ShotState.SAVED, draft = draft, message = text + if (docId != null && draft.target != ShotTarget.DOCUMENT) " La imagen está en Documentos." else "") }
         }
     }
@@ -133,10 +177,28 @@ fun ScreenshotsScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Text("Ordena tus capturas de pantalla", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                     Hint("Elige una o varias capturas de Fotos (hasta ${Screenshots.MAX}). Se leen en el propio iPhone (Vision) y AllThis propone qué hacer con cada una: " +
                         "tarea, nota, enlace, gasto o documento. Nada se guarda hasta que pulsas «Guardar», y puedes cambiar la propuesta.")
-                    Hint("iOS no deja a las apps vigilar el carrete en segundo plano: AllThis no puede detectar capturas nuevas por su cuenta. Entra aquí y elígelas cuando quieras ordenarlas.",
+                    Hint("iOS no deja a las apps vigilar el carrete en segundo plano. Con «Buscar capturas nuevas al abrir», AllThis las mira cada vez que la abres o vuelves a ella; también puedes elegirlas aquí cuando quieras.",
                         Modifier.padding(top = 6.dp).testTag("capturas-aviso-ios"))
                     PrimaryButton(if (list.isEmpty()) "Elegir capturas" else "Elegir más capturas", ::pick, Modifier.fillMaxWidth().padding(top = 10.dp).testTag("capturas-elegir"), icon = AllThisIcons.Photo)
                     Hint("Las fotos se copian sin ubicación ni datos de la cámara; la captura original sigue en Fotos.", Modifier.padding(top = 6.dp))
+                }
+            }
+            // Con capturas en la lista, la tarjeta solo sale si hay nuevas que leer (así no empuja hacia abajo las que se están revisando).
+            if (list.isEmpty() || (data.shotsAutoCheck && fresh.isNotEmpty())) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("capturas-nuevas")) {
+                    SwitchRow("Buscar capturas nuevas al abrir", data.shotsAutoCheck, ::setAuto, Modifier.testTag("capturas-auto"),
+                        subtitle = "Con el permiso de Fotos, al abrir AllThis mira las capturas hechas desde que lo activas (solo lee: no borra ni cambia nada en Fotos).")
+                    ShotInbox.why(data, access, photoBlocked)?.takeIf { data.shotsAutoCheck }?.let { Hint(it, Modifier.testTag("capturas-auto-motivo")) }
+                    if (data.shotsAutoCheck && fresh.isNotEmpty()) {
+                        Text("${fresh.size} ${if (fresh.size == 1) "captura nueva" else "capturas nuevas"} sin revisar", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink,
+                            modifier = Modifier.padding(top = 6.dp).testTag("capturas-nuevas-cuantas"))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PrimaryButton("Leerlas", ::readNew, Modifier.testTag("capturas-leer-nuevas"), icon = AllThisIcons.Scan)
+                            SubtleButton("Ahora no", { store.markShotsSeen(fresh.map { it.id }) }, Modifier.testTag("capturas-descartar-nuevas"))
+                        }
+                    }
+                    if (data.shotsAutoCheck) Hint("En iOS 27 también puedes crear en Atajos una automatización con el activador «Captura de pantalla» que abra allthis://capturas?nuevas=1 (dentro de LiveContainer, con su enlace de lanzamiento).",
+                        Modifier.padding(top = 6.dp))
                 }
             }
             msg?.let { m -> item { AllThisCard(Modifier.fillMaxWidth().testTag("capturas-mensaje")) { Text(m, color = AllThisColors.Ink) } } }

@@ -35,6 +35,9 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.DataSearch
+import com.allthis.ios.data.VoicePhase
+import com.allthis.ios.data.VoiceSearch
+import androidx.compose.runtime.collectAsState
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Biometrics
 import com.allthis.ios.data.NodeLock
@@ -139,13 +142,27 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
     val dests = remember(data.disabledModules, q, group) { if (q.isBlank() || group != "Todo") emptyList() else GoTo.search(q, com.allthis.ios.IosAvailability.ready.keys, data.disabledModules) }
     val recents = remember(data, locked) { Recent.shown(data, locked) }
     var lockMsg by remember { mutableStateOf<String?>(null) }
+    val voice by VoiceSearch.state.collectAsState()
+    // Al salir del buscador se deja de escuchar.
+    androidx.compose.runtime.DisposableEffect(Unit) { onDispose { VoiceSearch.stop() } }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Buscar", onBack, icon = AllThisIcons.Search)
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {
                 AllThisTextField(q, { SearchMemory.query = it }, "Buscar en AllThis", Modifier.fillMaxWidth().focusRequester(focus).testTag("buscar-todo"),
-                    leading = AllThisIcons.Search, placeholder = "«nómina julio», «seguro coche», «15/7»…")
+                    leading = AllThisIcons.Search, placeholder = "«nómina julio», «seguro coche», «15/7»…",
+                    // Buscar por voz (plan 3.7): el texto aparece mientras hablas; se para solo o al volver a tocar.
+                    trailing = {
+                        androidx.compose.material3.IconButton({
+                            if (voice.phase == VoicePhase.LISTENING) VoiceSearch.stop()
+                            else VoiceSearch.start(DataSearch.vocabulary(data)) { SearchMemory.query = it }
+                        }, Modifier.testTag("buscar-voz")) {
+                            androidx.compose.material3.Icon(if (voice.phase == VoicePhase.LISTENING) AllThisIcons.Close else AllThisIcons.Mic,
+                                if (voice.phase == VoicePhase.LISTENING) "Dejar de escuchar" else "Buscar por voz", tint = ThemeState.current.accent)
+                        }
+                    })
             }
+            voice.message?.let { m -> item { Text(m, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("buscar-voz-estado")) } }
             item { ChoiceChips(listOf("Todo") + DataSearch.groups, group, { it }, { SearchMemory.group = it }) }
             // Autocompletado (como Android): palabras de tus títulos que empiezan por lo último que has escrito.
             if (completions.isNotEmpty()) item {
@@ -198,7 +215,7 @@ fun SearchScreen(data: AppData, go: (Screen) -> Unit, onBack: () -> Unit, store:
                     }
                 }
                 item {
-                    EmptyState(AllThisIcons.Search, "Busca en todo", "Notas, tareas, eventos, finanzas, fichas, compra, QR, archivos y documentos (también el texto leído con OCR). La bóveda no sale aquí. Para buscar por voz, usa el micrófono del teclado.")
+                    EmptyState(AllThisIcons.Search, "Busca en todo", "Notas, tareas, eventos, finanzas, fichas, compra, QR, archivos y documentos (también el texto leído con OCR). La bóveda no sale aquí. Para buscar por voz, toca el micrófono del campo.")
                 }
             } else {
                 if (suggestion != null) item {

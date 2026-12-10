@@ -394,6 +394,19 @@ data class AppData(
     val widget: WidgetSettings = WidgetSettings(),
     /** Última vez que iOS dio un rato en segundo plano ([BackgroundRefresh]). De este iPhone: no se restaura. */
     val bgRefresh: BgRefreshState = BgRefreshState(),
+    // ── Herramientas (10-dic, plan 3.7) ──
+    /** Modelo de IA local elegido ([LlmCatalog]); vacío = el ligero (Qwen3 0,6B), como antes. */
+    val aiModelId: String = "",
+    /** «Usar la IA local»: apagado, el Asistente usa reglas aunque haya un modelo descargado (no se borra nada). */
+    val aiEnabled: Boolean = true,
+    /** «Buscar capturas nuevas al abrir» (PhotoKit): apagado hasta que la persona lo activa y da el permiso de Fotos. */
+    val shotsAutoCheck: Boolean = false,
+    /** Desde cuándo (ms) se miran las capturas nuevas: se fija al activarlo, así no se proponen las de antes. */
+    val shotsSince: Long = 0,
+    /** Capturas ya propuestas o descartadas (`localIdentifier` de Fotos, las últimas [ShotInbox.MAX_SEEN]); nunca la imagen ni su texto. */
+    val shotsSeen: List<String> = emptyList(),
+    /** Traductor: catalán y gallego con Apertium en línea (se envía el texto a apertium.org). Apagado por defecto. */
+    val translateOnline: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable
