@@ -21,6 +21,12 @@ final class ShakeHostController: UIViewController {
         content.view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
         view.addSubview(content.view)
         content.didMove(toParent: self)
+        // Pantalla privada (plan 3.6, 10-dic): avisa a Kotlin cuando empieza o acaba una grabación o duplicación de la escena.
+        if #available(iOS 17.0, *) {
+            registerForTraitChanges([UITraitSceneCaptureState.self]) { (_: ShakeHostController, _: UITraitCollection) in
+                InicioIosKt.screenCaptureChanged()
+            }
+        }
     }
 
     override var canBecomeFirstResponder: Bool { true }

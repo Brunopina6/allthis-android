@@ -387,6 +387,13 @@ data class AppData(
      * contraseña no van aquí: son de este iPhone (archivo local y Llavero).
      */
     val autoBackup: AutoBackupSettings = AutoBackupSettings(),
+    // ── Inicio y ajustes (10-dic, plan 3.6) ──
+    /** «Pantalla privada»: tapa opaca mientras se graba o se duplica la pantalla ([PrivacyCoverLogic]). */
+    val privateScreen: Boolean = false,
+    /** Widget de Scriptable: carpeta elegida y último archivo escrito ([WidgetFeed]). De este iPhone: no se restaura. */
+    val widget: WidgetSettings = WidgetSettings(),
+    /** Última vez que iOS dio un rato en segundo plano ([BackgroundRefresh]). De este iPhone: no se restaura. */
+    val bgRefresh: BgRefreshState = BgRefreshState(),
 )
 
 @kotlinx.serialization.Serializable

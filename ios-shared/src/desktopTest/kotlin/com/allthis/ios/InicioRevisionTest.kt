@@ -333,6 +333,8 @@ class InicioRevisionTest {
         rule.onNodeWithTag("pestana-modules").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("acceso-area.agenda").assertExists()
+        // 10-dic (plan 3.6): la barra de pestañas sigue debajo y ocupa su sitio; la tarjeta puede quedar más abajo.
+        scrollTo("modulos-gestionar")
         rule.onNodeWithTag("modulos-gestionar").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Desactivar un módulo lo oculta, pero nunca borra su información.").assertExists()

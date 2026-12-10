@@ -313,3 +313,102 @@ las 11) y contra el nuevo (pasan las 11). Lo que solo existe en el iPhone (Event
 - Llavero y protección de archivos:
   [kSecAttrAccessibleWhenUnlockedThisDeviceOnly](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly) y
   [NSFileProtectionCompleteUntilFirstUserAuthentication](https://developer.apple.com/documentation/foundation/nsfileprotectioncompleteuntilfirstuserauthentication).
+
+## 🆕 Plan completo (10-dic): inicio y ajustes (plan 3.6)
+
+Seis piezas, cada una con su modo (A = dentro de LiveContainer; B = instalada directamente con SideStore). Lógica en
+`ios-shared/src/commonMain/kotlin/com/allthis/ios/data/PlanInicio.kt`, pantallas en `ui/PlanInicio.kt` y `ui/TabBar.kt`, lo nativo en
+`iosMain/InicioIos.kt` (dobles deterministas en `desktopMain/InicioDesktop.kt`). Pruebas: `desktopTest/PlanInicioTest.kt`.
+
+### Qué hay y dónde
+
+| Pieza | Modo | Dónde | Qué hace | Límites |
+|---|---|---|---|---|
+| Barra de pestañas del tema en todas las pestañas | A y B | `App.kt` (fuera de `AnimatedContent`), `ui/TabBar.kt`, `TabNav` | La barra del tema está ahora en la raíz de cada pestaña (Agenda, Mi mente, Más, Módulos, Notas, Tareas, Estadísticas, Perfil, Cuentas atrás) y no solo en el Inicio. Marca la pestaña en la que estás. «Inicio» vacía la pila; las demás dejan el Inicio debajo, sin apilarse. Cambio de pestaña con fundido (se deduce de las dos pilas). Se oculta en los detalles, con el teclado abierto, en una sección protegida cerrada y con la app bloqueada. Cada pantalla con barra deja su alto libre abajo; el aviso de problema y «Deshacer» suben por encima. | El gesto de volver desde una pestaña lleva al Inicio (como el botón atrás de Android). |
+| Accesos rápidos (Centro de control, pantalla de inicio, «Tocar atrás», Siri) | A: enlace de lanzamiento de LiveContainer; B: `allthis://` | Ajustes › «Accesos rápidos» y Atajos de Apple › tarjeta `atajo-pantalla-inicio` | Seis accesos (Añadir, Hoy, Vaciar mi mente, Buscar, Tareas, Leer QR) con su enlace listo para «Abrir URLs», botón «Crear atajo» (`shortcuts://create-shortcut`), pasos por sitio y, en LiveContainer sin carpeta detectada, campo para pegar «Copy Launch URL». `allthis://nuevo` abre ahora «¿Qué quieres añadir?» (como Android) y el nuevo `allthis://hoy` vuelve al Inicio vaciando la pila. | AllThis no puede poner controles ni widgets propios (son extensiones): se usa el control «Atajo» de Apple. En iOS 26 el control podía abrir Atajos en vez de la app; la guía dice cómo arreglarlo. |
+| Centro de permisos | A y B | Ajustes › Permisos › «Centro de permisos» (`Screen.Permissions`); se mantiene `abrir-ajustes-iphone` | Estado real de avisos (y si los urgentes están activos), ubicación (exacta o aproximada), cámara, micrófono, voz, Recordatorios, Calendarios, Movimiento, alarmas, Face ID, Fotos (no hace falta: selector de iOS) y red local (iOS no deja consultarlo). Solo lee: «Pedir» sale si iOS aún no ha preguntado y la app que se ejecuta declara la explicación (en LiveContainer, la de LiveContainer; si no, no se ofrece). Lo denegado lleva a Ajustes. Avisa de que quitar un permiso cierra la app (LiveContainer). Guía de LiveContainer: «Fix File Picker & Local Notification» y dejar apagado «(Legacy) Fix File Picker». | Se vuelve a mirar al volver a la app. Face ID no dice si se ha denegado hasta que se usa. |
+| Pantalla privada | A y B | Ajustes › Seguridad › «Pantalla privada» (`pantalla-privada`) | Mientras se graba o se duplica la pantalla (`UITraitCollection.sceneCaptureState == .active`), una ventana propia opaca por encima de todo (nivel de alerta + 1, también encima de los diálogos) y se cierra el teclado. Se mira al activarse la app, con `UIScreenCapturedDidChangeNotification` y con `registerForTraitChanges` desde Swift. El desenfoque del selector de apps sigue aparte. | Las capturas de pantalla no se pueden bloquear en iOS: solo se detectan después. Se dice en la pantalla. |
+| Widget con Scriptable | A y B | Ajustes › «Widget en la pantalla de inicio» (`Screen.Widget`) | AllThis escribe `allthis-widget.json` en la carpeta que elijas (lo mejor, la de Scriptable en iCloud Drive) con un marcador de seguridad; un script de Scriptable (botón «Copiar el script») lo enseña. Lleva cuántas tareas hay hoy (y hasta tres títulos), las próximas cuentas atrás y cuántos productos hay en la compra, con enlaces a cada sección. Se pone al día al abrir, al volver y al salir (y en segundo plano en el modo B), solo si cambia. | Nunca importes, notas, salud, ciclo, documentos, nada de una sección protegida ni datos de ejemplo; con el bloqueo de AllThis activado, sin títulos. Scriptable no se puede abrir desde AllThis: la persona instala el script una vez. |
+| Tareas en segundo plano (`BGAppRefreshTask`) | Solo B | `registerBackgroundTasks()` desde el AppDelegate; Diagnóstico › «Tareas en segundo plano» | Si la app está instalada directamente y el Info.plist declara `com.allthis.ios.refresh` y el modo `fetch`, cuando iOS da un rato: buzones de Recordatorios y ganchos de otras zonas (`AppTrigger.BACKGROUND`), recálculo de avisos y widget. Se vuelve a pedir al salir de la app (no antes de 4 h). | iOS decide cuándo (puede tardar días). En LiveContainer no se registra (LiveContainer no lo hace por la app invitada). La copia automática no existe todavía en esta rama: si toca copia, solo queda el aviso «Toca hacer una copia» y el resumen dice «copia-pendiente». |
+
+### Cambios en datos, Info y Swift
+
+- `AppData` (al final, con valor por defecto): `privateScreen`, `widget` (`WidgetSettings`) y `bgRefresh` (`BgRefreshState`). Entran en
+  la copia; `widget` y `bgRefresh` no se restauran en otro iPhone (`BackupMerge.never`: el marcador de la carpeta es de este iPhone).
+- `iosApp/project.yml`: `BGTaskSchedulerPermittedIdentifiers: [com.allthis.ios.refresh]`, `UIBackgroundModes: [fetch]` y
+  `-framework BackgroundTasks`. **Se comprueba en la CI.**
+- Swift: `QuickActions.swift` llama a `InicioIosKt.registerBackgroundTasks()` al abrir; `Shake.swift` registra
+  `UITraitSceneCaptureState` (iOS 17) y llama a `InicioIosKt.screenCaptureChanged()`. **Se comprueba en la CI.**
+
+### Cómo probarlo en el iPhone
+
+1. Barra: en el Inicio toca «Agenda» y «Más»: la barra sigue abajo y marca la pestaña. Abre una nota o «+»: desaparece. Toca «Inicio»
+   desde cualquier pestaña: vuelves al Inicio sin pantallas debajo.
+2. Accesos: Ajustes › «Accesos rápidos» › tarjeta «Accesos en el Centro de control…» › «Copiar» en «Hoy» › «Crear atajo» › pega en
+   «Abrir URLs». Añade el control «Atajo» al Centro de control y pruébalo con AllThis cerrada.
+3. Permisos: Ajustes › Permisos › «Centro de permisos». Comprueba que lo ya decidido no tiene «Pedir». Quita uno en Ajustes del iPhone
+   (iOS cerrará la app) y vuelve: sale «Denegado».
+4. Pantalla privada: actívala y empieza una grabación de pantalla desde el Centro de control: AllThis queda tapada en la grabación.
+5. Widget: instala Scriptable, en AllThis activa el widget, elige la carpeta «Scriptable», copia el script, pégalo en Scriptable y añade
+   su widget a la pantalla de inicio.
+6. Segundo plano (solo instalada directamente): Ajustes › Diagnóstico › «Tareas en segundo plano» dice si está registrada y la última vez.
+
+### Fuentes
+
+- Ajustes de app de LiveContainer («Fix File Picker & Local Notification», «(Legacy) Fix File Picker»):
+  [App settings](https://livecontainer.github.io/docs/guides/app-settings) y
+  [Using guest apps](https://livecontainer.github.io/docs/faq/using-guest-apps).
+- App Intents (y por tanto controles propios) imposibles dentro de LiveContainer: [LiveContainer #1567](https://github.com/LiveContainer/LiveContainer/issues/1567).
+- Scriptable: [FileManager](https://docs.scriptable.app/filemanager/),
+  [leer un JSON de iCloud Drive](https://talk.automators.fm/t/reading-json-file-from-icloud-drive/7065) y
+  [ejemplo de widget que lee un archivo](https://gist.github.com/marco79cgn/ac9a8add1c7dc5a6749b751a1d2a05a4).
+- Grabación de pantalla: [sceneCaptureState](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate),
+  [isCaptured (obsoleto)](https://developer.apple.com/documentation/uikit/uiscreen/iscaptured),
+  [foro de Apple 762744](https://developer.apple.com/forums/thread/762744) y
+  [foro de Apple 824922](https://developer.apple.com/forums/thread/824922).
+- Atajos: [Crear un atajo](https://support.apple.com/guide/shortcuts/apda283236d7/ios),
+  [Atajos en el Centro de control](https://support.apple.com/guide/shortcuts/apd06a9201d4/ios),
+  [Tocar atrás](https://support.apple.com/111772) y
+  [control de atajo que abre Atajos en iOS 26](https://discussions.apple.com/thread/256156511).
+- [BGTaskScheduler](https://developer.apple.com/documentation/backgroundtasks/bgtaskscheduler) (registrar antes de terminar de abrir la
+  app; `BGTaskSchedulerPermittedIdentifiers` y el modo `fetch` para `BGAppRefreshTask`).
+
+### Revisión de inicio y ajustes (dos revisores, 10-dic)
+
+Seis hallazgos; dos eran el mismo (segundo plano con el iPhone bloqueado) y otros dos, el mismo (widget con días relativos). Todos
+eran reales. Pruebas nuevas: `desktopTest/PlanInicioRevisionTest.kt` (8); `PlanInicioTest.segundoPlano` cambia a la nueva firma.
+
+| Hallazgo | ¿Real? | Arreglo | Prueba |
+|---|---|---|---|
+| 1 y 5 (grave). `BGAppRefreshTask` con el iPhone bloqueado: el archivo de datos (`NSFileProtectionComplete`) no se lee, el almacén empieza vacío y aun así se recalculaban los avisos (se quitaban todos los pendientes y AlarmKit cancelaba las alarmas), se leían los archivos de la acción de gastos y del coche (que sí se leen bloqueado) contra un almacén que no guarda y se vaciaban, y el proceso se quedaba con los datos vacíos. | Sí. | `BackgroundRefresh.start(dataReadable, store = { … })`: si `UIApplication.isProtectedDataAvailable` es falso no se hace nada y **no se crea** `AppStore.shared` (es `lazy`), así que al abrir AllThis después se leen los datos de verdad. `BackgroundRefresh.run` tampoco hace nada si `Store.loadProblem != null` (datos sin abrir o que no se pueden guardar): ni buzones, ni gastos, ni coche, ni avisos, ni widget. La tarea se da por terminada y la siguiente ya está pedida. | `conElIphoneBloqueadoNiSiquieraSeCreaElAlmacen`, `conLosDatosSinAbrirNoSeQuitanAvisosNiSePierdenGastos` (el gasto sigue en su archivo, sin vaciar, y no se programa nada). |
+| 3 (media). Los avisos y el widget se calculaban antes de que Recordatorios contestara a los buzones. | Sí. | `AppTriggers.fire(store, trigger, onInboxes)` pasa el aviso de fin a `Inboxes.sync`; `BackgroundRefresh.run` calcula avisos y widget en ese momento. Si Recordatorios no contesta en 15 s, `runRefresh` sigue con lo que hay (una sola vez); a iOS se le avisa 3 s después o, como mucho, a los 25 s (antes, 8 s fijos). El resumen ya dice el orden real («buzones avisos widget=…», o «buzones=sin-leer» / «buzones=sin-respuesta»). | `losAvisosSeCalculanCuandoTerminanLosBuzones` (con Recordatorios retenido no se programa nada; al contestar, lo del buzón ya está guardado y se programan), `siRecordatoriosNoContestaSeSigueUnaSolaVez`. |
+| 2 y 6 (media/menor). El widget enseñaba «mañana», «hoy» y «Nada pendiente» calculados al escribir el archivo, que en LiveContainer solo cambia al abrir o salir. | Sí. | Archivo `v: 2` con `dia` (día de los datos, dentro de la huella: se reescribe al cambiar de día), `hasta` (7 días), por bloque `porDia` (tareas que vencen cada día; las atrasadas cuentan como de hoy), `tareas` (títulos de hoy y mañana con su fecha) y `fechas` (próxima vez de cada cuenta atrás). El script cuenta con la fecha del momento en que Scriptable dibuja: «Hoy: 2 tareas», «Viaje · hoy»; si el archivo es de otro día pone en gris «Datos del 10/12 · abre AllThis», y pasado el margen de 7 días o con todas las cuentas atrás pasadas dice «abre AllThis» en vez de inventar. Los textos de antes siguen en el archivo para el script de la primera versión (que también avisa ahora si `generado` no es de hoy). La guía dice que el archivo solo cambia cuando AllThis lo escribe y que hay que volver a copiar el script. | `elWidgetLlevaFechasParaContarLosDias`. El script se ha probado aquí con Node y un Scriptable simulado (días 10, 11, 14 y 20-dic, apagado y archivo v1): ver abajo. |
+| 4 (menor). Al apagar el widget, el último archivo (con títulos) se quedaba para siempre en iCloud Drive aunque después se protegiera una sección. | Sí. | Al apagar, «Cambiar carpeta» u «Olvidar la carpeta», AllThis escribe un archivo **neutro** (`apagado: true`, sin bloques ni títulos) en esa carpeta y el widget dice «El widget está apagado en AllThis». No se borra el archivo (AllThis no borra nada fuera de su carpeta). El interruptor lo explica (`widget-apagar-nota`); si no se puede vaciar la carpeta anterior, se dice y se pide borrarlo en Archivos. | `apagarElWidgetDejaElArchivoNeutro`, `cambiarUOlvidarLaCarpetaVaciaLaAnterior`, `pantallaApagarElWidget`. |
+
+Comprobación del script (Node con `ListWidget`, `FileManager`, `Font` y `Color` simulados; archivo escrito el 10-dic a las 22:00 con una
+atrasada, «Pagar la luz» para el 11, otra para el 13 y la cuenta atrás «Viaje» el 11):
+
+- 10-dic: «Hoy: 1 tarea», «Cuentas atrás: mañana».
+- 11-dic: «Datos del 10/12 · abre AllThis», «Hoy: 2 tareas» (Atrasada, Pagar la luz), «Viaje · hoy».
+- 14-dic: «Hoy: 3 tareas», «Cuentas atrás: abre AllThis». 20-dic (más de 7 días): «Hoy: abre AllThis».
+
+Límites que quedan:
+
+- Lo completado o añadido después de escribir el archivo no sale hasta abrir AllThis (Scriptable solo lee el archivo).
+- Con el iPhone bloqueado el rato en segundo plano no hace nada: lo normal es que iOS lo dé así de noche. No se ha cambiado la
+  protección del archivo de datos (bajarla a `CompleteUntilFirstUserAuthentication` haría que se leyera cifrado solo hasta el primer
+  desbloqueo: es una decisión de seguridad del propietario).
+- Fuera de esta zona: el botón de un aviso con la app cerrada y el iPhone bloqueado también usa `AppStore.shared`
+  (`NotificationActions.kt`); no se ha tocado aquí.
+
+Fuentes de la revisión:
+
+- [isProtectedDataAvailable](https://developer.apple.com/documentation/uikit/uiapplication/isprotecteddataavailable) y
+  [protección de datos de Apple](https://support.apple.com/guide/security/secb010e978a/web) (clase «Complete»: solo con el iPhone
+  desbloqueado).
+- Foros de Apple: [guardar en segundo plano con el iPhone bloqueado falla](https://developer.apple.com/forums/thread/16236),
+  [valores perdidos al abrir en segundo plano](https://developer.apple.com/forums/thread/15685) y
+  [isProtectedDataAvailable tras bloquear](https://developer.apple.com/forums/thread/658117).
+- Scriptable: [WidgetText](https://docs.scriptable.app/widgettext) (`textColor`, `lineLimit`) y
+  [ListWidget](https://docs.scriptable.app/listwidget) (`refreshAfterDate`); color con `new Color("#8E8E93")`
+  ([ejemplo](https://scriptable4dummies.vercel.app/docs/add-text-widget)).

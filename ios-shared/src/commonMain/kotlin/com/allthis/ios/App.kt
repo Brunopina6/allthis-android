@@ -85,6 +85,7 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.input.pointer.pointerInput
@@ -214,6 +215,10 @@ sealed interface Screen {
     data object AutoBackup : Screen
     /** Bandeja › Recibido (10-dic, plan 3.4): lo compartido desde otras apps que sigue sin organizar. */
     data object Received : Screen
+    /** Ajustes › Centro de permisos (10-dic, plan 3.6): estado real de cada permiso, sin volver a pedirlo. */
+    data object Permissions : Screen
+    /** Ajustes › Widget en la pantalla de inicio con Scriptable (10-dic, plan 3.6). */
+    data object Widget : Screen
 }
 
 /**
@@ -283,6 +288,9 @@ object IosAvailability {
     fun screenFor(item: com.allthis.ios.data.Incoming): Screen {
         if (item !is com.allthis.ios.data.Incoming.Open) return Screen.Incoming(item)
         if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_SEARCH) return Screen.Search
+        // Accesos rápidos (10-dic, plan 3.6): «Añadir» y «Hoy».
+        if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_QUICK_ADD) return Screen.QuickAdd
+        if (item.target == com.allthis.ios.data.IncomingLinks.OPEN_HOME) return Screen.Home
         if (item.target == com.allthis.ios.data.WeekReview.TARGET) return Screen.WeekReview
         return ready[item.target] ?: Screen.Incoming(com.allthis.ios.data.Incoming.Invalid(
             impossible[item.target] ?: "Esa sección no existe o todavía no está en el iPhone. Los accesos rápidos están en Bandeja › Desde Atajos."))
@@ -482,14 +490,43 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     LaunchedEffect(Unit) { if (store.data.value.ownCalOn) runCatching { com.allthis.ios.data.OwnCalendarSync.run(store) } }
     // Enlaces allthis:// (Atajos, otras apps): se abre la vista previa; nada se guarda sin confirmar.
     val incoming by com.allthis.ios.data.IncomingLinks.pending.collectAsState()
-    LaunchedEffect(incoming) { incoming?.let { go(IosAvailability.screenFor(it)); com.allthis.ios.data.IncomingLinks.consume() } }
+    LaunchedEffect(incoming) {
+        incoming?.let {
+            val s = IosAvailability.screenFor(it)
+            // allthis://hoy vacía la pila, como la pestaña «Inicio» (no se apila otro Inicio encima).
+            if (s == Screen.Home) { focus.clearFocus(); stack.removeRange(1, stack.size) } else go(s)
+            com.allthis.ios.data.IncomingLinks.consume()
+        }
+    }
+    // Pantalla privada (10-dic, plan 3.6): tapa opaca mientras se graba o se duplica la pantalla.
+    LaunchedEffect(data.privateScreen) { runCatching { com.allthis.ios.data.ScreenGuard.set(data.privateScreen) } }
+    // Widget de Scriptable: se pone al día al abrir, al volver y al salir (solo si se activó y hay carpeta; si no cambia, no se escribe).
+    androidx.compose.runtime.DisposableEffect(store) {
+        runCatching { com.allthis.ios.data.WidgetFeed.refresh(store) }
+        val stopHook = com.allthis.ios.data.AppTriggers.add("widget") { s, t ->
+            if (t == com.allthis.ios.data.AppTrigger.OPEN || t == com.allthis.ios.data.AppTrigger.FOREGROUND) com.allthis.ios.data.WidgetFeed.refresh(s)
+        }
+        val stopBg = Biometrics.onBackground { runCatching { com.allthis.ios.data.WidgetFeed.refresh(store) } }
+        onDispose { stopHook(); stopBg() }
+    }
     // Gesto de iPhone: deslizar desde el borde izquierdo para volver (lo da iOS; en el ordenador, la tecla Esc).
     BackHandler(enabled = stack.size > 1 || overrides.handlers.isNotEmpty(), onBack = gestureBack)
 
     // Apariencia y movimiento (Ajustes): las cápsulas, tarjetas y botones del sistema de diseño los leen.
     val visual = com.allthis.core.designsystem.theme.VisualPrefs(data.animationsOn, data.bubblesOn, data.hapticsOn, data.showSeconds)
+    // Nodos protegidos y cerrados que enseña una pantalla (también el registro de un «Hecho hoy» por enlace, 9-dic, 2.ª ronda).
+    val guardedOf: (Screen) -> List<String> = { top ->
+        val doneNode = ((top as? Screen.Incoming)?.item as? com.allthis.ios.data.Incoming.Done)?.let { com.allthis.ios.data.DoneLinks.nodeOf(data, it.recordId) }
+        (screenNodes(top) + listOfNotNull(doneNode)).distinct().filter { it in lockedNodes }
+    }
+    // Teclado abierto: la barra de pestañas se oculta (plan 3.6).
+    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     androidx.compose.runtime.CompositionLocalProvider(LocalBackOverrides provides overrides) { AllThisTheme(visualPrefs = visual) {
         val theme = ThemeState.current
+        val layout = theme.layout
+        // Barra de pestañas del tema (plan 3.6): en la raíz de cada pestaña, fuera de las pantallas para que no se mueva al cambiar.
+        val barOn: (Screen) -> Boolean = { top -> com.allthis.ios.data.TabNav.barVisible(layout, top, imeOpen, guardedOf(top).isNotEmpty(), locked) }
+        val showBar = stack.isNotEmpty() && barOn(stack.last())
         Box(
             Modifier.fillMaxSize()
                 .background(Brush.verticalGradient(listOf(theme.background, theme.backgroundAlt)))
@@ -524,6 +561,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 transitionSpec = {
                     // Sin animaciones: se cambia de pantalla sin deslizar.
                     if (!visual.animationsEnabled) return@AnimatedContent androidx.compose.animation.EnterTransition.None togetherWith androidx.compose.animation.ExitTransition.None
+                    // Cambio de pestaña: fundido, como Android (se deduce de las dos pilas, sin marcas aparte).
+                    if (com.allthis.ios.data.TabNav.isTabSwitch(layout, initialState, targetState)) return@AnimatedContent fadeIn(tween(220)) togetherWith fadeOut(tween(160))
                     val forward = targetState.size >= initialState.size
                     val spec = tween<IntOffset>(320, easing = FastOutSlowInEasing)
                     if (forward) (slideInHorizontally(spec) { it } + fadeIn(tween(200))) togetherWith (slideOutHorizontally(spec) { -it / 4 } + fadeOut(tween(200)))
@@ -532,11 +571,13 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 contentKey = { it.size.toString() + it.last().toString() },
                 label = "pantallas",
             ) { st ->
-                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))) {
+                // El margen de la barra se calcula con la pantalla de esta pila ([st]), no con la de arriba: así no salta al animar.
+                val barHere = barOn(st.last())
+                Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(bottom = if (barHere) com.allthis.ios.ui.tabBarHeight(layout) else 0.dp)) {
                     val top = st.last()
                     // «Hecho hoy» por enlace (9-dic, 2.ª ronda): si el registro es de una sección protegida, también pide Face ID antes.
-                    val doneNode = ((top as? Screen.Incoming)?.item as? com.allthis.ios.data.Incoming.Done)?.let { com.allthis.ios.data.DoneLinks.nodeOf(data, it.recordId) }
-                    val guardedAll = (screenNodes(top) + listOfNotNull(doneNode)).distinct().filter { it in lockedNodes }
+                    val guardedAll = guardedOf(top)
                     val guarded = guardedAll.firstOrNull()
                     // Un solo Face ID abre todos los nodos protegidos de la pantalla.
                     if (guarded != null) com.allthis.ios.ui.NodeLockScreen(guarded, Biometrics.kind() ?: "el código", back, also = guardedAll.drop(1), onFail = { store.countFailedUnlock() }) else
@@ -677,19 +718,38 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Electricity -> com.allthis.ios.ui.ElectricityScreen(data, store, back)
                         Screen.AutoBackup -> com.allthis.ios.ui.AutoBackupScreen(data, store, back)
                         Screen.Received -> com.allthis.ios.ui.ReceivedListScreen(data, store, go, back)
+                        Screen.Permissions -> com.allthis.ios.ui.PermissionsScreen(data, store, back)
+                        Screen.Widget -> com.allthis.ios.ui.WidgetScreen(data, store, back)
                     }
                 }
             }
+            // Barra de pestañas del tema (plan 3.6). «Inicio» vacía la pila; las demás dejan el Inicio debajo (como Android).
+            if (!locked) {
+                val selectTab: (String) -> Unit = { key ->
+                    val next = com.allthis.ios.data.TabNav.select(stack.toList(), key)
+                    if (next != stack.toList()) {
+                        focus.clearFocus()
+                        stack.clear(); stack.addAll(next)
+                        recentRefOf(next.last(), Store.now())?.let { runCatching { store.touchRecent(it) } }
+                    }
+                }
+                val current = stack.lastOrNull()?.let { com.allthis.ios.data.TabNav.tabOf(layout, it) }
+                val barModifier = Modifier.align(Alignment.BottomCenter).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                if (visual.animationsEnabled) androidx.compose.animation.AnimatedVisibility(showBar, barModifier, enter = fadeIn(tween(180)), exit = fadeOut(tween(120))) {
+                    com.allthis.ios.ui.ThemedTabBar(layout, current, selectTab, { go(Screen.QuickAdd) })
+                } else if (showBar) com.allthis.ios.ui.ThemedTabBar(layout, current, selectTab, { go(Screen.QuickAdd) }, barModifier)
+            }
+            val lift0 = if (showBar) com.allthis.ios.ui.tabBarHeight(layout) else 0.dp
             val msg = problem
             if (msg != null) {
-                AllThisCard(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(16.dp).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).testTag("aviso"), onClick = store::dismissProblem) {
+                AllThisCard(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + lift0).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)).testTag("aviso"), onClick = store::dismissProblem) {
                     Text(msg, color = AllThisColors.Danger, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            // «Nota borrada · Deshacer»: encima de la barra del Inicio y del aviso de problema, si lo hay.
+            // «Nota borrada · Deshacer»: encima de la barra de pestañas y del aviso de problema, si lo hay.
             val u = undo
             if (u != null && !locked) {
-                val lift = (if (stack.lastOrNull() == Screen.Home) 76.dp else 0.dp) + (if (msg != null) 72.dp else 0.dp)
+                val lift = lift0 + (if (msg != null) 72.dp else 0.dp)
                 com.allthis.ios.ui.UndoBar(u, store, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + lift)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)))
             }

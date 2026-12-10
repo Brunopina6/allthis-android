@@ -249,6 +249,8 @@ class AgendaFlowTest {
         val store = Store()
         store.update { it.copy(remindersOn = true) }
         abrir(store, Screen.Settings)
+        // 10-dic (plan 3.6): Ajustes deja sitio abajo a la barra de pestañas; se lleva el interruptor a la vista antes de tocarlo.
+        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("descanso"))
         rule.onAllNodes(isToggleable() and hasAnyAncestor(hasTestTag("descanso"))).onFirst().performClick()
         rule.waitForIdle()
         assertTrue(store.data.value.quietOn)

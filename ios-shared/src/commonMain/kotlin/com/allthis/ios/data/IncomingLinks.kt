@@ -86,6 +86,10 @@ object IncomingLinks {
     internal const val MAX_CENTS = 10_000_000L
     /** Destino de [Incoming.Open] para el buscador. */
     const val OPEN_SEARCH = "search"
+    /** Destino de `allthis://nuevo`: «¿Qué quieres añadir?» (plan 3.6, como el «+» de la barra y el acceso del icono de Android). */
+    const val OPEN_QUICK_ADD = "quickadd"
+    /** Destino de `allthis://hoy`: el Inicio (vacía la pila, como la pestaña «Inicio»). */
+    const val OPEN_HOME = "home"
     /** Ids de nodo que se aceptan en `allthis://abrir` («garage.fuel», «tools.qr»…). */
     private val openTarget = Regex("^[a-z]{2,12}(\\.[a-z]{2,20})?$")
 
@@ -214,7 +218,9 @@ object IncomingLinks {
             "buscar", "search" -> Incoming.Open(OPEN_SEARCH)
             "qr", "leerqr", "leer-qr" -> Incoming.Open("tools.qr")
             "traducir", "translate" -> Incoming.Open("tools.translate")
-            "nuevo", "anadir", "añadir", "add" -> Incoming.Open("mind.inbox")
+            // 10-dic (plan 3.6): «Añadir» abre «¿Qué quieres añadir?», como en Android; la bandeja sigue en allthis://abrir?seccion=mind.inbox.
+            "nuevo", "anadir", "añadir", "add" -> Incoming.Open(OPEN_QUICK_ADD)
+            "hoy", "inicio", "today", "home" -> Incoming.Open(OPEN_HOME)
             // Automatización «Hora del día» de Atajos (plan 3.2 b, 10-dic): abrir AllThis ya pone los avisos al día (al abrir y al volver a
             // primer plano se recalculan); se abre Tareas, donde se ve lo que sigue insistiendo.
             "reprogramar", "reschedule" -> Incoming.Open("agenda.reminders")
@@ -232,7 +238,7 @@ object IncomingLinks {
                 else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
                 else Incoming.Open(target)
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo, allthis://copia o allthis://abrir?seccion=….")
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo, allthis://copia, allthis://hoy o allthis://abrir?seccion=….")
         }
     }
 

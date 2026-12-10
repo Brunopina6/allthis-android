@@ -62,6 +62,8 @@ object InstallModes {
         if (runCatching { ExpenseDrop.actionMetadata() }.getOrDefault(false)) add("acciones")
         // Agenda (10-dic): AlarmKit con el puente iosApp/AllThis/AppleAlarms.swift, `NSAlarmKitUsageDescription` y `-weak_framework AlarmKit`.
         add("alarmas")
+        // Inicio y ajustes (10-dic, plan 3.6): BGAppRefreshTask, solo si se registró de verdad al abrir (instalada directamente).
+        if (runCatching { BgScheduler.registered() }.getOrDefault(false)) add("segundo-plano")
     }
 
     /** «27.0» → 27; null si no se entiende. */
@@ -117,14 +119,14 @@ object InstallModes {
             "segundo-plano" !in have -> InstallFeature("segundo-plano", fondo, FeatureState.NOT_YET,
                 "Instalada así iOS dejaría pedir un rato en segundo plano (sin hora garantizada), pero esta versión de AllThis todavía no lo usa. Todo se pone al día al abrirla.")
             else -> InstallFeature("segundo-plano", fondo, FeatureState.PARTIAL,
-                "iOS deja pedir un rato en segundo plano, pero decide él cuándo: sin hora garantizada.")
+                "iOS deja un rato en segundo plano (buzones de Recordatorios, avisos y widget), pero decide él cuándo: sin hora garantizada.")
         }
         out += InstallFeature("llavero", "Claves en el Llavero", FeatureState.YES, if (lc)
             "LiveContainer separa el Llavero por contenedor: si abres AllThis en otro contenedor o pasas a la instalación directa, las claves guardadas no pasan y hay que volver a guardarlas."
             else "Solo en este iPhone, no van a iCloud.")
         out += InstallFeature("extensiones", "Widget propio y «Compartir con AllThis»", FeatureState.NO, if (lc)
-            "LiveContainer no carga las extensiones de la app invitada."
-            else "No en esta versión: cada extensión gasta un identificador de app de la cuenta gratuita.")
+            "LiveContainer no carga las extensiones de la app invitada. En su lugar: accesos con Atajos y widget con Scriptable (Ajustes › «Widget en la pantalla de inicio»)."
+            else "No en esta versión: cada extensión gasta un identificador de app de la cuenta gratuita. En su lugar: accesos con Atajos y widget con Scriptable.")
         out += InstallFeature("de-pago", "Avisos push, iCloud, Siri propio y FinanceKit", FeatureState.NO,
             "Necesitan permisos que una firma gratuita no da.")
         if (!lc && h.mode == InstallMode.DIRECT) out += InstallFeature("renovar", "Renovación", FeatureState.PARTIAL,

@@ -472,7 +472,9 @@ object Inboxes {
 }
 
 /** Qué pone en marcha una revisión. */
-enum class AppTrigger(val code: String) { OPEN("abrir"), FOREGROUND("primer-plano"), REMINDERS_CHANGED("recordatorios"), MANUAL("manual") }
+enum class AppTrigger(val code: String) { OPEN("abrir"), FOREGROUND("primer-plano"), REMINDERS_CHANGED("recordatorios"), MANUAL("manual"),
+    /** Un rato en segundo plano que da iOS (BGAppRefreshTask, solo instalada directamente; plan 3.6). */
+    BACKGROUND("segundo-plano") }
 
 /**
  * Lo que se hace al abrir AllThis, al volver a primer plano y cuando cambia Recordatorios con la app abierta (plan 3.0 B3).
@@ -489,6 +491,9 @@ object AppTriggers {
         return { hooks.remove(entry) }
     }
 
+    /** ¿Hay un oyente con ese nombre? (p. ej. «copia», para saber si la copia automática corre en segundo plano). */
+    fun has(name: String): Boolean = hooks.any { it.first == name }
+
     /** «modo=livecontainer lc=3.8.0 ios=27.0» de este proceso (no cambia mientras la app está abierta), para el registro técnico. */
     private var hostDetail = ""
 
@@ -496,9 +501,16 @@ object AppTriggers {
     internal fun hostDetail(h: HostInfo): String =
         "modo=" + h.mode.name.lowercase() + (h.hostVersion?.let { " lc=$it" } ?: "") + (h.iosVersion.takeIf { it.isNotBlank() }?.let { " ios=$it" } ?: "")
 
-    fun fire(store: Store, trigger: AppTrigger) {
+    /**
+     * [onInboxes] llega cuando los buzones han terminado de leerse (es asíncrono: Recordatorios contesta después). Lo usa el rato en
+     * segundo plano para recalcular los avisos y el widget con lo que haya entrado (revisión del 10-dic).
+     */
+    fun fire(store: Store, trigger: AppTrigger, onInboxes: ((InboxStatus) -> Unit)? = null) {
         if (trigger != AppTrigger.REMINDERS_CHANGED) TechLog.event("app", trigger.code, if (trigger == AppTrigger.FOREGROUND) hostDetail else "")
-        runCatching { Inboxes.sync(store, trigger) }.onFailure { TechLog.event("app", "fallo", "buzones") }
+        runCatching { Inboxes.sync(store, trigger, onInboxes) }.onFailure {
+            TechLog.event("app", "fallo", "buzones")
+            onInboxes?.let { cb -> runCatching { cb(Inboxes.status.value) } }
+        }
         // Gastos de la acción «Registrar gasto en AllThis» (instalada directamente): archivos que dejó en segundo plano (plan 3.1).
         if (trigger != AppTrigger.REMINDERS_CHANGED) runCatching { ExpenseCapture.syncDrop(store) }.onFailure { TechLog.event("app", "fallo", "gastos") }
         // Eventos del coche de la acción «Evento del coche en AllThis» (instalada directamente, plan 3.5).
