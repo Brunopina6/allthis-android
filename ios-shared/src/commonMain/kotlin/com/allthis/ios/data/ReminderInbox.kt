@@ -501,9 +501,16 @@ object AppTriggers {
     internal fun hostDetail(h: HostInfo): String =
         "modo=" + h.mode.name.lowercase() + (h.hostVersion?.let { " lc=$it" } ?: "") + (h.iosVersion.takeIf { it.isNotBlank() }?.let { " ios=$it" } ?: "")
 
-    fun fire(store: Store, trigger: AppTrigger) {
+    /**
+     * [onInboxes] llega cuando los buzones han terminado de leerse (es asíncrono: Recordatorios contesta después). Lo usa el rato en
+     * segundo plano para recalcular los avisos y el widget con lo que haya entrado (revisión del 10-dic).
+     */
+    fun fire(store: Store, trigger: AppTrigger, onInboxes: ((InboxStatus) -> Unit)? = null) {
         if (trigger != AppTrigger.REMINDERS_CHANGED) TechLog.event("app", trigger.code, if (trigger == AppTrigger.FOREGROUND) hostDetail else "")
-        runCatching { Inboxes.sync(store, trigger) }.onFailure { TechLog.event("app", "fallo", "buzones") }
+        runCatching { Inboxes.sync(store, trigger, onInboxes) }.onFailure {
+            TechLog.event("app", "fallo", "buzones")
+            onInboxes?.let { cb -> runCatching { cb(Inboxes.status.value) } }
+        }
         // Gastos de la acción «Registrar gasto en AllThis» (instalada directamente): archivos que dejó en segundo plano (plan 3.1).
         if (trigger != AppTrigger.REMINDERS_CHANGED) runCatching { ExpenseCapture.syncDrop(store) }.onFailure { TechLog.event("app", "fallo", "gastos") }
         // Eventos del coche de la acción «Evento del coche en AllThis» (instalada directamente, plan 3.5).

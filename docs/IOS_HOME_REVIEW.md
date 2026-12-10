@@ -372,3 +372,43 @@ Seis piezas, cada una con su modo (A = dentro de LiveContainer; B = instalada di
   [control de atajo que abre Atajos en iOS 26](https://discussions.apple.com/thread/256156511).
 - [BGTaskScheduler](https://developer.apple.com/documentation/backgroundtasks/bgtaskscheduler) (registrar antes de terminar de abrir la
   app; `BGTaskSchedulerPermittedIdentifiers` y el modo `fetch` para `BGAppRefreshTask`).
+
+### Revisión de inicio y ajustes (dos revisores, 10-dic)
+
+Seis hallazgos; dos eran el mismo (segundo plano con el iPhone bloqueado) y otros dos, el mismo (widget con días relativos). Todos
+eran reales. Pruebas nuevas: `desktopTest/PlanInicioRevisionTest.kt` (8); `PlanInicioTest.segundoPlano` cambia a la nueva firma.
+
+| Hallazgo | ¿Real? | Arreglo | Prueba |
+|---|---|---|---|
+| 1 y 5 (grave). `BGAppRefreshTask` con el iPhone bloqueado: el archivo de datos (`NSFileProtectionComplete`) no se lee, el almacén empieza vacío y aun así se recalculaban los avisos (se quitaban todos los pendientes y AlarmKit cancelaba las alarmas), se leían los archivos de la acción de gastos y del coche (que sí se leen bloqueado) contra un almacén que no guarda y se vaciaban, y el proceso se quedaba con los datos vacíos. | Sí. | `BackgroundRefresh.start(dataReadable, store = { … })`: si `UIApplication.isProtectedDataAvailable` es falso no se hace nada y **no se crea** `AppStore.shared` (es `lazy`), así que al abrir AllThis después se leen los datos de verdad. `BackgroundRefresh.run` tampoco hace nada si `Store.loadProblem != null` (datos sin abrir o que no se pueden guardar): ni buzones, ni gastos, ni coche, ni avisos, ni widget. La tarea se da por terminada y la siguiente ya está pedida. | `conElIphoneBloqueadoNiSiquieraSeCreaElAlmacen`, `conLosDatosSinAbrirNoSeQuitanAvisosNiSePierdenGastos` (el gasto sigue en su archivo, sin vaciar, y no se programa nada). |
+| 3 (media). Los avisos y el widget se calculaban antes de que Recordatorios contestara a los buzones. | Sí. | `AppTriggers.fire(store, trigger, onInboxes)` pasa el aviso de fin a `Inboxes.sync`; `BackgroundRefresh.run` calcula avisos y widget en ese momento. Si Recordatorios no contesta en 15 s, `runRefresh` sigue con lo que hay (una sola vez); a iOS se le avisa 3 s después o, como mucho, a los 25 s (antes, 8 s fijos). El resumen ya dice el orden real («buzones avisos widget=…», o «buzones=sin-leer» / «buzones=sin-respuesta»). | `losAvisosSeCalculanCuandoTerminanLosBuzones` (con Recordatorios retenido no se programa nada; al contestar, lo del buzón ya está guardado y se programan), `siRecordatoriosNoContestaSeSigueUnaSolaVez`. |
+| 2 y 6 (media/menor). El widget enseñaba «mañana», «hoy» y «Nada pendiente» calculados al escribir el archivo, que en LiveContainer solo cambia al abrir o salir. | Sí. | Archivo `v: 2` con `dia` (día de los datos, dentro de la huella: se reescribe al cambiar de día), `hasta` (7 días), por bloque `porDia` (tareas que vencen cada día; las atrasadas cuentan como de hoy), `tareas` (títulos de hoy y mañana con su fecha) y `fechas` (próxima vez de cada cuenta atrás). El script cuenta con la fecha del momento en que Scriptable dibuja: «Hoy: 2 tareas», «Viaje · hoy»; si el archivo es de otro día pone en gris «Datos del 10/12 · abre AllThis», y pasado el margen de 7 días o con todas las cuentas atrás pasadas dice «abre AllThis» en vez de inventar. Los textos de antes siguen en el archivo para el script de la primera versión (que también avisa ahora si `generado` no es de hoy). La guía dice que el archivo solo cambia cuando AllThis lo escribe y que hay que volver a copiar el script. | `elWidgetLlevaFechasParaContarLosDias`. El script se ha probado aquí con Node y un Scriptable simulado (días 10, 11, 14 y 20-dic, apagado y archivo v1): ver abajo. |
+| 4 (menor). Al apagar el widget, el último archivo (con títulos) se quedaba para siempre en iCloud Drive aunque después se protegiera una sección. | Sí. | Al apagar, «Cambiar carpeta» u «Olvidar la carpeta», AllThis escribe un archivo **neutro** (`apagado: true`, sin bloques ni títulos) en esa carpeta y el widget dice «El widget está apagado en AllThis». No se borra el archivo (AllThis no borra nada fuera de su carpeta). El interruptor lo explica (`widget-apagar-nota`); si no se puede vaciar la carpeta anterior, se dice y se pide borrarlo en Archivos. | `apagarElWidgetDejaElArchivoNeutro`, `cambiarUOlvidarLaCarpetaVaciaLaAnterior`, `pantallaApagarElWidget`. |
+
+Comprobación del script (Node con `ListWidget`, `FileManager`, `Font` y `Color` simulados; archivo escrito el 10-dic a las 22:00 con una
+atrasada, «Pagar la luz» para el 11, otra para el 13 y la cuenta atrás «Viaje» el 11):
+
+- 10-dic: «Hoy: 1 tarea», «Cuentas atrás: mañana».
+- 11-dic: «Datos del 10/12 · abre AllThis», «Hoy: 2 tareas» (Atrasada, Pagar la luz), «Viaje · hoy».
+- 14-dic: «Hoy: 3 tareas», «Cuentas atrás: abre AllThis». 20-dic (más de 7 días): «Hoy: abre AllThis».
+
+Límites que quedan:
+
+- Lo completado o añadido después de escribir el archivo no sale hasta abrir AllThis (Scriptable solo lee el archivo).
+- Con el iPhone bloqueado el rato en segundo plano no hace nada: lo normal es que iOS lo dé así de noche. No se ha cambiado la
+  protección del archivo de datos (bajarla a `CompleteUntilFirstUserAuthentication` haría que se leyera cifrado solo hasta el primer
+  desbloqueo: es una decisión de seguridad del propietario).
+- Fuera de esta zona: el botón de un aviso con la app cerrada y el iPhone bloqueado también usa `AppStore.shared`
+  (`NotificationActions.kt`); no se ha tocado aquí.
+
+Fuentes de la revisión:
+
+- [isProtectedDataAvailable](https://developer.apple.com/documentation/uikit/uiapplication/isprotecteddataavailable) y
+  [protección de datos de Apple](https://support.apple.com/guide/security/secb010e978a/web) (clase «Complete»: solo con el iPhone
+  desbloqueado).
+- Foros de Apple: [guardar en segundo plano con el iPhone bloqueado falla](https://developer.apple.com/forums/thread/16236),
+  [valores perdidos al abrir en segundo plano](https://developer.apple.com/forums/thread/15685) y
+  [isProtectedDataAvailable tras bloquear](https://developer.apple.com/forums/thread/658117).
+- Scriptable: [WidgetText](https://docs.scriptable.app/widgettext) (`textColor`, `lineLimit`) y
+  [ListWidget](https://docs.scriptable.app/listwidget) (`refreshAfterDate`); color con `new Color("#8E8E93")`
+  ([ejemplo](https://scriptable4dummies.vercel.app/docs/add-text-widget)).

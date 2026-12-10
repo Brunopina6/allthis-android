@@ -4,7 +4,9 @@ import com.allthis.core.designsystem.theme.HomeLayout
 import com.allthis.ios.Screen
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.plus
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
@@ -383,24 +385,47 @@ object WidgetFeed {
     /** Contenido sin la hora de creación (para la huella) y con ella (lo que se escribe). */
     data class Built(val body: JsonObject, val text: String, val hash: String)
 
+    /**
+     * Días por delante que lleva el archivo (revisión del 10-dic): cuántas tareas vencen cada día y la fecha de cada cuenta atrás, para
+     * que el script calcule «hoy», «mañana» o «en 3 días» con la fecha del momento en que se enseña. Los textos ya hechos («valor»,
+     * «lineas») siguen para el script de la primera versión, pero solo valen el día en que se escribió el archivo.
+     */
+    internal const val AHEAD_DAYS = 7
+
     fun build(d: AppData, now: LocalDateTime, h: HostInfo): Built {
         val locked = d.lockedNodes.toSet()
         val titles = !d.lockOn
         fun link(url: String) = InstallModes.shortcutLink(url, h, d.lcLaunchUrl)
         val today = now.date.toString()
+        val tomorrow = now.date.plus(1, DateTimeUnit.DAY).toString()
+        val lastDay = now.date.plus(AHEAD_DAYS, DateTimeUnit.DAY).toString()
         val body = buildJsonObject {
-            put("v", 1)
+            put("v", 2)
             put("titulo", "AllThis")
             put("abrir", link("allthis://hoy"))
             put("anadir", link("allthis://nuevo"))
             put("titulos", titles)
+            // Día al que se refieren los datos: el script avisa si no es hoy. Va dentro de la huella: el archivo se reescribe al cambiar de día.
+            put("dia", today)
+            put("hasta", lastDay)
             putJsonArray("bloques") {
                 if ("agenda.reminders" !in locked) {
-                    val pend = d.tasks.filter { !it.done && !it.isDemo && it.due != null && it.due <= today }.sortedWith(compareBy({ it.due }, { it.time ?: "99" }))
+                    val open = d.tasks.filter { !it.done && !it.isDemo && it.due != null && it.due <= lastDay }
+                    val pend = open.filter { it.due!! <= today }.sortedWith(compareBy({ it.due }, { it.time ?: "99" }))
                     add(buildJsonObject {
                         put("id", "hoy"); put("titulo", "Hoy")
-                        put("valor", when (pend.size) { 0 -> "Nada pendiente"; 1 -> "1 tarea"; else -> "${pend.size} tareas" })
+                        put("valor", countText(pend.size))
                         putJsonArray("lineas") { if (titles) pend.take(3).forEach { add(clip(it.title)) } }
+                        // Las atrasadas cuentan como de hoy (siguen pendientes cualquier día que se mire).
+                        put("porDia", buildJsonObject {
+                            open.groupingBy { maxOf(it.due!!, today) }.eachCount().entries.sortedBy { it.key }.forEach { (day, n) -> put(day, n) }
+                        })
+                        // Títulos solo de lo de hoy y mañana (lo que el widget puede necesitar si no se abre AllThis por la noche).
+                        putJsonArray("tareas") {
+                            if (titles) open.filter { it.due!! <= tomorrow }.sortedWith(compareBy({ maxOf(it.due!!, today) }, { it.time ?: "99" })).take(6).forEach { t ->
+                                add(buildJsonObject { put("t", clip(t.title)); put("fecha", maxOf(t.due!!, today)) })
+                            }
+                        }
                         put("abrir", link("allthis://abrir?seccion=agenda.reminders"))
                     })
                 }
@@ -412,6 +437,13 @@ object WidgetFeed {
                         put("valor", ev.firstOrNull()?.let { e -> HomeLogic.daysTo(e, now)?.let(::daysText) } ?: "Sin próximas")
                         putJsonArray("lineas") {
                             ev.forEach { e -> val days = HomeLogic.daysTo(e, now)?.let(::daysText) ?: ""; add(if (titles) "${clip(e.title)} · $days" else days) }
+                        }
+                        // Fecha de la próxima vez de cada una (las que se repiten, la siguiente): el script cuenta los días.
+                        putJsonArray("fechas") {
+                            ev.forEach { e ->
+                                val next = Countdowns.next(e, now) ?: return@forEach
+                                add(buildJsonObject { put("t", if (titles) clip(e.title) else ""); put("fecha", next.toString()) })
+                            }
                         }
                         put("abrir", link("allthis://abrir?seccion=agenda.countdown"))
                     })
@@ -433,32 +465,66 @@ object WidgetFeed {
     }
 
     private fun daysText(n: Int) = when { n < 0 -> "pasada"; n == 0 -> "hoy"; n == 1 -> "mañana"; else -> "en $n días" }
+    private fun countText(n: Int) = when (n) { 0 -> "Nada pendiente"; 1 -> "1 tarea"; else -> "$n tareas" }
+
+    /** Huella del archivo neutro (widget apagado o carpeta que se deja). */
+    internal const val OFF_HASH = "apagado"
+
+    /**
+     * Archivo neutro (revisión del 10-dic): sin bloques ni títulos, para que el widget deje de enseñar lo último que se escribió al
+     * apagar «Escribir el archivo del widget», al cambiar de carpeta o al olvidarla. No se borra el archivo: AllThis no borra nada
+     * fuera de su carpeta y así el script puede decir que está apagado.
+     */
+    fun neutral(d: AppData, h: HostInfo): String {
+        fun link(url: String) = InstallModes.shortcutLink(url, h, d.lcLaunchUrl)
+        return json.encodeToString(JsonObject.serializer(), buildJsonObject {
+            put("v", 2); put("titulo", "AllThis"); put("apagado", true)
+            put("abrir", link("allthis://hoy")); put("anadir", link("allthis://nuevo"))
+            putJsonArray("bloques") {}
+        })
+    }
 
     /** Títulos cortos y en una línea (el widget no tiene sitio y así no se cuela nada largo). */
     private fun clip(s: String): String = s.replace(Regex("\\s+"), " ").trim().let { if (it.length > 40) it.take(39) + "…" else it }
 
+    private fun hostNow(): HostInfo = runCatching { HostEnv.info() }.getOrElse { HostInfo(InstallMode.UNKNOWN) }
+
     /**
-     * Escribe el archivo si el widget está activado, hay carpeta y el contenido cambió (o [force]). Devuelve un código para el
-     * registro técnico: «apagado», «sin-carpeta», «igual», «escrito» o «error».
+     * Escribe el archivo si el widget está activado, hay carpeta y el contenido cambió (o [force]). Apagado y con carpeta, deja el
+     * archivo neutro una vez ([neutral]). Devuelve un código para el registro técnico: «apagado», «vaciado», «sin-carpeta», «igual»,
+     * «escrito» o «error».
      */
-    fun refresh(store: Store, now: LocalDateTime = Format.nowLocal(), h: HostInfo = runCatching { HostEnv.info() }.getOrElse { HostInfo(InstallMode.UNKNOWN) }, force: Boolean = false): String {
+    fun refresh(store: Store, now: LocalDateTime = Format.nowLocal(), h: HostInfo = hostNow(), force: Boolean = false): String {
         val w = store.data.value.widget
-        if (!w.on) return "apagado"
-        if (w.folderBookmark.isBlank()) return "sin-carpeta"
-        val b = build(store.data.value, now, h)
-        if (!force && b.hash == w.lastHash && w.lastError.isBlank()) return "igual"
-        val r = runCatching { WidgetFolder.write(w.folderBookmark, FILE, b.text) }.getOrElse { FolderWrite(false, error = "No se pudo escribir el archivo.") }
+        if (w.folderBookmark.isBlank()) return if (w.on) "sin-carpeta" else "apagado"
+        if (!w.on && !force && w.lastHash == OFF_HASH && w.lastError.isBlank()) return "apagado"
+        val (hash, text) = if (w.on) build(store.data.value, now, h).let { it.hash to it.text } else OFF_HASH to neutral(store.data.value, h)
+        if (!force && hash == w.lastHash && w.lastError.isBlank()) return "igual"
+        val r = runCatching { WidgetFolder.write(w.folderBookmark, FILE, text) }.getOrElse { FolderWrite(false, error = "No se pudo escribir el archivo.") }
         store.update { d ->
             d.copy(widget = d.widget.copy(
                 folderBookmark = r.bookmark ?: d.widget.folderBookmark,
-                lastHash = if (r.ok) b.hash else d.widget.lastHash,
+                lastHash = if (r.ok) hash else d.widget.lastHash,
                 lastWrittenAt = if (r.ok) Store.now() else d.widget.lastWrittenAt,
                 lastError = if (r.ok) "" else (r.error ?: "No se pudo escribir el archivo."),
             ))
         }
-        val code = if (r.ok) "escrito" else "error"
+        val code = if (!r.ok) "error" else if (w.on) "escrito" else "vaciado"
         TechLog.event("widget", code)
         return code
+    }
+
+    /**
+     * Cambia de carpeta ([p]) u olvida la elegida (null). Antes deja neutro el archivo de la carpeta anterior, para que no se quede con
+     * títulos que ya no se ponen al día. Devuelve true si se vació, false si no se pudo y null si no había carpeta.
+     */
+    fun changeFolder(store: Store, p: FolderPick?, h: HostInfo = hostNow()): Boolean? {
+        val old = store.data.value.widget.folderBookmark
+        val cleared = if (old.isBlank() || old == p?.bookmark) null
+            else runCatching { WidgetFolder.write(old, FILE, neutral(store.data.value, h)).ok }.getOrDefault(false)
+        if (cleared != null) TechLog.event("widget", if (cleared) "carpeta-vaciada" else "carpeta-sin-vaciar")
+        store.setWidgetFolder(p)
+        return cleared
     }
 
     /** Script de Scriptable: lee el archivo de su carpeta (iCloud Drive o «En mi iPhone») o de un marcador llamado «AllThis». */
@@ -478,20 +544,54 @@ async function leer() {
   }
   return null
 }
+// Los días se cuentan con la fecha de hoy: el archivo solo cambia cuando AllThis lo escribe y puede ser de otro día.
+const ahora = new Date()
+const dos = (n) => String(n).padStart(2, "0")
+const HOY = ahora.getFullYear() + "-" + dos(ahora.getMonth() + 1) + "-" + dos(ahora.getDate())
+function dias(iso) {
+  const [a, m, d] = iso.split("-").map(Number)
+  return Math.round((Date.UTC(a, m - 1, d) - Date.UTC(ahora.getFullYear(), ahora.getMonth(), ahora.getDate())) / 86400000)
+}
+const cuando = (n) => n === 0 ? "hoy" : n === 1 ? "mañana" : "en " + n + " días"
+function alDia(b, datos) {
+  if (b.id === "hoy" && b.porDia) {
+    if (datos.hasta && datos.hasta < HOY) return { valor: "abre AllThis", lineas: [] }
+    let n = 0
+    for (const f in b.porDia) if (f <= HOY) n += b.porDia[f]
+    const lineas = (b.tareas || []).filter((x) => x.fecha <= HOY).map((x) => x.t)
+    return { valor: n === 0 ? "Nada pendiente" : n === 1 ? "1 tarea" : n + " tareas", lineas }
+  }
+  if (b.id === "cuentas" && b.fechas) {
+    const prox = b.fechas.filter((x) => dias(x.fecha) >= 0)
+    if (prox.length === 0) return { valor: b.fechas.length ? "abre AllThis" : "Sin próximas", lineas: [] }
+    return { valor: cuando(dias(prox[0].fecha)), lineas: prox.map((x) => (x.t ? x.t + " · " : "") + cuando(dias(x.fecha))) }
+  }
+  return { valor: b.valor, lineas: b.lineas || [] }
+}
 const datos = await leer()
 const w = new ListWidget()
 const grande = config.widgetFamily !== "small"
 if (!datos) {
   w.addText("AllThis").font = Font.boldSystemFont(14)
   w.addText("Activa el widget en AllThis › Ajustes › Widget y elige la carpeta de Scriptable.").font = Font.systemFont(11)
+} else if (datos.apagado) {
+  w.url = datos.abrir
+  w.addText("AllThis").font = Font.boldSystemFont(14)
+  w.addText("El widget está apagado en AllThis.").font = Font.systemFont(11)
 } else {
   w.url = datos.abrir
   const t = w.addText(datos.titulo); t.font = Font.boldSystemFont(14)
+  const dia = datos.dia || String(datos.generado || "").slice(0, 10)
+  if (dia !== HOY) {
+    const v = w.addText(dia ? "Datos del " + dia.slice(8, 10) + "/" + dia.slice(5, 7) + " · abre AllThis" : "Abre AllThis para ponerlo al día")
+    v.font = Font.systemFont(10); v.textColor = new Color("#8E8E93")
+  }
   w.addSpacer(4)
   for (const b of datos.bloques.slice(0, grande ? 3 : 2)) {
+    const x = alDia(b, datos)
     const s = w.addStack(); s.layoutVertically(); if (grande) s.url = b.abrir
-    const c = s.addText(b.titulo + ": " + b.valor); c.font = Font.semiboldSystemFont(12)
-    if (grande) for (const l of b.lineas.slice(0, 2)) { const x = s.addText("· " + l); x.font = Font.systemFont(11); x.lineLimit = 1 }
+    const c = s.addText(b.titulo + ": " + x.valor); c.font = Font.semiboldSystemFont(12)
+    if (grande) for (const l of x.lineas.slice(0, 2)) { const y = s.addText("· " + l); y.font = Font.systemFont(11); y.lineLimit = 1 }
     w.addSpacer(3)
   }
   if (grande) { const a = w.addText("＋ Añadir"); a.font = Font.semiboldSystemFont(12); a.url = datos.anadir }
@@ -507,13 +607,20 @@ Script.complete()
         "Aquí, pulsa «Elegir carpeta» y elige la carpeta «Scriptable». AllThis escribirá en ella el archivo $FILE.",
         "Pulsa «Copiar el script», crea un script nuevo en Scriptable y pégalo. Ponle de nombre «AllThis».",
         "Mantén pulsada la pantalla de inicio › «Editar» › «Añadir widget» › Scriptable. Mantén pulsado el widget › «Editar widget» › Script: «AllThis». «Al interactuar»: «Ejecutar script» no hace falta; tocarlo abre AllThis.",
-        "El archivo se pone al día al abrir AllThis, al volver a ella y al salir" + (if (h.mode == InstallMode.DIRECT) ", y a veces en segundo plano (cuando iOS deja)." else "."),
+        "El archivo solo cambia cuando AllThis lo escribe: al abrirla, al volver a ella y al salir" +
+            (if (h.mode == InstallMode.DIRECT) ", y a veces en segundo plano (cuando iOS deja, sin hora fija)." else " (dentro de LiveContainer no hay segundo plano).") +
+            " Scriptable vuelve a dibujar el widget cada rato, pero con el mismo archivo: cuenta los días con la fecha de hoy (las tareas que vencen y «mañana» o «en 3 días») y, si el archivo es de otro día, lo pone en gris («Datos del…»). Lo completado o añadido después no sale hasta que abras AllThis.",
+        "Si ya tenías el script de antes, cópialo otra vez: el nuevo es el que cuenta los días.",
     ) + (if (h.mode == InstallMode.LIVECONTAINER) listOf("Dentro de LiveContainer, tocar el widget abre LiveContainer y este abre AllThis (el enlace ya va preparado).") else emptyList())
 
     /** Lo que nunca sale en el widget (para la pantalla y la prueba). */
     internal const val NEVER = "Nunca salen importes, notas, salud, ciclo, documentos, nada de una sección protegida con Face ID ni los datos de ejemplo. Con el bloqueo de AllThis activado, solo cuántas cosas hay, sin títulos."
+
+    /** Lo que pasa al apagar el interruptor (para la pantalla). */
+    internal const val OFF_NOTE = "Al apagarlo, AllThis deja el archivo vacío (sin tareas ni cuentas atrás) y el widget dice que está apagado. El archivo no se borra."
 }
 
+/** Al apagarlo, la próxima [WidgetFeed.refresh] deja el archivo neutro (la pantalla la llama en el momento). */
 fun Store.setWidgetOn(on: Boolean) = update { it.copy(widget = it.widget.copy(on = on, lastHash = "", lastError = "")) }
 fun Store.setWidgetFolder(p: FolderPick?) = update {
     it.copy(widget = it.widget.copy(folderBookmark = p?.bookmark ?: "", folderName = p?.name ?: "", lastHash = "", lastError = ""))
@@ -564,21 +671,59 @@ object BackgroundRefresh {
         else -> "iOS no ha aceptado la tarea ($code)."
     }
 
+    /** Resumen cuando no se hace nada: el iPhone está bloqueado o los datos no se han podido abrir. */
+    internal const val SKIP_LOCKED = "omitido=iphone-bloqueado"
+    internal const val SKIP_NO_DATA = "omitido=datos-sin-abrir"
+
     /**
-     * Lo que se hace en cada rato que da iOS. Devuelve el resumen para el registro (sin datos personales). La copia no se hace aquí:
-     * si otra zona engancha su oyente con [AppTriggers.add], corre con [AppTrigger.BACKGROUND]; si no, solo queda programado el aviso
-     * «Toca hacer una copia».
+     * Entrada del rato que da iOS (revisión del 10-dic). Los datos se guardan cifrados hasta desbloquear el iPhone
+     * (`NSFileProtectionComplete`), e iOS suele dar estos ratos con el iPhone bloqueado (de noche, cargando). Si [dataReadable] es
+     * false no se hace nada y **ni siquiera se crea el almacén** ([store] no se llama): empezaría vacío y sin poder guardar, y se
+     * quedaría así en el proceso hasta que la persona abriera AllThis. Devuelve [run] (o nada si no se hace nada).
      */
-    fun run(store: Store, now: LocalDateTime = Format.nowLocal()): String {
+    fun start(dataReadable: Boolean, store: () -> Store, now: LocalDateTime = Format.nowLocal(), onDone: (String) -> Unit = {}): () -> Unit {
+        if (!dataReadable) {
+            TechLog.event("fondo", "omitido", "iphone-bloqueado")
+            onDone(SKIP_LOCKED)
+            return {}
+        }
+        return run(store(), now, onDone)
+    }
+
+    /**
+     * Lo que se hace en cada rato que da iOS, en este orden: los buzones (Recordatorios contesta de forma asíncrona) y, **cuando
+     * terminan**, los avisos y el widget con lo que haya entrado. [onDone] recibe el resumen para el registro (sin datos personales).
+     * Devuelve cómo seguir sin esperar más a los buzones (si Recordatorios no contesta a tiempo); llamarlo después no hace nada.
+     *
+     * Si los datos no se han podido abrir o guardar ([Store.loadProblem]), no se hace nada: con el almacén vacío se quitarían todos los
+     * avisos y alarmas pendientes, y los gastos y eventos del coche que dejó la acción de Atajos se marcarían como leídos sin guardarse.
+     *
+     * La copia no se hace aquí: si otra zona engancha su oyente con [AppTriggers.add], corre con [AppTrigger.BACKGROUND]; si no, solo
+     * queda programado el aviso «Toca hacer una copia».
+     */
+    fun run(store: Store, now: LocalDateTime = Format.nowLocal(), onDone: (String) -> Unit = {}): () -> Unit {
+        if (store.loadProblem != null) {
+            TechLog.event("fondo", "omitido", "datos-sin-abrir")
+            onDone(SKIP_NO_DATA)
+            return {}
+        }
         val parts = mutableListOf<String>()
-        runCatching { AppTriggers.fire(store, AppTrigger.BACKGROUND); parts += "buzones" }.onFailure { parts += "buzones!" }
-        runCatching { ReminderTick.run(store.data.value, now, null); parts += "avisos" }.onFailure { parts += "avisos!" }
-        parts += "widget=" + runCatching { WidgetFeed.refresh(store, now) }.getOrDefault("error")
-        if (BackupReminder.due(store.data.value, Store.now()) && !AppTriggers.has("copia")) parts += "copia-pendiente"
-        val result = parts.joinToString(" ")
-        store.update { d -> d.copy(bgRefresh = BgRefreshState(Store.now(), result, d.bgRefresh.runs + 1)) }
-        TechLog.event("fondo", "ejecutado", result)
-        return result
+        var finished = false
+        fun rest(inboxes: String) {
+            if (finished) return
+            finished = true
+            parts += inboxes
+            runCatching { ReminderTick.run(store.data.value, now, null); parts += "avisos" }.onFailure { parts += "avisos!" }
+            parts += "widget=" + runCatching { WidgetFeed.refresh(store, now) }.getOrDefault("error")
+            if (BackupReminder.due(store.data.value, Store.now()) && !AppTriggers.has("copia")) parts += "copia-pendiente"
+            val result = parts.joinToString(" ")
+            store.update { d -> d.copy(bgRefresh = BgRefreshState(Store.now(), result, d.bgRefresh.runs + 1)) }
+            TechLog.event("fondo", "ejecutado", result)
+            onDone(result)
+        }
+        runCatching { AppTriggers.fire(store, AppTrigger.BACKGROUND) { st -> rest(if (st.skipped != null) "buzones=sin-leer" else "buzones") } }
+            .onFailure { rest("buzones!") }
+        return { rest("buzones=sin-respuesta") }
     }
 
     /** Texto de la tarjeta de Diagnóstico. */

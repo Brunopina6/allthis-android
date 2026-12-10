@@ -397,7 +397,8 @@ class PlanInicioTest {
         var visto: AppTrigger? = null
         val stop = AppTriggers.add("prueba-fondo") { _, t -> visto = t }
         try {
-            val r = BackgroundRefresh.run(store, ahora)
+            var r = ""
+            BackgroundRefresh.run(store, ahora) { r = it }
             assertEquals(AppTrigger.BACKGROUND, visto)
             assertTrue("avisos" in r && "widget=escrito" in r, r)
             assertFalse("banco" in r.lowercase())

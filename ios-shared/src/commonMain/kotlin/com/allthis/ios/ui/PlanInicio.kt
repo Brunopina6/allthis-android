@@ -216,7 +216,12 @@ fun WidgetScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Small("AllThis no puede tener widget propio en iOS (es una extensión: dentro de LiveContainer no se carga y, instalada directamente, gasta un identificador de la cuenta gratuita). Con la app gratuita Scriptable sí: AllThis deja un archivo pequeño en una carpeta que eliges y el widget lo enseña.")
                     Small(WidgetFeed.NEVER, Modifier.padding(top = 4.dp).testTag("widget-nunca"))
                     Small("No se envía nada por internet: el archivo solo está en la carpeta que elijas (si es de iCloud Drive, se sincroniza con tu iCloud).", Modifier.padding(top = 4.dp))
-                    SwitchRow("Escribir el archivo del widget", w.on, { store.setWidgetOn(it); if (it) msg = null }, Modifier.testTag("widget-activar"))
+                    SwitchRow("Escribir el archivo del widget", w.on, {
+                        store.setWidgetOn(it)
+                        // Al apagarlo se deja el archivo neutro en el momento (revisión del 10-dic): el widget deja de enseñar lo último escrito.
+                        msg = if (it) null else writeText(WidgetFeed.refresh(store))
+                    }, Modifier.testTag("widget-activar"))
+                    Small(WidgetFeed.OFF_NOTE, Modifier.padding(top = 2.dp).testTag("widget-apagar-nota"))
                 }
             }
             item {
@@ -228,13 +233,16 @@ fun WidgetScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SubtleButton(if (w.folderBookmark.isBlank()) "Elegir carpeta" else "Cambiar carpeta", {
                             WidgetFolder.pick { p, err ->
-                                if (p != null) { store.setWidgetFolder(p); msg = "Carpeta elegida: ${p.name}." + (if (data.widget.on) " " + writeText(WidgetFeed.refresh(store, force = true)) else "") }
+                                if (p != null) {
+                                    val old = WidgetFeed.changeFolder(store, p)
+                                    msg = "Carpeta elegida: ${p.name}." + oldFolderText(old) + (if (store.data.value.widget.on) " " + writeText(WidgetFeed.refresh(store, force = true)) else "")
+                                }
                                 else if (err != null) msg = err
                             }
                         }, Modifier.testTag("widget-elegir"), icon = AllThisIcons.FolderOpen)
                         if (w.on && w.folderBookmark.isNotBlank()) SubtleButton("Actualizar ahora", { msg = writeText(WidgetFeed.refresh(store, force = true)) }, Modifier.testTag("widget-actualizar"), icon = AllThisIcons.Refresh)
                     }
-                    if (w.folderBookmark.isNotBlank()) Row { SubtleButton("Olvidar la carpeta", { store.setWidgetFolder(null); msg = "Carpeta olvidada. El archivo que ya estaba en ella no se borra." }, Modifier.testTag("widget-olvidar"), color = AllThisColors.Danger) }
+                    if (w.folderBookmark.isNotBlank()) Row { SubtleButton("Olvidar la carpeta", { msg = "Carpeta olvidada." + oldFolderText(WidgetFeed.changeFolder(store, null)) + " AllThis no borra el archivo." }, Modifier.testTag("widget-olvidar"), color = AllThisColors.Danger) }
                     if (info.mode == InstallMode.LIVECONTAINER) Small("En LiveContainer: si el selector no deja elegir la carpeta o no se escribe, activa «Fix File Picker & Local Notification» en los ajustes de AllThis y deja apagado «(Legacy) Fix File Picker».", Modifier.padding(top = 4.dp))
                 }
             }
@@ -258,10 +266,18 @@ fun WidgetScreen(data: AppData, store: Store, onBack: () -> Unit) {
     }
 }
 
+/** Qué ha pasado con el archivo de la carpeta anterior al cambiarla u olvidarla. */
+private fun oldFolderText(cleared: Boolean?): String = when (cleared) {
+    true -> " El archivo de la carpeta anterior se ha dejado vacío (sin tareas ni cuentas atrás)."
+    false -> " No se pudo vaciar el archivo de la carpeta anterior: bórralo tú en Archivos si no quieres que se vea."
+    null -> ""
+}
+
 private fun writeText(code: String): String = when (code) {
     "escrito" -> "Archivo del widget escrito."
+    "vaciado" -> "Widget apagado: el archivo se ha dejado vacío (sin tareas ni cuentas atrás)."
     "igual" -> "El archivo ya estaba al día."
-    "apagado" -> "Activa «Escribir el archivo del widget» primero."
+    "apagado" -> "El widget está apagado."
     "sin-carpeta" -> "Elige antes una carpeta."
     else -> "No se pudo escribir el archivo."
 }
@@ -274,7 +290,7 @@ fun BackgroundRefreshCard(data: AppData) {
     AllThisCard(Modifier.fillMaxWidth().testTag("diagnostico-segundo-plano")) {
         Title("Tareas en segundo plano")
         Small(BackgroundRefresh.status(info, data.bgRefresh, BgScheduler.registered(), BgScheduler.reason()), Modifier.testTag("segundo-plano-estado"))
-        Small("Qué hace cuando iOS le da un rato: lee los buzones de Recordatorios, vuelve a calcular los avisos y pone al día el widget. La copia automática se hará aquí cuando exista; mientras, si toca copia, queda programado el aviso «Toca hacer una copia».",
+        Small("Qué hace cuando iOS le da un rato: lee los buzones de Recordatorios y, cuando terminan, vuelve a calcular los avisos y pone al día el widget. Con el iPhone bloqueado no hace nada: tus datos están cifrados hasta que lo desbloqueas. La copia automática se hará aquí cuando exista; mientras, si toca copia, queda programado el aviso «Toca hacer una copia».",
             Modifier.padding(top = 4.dp))
     }
 }

@@ -331,20 +331,33 @@ fun registerBackgroundTasks() {
     runCatching { TechLog.event("fondo", if (ok) "registrado" else "no-registrado") }
     if (ok) {
         BgScheduler.schedule(Store.now() + BackgroundRefresh.GAP_MS)
-        // Al salir de la app se vuelve a pedir (Apple lo recomienda así) y se pone al día el widget.
+        // Al salir de la app se vuelve a pedir (Apple lo recomienda así); el widget lo pone al día App.kt al salir.
         Biometrics.onBackground { BgScheduler.schedule(Store.now() + BackgroundRefresh.GAP_MS) }
     }
 }
 
-/** Un rato en segundo plano: la siguiente vez se pide ya; el trabajo va en el hilo principal y se da por terminado a los 8 s. */
+private fun afterSeconds(s: Int, f: () -> Unit) =
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (s.toULong() * NSEC_PER_SEC).toLong()), dispatch_get_main_queue()) { f() }
+
+/**
+ * Un rato en segundo plano (revisión del 10-dic). La siguiente vez se pide ya y el trabajo va en el hilo principal:
+ * - Con el iPhone bloqueado (`isProtectedDataAvailable` falso) no se hace nada y no se toca [AppStore.shared]: el archivo de datos
+ *   (`NSFileProtectionComplete`) no se puede leer y el almacén empezaría vacío ([BackgroundRefresh.start]).
+ * - Los buzones contestan de forma asíncrona: los avisos y el widget se calculan cuando terminan. Si Recordatorios no contesta en
+ *   15 s, se sigue con lo que hay. Se avisa a iOS 3 s después (para que lleguen las respuestas de los avisos y AlarmKit) o, como
+ *   mucho, a los 25 s (iOS da unos 30).
+ */
 private fun runRefresh(task: BGTask) {
     var finished = false
     fun finish(success: Boolean) { if (!finished) { finished = true; task.setTaskCompletedWithSuccess(success) } }
     task.expirationHandler = { onMain { runCatching { TechLog.event("fondo", "agotado") }; finish(false) } }
     onMain {
         BgScheduler.schedule(Store.now() + BackgroundRefresh.GAP_MS)
-        runCatching { BackgroundRefresh.run(AppStore.shared) }.onFailure { runCatching { TechLog.event("fondo", "fallo") } }
-        // Los buzones y los avisos contestan de forma asíncrona: se deja un margen corto antes de avisar a iOS.
-        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (8uL * NSEC_PER_SEC).toLong()), dispatch_get_main_queue()) { finish(true) }
+        val readable = UIApplication.sharedApplication.protectedDataAvailable
+        val goOn = runCatching {
+            BackgroundRefresh.start(readable, { AppStore.shared }) { _ -> afterSeconds(3) { finish(true) } }
+        }.getOrElse { runCatching { TechLog.event("fondo", "fallo") }; finish(false); null }
+        afterSeconds(15) { goOn?.invoke() }
+        afterSeconds(25) { finish(true) }
     }
 }
