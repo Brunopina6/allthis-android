@@ -127,6 +127,17 @@ object AutomationSearch {
             .sortedWith(compareByDescending<Pair<OwnAutomation, Double>> { it.second }.thenBy { it.first.title }).take(max).map { it.first }
     }
 
+    /**
+     * Lo de AllThis que sale en la búsqueda (revisión del 10-dic): con una categoría elegida, sus acciones y recetas (con consulta, las
+     * que casan); sin categoría, solo las que casan con la consulta. Antes la categoría no contaba y «Domótica» o «NFC» no enseñaban
+     * sus recetas.
+     */
+    fun ownFor(query: String, category: AutoCategory?, own: List<OwnAutomation> = OwnAutomations.all): List<OwnAutomation> {
+        val pool = if (category == null) own else own.filter { it.category == category }
+        if (query.isBlank()) return if (category == null) emptyList() else pool
+        return searchOwn(query, pool)
+    }
+
     // ── «Preguntar a la IA» (opcional, apagado por defecto): solo reordena los resultados locales ──
 
     /** Texto para el modelo local: la consulta y los resultados numerados. Nunca datos de la persona. */
@@ -157,6 +168,24 @@ enum class AutoSort(val label: String) {
 /** Estado de instalación que conoce AllThis (nunca adivina: «instalado» solo si la persona lo dice). */
 enum class InstallState(val label: String) {
     NONE(""), STARTED("Instalación iniciada"), OWNED("Lo tienes"), UPDATE("Actualización disponible")
+}
+
+/**
+ * Tendencias del catálogo: un resumen mensual con fecha (los de gluebyte publicados en Automators con las descargas del mes en
+ * RoutineHub). [source]: de qué resumen son las cifras; [dataDate]: fecha del dato (ISO).
+ */
+data class AutoTrend(val source: String, val dataDate: String, val items: List<Pair<AutomationItem, AutoStat>>)
+
+/** Qué se sabe de los servicios externos de un atajo (bloque «Servicios externos» de la ficha). */
+enum class ServicesKind {
+    /** «Ninguno» o «Ninguno conocido»: no se enseña nada. */
+    NONE,
+    /** «sin confirmar» (o vacío): no se sabe; nunca se da por hecho que envíe datos. */
+    UNKNOWN,
+    /** «Ninguno…» con más detalle («Ninguno confirmado en el atajo; el proceso necesita un ordenador…»): se enseña tal cual. */
+    INFO,
+    /** Servicios nombrados: puede enviarles datos. */
+    SENDS,
 }
 
 /** Un grupo de la lista ordenada por descargas o votos: cifras de un mismo periodo (o sin cifra). */
@@ -264,6 +293,59 @@ object AutomationRanking {
         items.filter { it.status == AutoStatus.NORMAL }.sortedWith(
             compareByDescending<AutomationItem> { it.ios27Confirmed }.thenByDescending { it.icloudUrl != null }.thenByDescending { it.mandatory }
                 .thenBy { TextNorm.normalize(it.name) }).take(max)
+
+    /**
+     * Tendencias del catálogo (estrategia §8: «resumen mensual de gluebyte más reciente, fechado»): las descargas del ÚLTIMO mes de
+     * ese resumen, solo las de esa fecha y de esa fuente (nunca se mezclan meses ni totales), de los atajos que se pueden instalar.
+     * Es una instantánea de la versión de la app, no un dato en directo. Null si el catálogo no trae ninguna.
+     */
+    fun trending(items: List<AutomationItem>, max: Int = 6): AutoTrend? {
+        val all = items.filter { it.installable }.flatMap { i ->
+            i.stats.filter { it.periodKey == "mes" && it.downloads != null && AutoText.firstIsoDate(it.dataDate) != null }.map { i to it }
+        }
+        val latest = all.maxOfOrNull { it.second.dataDate } ?: return null
+        val sameDate = all.filter { it.second.dataDate == latest }
+        val source = sameDate.groupingBy { it.second.label }.eachCount().maxByOrNull { it.value }?.key ?: return null
+        val list = sameDate.filter { it.second.label == source }.distinctBy { it.first.id }
+            .sortedWith(compareByDescending<Pair<AutomationItem, AutoStat>> { it.second.downloads ?: 0 }.thenBy { it.first.name }).take(max)
+        return AutoTrend(source, latest, list)
+    }
+
+    /** Días que una versión nueva detectada enciende el punto de la tarjeta de un atajo que la persona no ha dicho tener. */
+    internal const val NEWS_DAYS = 30
+
+    /**
+     * Versión nueva que enseña el punto de la tarjeta (revisión del 10-dic: antes solo con «Ya lo tengo» pulsado). Con «Ya lo tengo»:
+     * si la publicada es otra que la suya. Sin él: si RoutineHub dio una versión distinta de la anterior en los últimos [NEWS_DAYS]
+     * días y sigue siendo la publicada. Null si no hay nada nuevo.
+     */
+    fun newVersion(i: AutomationItem, st: AutomationState, now: Long): String? {
+        val latest = latestVersion(i, st.routinehub)
+        return when (installState(i, st)) {
+            InstallState.UPDATE -> latest
+            InstallState.OWNED -> null
+            else -> st.changes.lastOrNull { it.id == i.id && AutoText.normVersion(it.version) == AutoText.normVersion(latest) &&
+                now - it.detectedAt < NEWS_DAYS * AutomationSync.DAY }?.version
+        }
+    }
+
+    /**
+     * Servicios externos de la ficha, diciendo la verdad (revisión del 10-dic): «sin confirmar» decía «Este atajo envía datos a
+     * servicios de terceros: sin confirmar»; ahora lo desconocido se dice como desconocido y «Ninguno…» con detalle también se enseña.
+     */
+    fun services(i: AutomationItem): Pair<ServicesKind, String> {
+        val t = i.externalServices.trim()
+        val n = TextNorm.normalize(t).trimEnd('.', ' ')
+        return when {
+            n.isEmpty() || n == "sin confirmar" -> ServicesKind.UNKNOWN to
+                "No se sabe si este atajo envía datos a servicios de terceros: no está confirmado. Revisa sus acciones en la vista previa de Atajos antes de añadirlo y no escribas en él datos sensibles."
+            n.startsWith("sin confirmar") -> ServicesKind.UNKNOWN to
+                "No se sabe con seguridad si envía datos a servicios de terceros. Lo que se sabe: $t"
+            n == "ninguno" || n == "ninguno conocido" -> ServicesKind.NONE to ""
+            n.startsWith("ninguno") -> ServicesKind.INFO to t
+            else -> ServicesKind.SENDS to "Puede enviar datos a servicios de terceros: $t" + if (t.endsWith(".")) "" else "."
+        }
+    }
 
     /** Estado de instalación de [i] con lo que sabe AllThis. */
     fun installState(i: AutomationItem, st: AutomationState): InstallState {

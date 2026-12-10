@@ -189,6 +189,12 @@ data class AutomationItem(
         val all = iosText + ". " + riskNote.orEmpty()
         return positive.containsMatchIn(iosText) && !negative.containsMatchIn(all)
     }
+    /**
+     * Autor para las tarjetas (revisión del 10-dic: las listas no enseñaban el autor): el nombre sin las notas que lo acompañan
+     * («yas8p (ShareShortcuts); probablemente…» → «yas8p»). Si no se sabe, «autor sin confirmar».
+     */
+    val shortAuthor: String get() = author.substringBefore(" (").substringBefore(";").trim()
+        .takeUnless { it.isBlank() || TextNorm.normalize(it).startsWith("sin confirmar") } ?: "autor sin confirmar"
     val needsAppleIntelligence: Boolean get() = Regex("con Apple Intelligence|Apple Intelligence para", RegexOption.IGNORE_CASE).containsMatchIn(iosText)
 }
 
@@ -210,8 +216,18 @@ data class AutoRecipe(
     val riskNote: String?,
 )
 
-/** Patrón de la lista de bloqueo extra del catálogo. */
-data class AutoBlockPattern(val pattern: String, val reason: String)
+/**
+ * Entrada de la lista de bloqueo extra del catálogo (`listaBloqueoExtra`): el patrón, el motivo y los hosts que bloquea
+ * (`hostsBloqueados` más los que aparezcan escritos en el patrón).
+ */
+data class AutoBlockPattern(val pattern: String, val reason: String, val hosts: List<String> = emptyList()) {
+    /**
+     * Palabras que identifican un tema equivalente del foro si el patrón no es un sitio («YAS Download APK» → {yas, apk}). Solo con dos
+     * palabras o más: una sola («r» de «R⤓Download») bloquearía temas que no tienen nada que ver.
+     */
+    val topicWords: Set<String> get() = if (hosts.isNotEmpty()) emptySet()
+        else AutomationSafety.significant(pattern).takeIf { it.size >= 2 }.orEmpty()
+}
 
 /** Catálogo leído: atajos visibles y ocultos, recetas, lista de bloqueo y lo que no se pudo leer (para el registro técnico). */
 class AutoCatalog(
@@ -239,8 +255,16 @@ class AutoCatalog(
      * todas no se enseña, se escriba como se escriba («Spotify to MP3», «E-Sign No Revoke for iOS 27»). Ver [AutomationSafety].
      */
     val hiddenTokenSets: List<Set<String>> by lazy {
-        all.filter { it.status == AutoStatus.HIDDEN }.map { AutomationSafety.significant(it.name.substringBefore(" (").substringBefore(" [")) }.filter { it.isNotEmpty() }
+        all.filter { it.status == AutoStatus.HIDDEN }.map { AutomationSafety.significant(it.name.substringBefore(" (").substringBefore(" [")) }.filter { it.isNotEmpty() } +
+            blockPatterns.map { it.topicWords }.filter { it.isNotEmpty() }
     }
+
+    /**
+     * Hosts de la lista de bloqueo extra del catálogo (revisión del 10-dic): antes [AutoCatalog.blockPatterns] se leía y no lo usaba
+     * nadie, y el bloqueo estaba copiado a mano en el código. Ahora una entrada nueva de `listaBloqueoExtra` bloquea sus enlaces y sus
+     * temas sin tocar el código. Ver [ShortcutLinks.check] y [AutomationSafety.hiddenTopic].
+     */
+    val blockedHosts: Set<String> by lazy { blockPatterns.flatMap { it.hosts }.map { it.lowercase().removePrefix("www.") }.toSet() }
 
     companion object {
         /** Catálogo empaquetado (se lee una vez). */
@@ -269,7 +293,10 @@ object AutomationCatalogParser {
         val blocks = (root["listaBloqueoExtra"] as? JsonArray).orEmpty().mapNotNull { e ->
             val o = e as? JsonObject ?: return@mapNotNull null
             val p = o.str("patron") ?: return@mapNotNull null
-            AutoBlockPattern(p, o.str("motivo").orEmpty())
+            // Hosts: los de `hostsBloqueados` y los que vayan escritos en el patrón («shortcutsforios.com «R⤓Download»»).
+            val written = Regex("[a-z0-9-]+(\\.[a-z0-9-]+)*\\.(com|net|org|co|io|app|me|info|xyz|jp|es)\\b").findAll(p.lowercase()).map { it.value }
+            val hosts = (o.list("hostsBloqueados").map { it.lowercase().trim() } + written).filter { ShortcutLinks.hostOf("https://$it/") != null }.distinct()
+            AutoBlockPattern(p, o.str("motivo").orEmpty(), hosts)
         }
         return AutoCatalog(root.str("consultado").orEmpty(), items, recipes, blocks, problems)
     }
@@ -407,8 +434,11 @@ object ShortcutLinks {
     /** Acortadores: esconden el destino real; nunca se abren. */
     internal val shorteners = setOf("bit.ly", "tinyurl.com", "t.co", "goo.gl", "is.gd", "ow.ly", "buff.ly", "cutt.ly", "rebrand.ly", "shorturl.at",
         "rb.gy", "tiny.cc", "s.id", "t.ly", "v.gd", "lnkd.in", "shorturl.com", "bl.ink", "short.io", "rotf.lol", "linktr.ee")
-    /** Hosts de la lista de bloqueo (listaBloqueoExtra del catálogo e iOSHaven, que no es fuente fiable). */
-    internal val blockedHosts = setOf("ioshaven.com", "shortcutsforios.com", "zbrushcentral.com", "creators.spotify.com")
+    /**
+     * Hosts bloqueados siempre por decisión del director (iOSHaven no es fuente fiable). Los de la lista de bloqueo extra del catálogo
+     * salen de ahí ([AutoCatalog.blockedHosts]); antes estaban copiados aquí a mano.
+     */
+    internal val blockedHosts = setOf("ioshaven.com")
     private val trailing = ".,;:!?)]}>»\"'”’…"
     private val hex32 = Regex("^[0-9a-fA-F]{32}$")
     private val hostShape = Regex("^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$")
@@ -464,7 +494,7 @@ object ShortcutLinks {
         val host = hostOf(t) ?: return Check.Rejected(t, if (t.startsWith("http://", true)) "Solo se abren enlaces seguros (https)." else "No es un enlace web válido.")
         val bare = host.removePrefix("www.")
         if (host in shorteners || bare in shorteners) return Check.Rejected(t, "Es un acortador de enlaces: esconde el destino real.")
-        if (blockedHosts.any { bare == it || bare.endsWith(".$it") }) return Check.Rejected(t, "Ese sitio está en la lista de bloqueo de AllThis.")
+        if ((blockedHosts + catalog.blockedHosts).any { bare == it || bare.endsWith(".$it") }) return Check.Rejected(t, "Ese sitio está en la lista de bloqueo de AllThis.")
         if (host == ICLOUD_HOST || host == "icloud.com") {
             val id = icloudId(t) ?: return Check.Rejected(t, "No es un enlace de atajo de iCloud válido (https://www.icloud.com/shortcuts/ y 32 caracteres).")
             if (id in catalog.blockedIcloud) return Check.Rejected(t, "Ese atajo está bloqueado por seguridad.")

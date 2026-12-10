@@ -74,7 +74,8 @@ jobs:
           fi
           # Centro de automatizaciones (10-dic): las acciones propias de AllThis (AllThisActionsIntents.swift) también tienen que estar.
           for I in ApuntarMovimientoIntent ConsultarSaldoIntent AnadirRecordatorioIntent CrearCuentaAtrasIntent ApuntarHorasExtraIntent \
-                   GuardarAparcamientoIntent AnadirCompraIntent VerCompraIntent CrearNotaIntent ProximasAlarmasIntent ExportarCopiaIntent; do
+                   GuardarAparcamientoIntent AnadirCompraIntent VerCompraIntent MarcarCompradoIntent QuitarCompradoIntent \
+                   CrearNotaIntent ProximasAlarmasIntent ExportarCopiaIntent; do
             if ! grep -rq "$I" "$META"; then
               echo "::error::Metadata.appintents no nombra $I: esa acción de AllThis no saldría en Atajos"
               exit 1

@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.datetime.toInstant
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -265,19 +266,61 @@ object AutomationSync {
     var net: AutomationNet = SystemAutomationNet
     var pause: suspend (Long) -> Unit = { delay(it) }
     var opener: AutomationOpener = SystemAutomationOpener
+    /** Reloj para `Retry-After` con fecha y para la espera entre peticiones (las pruebas ponen uno de mentira). */
+    var clock: () -> Long = { Store.now() }
 
     private val _busy = MutableStateFlow(false)
     /** Hay una actualización en curso (la pantalla enseña el indicador de deslizar). */
     val busy: StateFlow<Boolean> = _busy
 
-    internal fun reset() { net = SystemAutomationNet; pause = { delay(it) }; opener = SystemAutomationOpener; _busy.value = false }
+    internal fun reset() { net = SystemAutomationNet; pause = { delay(it) }; opener = SystemAutomationOpener; clock = { Store.now() }; lastRhAt = 0; _busy.value = false }
 
     private suspend fun fetch(url: String): HttpReply = kotlinx.coroutines.suspendCancellableCoroutine { c ->
         net.get(url) { r -> if (c.isActive) c.resumeWith(Result.success(r)) }
     }
 
-    /** `Retry-After` en segundos (la forma de fecha HTTP no se interpreta: se usa la espera exponencial). */
-    internal fun retryAfterMs(h: String?): Long? = h?.trim()?.toLongOrNull()?.takeIf { it >= 0 }?.times(1000)
+    /** Meses de las fechas HTTP (`Wed, 21 Oct 2015 07:28:00 GMT`, RFC 9110 §5.6.7). */
+    private val httpMonths = listOf("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec")
+
+    /**
+     * `Retry-After` en milisegundos desde [now] (RFC 9110 §10.2.3): segundos («120») o fecha HTTP («Wed, 21 Oct 2026 07:28:00 GMT»;
+     * también las formas antiguas RFC 850 y asctime). Una fecha ya pasada vale 0. Null si no se entiende (se usa la espera exponencial).
+     * Revisión del 10-dic: antes solo se leían los segundos y con una fecha se reintentaba a los 2 s y a los 4 s.
+     */
+    internal fun retryAfterMs(h: String?, now: Long = clock()): Long? {
+        val t = h?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        t.toLongOrNull()?.let { return it.takeIf { s -> s >= 0 }?.times(1000) }
+        val m = Regex("(\\d{1,2})[ -]([A-Za-z]{3})[a-z]*[ -](\\d{2,4}) (\\d{2}):(\\d{2}):(\\d{2})").find(t)
+            ?: Regex("([A-Za-z]{3}) +(\\d{1,2}) (\\d{2}):(\\d{2}):(\\d{2}) (\\d{4})").find(t)?.let { a ->
+                val g = a.groupValues
+                return httpDate(g[2], g[1], g[6], g[3], g[4], g[5])?.let { (it - now).coerceAtLeast(0) }
+            } ?: return null
+        val g = m.groupValues
+        return httpDate(g[1], g[2], g[3], g[4], g[5], g[6])?.let { (it - now).coerceAtLeast(0) }
+    }
+
+    @OptIn(kotlin.time.ExperimentalTime::class)
+    private fun httpDate(day: String, mon: String, year: String, hh: String, mm: String, ss: String): Long? {
+        val month = httpMonths.indexOf(mon.lowercase()).takeIf { it >= 0 } ?: return null
+        val y = year.toInt().let { if (it < 100) (if (it < 70) 2000 + it else 1900 + it) else it }
+        return runCatching {
+            kotlinx.datetime.LocalDateTime(y, month + 1, day.toInt(), hh.toInt(), mm.toInt(), ss.toInt())
+                .toInstant(kotlinx.datetime.TimeZone.UTC).toEpochMilliseconds()
+        }.getOrNull()
+    }
+
+    /**
+     * Hora de la última petición a RoutineHub (en esta ejecución de la app). Revisión del 10-dic: la espera de [GAP_MS] solo se hacía
+     * dentro de una misma vuelta; al abrir una ficha justo después de otra vuelta, o con la revisión de favoritos, la petición salía en
+     * menos de 2 s. Ahora cualquier petición a RoutineHub espera lo que falte hasta 2 s desde la anterior, sea de la vuelta que sea.
+     */
+    private var lastRhAt = 0L
+
+    /** Espera lo que falte para que pasen [GAP_MS] desde la última petición a RoutineHub y la apunta. */
+    private suspend fun rhGap() {
+        val since = clock() - lastRhAt
+        if (lastRhAt > 0 && since < GAP_MS) pause(GAP_MS - since.coerceAtLeast(0))
+    }
 
     /** GET con reintento exponencial (2 s, 4 s…) ante 429, 5xx o sin red, respetando `Retry-After` si no pasa de 60 s. */
     internal suspend fun fetchPolite(url: String): HttpReply {
@@ -289,23 +332,35 @@ object AutomationSync {
             if (!retry || attempt == MAX_TRIES - 1) return last
             val ra = retryAfterMs(last.headers["retry-after"])
             if (ra != null && ra > MAX_RETRY_WAIT) return last
-            pause(ra ?: wait)
+            // Nunca menos de [GAP_MS] entre dos peticiones, aunque el servidor diga «0» o una fecha ya pasada.
+            pause((ra ?: wait).coerceAtLeast(GAP_MS))
             wait *= 2
         }
         return last
     }
 
     /**
-     * IDs de RoutineHub en orden de prioridad: favoritos, los que tienes, los que empezaste a instalar, el abierto y después el resto
-     * del catálogo instalable. Las vueltas siguientes siguen por donde se quedaron (cada ID como mucho una vez al día).
+     * IDs de RoutineHub que se pueden pedir al actualizar (al entrar con la caché caducada o al deslizar): SOLO los que ha tocado la
+     * persona (favoritos, los que tiene, los que empezó a instalar y la ficha abierta), nunca el resto del catálogo (decisión 1 del
+     * director y estrategia de RoutineHub: «nunca recorrer el catálogo entero»). Revisión del 10-dic: antes se rellenaba con el resto
+     * del catálogo instalable y dos deslizamientos el mismo día pedían la versión de todos los atajos.
      */
     fun candidates(st: AutomationState, catalog: AutoCatalog = AutoCatalog.bundled, opened: String? = null): List<String> {
         val byId = catalog.visible.associateBy { it.id }
-        val first = (st.favorites + st.owned.map { it.id } + st.installs.map { it.id } + listOfNotNull(opened)).mapNotNull { byId[it]?.routinehubId }
-        val rest = catalog.visible.filter { it.installable && it.routinehubId != null }
-            .sortedWith(compareByDescending<AutomationItem> { it.mandatory }.thenBy { it.name }).mapNotNull { it.routinehubId }
-        return (first + rest).distinct()
+        return (st.favorites + st.owned.map { it.id } + st.installs.map { it.id } + listOfNotNull(opened))
+            .mapNotNull { byId[it]?.takeIf { i -> i.installable }?.routinehubId }.distinct()
     }
+
+    /**
+     * De [ids], los que llevan 24 h sin pedirse, primero los que nunca se pidieron y después los que hace más tiempo que se pidieron
+     * (a igualdad, en el orden de [ids]), como mucho [MAX_IDS]. Revisión del 10-dic: con un orden fijo, si había más de 25 pendientes
+     * se pedían cada día los mismos 25 y los demás nunca; así cada vuelta sigue por los que más tiempo llevan sin consultarse.
+     */
+    internal fun dueIds(ids: List<String>, st: AutomationState, now: Long): List<String> =
+        ids.filter { it.isNotBlank() && it.length <= 7 && it.all(Char::isDigit) }.distinct()
+            .filter { now - (st.routinehub[it]?.requestedAt ?: 0L) >= DAY }
+            .withIndex().sortedWith(compareBy<IndexedValue<String>> { st.routinehub[it.value]?.requestedAt ?: 0L }.thenBy { it.index })
+            .map { it.value }.take(MAX_IDS)
 
     /**
      * ¿Toca pedir el foro? Cada 12 h y, además (revisión 10-dic), nunca durante la pausa que pidió con 429 ni antes de una hora después
@@ -327,13 +382,12 @@ object AutomationSync {
     suspend fun refreshRoutineHub(store: Store, ids: List<String>, now: Long = Store.now(), catalog: AutoCatalog = AutoCatalog.bundled, markChecked: Boolean = true): RhReport {
         val st0 = store.data.value.automations
         if (now < st0.rhPausedUntil) return RhReport(paused = true, error = "RoutineHub pidió esperar: se vuelve a consultar más tarde.")
-        val due = ids.filter { it.isNotBlank() && it.length <= 7 && it.all(Char::isDigit) }.distinct()
-            .filter { now - (st0.routinehub[it]?.requestedAt ?: 0L) >= DAY }.take(MAX_IDS)
+        val due = dueIds(ids, st0, now)
         var asked = 0; var ok = 0; var error: String? = null; var pausedUntil = 0L
         val changes = mutableListOf<AutoChange>()
-        for ((i, id) in due.withIndex()) {
-            if (i > 0) pause(GAP_MS)
-            val r = fetchPolite(AutomationEndpoints.routinehub(id))
+        for (id in due) {
+            rhGap()
+            val r = try { fetchPolite(AutomationEndpoints.routinehub(id)) } finally { lastRhAt = clock() }
             if (r.status <= 0) { error = "Sin conexión con RoutineHub."; break }
             asked++
             val parsed = if (r.status == 200) AutomationParsers.routinehub(r.body?.decodeToString()) else null

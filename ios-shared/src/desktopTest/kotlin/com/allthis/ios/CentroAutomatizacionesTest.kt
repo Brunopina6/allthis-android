@@ -93,6 +93,8 @@ class CentroAutomatizacionesTest {
     private lateinit var net: FakeNet
     private lateinit var opener: FakeOpener
     private val pauses = mutableListOf<Long>()
+    /** Reloj de mentira que avanza con cada espera (revisión del 10-dic: la espera entre peticiones mira la hora de la anterior). */
+    private var clockNow = 0L
 
     private fun ok(body: String, headers: Map<String, String> = emptyMap()) = HttpReply(200, body.encodeToByteArray(), headers)
     private fun rhBody(id: String, version: String, release: String = "December 1, 2026") =
@@ -107,7 +109,9 @@ class CentroAutomatizacionesTest {
         pauses.clear()
         AutomationSync.net = net
         AutomationSync.opener = opener
-        AutomationSync.pause = { pauses += it }
+        clockNow = t0
+        AutomationSync.clock = { clockNow }
+        AutomationSync.pause = { pauses += it; clockNow += it }
         LocalNotice.posted.clear()
         Http.log.clear(); Http.fullHandler = null; Http.handler = null
     }
@@ -350,7 +354,8 @@ class CentroAutomatizacionesTest {
         net.answer = { if (n++ < 2) HttpReply(503, null) else ok(rhBody("13035", "2.0")) }
         val r = AutomationSync.refreshRoutineHub(store2, listOf("13035"), t0)
         assertEquals(1, r.ok)
-        assertEquals(listOf(2_000L, 4_000L), pauses)
+        // Los 2 s desde la petición anterior (la de la vuelta de antes) y después la espera exponencial.
+        assertEquals(listOf(2_000L, 2_000L, 4_000L), pauses)
     }
 
     @Test fun sinConexionSeQuedaConLoGuardadoYLoDice() = runBlocking {

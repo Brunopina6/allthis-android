@@ -97,6 +97,26 @@ Dos formas de tener AllThis:
    como «NUEVO». Pon un alias y analiza otra vez: el alias se conserva.
 6. Ping a 1.1.1.1, traceroute a 1.1.1.1 y CVE de «openssh» (deben salir CVE recientes).
 
+### 8. Centro de automatizaciones (10-dic)
+
+1. Inicio › Automatizaciones › «Centro de automatizaciones». Con conexión, al entrar por primera vez debe salir el indicador
+   de actualización y quitarse solo; la sección «Populares en el foro» se llena. Sin favoritos, RoutineHub no se consulta.
+2. Busca «quiero saber dónde aparqué», «quiero registrar gastos» y «quiero comprimir un vídeo»: salen resultados del
+   catálogo y, arriba, lo de AllThis. Cada tarjeta dice categoría, fuente y autor.
+3. Elige la categoría «NFC»: sale la receta «Etiquetas NFC» aunque no haya atajos del catálogo.
+4. Abre «Battery Checker»: la ficha consulta su versión en RoutineHub («Comprobado en RoutineHub el …»). Pulsa «Instalar en
+   Atajos» o «Descargar desde la publicación»: dentro de LiveContainer, apunta si se abre Atajos o Safari y si al volver a
+   AllThis (a mano) sigue en la ficha. Pulsa «Ya lo tengo».
+5. Marca dos favoritos, enciende «Avisar de versiones nuevas de mis favoritos» y acepta el permiso. Desliza hacia abajo en
+   la lista: debe decir «Actualizado» o «Todo estaba al día».
+6. Abre un tema del foro: salen sus enlaces de atajos con el aviso «no verificados».
+7. Atajos propios › «Crear nota» › copia el enlace y pégalo en un atajo con «Abrir URL»: AllThis se abre por LiveContainer
+   y enseña la nota antes de guardarla. Haz lo mismo con «Marcar como comprado» (con algo de tu lista).
+8. Receta «Crear notas con Siri»: créala con el enlace y di «Oye Siri, nota rápida». Apunta si Siri lanza el atajo y si la
+   nota llega a AllThis.
+9. «Preguntar a la IA» (Opciones › encender el botón; necesita el modelo local): busca «batería» y pulsa el botón; el orden
+   puede cambiar, pero los resultados son los mismos.
+
 ---
 
 ## Pasar los datos de LiveContainer a la instalación directa
@@ -130,3 +150,15 @@ Repite de A lo que quieras comparar y añade esto:
    tiene «fondo · ejecutado…» o «fondo · omitido · iphone-bloqueado». iOS decide cuándo: puede tardar.
 7. **Abrir con.** Desde Archivos, «Abrir con… › AllThis» con un PDF: sale en «Recibido».
 8. Accesos del icono: mantén pulsado el icono de AllThis (Añadir, Buscar, Leer QR, Traducir).
+9. **Acciones propias del Centro de automatizaciones.** En Atajos › AllThis deben salir las 13 acciones («Apuntar gasto o
+   ingreso», «Consultar saldo y gastos», «Añadir recordatorio», «Crear cuenta atrás», «Apuntar horas extra», «Guardar
+   aparcamiento», «Añadir a la compra», «Ver lista de la compra», «Marcar como comprado», «Quitar lo comprado», «Crear nota»,
+   «Próximas alarmas» y «Exportar copia», todas «… en AllThis»). Ejecuta cada una una vez: el diálogo se lee y el cambio sale
+   en AllThis (con la app abierta, al momento). Con el iPhone bloqueado deben pedir desbloquearlo.
+10. En Spotlight escribe «Apuntar un Ingreso en AllThis»: debe apuntar un ingreso; «Apuntar un movimiento en AllThis» pregunta
+   el tipo.
+11. Receta «Crear notas con Siri» con la acción «Crear nota en AllThis»: di «Oye Siri, nota rápida». Prueba también a decir
+   directamente «Crear una nota en AllThis» y apunta si Siri la entiende.
+12. Al día siguiente, con un favorito en el Centro y los avisos encendidos: el registro técnico tiene «atajos · routinehub»
+   aunque no hayas abierto el Centro (revisión en segundo plano). Abre un enlace iCloud de un atajo desde su ficha: Atajos
+   enseña la vista previa; vuelve a AllThis.

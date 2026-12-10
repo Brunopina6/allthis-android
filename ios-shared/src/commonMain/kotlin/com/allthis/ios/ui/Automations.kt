@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -80,6 +81,8 @@ import com.allthis.ios.data.InstallMode
 import com.allthis.ios.data.InstallModes
 import com.allthis.ios.data.InstallState
 import com.allthis.ios.data.LocalAiModel
+import com.allthis.ios.data.Notifier
+import com.allthis.ios.data.ServicesKind
 import com.allthis.ios.data.OwnAutomation
 import com.allthis.ios.data.OwnAutomations
 import com.allthis.ios.data.OwnKind
@@ -236,7 +239,7 @@ private fun AutoList(
         val sorted = if (sort != null) AutomationRanking.sort(base, sort, st.routinehub) else base
         aiOrder?.let { order -> val byId = sorted.associateBy { it.id }; order.mapNotNull { byId[it] } + sorted.filter { it.id !in order } } ?: sorted
     }
-    val ownResults = remember(query) { if (query.isBlank()) emptyList() else AutomationSearch.searchOwn(query) }
+    val ownResults = remember(query, category) { AutomationSearch.ownFor(query, category) }
     val byId = remember(catalog) { catalog.visible.associateBy { it.id } }
 
     LazyColumn(Modifier.fillMaxSize().testTag("auto_lista"), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -244,8 +247,11 @@ private fun AutoList(
             AllThisCard(Modifier.fillMaxWidth()) {
                 Text("Atajos de Apple revisados uno a uno, con su autor y de dónde salen. AllThis no instala nada por su cuenta: abre la vista previa de Atajos o la publicación original.",
                     style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
-                Text("Al actualizar (al entrar si los datos tienen más de un día o al deslizar hacia abajo) solo se consulta la versión publicada de cada atajo en RoutineHub, por su número, y las listas públicas del foro de Automators. Primero se piden tus favoritos y los que tienes, así que RoutineHub ve qué atajos se consultan (como si visitaras sus fichas) y tu dirección IP; no se envía tu nombre, tu cuenta ni ningún otro dato tuyo. Catálogo revisado el ${AutoText.date(catalog.consulted)}.",
+                Text("Al actualizar (al entrar si los datos tienen más de un día o al deslizar hacia abajo) solo se consulta la versión publicada en RoutineHub de tus favoritos, de los que tienes o empezaste a instalar y de la ficha que abras, por su número (nunca el catálogo entero), y las listas públicas del foro de Automators. RoutineHub ve qué atajos se consultan (como si visitaras sus fichas) y tu dirección IP; no se envía tu nombre, tu cuenta ni ningún otro dato tuyo. Catálogo revisado el ${AutoText.date(catalog.consulted)}.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp).testTag("auto_que_consulta"))
+                // Revisión del 10-dic: lo que no se puede hacer, dicho en la pantalla (docs/IOS_CENTRO_AUTOMATIZACIONES.md, «Lo que no hace»).
+                Text("El catálogo no crece solo: ninguna fuente tiene una API de listados y las condiciones de RoutineHub, ShareShortcuts y Shortcuts Gallery no permiten leer sus listas automáticamente. Los atajos nuevos y las cifras llegan con cada versión de AllThis (son una instantánea con su fecha); los enlaces del foro se abren sueltos, sin entrar en el catálogo. El icono de cada atajo es el de su categoría: AllThis no descarga los iconos de los autores.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp).testTag("auto_no_crece"))
             }
         }
         if (st.lastError.isNotBlank()) item(key = "offline") {
@@ -262,7 +268,8 @@ private fun AutoList(
         item(key = "categorias") {
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.testTag("auto_categorias")) {
                 item { CategoryChip("Todas", null, category == null) { onCategory(null) } }
-                items(AutoCategory.entries.filter { c -> visible.any { it.category == c } }, key = { it.name }) { c ->
+                // Las 18 del encargo siempre (revisión del 10-dic: NFC no salía porque ningún atajo del catálogo es de NFC; su receta sí).
+                items(AutoCategory.entries, key = { it.name }) { c ->
                     CategoryChip(c.label, c, category == c) { onCategory(if (category == c) null else c) }
                 }
             }
@@ -277,6 +284,10 @@ private fun AutoList(
             if (ownResults.isNotEmpty()) {
                 item(key = "own-head") { SectionTitle("De AllThis", "Acciones y recetas de AllThis para Atajos") }
                 items(ownResults, key = { "own-r-" + it.id }) { a -> OwnCard(a) { openOwn(a.id) } }
+            }
+            if (category != null && results.isEmpty() && query.isBlank()) item(key = "cat-vacia") {
+                Text("No hay atajos del catálogo en «${category.label}»${if (ownResults.isEmpty()) "." else "; arriba tienes lo de AllThis para esta categoría."}",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("auto_categoria_vacia"))
             }
             item(key = "res-head") {
                 val sub = when (sort) {
@@ -319,13 +330,26 @@ private fun AutoList(
         if (dlSources.isNotEmpty()) item(key = "top-dl") { TopBySource("Más descargados", dlSources, visible, false, st, openItem, "auto_mas_descargados") }
         val voteSources = AutomationRanking.sources(visible, votes = true)
         if (voteSources.isNotEmpty()) item(key = "top-votes") { TopBySource("Más votados", voteSources, visible, true, st, openItem, "auto_mas_votados") }
+        // Tendencias (revisión del 10-dic): el resumen mensual de gluebyte más reciente del catálogo (fuente local con fecha, siempre
+        // disponible, también sin conexión) y, aparte, lo popular del foro de Automators. Los temas recientes ya no se hacen pasar por
+        // tendencias: si no hay populares, salen con su propio título.
+        val trend = AutomationRanking.trending(visible)
         item(key = "trend-head") {
-            SectionTitle("Tendencias", if (st.forum.fetchedAt > 0) "Estadísticas del foro de Automators (visitas, me gusta y respuestas) · dato del ${dayOf(st.forum.fetchedAt)}"
-                else "Desliza hacia abajo para consultar el foro de Automators.", "auto_tendencias")
+            SectionTitle("Tendencias", trend?.let { "Descargas del último mes en el ${it.source.lowercase().removePrefix("routinehub (").removeSuffix(")").let { s -> "$s de RoutineHub" }} · dato del ${AutoText.date(it.dataDate)}. Es una instantánea del catálogo, no un dato en directo." }
+                ?: "El catálogo no trae resúmenes mensuales.", "auto_tendencias")
         }
+        trend?.items?.let { list -> items(list, key = { "tc-" + it.first.id }) { (i, s) ->
+            AutoCard(i, st, if (AutomationConfig.figuresOn(s)) "${AutoText.short(s.downloads!!)} descargas en el mes · ${s.caption}" else s.caption) { openItem(i.id) }
+        } }
         // Los temas guardados se vuelven a filtrar al enseñarlos (revisión 10-dic): si la lista de excluidos crece, los viejos tampoco salen.
-        val trends = (st.forum.hot.ifEmpty { st.forum.latest }).filterNot { com.allthis.ios.data.AutomationSafety.hiddenTopic(it.title, catalog) }.take(6)
-        items(trends, key = { "t-" + it.id }) { t -> TopicCard(t) { openTopic(t) } }
+        val hot = st.forum.hot.filterNot { com.allthis.ios.data.AutomationSafety.hiddenTopic(it.title, catalog) }.take(6)
+        val recent = if (hot.isEmpty()) st.forum.latest.filterNot { com.allthis.ios.data.AutomationSafety.hiddenTopic(it.title, catalog) }.take(6) else emptyList()
+        item(key = "forum-head") {
+            SectionTitle(if (hot.isEmpty() && recent.isNotEmpty()) "Recientes en el foro" else "Populares en el foro",
+                if (st.forum.fetchedAt > 0) "Estadísticas del foro de Automators (visitas, me gusta y respuestas; no son descargas) · dato del ${dayOf(st.forum.fetchedAt)}"
+                else "Todavía no se ha consultado el foro de Automators: desliza hacia abajo para hacerlo.", "auto_foro")
+        }
+        items(hot.ifEmpty { recent }, key = { "t-" + it.id }) { t -> TopicCard(t) { openTopic(t) } }
         if (st.forum.top.isNotEmpty()) {
             item(key = "top-month-head") { SectionTitle("Más vistos del mes en el foro", "Estadísticas del foro de Automators · dato del ${dayOf(st.forum.fetchedAt)}") }
             items(st.forum.top.filterNot { com.allthis.ios.data.AutomationSafety.hiddenTopic(it.title, catalog) }.take(5), key = { "tm-" + it.id }) { t -> TopicCard(t) { openTopic(t) } }
@@ -347,8 +371,16 @@ private fun AutoList(
         item(key = "opciones") {
             AllThisCard(Modifier.fillMaxWidth()) {
                 Text("Opciones", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                SwitchRow("Avisar de versiones nuevas de mis favoritos", st.notifyFavorites, { store.setAutoNotify(it) }, Modifier.testTag("auto_avisos"),
+                // Revisión del 10-dic: al encenderlo se pide el permiso de avisos (como en Captura de gastos o Descargas); sin él, el
+                // aviso no llegaría y no se diría nada.
+                var notifyMsg by remember { mutableStateOf<String?>(null) }
+                SwitchRow("Avisar de versiones nuevas de mis favoritos", st.notifyFavorites, { on ->
+                    store.setAutoNotify(on)
+                    notifyMsg = null
+                    if (on) runCatching { Notifier.requestPermission { ok -> if (!ok) notifyMsg = "iOS no deja a AllThis enviar avisos: actívalos en Ajustes del iPhone › Notificaciones (dentro de LiveContainer, en los de LiveContainer). Mientras tanto, las versiones nuevas se ven aquí con un punto." } }
+                }, Modifier.testTag("auto_avisos"),
                     subtitle = "Como mucho una revisión al día: al abrir AllThis y, si está instalada directamente, también en segundo plano. Usa los avisos de AllThis. Para revisarlos se pide a RoutineHub la versión de cada favorito por su número (ve qué atajos se consultan, no quién eres).")
+                notifyMsg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("auto_avisos_permiso")) }
                 SwitchRow("Botón «Preguntar a la IA»", st.aiButton, { store.setAutoAiButton(it) }, Modifier.testTag("auto_ia"),
                     subtitle = "La IA local solo reordena los resultados del buscador; no busca fuera ni añade atajos.")
             }
@@ -391,15 +423,21 @@ private fun TopBySource(title: String, sources: List<com.allthis.ios.data.AutoRa
 private fun AutoCard(i: AutomationItem, st: AutomationState, caption: String?, onClick: () -> Unit) {
     val g = glyph(i.category)
     val state = AutomationRanking.installState(i, st)
+    val news = AutomationRanking.newVersion(i, st, Store.now())
     AllThisCard(Modifier.fillMaxWidth().testTag("auto_tarjeta_${i.id}"), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconBadge(g.icon, g.container, g.tint, size = 42.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(i.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.weight(1f, fill = false))
-                    if (state == InstallState.UPDATE) Box(Modifier.padding(start = 6.dp).size(8.dp).clip(CircleShape).background(AllThisColors.Sage).testTag("auto_punto_${i.id}"))
+                    // Punto de versión nueva (revisión del 10-dic): también sin «Ya lo tengo», si RoutineHub dio una versión nueva.
+                    if (news != null) Box(Modifier.padding(start = 6.dp).size(8.dp).clip(CircleShape).background(AllThisColors.Sage).testTag("auto_punto_${i.id}")
+                        .semantics { contentDescription = "Versión nueva $news" })
                 }
-                Text("${i.category.label} · ${i.sourceLabel}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 1)
+                // Autor y procedencia siempre (revisión del 10-dic: las tarjetas no decían el autor).
+                Text("${i.category.label} · ${i.sourceLabel} · ${i.shortAuthor}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2,
+                    modifier = Modifier.testTag("auto_procedencia_${i.id}"))
+                if (news != null && state != InstallState.UPDATE) Text("Nueva versión $news", style = MaterialTheme.typography.bodySmall, color = AllThisColors.SageDeep, maxLines = 1)
                 // Sin pie propio, la cifra de la fuente principal SIEMPRE con su fuente, su periodo y la fecha del dato (revisión 10-dic).
                 val line = caption ?: i.primaryStat?.takeIf { AutomationConfig.figuresOn(it) }?.figuresLine
                 line?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, maxLines = 2, modifier = Modifier.testTag("auto_cifra_tarjeta_${i.id}")) }
@@ -517,7 +555,7 @@ private fun AutoDetail(
                 if (rh != null && rh.version.isNotBlank()) {
                     val known = st.knownVersions[i.id]
                     val release = AutoText.parseRelease(rh.release)?.let { " del " + AutoText.date(it) }.orEmpty()
-                    if (state == InstallState.UPDATE || (known == null && AutoText.normVersion(rh.version) != AutoText.normVersion(i.baselineVersion) && i.baselineVersion.isNotBlank()))
+                    if (AutomationRanking.newVersion(i, st, Store.now()) != null || (known == null && AutoText.normVersion(rh.version) != AutoText.normVersion(i.baselineVersion) && i.baselineVersion.isNotBlank()))
                         Body("Nueva versión ${rh.version}$release", "auto_nueva_version", AllThisColors.Ink)
                     Text("Comprobado en RoutineHub el ${dayOf(rh.okAt.takeIf { it > 0 } ?: rh.requestedAt)}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                     SubtleButton("Historial de cambios en RoutineHub", { openLink(com.allthis.ios.data.AutomationEndpoints.changelog(rh.id)) }, Modifier.testTag("auto_historial_cambios"), icon = AllThisIcons.History)
@@ -543,8 +581,9 @@ private fun AutoDetail(
                 if (i.permissions.isNotBlank()) Body(i.permissions)
                 if (i.needsAppleIntelligence) Body("Necesita Apple Intelligence (iPhone compatible y activada).")
             }
-            if (i.externalServices.isNotBlank() && !i.externalServices.startsWith("Ninguno", ignoreCase = true)) DetailBlock("Servicios externos", "auto_servicios") {
-                Body("Este atajo envía datos a servicios de terceros: ${i.externalServices}", color = AllThisColors.Ink)
+            val (servicesKind, servicesText) = AutomationRanking.services(i)
+            if (servicesKind != ServicesKind.NONE) DetailBlock("Servicios externos", "auto_servicios") {
+                Body(servicesText, "auto_servicios_texto", AllThisColors.Ink)
             }
 
             if (i.installable && target != null) DetailBlock("Instalar", "auto_bloque_instalar") {
@@ -558,8 +597,10 @@ private fun AutoDetail(
                     val t = store.startAutoInstall(i)
                     setMessage(if (t == null) "No se ha podido abrir el enlace." else "Instalación iniciada el ${dayOf(Store.now())}. Cuando lo tengas en Atajos, pulsa «Ya lo tengo».")
                 }, Modifier.fillMaxWidth().testTag("auto_instalar"), icon = AllThisIcons.Download)
+                // «Ya lo tengo» siempre (revisión del 10-dic): quien ya tenía el atajo lo dice sin pasar por Instalar ni apuntar una
+                // instalación que no hizo.
                 val owned = st.owned.any { it.id == i.id }
-                if (owned || state == InstallState.STARTED) SubtleButton(if (owned) "Ya no lo tengo" else "Ya lo tengo", {
+                SubtleButton(if (owned) "Ya no lo tengo" else "Ya lo tengo", {
                     store.setAutoOwned(i, !owned)
                     val v = store.data.value.automations.knownVersions[i.id].orEmpty()
                     setMessage(when {
@@ -628,6 +669,10 @@ private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onB
             a.riskNote?.takeIf { it.isNotBlank() }?.let { DetailBlock("Aviso") { Body(it, color = AllThisColors.Ink) } }
             a.action?.let { code -> OwnActionTester(code, data, store, go) }
             OwnAutomations.recipeFor(a)?.let { r -> SubtleButton("Receta relacionada: ${r.title}", { openOwn(r.id) }, Modifier.testTag("auto_receta_relacionada"), icon = AllThisIcons.Bolt) }
+            // De la receta a sus acciones (revisión del 10-dic: el enlace solo iba de la acción a la receta).
+            OwnAutomations.relatedActions(a).forEachIndexed { n, r ->
+                SubtleButton("Acción de AllThis: ${r.title}", { openOwn(r.id) }, Modifier.testTag("auto_accion_relacionada_$n"), icon = AllThisIcons.Bolt)
+            }
             ownScreen(a.screen)?.let { s -> PrimaryButton("Abrir en AllThis", { go(s) }, Modifier.fillMaxWidth().testTag("auto_abrir_allthis"), icon = AllThisIcons.Arrow) }
             if (a.sourceUrl.isNotBlank()) SubtleButton("Ver la guía original", { openLink(a.sourceUrl) }, Modifier.testTag("auto_guia"), icon = AllThisIcons.OpenExternal)
             SubtleButton("Volver", onBack, Modifier.testTag("auto_volver"), icon = AllThisIcons.Back)

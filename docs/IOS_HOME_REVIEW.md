@@ -197,9 +197,9 @@ Lee también:
 | Buzón de Recordatorios | Sí, si LiveContainer declara `NSRemindersFullAccessUsageDescription`; si no, No (y no se pide) | Sí |
 | Avisos | Con condiciones: a nombre de LiveContainer, solo con «Fix Local Notification»; tocar abre LiveContainer | Sí; tocar abre AllThis |
 | Enlaces allthis:// | Con condiciones: hay que usar el enlace de lanzamiento | Sí |
-| Acciones propias en Atajos (App Intents) | No (LiveContainer #1567) | **Todavía no**: el modo lo permite, pero AllThis aún no trae ningún `AppIntent` |
-| AlarmKit | No con la 3.8.0 (no declara `NSAlarmKitUsageDescription`); con la nightly 3.8.7+, «Todavía no» (y con condiciones cuando AllThis lo traiga) | **Todavía no** (iOS 26+): AllThis aún no usa AlarmKit ni declara `NSAlarmKitUsageDescription`; cuando lo traiga, Sí solo si la clave está declarada |
-| Segundo plano | No | **Todavía no**: AllThis aún no registra `BGAppRefreshTask`; cuando lo haga, con condiciones (sin hora garantizada) |
+| Acciones propias en Atajos (App Intents) | No (LiveContainer #1567); se usan los enlaces `allthis://accion/…` y los buzones | Sí (actualizado el 10-dic): «Registrar gasto en AllThis» (ExpenseIntent.swift), «Evento del coche en AllThis» (AllThisCarIntents.swift) y las 13 acciones propias del Centro de automatizaciones (AllThisActionsIntents.swift), con 10 atajos de app en `AllThisAtajos`. El Swift se comprueba en la CI; sin probar aún en el iPhone |
+| AlarmKit | No con la 3.8.0 (no declara `NSAlarmKitUsageDescription`); con la nightly 3.8.7+, con condiciones | Sí (iOS 26+, actualizado el 10-dic): AllThis declara `NSAlarmKitUsageDescription` y usa AlarmKit (AppleAlarms.swift) si se activa «Alarmas de verdad» |
+| Segundo plano | No | Con condiciones (actualizado el 10-dic): AllThis registra `BGAppRefreshTask` (`com.allthis.ios.refresh`); iOS decide cuándo, sin hora garantizada |
 
 «Todavía no» sale de `InstallModes.built` (vacío en esta ronda). La zona que añada App Intents, AlarmKit o `BGTask` pone ahí
 «acciones», «alarmas» o «segundo-plano» en el mismo cambio que el Swift y las claves de Info; hasta entonces la tarjeta no dice

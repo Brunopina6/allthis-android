@@ -155,6 +155,7 @@ internal fun OwnActionTester(code: String, data: AppData, store: Store, go: (Scr
                     Hint("Usa la ubicación actual del iPhone (la acción de Atajos la recibe de «Obtener ubicación actual»).")
                 }
                 OwnActions.SHOP_ADD -> field("texto", "Productos (p. ej. leche, pan y 2 kg de manzanas)")()
+                OwnActions.SHOP_DONE -> field("texto", "Lo que has comprado (p. ej. leche y pan)")()
                 OwnActions.NOTE -> { field("titulo", "Título (opcional)")(); field("texto", "Texto", multiline = true)() }
                 OwnActions.BACKUP -> ChoiceChips(listOf("", "carpeta", "drive"), f["destino"].orEmpty(), { when (it) { "carpeta" -> "Carpeta"; "drive" -> "Google Drive"; else -> "Las dos" } }, { set("destino", it) })
                 else -> {}

@@ -145,7 +145,7 @@
         "descargador"
       ],
       "risk": "excluir",
-      "riskNote": "Obsoleto: última versión del 20-dic-2024 cuyas notas reconocen que YouTube no funciona; un medio informó en 2023 de que había dejado de funcionar. Envía enlaces a servicios no identificados. Mostrar solo como «obsoleto, sin compatibilidad confirmada» o ocultar.",
+      "riskNote": "Obsoleto: la última versión es del 20-dic-2024 y sus notas reconocen que YouTube no funciona; un medio informó en 2023 de que había dejado de funcionar. Envía enlaces a servicios no identificados. Sin compatibilidad confirmada.",
       "evidence": [
         "https://routinehub.co/api/v1/shortcuts/4448/versions/latest (2026-12-10: Version 10.0, Release December 20, 2024; Instagram arreglado, YouTube sin resolver)",
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-03-01/19102 (2026-12-10: 8.992.226 descargas, 845 me gusta, 436 días sin actualizar)",
@@ -219,7 +219,7 @@
         "segundo plano"
       ],
       "risk": "aviso",
-      "riskNote": "Descargador de redes sociales (derechos de autor y condiciones de cada plataforma). Depende de una app de terceros no identificada: revisarla antes de recomendar.",
+      "riskNote": "Descargador de redes sociales (derechos de autor y condiciones de cada plataforma). Depende de una app de terceros que no se ha podido identificar: revisa qué pide antes de instalarla.",
       "evidence": [
         "https://routinehub.co/api/v1/shortcuts/12835/versions/latest (2026-12-10: Version 9.1.0, Release October 21, 2026; 19 plataformas; app Extra Actions)",
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-09-01/19261 (2026-12-10: 1.021.069 descargas, 294 me gusta)",
@@ -279,7 +279,7 @@
         "instagram privado"
       ],
       "risk": "aviso",
-      "riskNote": "AVISO ALTO: exige iniciar sesión en Instagram y hay usuarios que dicen que Instagram marcó sus cuentas por automatización; el propio autor recomienda una cuenta alternativa (comentarios vistos vía buscador). No incluir en Recomendados. Si AllThis decide excluir todo atajo que pida iniciar sesión en terceros, pasar a «excluir».",
+      "riskNote": "Aviso importante: exige iniciar sesión en Instagram y hay usuarios que dicen que Instagram marcó sus cuentas por automatización; el propio autor recomienda usar una cuenta alternativa. AllThis no lo recomienda.",
       "evidence": [
         "https://routinehub.co/api/v1/shortcuts/7823/versions/latest (2026-12-10: Version 6.5, Release August 29, 2026)",
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-09-01/19261 (2026-12-10: gluebyte, 816.206 descargas, 322 me gusta)",
@@ -712,7 +712,7 @@
         "búsqueda web"
       ],
       "risk": "aviso",
-      "riskNote": "El texto o la voz se envían a un servicio de IA externo; comprobar si pide clave propia antes de recomendarlo.",
+      "riskNote": "El texto o la voz se envían a un servicio de IA externo. No se ha comprobado si pide una clave propia: no escribas claves ni datos sensibles.",
       "evidence": [
         "https://routinehub.co/api/v1/shortcuts/18168/versions/latest (2026-12-10: 16.2.2, 3-ene-2026)",
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-09-01/19261 (2026-12-10: n_rose21, 17.793 descargas, 53 me gusta, puesto 18)"
@@ -1263,7 +1263,7 @@
         "panel de herramientas"
       ],
       "risk": "ninguno",
-      "riskNote": "Recomendar 5.2.0 o posterior: corrige un fallo que corrompía sus archivos en 5.1.x.",
+      "riskNote": "Instala la 5.2.0 o posterior: corrige un fallo que corrompía sus archivos en la 5.1.x.",
       "evidence": [
         "https://routinehub.co/api/v1/shortcuts/24915/versions/latest (2026-12-10: v5.2.0, December 06, 2026)",
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-09-01/19261 (2026-12-10: LewisRB26, 530 descargas y 4 me gusta en el mes)"
@@ -1384,7 +1384,7 @@
         "spaces"
       ],
       "risk": "aviso",
-      "riskNote": "Descargador de redes sociales (derechos de autor y condiciones de X). Su descripción menciona contenido NSFW: no destacar en Recomendados. Compatibilidad actual con X sin confirmar.",
+      "riskNote": "Descargador de redes sociales (derechos de autor y condiciones de X). Su descripción menciona contenido para adultos. Compatibilidad actual con X sin confirmar.",
       "evidence": [
         "https://routinehub.co/api/v1/shortcuts/7912/versions/latest (2026-12-10: 5.7.9, April 15, 2026)",
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-09-01/19261 (2026-12-10: 137.055 descargas, 158 me gusta, 1.327 en el mes)",
@@ -1680,7 +1680,7 @@
         "guardar vídeo"
       ],
       "risk": "aviso",
-      "riskNote": "Las notas de la 5.9 prometen un arreglo para Spotify, lo que indica que intenta descargar de Spotify: posible infracción; no recomendar. Sin actualizar desde abr-2026.",
+      "riskNote": "Las notas de la 5.9 prometen un arreglo para Spotify, lo que indica que intenta descargar de Spotify: posible infracción de derechos de autor. Sin actualizar desde abr-2026.",
       "evidence": [
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-04-01/19121 (2026-12-10)",
         "https://routinehub.co/api/v1/shortcuts/18538/versions/latest (2026-12-10: 5.9, 1-abr-2026)"
@@ -1773,7 +1773,7 @@
         "ia"
       ],
       "risk": "aviso",
-      "riskNote": "Fin de vida anunciado por el autor; no incluir en Recomendados; iOS 27 sin confirmar.",
+      "riskNote": "Fin de vida anunciado por el autor; iOS 27 sin confirmar.",
       "evidence": [
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-08-01/19217 (2026-12-10)",
         "https://routinehub.co/api/v1/shortcuts/21641/versions/latest (2026-12-10: 27.0, fin de vida, sigue en OS 26)"
@@ -2134,7 +2134,7 @@
         "widget"
       ],
       "risk": "ninguno",
-      "riskNote": "Descripción sin confirmar: no incluir en Recomendados hasta leer la ficha.",
+      "riskNote": "La descripción no se ha podido confirmar en la ficha original: léela antes de instalarlo.",
       "evidence": [
         "https://talk.automators.fm/t/monthly-top-shortcuts-on-routinehub-2026-05-01/19146 (2026-12-10)",
         "https://routinehub.co/api/v1/shortcuts/22447/versions/latest (2026-12-10: la URL acepta texto)"
@@ -3806,16 +3806,19 @@
   "listaBloqueoExtra": [
     {
       "patron": "YAS Download APK",
+      "hostsBloqueados": ["zbrushcentral.com", "creators.spotify.com"],
       "motivo": "Páginas de spam SEO que usan el nombre de Yas Download y prometen un APK",
       "evidencia": "WebSearch 2026-12-10 (zbrushcentral.com/t/yas-download-shortcut-for-ios-iphone-ipad/459176, creators.spotify.com/pod/profile/yasdownloadshortcut)"
     },
     {
       "patron": "shortcutsforios.com «R⤓Download (Updated)»",
+      "hostsBloqueados": ["shortcutsforios.com"],
       "motivo": "Variante de terceros; el sitio mostraba anuncios engañosos",
       "evidencia": "https://iphone-mania.jp/news-377933/?noamp=mobile (2026-12-10)"
     },
     {
       "patron": "ioshaven.com/shortcut/sign-unc0ver, unc0ver-update-check, mobilegestalt-device-info",
+      "hostsBloqueados": ["ioshaven.com"],
       "motivo": "Jailbreak, firma de apps por terceros y librerías privadas",
       "evidencia": "https://ioshaven.com/shortcut/sign-unc0ver (2026-12-10)"
     }

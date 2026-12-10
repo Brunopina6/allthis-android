@@ -5,7 +5,7 @@ import AllThisShared
 
 // Acciones propias de AllThis para Atajos (10-dic, Centro de automatizaciones, apartado 10 del encargo): apuntar gastos e ingresos,
 // consultar saldo y gastos, añadir recordatorios, crear cuentas atrás, apuntar horas extra, guardar el aparcamiento, la lista de la
-// compra (añadir y ver), crear notas, consultar las próximas alarmas y exportar la copia.
+// compra (añadir, ver, marcar como comprado y quitar lo comprado), crear notas, consultar las próximas alarmas y exportar la copia.
 //
 // Solo con AllThis instalada directamente (SideStore): dentro de LiveContainer iOS no registra las acciones de la app invitada
 // (LiveContainer #1567); allí se usan los enlaces allthis://accion/… (livecontainer-launch) y los buzones de Recordatorios.
@@ -294,6 +294,45 @@ struct VerCompraIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
         let r = AccionesAllThis.hacer("compras", [:])
+        return .result(value: r.valor, dialog: "\(r.texto)")
+    }
+}
+
+/// Revisión del 10-dic: gestionar la lista de la compra desde Atajos (antes solo se podía llenar y leer). Sin frase de atajo de app:
+/// iOS admite 10 por app y ya están usados (AllThisAtajos en ExpenseIntent.swift).
+struct MarcarCompradoIntent: AppIntent {
+    static let title: LocalizedStringResource = "Marcar como comprado en AllThis"
+    static let description = IntentDescription("Marca como comprados en la lista de la compra de AllThis los productos que digas («leche y pan»), si están por comprar.")
+    static let openAppWhenRun: Bool = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @Parameter(title: "Productos")
+    var texto: String
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("Marcar \(\.$texto) como comprado en AllThis")
+    }
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let r = AccionesAllThis.hacer("comprado", ["texto": texto])
+        return .result(value: r.valor, dialog: "\(r.texto)")
+    }
+}
+
+struct QuitarCompradoIntent: AppIntent {
+    static let title: LocalizedStringResource = "Quitar lo comprado de la compra en AllThis"
+    static let description = IntentDescription("Quita de la lista de la compra de AllThis lo que ya está comprado. Va a «Eliminados recientemente» por si lo quieres recuperar.")
+    static let openAppWhenRun: Bool = false
+    @available(iOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
+    static let authenticationPolicy: IntentAuthenticationPolicy = .requiresLocalDeviceAuthentication
+
+    @MainActor
+    func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
+        let r = AccionesAllThis.hacer("quitar-comprado", [:])
         return .result(value: r.valor, dialog: "\(r.texto)")
     }
 }

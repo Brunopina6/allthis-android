@@ -49,6 +49,11 @@ data class OwnAutomation(
      * lleva a «Vaciar mi mente», no a Notas ni a Tareas. Null = el buzón hace lo mismo que la acción.
      */
     val inboxNote: String? = null,
+    /**
+     * Acciones propias relacionadas (ids de [OwnAutomations.intents] y [OwnAutomations.actions]) que la receta usa o puede usar
+     * (revisión del 10-dic: el enlace iba solo de la acción a la receta). La ficha enseña un botón para cada una.
+     */
+    val related: List<String> = emptyList(),
 )
 
 object OwnAutomations {
@@ -96,18 +101,32 @@ object OwnAutomations {
      */
     internal fun catalogSteps(steps: List<String>): List<String> = steps.filter { !it.contains("AllThis", ignoreCase = true) }
 
+    /** ¿Es un paso opcional del catálogo («Opcional: Mostrar notificación…»)? Van después de los obligatorios y de los de AllThis. */
+    private fun optional(step: String) = TextNorm.normalize(step).startsWith("opcional")
+
+    /**
+     * Pasos de una receta en el orden de la automatización (revisión del 10-dic): los obligatorios del catálogo, los de AllThis
+     * ([extra]), los opcionales del catálogo y al final las alternativas ([alternatives]). Antes iban catálogo + AllThis tal cual y, en
+     * la de gastos, el paso opcional «Mostrar notificación» salía el primero, antes de crear el recordatorio.
+     */
+    internal fun recipeSteps(catalog: List<String>, extra: List<String>, alternatives: List<String> = emptyList()): List<String> {
+        val shown = catalogSteps(catalog)
+        return shown.filterNot(::optional) + extra + shown.filter(::optional) + alternatives
+    }
+
     private val recipeList: List<OwnAutomation> by lazy {
         val base = AutoCatalog.bundled.recipes.associateBy { it.id }
         fun r(id: String, title: String, cat: AutoCategory, extraSteps: List<String> = emptyList(), links: List<OwnLink> = emptyList(),
-              inbox: String? = null, screen: String? = null, extraKeywords: List<String> = emptyList()): OwnAutomation {
+              inbox: String? = null, screen: String? = null, extraKeywords: List<String> = emptyList(), alternatives: List<String> = emptyList(),
+              related: List<String> = emptyList()): OwnAutomation {
             val b = base[id]
             return OwnAutomation(
                 id = id, title = b?.name ?: title, kind = OwnKind.RECIPE, category = b?.category ?: cat,
                 summary = b?.summary.orEmpty(), whatFor = b?.whatFor.orEmpty(), triggers = b?.triggers.orEmpty(),
-                steps = catalogSteps(b?.steps.orEmpty()) + extraSteps, links = links, inbox = inbox, screen = screen,
+                steps = recipeSteps(b?.steps.orEmpty(), extraSteps, alternatives), links = links, inbox = inbox, screen = screen,
                 permissions = b?.permissions.orEmpty(), iosText = b?.iosText.orEmpty(),
                 riskNote = b?.riskNote,
-                keywords = b?.keywords.orEmpty() + extraKeywords, sourceUrl = b?.url.orEmpty(),
+                keywords = b?.keywords.orEmpty() + extraKeywords, sourceUrl = b?.url.orEmpty(), related = related,
             )
         }
         listOf(
@@ -115,31 +134,37 @@ object OwnAutomations {
             r("receta-aparcamiento", "Aparcamiento", AutoCategory.CAR,
                 extraSteps = listOf(
                     "Con AllThis: en lugar del recordatorio, añade «${CarLog.ACTION_NAME}» (instalada directamente) o un recordatorio en la lista «${CarLog.LIST_NAME}» con «allthis://trayecto?evento=fin» (también dentro de LiveContainer). AllThis guarda el aparcamiento con la hora real al abrirse.",
-                    "También vale «Abrir URL» con allthis://aparcar (abre AllThis y guarda dónde estás)."),
+                    "También vale «Abrir URL» con allthis://aparcar (abre AllThis y guarda dónde estás).",
+                    "Instalada directamente, otra opción que no abre AllThis: «Guardar aparcamiento en AllThis» con la ubicación del paso 1 (no lleva los trayectos)."),
                 links = listOf(OwnLink("Fin de trayecto (aparca)", "allthis://trayecto?evento=fin"), OwnLink("Aparcar aquí", "allthis://aparcar")),
-                inbox = CarLog.LIST_NAME, screen = "garage.carauto"),
+                inbox = CarLog.LIST_NAME, screen = "garage.carauto", related = listOf("intent-coche", "accion-aparcar")),
             r("receta-alarma-calendario", "Alarma según el calendario", AutoCategory.PRODUCTIVITY,
                 extraSteps = listOf("En AllThis, las cuentas atrás con «Alarma» suenan como el despertador si AllThis está instalada directamente y activas «Alarmas de verdad» (AlarmKit); dentro de LiveContainer llegan como aviso urgente.",
-                    "Opcional: añade «Abrir URL» con allthis://reprogramar para que AllThis vuelva a programar sus avisos."),
-                links = listOf(OwnLink("Volver a programar los avisos", "allthis://reprogramar")), screen = "agenda.countdown"),
+                    "Opcional: añade «Abrir URL» con allthis://reprogramar para que AllThis vuelva a programar sus avisos.",
+                    "Para saber qué alarmas de AllThis hay (las de la app Reloj no las ve), añade «Próximas alarmas de AllThis» (instalada directamente) o ábrela desde su ficha con «Probar en AllThis»."),
+                links = listOf(OwnLink("Volver a programar los avisos", "allthis://reprogramar")), screen = "agenda.countdown", related = listOf("accion-alarmas")),
             r("receta-gastos-apple-pay", "Gastos con Apple Pay", AutoCategory.FINANCE,
                 extraSteps = listOf(
-                    "La lista que lee AllThis se llama «${ExpenseCapture.LIST_NAME}»: prepárala antes en Finanzas › Captura automática de gastos.",
-                ) + ExpenseCapture.recipe(CaptureSource.TRANSACTION, direct = false).take(2) + listOf(
+                    "Antes de nada, prepara en AllThis la lista que lee: se llama «${ExpenseCapture.LIST_NAME}» (Finanzas › Captura automática de gastos).",
+                ) + ExpenseCapture.recipe(CaptureSource.TRANSACTION, direct = false).take(2),
+                alternatives = listOf(
                     "Instalada directamente, en lugar del diccionario y el recordatorio puedes usar la acción «${ExpenseCapture.SHORTCUT_NAME}» (importe, comercio y tarjeta de la entrada del atajo).",
                     "Alternativa que abre AllThis: «Abrir URL» con allthis://gasto?importe=[Importe]&comercio=[Comercio]&origen=wallet (pasa cada valor por «Codificar URL»). Se abre la vista previa y no se guarda nada sin confirmar."),
                 links = listOf(OwnLink("Gasto rápido (plantilla)", "allthis://gasto?importe=12,50&comercio=Ejemplo&origen=wallet")),
-                inbox = ExpenseCapture.LIST_NAME, screen = "finance.capture"),
+                inbox = ExpenseCapture.LIST_NAME, screen = "finance.capture", related = listOf("intent-gasto", "accion-movimiento")),
             r("receta-horario-laboral", "Horario laboral", AutoCategory.WORK,
                 extraSteps = listOf("Con AllThis: en la llegada añade «Abrir URL» con allthis://fichar?accion=entrada y en la salida allthis://fichar?accion=salida. AllThis apunta el fichaje en Fichaje y horas y calcula las horas de más."),
+                alternatives = listOf("Si no fichas con AllThis y llevas un empleo en Trabajo › Turnos, horas y nóminas: en la salida, cuando el paso B calcule horas de más, añade «Apuntar horas extra en AllThis» con esas horas (instalada directamente) en vez de solo avisar; dentro de LiveContainer, «Abrir URL» con allthis://accion/horas-extra?horas=[Horas]. No uses las dos cosas a la vez: contarías las horas dos veces."),
                 links = listOf(OwnLink("Fichar entrada", "allthis://fichar?accion=entrada"), OwnLink("Fichar salida", "allthis://fichar?accion=salida")),
-                screen = "work.clock", extraKeywords = listOf("horas extraordinarias", "fichaje")),
+                screen = "work.clock", extraKeywords = listOf("horas extraordinarias", "fichaje"), related = listOf("accion-horas-extra")),
             r("receta-carplay", "CarPlay", AutoCategory.CAR,
                 extraSteps = listOf("Opcional con AllThis: «Abrir URL» con allthis://trayecto?evento=inicio para empezar el trayecto (no lo abras mientras conduces si te pide mirar la pantalla)."),
-                links = listOf(OwnLink("Inicio de trayecto", "allthis://trayecto?evento=inicio")), screen = "garage.carauto"),
+                links = listOf(OwnLink("Inicio de trayecto", "allthis://trayecto?evento=inicio")), screen = "garage.carauto", related = listOf("intent-coche")),
             r("receta-nfc", "Etiquetas NFC", AutoCategory.NFC,
-                extraSteps = listOf("Con AllThis: etiqueta de la cartera → «Abrir URL» con allthis://gasto (abre el gasto rápido); etiqueta del coche → allthis://aparcar; etiqueta del escritorio → allthis://fichar?accion=alternar."),
-                links = listOf(OwnLink("Gasto rápido", "allthis://gasto"), OwnLink("Aparcar aquí", "allthis://aparcar"), OwnLink("Fichar (alternar)", "allthis://fichar?accion=alternar"))),
+                extraSteps = listOf("Con AllThis: etiqueta de la cartera → «Abrir URL» con allthis://gasto (abre el gasto rápido); etiqueta del coche → allthis://aparcar; etiqueta del escritorio → allthis://fichar?accion=alternar.",
+                    "Instalada directamente, sin abrir AllThis: etiqueta del coche → «Obtener ubicación actual» y «Guardar aparcamiento en AllThis»; etiqueta de la cartera → «Apuntar gasto o ingreso en AllThis» (Atajos te pregunta el importe)."),
+                links = listOf(OwnLink("Gasto rápido", "allthis://gasto"), OwnLink("Aparcar aquí", "allthis://aparcar"), OwnLink("Fichar (alternar)", "allthis://fichar?accion=alternar")),
+                related = listOf("accion-aparcar", "accion-movimiento")),
             r("receta-limpieza-capturas", "Limpieza de capturas", AutoCategory.SYSTEM,
                 extraSteps = listOf("Con AllThis (iOS 27): con el disparador «Captura de pantalla», «Abrir URL» con allthis://capturas?nuevas=1 lleva la captura a Capturas inteligentes para convertirla en tarea, nota o gasto. AllThis no borra fotos."),
                 links = listOf(OwnLink("Capturas nuevas", "allthis://capturas?nuevas=1")), screen = "mind.screenshots"),
@@ -164,8 +189,14 @@ object OwnAutomations {
         ),
     )
 
-    /** Lo que se dice de Siri en cada acción: con SideStore no se cuenta con Siri, se usan desde Atajos, el botón de Acción o la pantalla de inicio. */
-    internal const val SIRI_NOTE = "Sin Siri en la instalación con SideStore: busca la acción en la app Atajos (o en Spotlight) y úsala desde un atajo, el botón de Acción o un icono en la pantalla de inicio."
+    /**
+     * Lo que se dice de Siri en cada acción (revisión del 10-dic). Siri ejecuta cualquier atajo de la persona al decir su nombre (guía de
+     * Apple «Run shortcuts with Siri», https://support.apple.com/guide/shortcuts/apd07c25bb38/ios), así que el camino que vale en los dos
+     * modos es guardar un atajo propio con la acción (o, en LiveContainer, con el enlace). Que Siri reconozca la frase del atajo de app
+     * con la instalación de SideStore está sin probar en el iPhone: no se promete.
+     */
+    internal const val SIRI_NOTE = "Con Siri: guarda un atajo tuyo con esta acción (dentro de LiveContainer, con su enlace) y dale un nombre corto; Siri lo lanza al decir ese nombre (receta «Crear notas con Siri»). Que Siri entienda directamente la frase del atajo de app con la instalación de SideStore está sin probar en el iPhone."
+    internal const val SIRI_SOURCE = "https://support.apple.com/guide/shortcuts/apd07c25bb38/ios"
     internal const val INTENTS_SOURCE = "https://developer.apple.com/documentation/appintents/app-intents"
 
     private fun act(
@@ -230,6 +261,13 @@ object OwnAutomations {
         act(OwnActions.SHOP_LIST, "Ver la lista de la compra", "Ver lista de la compra de AllThis", AutoCategory.HOME,
             "Dice lo que falta por comprar y lo devuelve como lista para usarlo en otro paso.", "Consultar la lista de la compra en el súper.",
             emptyMap(), "Ver la lista de la compra de AllThis", listOf("lista de la compra", "que falta", "consultar compra", "supermercado")),
+        // Revisión del 10-dic: gestionar la lista desde Atajos (antes solo llenarla y leerla). Sin frase: los 10 atajos de app ya están usados.
+        act(OwnActions.SHOP_DONE, "Marcar como comprado", "Marcar como comprado en AllThis", AutoCategory.HOME,
+            "Marca como comprados los productos que digas («leche y pan») si están en la lista por comprar; los demás no se tocan.", "Gestionar la lista de la compra mientras compras, sin abrir AllThis.",
+            mapOf("texto" to "leche y pan"), null, listOf("lista de la compra", "marcar comprado", "ya lo he comprado", "tachar de la compra", "gestionar lista de la compra")),
+        act(OwnActions.SHOP_CLEAR, "Quitar lo comprado", "Quitar lo comprado de la compra en AllThis", AutoCategory.HOME,
+            "Quita de la lista de la compra lo que ya está marcado como comprado; va a «Eliminados recientemente» por si lo quieres recuperar.", "Dejar la lista limpia al volver del súper.",
+            emptyMap(), null, listOf("lista de la compra", "vaciar comprados", "quitar comprados", "limpiar lista de la compra", "gestionar lista de la compra")),
         act(OwnActions.NOTE, "Crear nota", "Crear nota en AllThis", AutoCategory.PRODUCTIVITY,
             "Guarda una nota en Notas (título y texto; el texto puede venir de un dictado o de otro paso).", "Crear notas rápidas desde Atajos o el botón de Acción.",
             mapOf("titulo" to "Idea", "texto" to "Probar la receta nueva"), "Crear una nota en AllThis", listOf("nota", "crear nota", "notas", "apuntar", "dictar"), inbox = Inboxes.bandeja.listName, inboxNote = BANDEJA_NOTE,
@@ -245,12 +283,36 @@ object OwnAutomations {
             screen = "system.autobackup"),
     )
 
+    /**
+     * Receta «Crear notas con Siri» (apartado 10 del encargo, revisión del 10-dic): un atajo de la persona con «Dictar texto» y «Crear nota
+     * en AllThis» (o el enlace allthis://accion/nota dentro de LiveContainer) que Siri lanza por su nombre. Vale en los dos modos.
+     */
+    val siriNote: OwnAutomation get() = OwnAutomation(
+        "receta-nota-siri", "Crear notas con Siri", OwnKind.RECIPE, AutoCategory.PRODUCTIVITY,
+        "Un atajo tuyo, con un nombre fácil de decir, que te deja dictar una nota y la guarda en Notas de AllThis.",
+        "Crear notas mediante Siri: «Oye Siri, nota rápida» y dictas.",
+        triggers = listOf("Sin automatización: lo lanzas tú con Siri diciendo el nombre del atajo (también desde la pantalla de inicio o un widget)."),
+        steps = listOf(
+            "En Atajos, crea un atajo nuevo (no una automatización) y ponle un nombre corto y fácil de decir, por ejemplo «Nota rápida»: Siri lo lanza por su nombre.",
+            "Añade «Dictar texto» (idioma: español).",
+            "Instalada directamente: añade «Crear nota en AllThis» y pon «Texto dictado» en «Texto». Se guarda sin abrir AllThis (con el iPhone desbloqueado).",
+            "Dentro de LiveContainer (la acción no existe allí): añade «Codificar URL» con el «Texto dictado» y después «Abrir URL» con el enlace de abajo, cambiando el texto de ejemplo por la «URL codificada». AllThis se abre y te enseña la nota antes de guardarla.",
+            "Di «Oye Siri, nota rápida» (o mantén pulsado el botón lateral y di el nombre). Con el iPhone bloqueado, Siri pide desbloquearlo para los atajos que abren una app.",
+        ),
+        links = listOf(OwnLink("Nota (plantilla)", OwnActions.link(OwnActions.NOTE, mapOf("texto" to "Texto de la nota")))),
+        inbox = Inboxes.bandeja.listName, inboxNote = BANDEJA_NOTE,
+        keywords = listOf("crear notas con siri", "crear notas mediante siri", "nota con siri", "siri", "dictar nota", "nota de voz", "nota rapida"),
+        iosText = "Siri ejecuta los atajos de la persona por su nombre (guía de Apple de Atajos). Sin probar todavía en el iPhone 13 Pro Max con iOS 27, ni instalada directamente ni dentro de LiveContainer.",
+        sourceUrl = SIRI_SOURCE, related = listOf("accion-nota"),
+    )
+
     /** Receta del Centro que va con cada acción propia (si la hay): se enlaza desde la ficha. */
     fun recipeFor(a: OwnAutomation): OwnAutomation? = when (a.action) {
         OwnActions.MOVEMENT -> "receta-gastos-apple-pay"
         OwnActions.OVERTIME -> "receta-horario-laboral"
         OwnActions.PARK -> "receta-aparcamiento"
         OwnActions.ALARMS -> "receta-alarma-calendario"
+        OwnActions.NOTE -> "receta-nota-siri"
         OwnActions.BACKUP -> "enlace-copia"
         else -> null
     }?.let { byId(it) }
@@ -259,7 +321,10 @@ object OwnAutomations {
     internal val appShortcutIds: List<String> get() = listOf("intent-gasto") + actions.filter { it.phrase != null }.map { it.id }
 
     /** Todo lo de la sección «Atajos propios de AllThis». */
-    val all: List<OwnAutomation> get() = intents + actions + recipes + extras
+    val all: List<OwnAutomation> get() = intents + actions + recipes + extras + siriNote
+
+    /** Acciones propias relacionadas con una receta ([OwnAutomation.related]), las que existen. */
+    fun relatedActions(a: OwnAutomation): List<OwnAutomation> = a.related.mapNotNull { id -> (intents + actions).firstOrNull { it.id == id } }
 
     fun byId(id: String): OwnAutomation? = all.firstOrNull { it.id == id }
 

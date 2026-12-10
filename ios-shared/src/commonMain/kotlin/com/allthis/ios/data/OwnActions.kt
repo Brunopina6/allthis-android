@@ -10,7 +10,7 @@ import kotlin.math.roundToInt
 
 // Acciones propias de AllThis (Centro de automatizaciones, apartado 10 del encargo, 10-dic): registrar gastos e ingresos, consultar
 // saldo y gastos, añadir recordatorios, crear cuentas atrás, apuntar horas extra, guardar el aparcamiento, la lista de la compra
-// (añadir y consultar), crear notas, consultar las próximas alarmas y exportar la copia.
+// (añadir, consultar, marcar como comprado y quitar lo comprado), crear notas, consultar las próximas alarmas y exportar la copia.
 //
 // Una sola lógica para todas las vías: las App Intents de iosApp/AllThis/AllThisActionsIntents.swift (instalada directamente) llaman a
 // [OwnActions.runFromShortcut]; los enlaces `allthis://accion/<acción>?…` (también dentro de LiveContainer, por livecontainer-launch)
@@ -50,6 +50,10 @@ sealed interface OwnRequest {
     data class SavePark(val lat: Double, val lon: Double, val note: String) : OwnRequest { override val code get() = OwnActions.PARK }
     data class AddShopping(val text: String, val names: List<String>) : OwnRequest { override val code get() = OwnActions.SHOP_ADD }
     data object ListShopping : OwnRequest { override val code get() = OwnActions.SHOP_LIST }
+    /** Marcar como comprados los productos nombrados (solo los que están pendientes y son de la persona). */
+    data class MarkBought(val text: String, val names: List<String>) : OwnRequest { override val code get() = OwnActions.SHOP_DONE }
+    /** Quitar de la lista lo ya comprado (va a «Eliminados recientemente»). */
+    data object ClearBought : OwnRequest { override val code get() = OwnActions.SHOP_CLEAR }
     data class AddNote(val title: String, val body: String) : OwnRequest { override val code get() = OwnActions.NOTE }
     data object NextAlarms : OwnRequest { override val code get() = OwnActions.ALARMS }
     data class ExportBackup(val target: BackupTarget) : OwnRequest { override val code get() = OwnActions.BACKUP }
@@ -70,12 +74,15 @@ object OwnActions {
     internal const val PARK = "aparcar"
     internal const val SHOP_ADD = "compra"
     internal const val SHOP_LIST = "compras"
+    /** Revisión del 10-dic: gestionar la lista desde Atajos (antes solo se podía llenar y leer). */
+    internal const val SHOP_DONE = "comprado"
+    internal const val SHOP_CLEAR = "quitar-comprado"
     internal const val NOTE = "nota"
     internal const val ALARMS = "alarmas"
     internal const val BACKUP = "copia"
 
     /** Todas las acciones, en el orden del Centro. */
-    internal val codes = listOf(MOVEMENT, BALANCE, REMINDER, COUNTDOWN, OVERTIME, PARK, SHOP_ADD, SHOP_LIST, NOTE, ALARMS, BACKUP)
+    internal val codes = listOf(MOVEMENT, BALANCE, REMINDER, COUNTDOWN, OVERTIME, PARK, SHOP_ADD, SHOP_LIST, SHOP_DONE, SHOP_CLEAR, NOTE, ALARMS, BACKUP)
 
     /** Otros nombres que se aceptan en el enlace (`allthis://accion/gasto`, `…/ingreso`, `…/notas`…). */
     private val aliases = mapOf(
@@ -84,6 +91,7 @@ object OwnActions {
         "horasextra" to OVERTIME, "horas" to OVERTIME, "extra" to OVERTIME, "aparcamiento" to PARK, "parking" to PARK,
         "comprar" to SHOP_ADD, "lista-compra" to SHOP_LIST, "lista" to SHOP_LIST, "notas" to NOTE, "alarma" to ALARMS,
         "proximas-alarmas" to ALARMS, "backup" to BACKUP, "copia-seguridad" to BACKUP,
+        "comprados" to SHOP_DONE, "marcar-comprado" to SHOP_DONE, "vaciar-comprado" to SHOP_CLEAR, "quitar-comprados" to SHOP_CLEAR,
     )
 
     /** Las que solo consultan (no cambian nada). */
@@ -96,7 +104,7 @@ object OwnActions {
         COUNTDOWN, ALARMS -> "agenda.countdown"
         OVERTIME -> "work.main"
         PARK -> "garage.parking"
-        SHOP_ADD, SHOP_LIST -> "shopping.list"
+        SHOP_ADD, SHOP_LIST, SHOP_DONE, SHOP_CLEAR -> "shopping.list"
         NOTE -> "mind.notes"
         else -> null
     }
@@ -277,6 +285,14 @@ object OwnActions {
                 OwnParsed.Ok(OwnRequest.AddShopping(text, names))
             }
             SHOP_LIST -> OwnParsed.Ok(OwnRequest.ListShopping)
+            SHOP_DONE -> {
+                val text = clean(get("texto", "productos", "producto", "text"), 1_000, multiline = true)
+                val names = ShopText.parseMany(text).map { it.name }
+                if (names.isEmpty()) return bad("Falta qué has comprado. Ejemplo: leche y pan.")
+                if (names.size > MAX_SHOP_ITEMS) return bad("Son ${names.size} productos: como mucho $MAX_SHOP_ITEMS de una vez. No se ha marcado nada.")
+                OwnParsed.Ok(OwnRequest.MarkBought(text, names))
+            }
+            SHOP_CLEAR -> OwnParsed.Ok(OwnRequest.ClearBought)
             NOTE -> {
                 val body = clean(get("texto", "cuerpo", "text"), MAX_NOTE_TEXT, multiline = true)
                 val title = clean(get("titulo", "title"), 120).ifBlank { body.lineSequence().first().take(60).trim() }
@@ -309,6 +325,8 @@ object OwnActions {
         is OwnRequest.SavePark -> "Guardar el aparcamiento aquí (${((r.lat * 10_000).roundToInt() / 10_000.0)}, ${((r.lon * 10_000).roundToInt() / 10_000.0)})."
         is OwnRequest.AddShopping -> "Añadir a la lista de la compra: ${r.names.joinToString(", ")}."
         OwnRequest.ListShopping -> "Consultar lo que falta en la lista de la compra."
+        is OwnRequest.MarkBought -> "Marcar como comprado: ${r.names.joinToString(", ")}."
+        OwnRequest.ClearBought -> "Quitar de la lista de la compra lo ya comprado (va a «Eliminados recientemente»)."
         is OwnRequest.AddNote -> "Nota «${r.title.ifBlank { "Sin título" }}»" + (if (r.body.length > r.title.length) " (${r.body.length} caracteres)" else "") + "."
         OwnRequest.NextAlarms -> "Consultar las próximas alarmas de AllThis."
         is OwnRequest.ExportBackup -> "Hacer ahora la copia automática" + when (r.target) { BackupTarget.FOLDER -> " en la carpeta"; BackupTarget.DRIVE -> " en Google Drive"; else -> "" } + "."
@@ -400,6 +418,28 @@ object OwnActions {
                     OwnActionReply(true, "Te falta${if (items.size == 1) "" else "n"} ${items.size}: ${shown.joinToString(", ")}$rest.", items.joinToString("\n"))
                 }
             }
+            is OwnRequest.MarkBought -> {
+                // Solo los pendientes de la persona (los de ejemplo no se tocan: no se mezclan con los suyos).
+                val pending = d.shopping.filter { !it.done && !it.isDemo }
+                val matched = r.names.associateWith { n -> pending.firstOrNull { ShopText.key(it.title) == ShopText.key(n) } }
+                val ids = matched.values.filterNotNull().map { it.id }.toSet()
+                store.markShopBought(ids)
+                val done = matched.filterValues { it != null }.values.filterNotNull().distinctBy { it.id }.map { it.title }
+                val missing = matched.filterValues { it == null }.keys.toList()
+                val text = when {
+                    shut -> if (ids.isEmpty()) "No se ha marcado nada." else "Listo: marcado como comprado lo que estaba en la lista. Está protegida: AllThis no dice fuera de la app qué había."
+                    done.isEmpty() -> "No está en la lista de la compra por comprar: ${missing.joinToString(", ")}. No se ha marcado nada."
+                    else -> "Marcado como comprado: ${done.joinToString(", ")}." + if (missing.isEmpty()) "" else " No estaba en la lista por comprar: ${missing.joinToString(", ")}."
+                }
+                OwnActionReply(ids.isNotEmpty(), text, if (shut) "" else done.joinToString(", "), undo = if (ids.isEmpty()) null else OwnUndo("shop-bought", ids.toList()))
+            }
+            OwnRequest.ClearBought -> {
+                val bought = d.shopping.filter { it.done && !it.isDemo }
+                val trashed = bought.mapNotNull { store.moveToTrash(TrashKind.SHOP, it.id)?.id }
+                if (trashed.isEmpty()) OwnActionReply(true, "No había nada comprado que quitar.", "0")
+                else OwnActionReply(true, "Quitado${if (trashed.size == 1) "" else "s"} de la lista ${trashed.size} producto${if (trashed.size == 1) "" else "s"} ya comprado${if (trashed.size == 1) "" else "s"}. Están en «Eliminados recientemente» (Ajustes) por si los quieres recuperar.",
+                    trashed.size.toString(), undo = OwnUndo("shop-cleared", trashed))
+            }
             is OwnRequest.AddNote -> {
                 val id = store.saveNote(null, r.title, r.body)
                 OwnActionReply(true, "Nota «${r.title.ifBlank { "Sin título" }}» guardada en Notas.", r.title, undo = OwnUndo(TrashKind.NOTE, listOf(id)))
@@ -482,6 +522,16 @@ object OwnActions {
             }
         }
         TrashKind.MOVEMENT, TrashKind.TASK, TrashKind.EVENT, TrashKind.NOTE -> { u.ids.forEach { store.moveToTrash(u.kind, it) }; UNDONE_TRASH }
+        // Marcar como comprado: vuelven a estar por comprar (y salen del historial de compras, como al desmarcarlos a mano).
+        "shop-bought" -> {
+            u.ids.forEach { id -> if (store.data.value.shopping.any { it.id == id && it.done }) store.toggleShop(id) }
+            "Deshecho: vuelven a estar por comprar."
+        }
+        // Quitar lo comprado: vuelven de «Eliminados recientemente» a la lista ([OwnUndo.ids] son las entradas de la papelera).
+        "shop-cleared" -> {
+            u.ids.forEach { store.restoreTrashed(it) }
+            "Deshecho: lo comprado vuelve a estar en la lista."
+        }
         else -> null
     }
 
