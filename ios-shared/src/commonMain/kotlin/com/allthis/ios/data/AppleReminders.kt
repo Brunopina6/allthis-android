@@ -59,7 +59,7 @@ internal object RemindersText {
         CalAccess.DENIED -> "Has denegado el acceso a Recordatorios. Para verlos aquí, abre Ajustes del iPhone › Privacidad y seguridad › Recordatorios › AllThis y elige «Acceso total»."
         CalAccess.RESTRICTED -> "Este iPhone no deja a las apps usar Recordatorios (restricción o control parental)."
         CalAccess.WRITE_ONLY -> "AllThis solo puede añadir recordatorios. Para verlos aquí, elige «Acceso total» en Ajustes del iPhone › Privacidad y seguridad › Recordatorios."
-        else -> "AllThis te pedirá permiso para leer tus Recordatorios. Solo se leen: no se copian a AllThis, y solo se cambian cuando marcas uno como hecho."
+        else -> "AllThis te pedirá permiso para leer tus Recordatorios. Tus listas solo se leen: no se copian a AllThis, y solo se cambian cuando marcas uno como hecho. Lo que llega a una lista-buzón «AllThis · …» sí se copia a AllThis y se marca como completado (solo si la preparas)."
     }
 }
 
@@ -67,12 +67,13 @@ internal object RemindersText {
 internal object ReminderFeed {
     /**
      * Los que se enseñan: sin los que salieron de una tarea de AllThis que sigue en la lista (si se borró la tarea, su recordatorio
-     * vuelve a salir: sigue pendiente en Recordatorios), ordenados por fecha y hora.
+     * vuelve a salir: sigue pendiente en Recordatorios), ni los de las listas-buzón «AllThis · …» (son mensajes de los atajos para
+     * AllThis, no tareas: marcarlos aquí los perdería; ver [Inboxes.isInboxList]), ordenados por fecha y hora.
      */
     fun visible(all: List<AppleReminder>, d: AppData): List<AppleReminder> {
         val tasks = d.tasks.mapTo(HashSet()) { it.id }
         val mine = d.appleReminderLinks.filterKeys { it in tasks }.values.toSet()
-        return all.filter { it.id !in mine }.distinctBy { it.id }.sortedWith(compareBy({ it.due ?: "9999" }, { it.time ?: "99" }, { it.title }))
+        return all.filter { it.id !in mine && !Inboxes.isInboxList(d, it.listId, it.list) }.distinctBy { it.id }.sortedWith(compareBy({ it.due ?: "9999" }, { it.time ?: "99" }, { it.title }))
     }
 
     /** Los de «Hoy» del Inicio: vencidos, de hoy y sin fecha (como las tareas). */

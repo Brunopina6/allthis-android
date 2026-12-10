@@ -163,15 +163,18 @@ Límite: la copia sin GPS en el mismo formato (`CGImageDestinationCopyImageSourc
 ## 🆕 Plan completo (10-dic): base común (plan 3.0, B1–B5)
 
 Hecho en código, **sin probar en el iPhone real**. Pruebas en `PlanBaseTest.kt` (24: lógica y recorridos de Diagnóstico, Atajos
-y la apertura de la app con la regla de Compose). Sin Swift nuevo y sin claves nuevas en `iosApp/project.yml`
+y la apertura de la app con la regla de Compose) y `RevisionPlanBaseTest.kt` (11, de la revisión: ver «Revisión de la base común»
+más abajo). Sin Swift nuevo y sin claves nuevas en `iosApp/project.yml`
 (`NSRemindersFullAccessUsageDescription` ya estaba). Lo nativo va detrás de una interfaz en `commonMain`, con la implementación
 real en `iosMain` y un doble determinista en `desktopMain`. Se ha compilado `compileKotlinIosArm64`.
 
 **Campos nuevos en `AppData`** (al final, con valor por defecto; entran en la copia porque `BackupMerge.fill` recorre todos los
 campos; `AndroidImport` no los toca):
-- `lcLaunchUrl`: el «Copy Launch URL» pegado, guardado sin open-url.
-- `inboxSeen`: los últimos 500 recordatorios ya tratados, como «huella del id:huella del contenido». Son SHA-256 recortados, nunca
-  el texto. Al restaurar una copia se juntan y se recortan a 500.
+- `lcLaunchUrl`: el «Copy Launch URL» pegado, guardado sin open-url. Va en la copia pero **no se restaura** (`BackupMerge.never`,
+  como los datos del chequeo de seguridad): describe esta instalación de LiveContainer.
+- `inboxSeen`: los últimos 500 recordatorios ya tratados, como «huella del id:huella del contenido» (más «:c» si el buzón pidió
+  vaciar las notas). Son SHA-256 recortados, nunca el texto. Al restaurar una copia se juntan y se recortan a 500, quitando
+  antes las de la copia que las de este iPhone.
 - `reminderListIds`: buzón → `calendarIdentifier`.
 
 ### Modo doble: qué detecta y qué enseña
@@ -194,9 +197,13 @@ Lee también:
 | Buzón de Recordatorios | Sí, si LiveContainer declara `NSRemindersFullAccessUsageDescription`; si no, No (y no se pide) | Sí |
 | Avisos | Con condiciones: a nombre de LiveContainer, solo con «Fix Local Notification»; tocar abre LiveContainer | Sí; tocar abre AllThis |
 | Enlaces allthis:// | Con condiciones: hay que usar el enlace de lanzamiento | Sí |
-| Acciones propias en Atajos (App Intents) | No (LiveContainer #1567) | Sí (iOS las registra; esta ronda no añade ninguna) |
-| AlarmKit | No con la 3.8.0 (no declara `NSAlarmKitUsageDescription`); con condiciones si la declara (nightly 3.8.7+) | Sí con iOS 26+ |
-| Segundo plano | No | Con condiciones: sin hora garantizada |
+| Acciones propias en Atajos (App Intents) | No (LiveContainer #1567) | **Todavía no**: el modo lo permite, pero AllThis aún no trae ningún `AppIntent` |
+| AlarmKit | No con la 3.8.0 (no declara `NSAlarmKitUsageDescription`); con la nightly 3.8.7+, «Todavía no» (y con condiciones cuando AllThis lo traiga) | **Todavía no** (iOS 26+): AllThis aún no usa AlarmKit ni declara `NSAlarmKitUsageDescription`; cuando lo traiga, Sí solo si la clave está declarada |
+| Segundo plano | No | **Todavía no**: AllThis aún no registra `BGAppRefreshTask`; cuando lo haga, con condiciones (sin hora garantizada) |
+
+«Todavía no» sale de `InstallModes.built` (vacío en esta ronda). La zona que añada App Intents, AlarmKit o `BGTask` pone ahí
+«acciones», «alarmas» o «segundo-plano» en el mismo cambio que el Swift y las claves de Info; hasta entonces la tarjeta no dice
+«Sí» a nada que no exista.
 | Llavero | Sí, separado por contenedor (al cambiar de contenedor o de modo no pasan las claves) | Sí |
 | Widget y «Compartir» propios | No | No en esta ronda (gastan App IDs) |
 | Push, iCloud, Siri propio, FinanceKit | No | No |
@@ -208,7 +215,7 @@ Lee también:
 |---|---|---|---|
 | **B1. Enlace de lanzamiento de LiveContainer** | Genera `livecontainer://livecontainer-launch?bundle-name=…&container-folder-name=…&open-url=<Base64>`. El Base64 es estándar, con «=», sin saltos y con `%2B %2F %3D`. Nunca añade `jit`. Abre AllThis aunque esté cerrada. `parseLaunchUrl` lee el «Copy Launch URL» pegado, y también los esquemas `livecontainer2…`, que se conservan. `InstallModes.shortcutLink` elige el enlace: instalada directamente, allthis://; en LiveContainer, el de lanzamiento (el pegado o el detectado); sin la carpeta de la app, el open-url de antes como plan B | `IncomingLinks.viaLiveContainerLaunch`, `parseLaunchUrl`, `Store.setLcLaunchUrl`. Diagnóstico › «Cómo está instalada AllThis» (pegar, ejemplo, Copiar) y «Atajos de Apple» › tarjeta de LiveContainer (`atajo-enlace-lanzamiento`) | `container-folder-name` solo se deduce con un contenedor interno. Con una carpeta de datos externa hay que pegar «Copy Launch URL». `viaLiveContainer` no cambia (lo usan Finanzas, Herramientas y sus pruebas) |
 | **B2. Buzones de Recordatorios** | Un atajo o Siri deja un recordatorio en «AllThis · …» y AllThis lo lee con EventKit. Formatos que entiende, por orden: JSON versionado en las notas `{"v":1,"tipo":…}` (una versión más nueva se deja pendiente), una línea `allthis://…`, un título `AT\|tipo\|…` o texto suelto. Se reparte por tipo: primero al buzón de la lista, luego al primero que acepte ese tipo; el texto suelto solo lo atiende su propia lista. Lo guardado o descartado se marca como completado y **nunca se borra**; si hace falta, se vacían antes las notas. Lo que no se entiende se queda pendiente. No repite: compara el `calendarItemIdentifier` **o** el contenido normalizado más `creationDate`, porque iCloud puede cambiar el id | `data/ReminderInbox.kt` (`InboxParser`, `Inboxes`, `InboxSpec`). `AppleReminders.ensureList / pending / complete(id, clearNotes) / onChanged`, que amplía lo de la agenda sin cambiarlo. Diagnóstico › «Buzones de Recordatorios» (`diagnostico-buzones`: Preparar, Probar, Revisar ahora e historial sin contenido) | El permiso **solo** se pide al pulsar «Preparar». Al abrir o volver solo se lee si ya está concedido. Sin cuenta de Recordatorios no se puede crear la lista y se explica. Si se borra la lista se dice «Preparar otra vez». Tras restaurar una copia en otro iPhone se busca la lista por título, sin crearla. No se usa `reminder.URL` |
-| **Buzón «Bandeja»** (primer usuario de B2) | «Oye Siri, añade comprar pilas a AllThis · Bandeja», o un atajo «Añadir recordatorio nuevo». Al abrir AllThis aparece en «Vaciar mi mente» | `Inboxes.bandeja`; tarjeta `atajo-buzon-bandeja` en «Atajos de Apple» | Va a la bandeja para clasificarlo después, como `allthis://capturar`, pero sin la vista previa de confirmar: el atajo es la confirmación. «Probar» crea un recordatorio `{"v":1,"tipo":"prueba"}`, que no guarda nada y queda completado en Recordatorios |
+| **Buzón «Bandeja»** (primer usuario de B2) | «Oye Siri, añade comprar pilas a AllThis · Bandeja», o un atajo «Añadir recordatorio nuevo». Al abrir AllThis aparece en «Vaciar mi mente» | `Inboxes.bandeja`; tarjeta `atajo-buzon-bandeja` en «Atajos de Apple» | Va a la bandeja para clasificarlo después, como `allthis://capturar`, pero sin la vista previa de confirmar: el atajo es la confirmación. «Probar» comprueba antes que la lista existe y crea un recordatorio `{"v":1,"tipo":"prueba","n":<ms>}`, que no guarda nada y queda completado en Recordatorios. Los recordatorios de las listas-buzón no salen en Tareas ni en «Hoy» |
 | **B3. Disparadores** | Al abrir la ventana, al volver a primer plano y con `EKEventStoreChangedNotification` (app abierta) se leen los buzones. Después se avisa a los oyentes de cada zona, uno a uno y aislados: si uno falla, deja un código en el registro y los demás siguen. Con Recordatorios cambiado se vuelven a leer también los de Tareas e Inicio. `Biometrics.onForeground/onBackground` en el doble de escritorio es ahora una **lista** de oyentes (en iOS ya lo era) | `AppTriggers.start/add/fire` en `data/ReminderInbox.kt`, que `App.kt` arranca con un `DisposableEffect` | Con AllThis cerrada no pasa nada: LiveContainer no la relanza y no hay `BGTask` |
 | **B4. Llavero genérico** | `SecretStore.save/load/delete(servicio, cuenta)`, siempre «ThisDeviceOnly», con `WHEN_UNLOCKED` o `AFTER_FIRST_UNLOCK`. Si ya existe, `SecItemUpdate`. `SecretKeys.saveText/loadText` (servicios `copia` y `drive`) | `data/SecretStore.kt`, `PlanBaseIos.kt`. `VaultKeys` usa ya `SecretStore`, con el mismo servicio, cuenta y protección, así que la clave de la bóveda ya guardada sigue valiendo | Sin control de acceso con Face ID dentro del Llavero: AllThis pide Face ID antes de usarlo, como la bóveda. LiveContainer lo separa por contenedor |
 | **B5. Registro técnico** | Formato «fecha · área · código · detalle», con 300 caracteres por línea, 14 días y 2.000 líneas como mucho. `scrub` quita consultas de enlaces, correos, importes y números de 4 o más cifras. Apunta los enlaces recibidos (tipo y si son válidos), la apertura y la vuelta a primer plano (modo, versión de LiveContainer e iOS), los buzones (recuentos por lista) y los fallos de los oyentes. Cierres: gancho de Kotlin `setUnhandledExceptionHook`, que deja seguir al anterior o a `terminateWithUnhandledException`. Guarda el tipo y la pila **sin el mensaje** en `ultimo-cierre.txt`. Copia en `NSLog("AllThis …")` para `ios syslog` | `data/TechLog.kt`, `TechLogDisk` (`Documents/registro-tecnico.txt` y `ultimo-cierre.txt`, con `CompleteUntilFirstUserAuthentication` y un `NSLock`). Tarjeta `diagnostico-registro` (Copiar, Compartir, Vaciar con confirmación) | No usa `NSSetUncaughtExceptionHandler`, porque LiveContainer lo anula. Los fallos de Objective-C o Swift los enseña LiveContainer en su hoja. Los demás puntos de registro (avisos, copia, Drive, AlarmKit, IA) los ponen sus zonas con `TechLog.event` |
@@ -229,20 +236,54 @@ Lee también:
 ### Pendiente de decidir por el propietario
 
 La explicación del permiso de Recordatorios que ya había en `project.yml` dice «No los copia a AllThis». Con el buzón, AllThis
-sí copia lo que se deja en las listas «AllThis · …». No se ha cambiado, porque la regla de esta ronda es no tocar las claves
-existentes. Dentro de LiveContainer, iOS enseña el texto de LiveContainer, así que solo afecta a la instalación directa.
+sí copia lo que se deja en las listas «AllThis · …». **Sigue sin cambiarse**: la regla de esta ronda para `project.yml` es «solo
+claves nuevas; no cambies las existentes», y un revisor no puede levantarla. Mientras tanto, la app lo dice antes del aviso de iOS:
+la primera vez que se pulsa «Preparar» en un buzón sale un texto (`buzon-aviso-<buzón>`, con «Preparar» y «Cancelar») que explica
+que se copian el título y las notas de lo que llegue a esa lista, que se marca como completado sin borrarlo, que el buzón no
+toca las demás listas y que el texto del permiso de iOS habla de «Ver mis Recordatorios». También se ha corregido el texto propio
+de la app (`RemindersText`). Dentro de LiveContainer, iOS enseña el texto de LiveContainer, así que solo afecta a la instalación
+directa.
+
+Texto propuesto para `NSRemindersFullAccessUsageDescription` si el propietario lo aprueba: «AllThis enseña tus Recordatorios en
+Tareas y en «Hoy» solo si activas «Ver mis Recordatorios», marca como hecho el que tú tocas y añade una tarea cuando tú lo pides.
+Si preparas un buzón, copia a AllThis lo que llegue a su lista «AllThis · …» y lo marca como completado, sin borrarlo.»
 
 ### Cómo probarlo en el iPhone
 
-1. Ajustes › Diagnóstico › «Cómo está instalada AllThis»: debe decir «Dentro de LiveContainer 3.8.0» y «Alarmas…: No».
+1. Ajustes › Diagnóstico › «Cómo está instalada AllThis»: debe decir «Dentro de LiveContainer 3.8.0» y «Alarmas…: No». Instalada
+   directamente: «Acciones…», «Alarmas…» y «Tareas en segundo plano» deben decir «Todavía no».
 2. Pega el «Copy Launch URL» (en LiveContainer, mantén pulsada AllThis › «Add to Home Screen»), pulsa «Copiar» y ponlo en un
    atajo «Abrir URLs». Con AllThis cerrada, el atajo debe abrir «¿Qué quieres añadir?».
-3. «Buzones de Recordatorios» › Bandeja › «Preparar»: iOS pide Recordatorios y aparece la lista «AllThis · Bandeja». Pulsa
-   «Probar».
+3. «Buzones de Recordatorios» › Bandeja › «Preparar»: sale la explicación; pulsa «Preparar» otra vez, iOS pide Recordatorios y
+   aparece la lista «AllThis · Bandeja». Pulsa «Probar».
 4. Di «Oye Siri, añade comprar pilas a AllThis · Bandeja». Al volver a AllThis, debe estar en «Vaciar mi mente» y completado,
    sin borrar, en Recordatorios. Repite con AllThis abierta en pantalla: debe entrar sin salir.
-5. «Registro técnico»: debe haber líneas de inicio, primer plano y buzón, sin textos tuyos. Pulsa «Compartir» y mira el
-   archivo. Ver también con `ios syslog | grep AllThis` (go-ios).
+5. «Registro técnico»: debe haber líneas de inicio y primer plano con «modo=livecontainer lc=3.8.0 ios=27.0», y de buzón, sin
+   textos tuyos. Pulsa «Compartir» y mira el archivo. Ver también con `ios syslog | grep AllThis` (go-ios).
+6. Con «Ver mis Recordatorios» activado, deja en «AllThis · Bandeja» un recordatorio con las notas `{"v":1,"tipo":"gasto"}`: no
+   debe salir en Tareas ni en «Hoy», y en Recordatorios debe seguir pendiente.
+
+### Revisión de la base común (10-dic)
+
+Dos revisores. Cada arreglo tiene una prueba en `RevisionPlanBaseTest.kt` que se ha pasado contra el código anterior (fallaban
+las 11) y contra el nuevo (pasan las 11). Lo que solo existe en el iPhone (EventKit, `NSFileHandle`) se ha comprobado compilando
+`compileKotlinIosArm64`.
+
+| Hallazgo | ¿Real? | Arreglo | Prueba |
+|---|---|---|---|
+| `shortcutLink` daba prioridad al «Copy Launch URL» guardado aunque la app estuviera instalada directamente, y el valor viajaba en la copia: tras pasar de LiveContainer a la instalación directa, los atajos abrían la copia vieja | Sí | Instalada directamente, siempre allthis:// (la tarjeta dice que el guardado no se usa). `lcLaunchUrl` va en `BackupMerge.never` (no se restaura; «Deshacer la restauración» tampoco lo toca) | `pasarALaInstalacionDirectaNoArrastraElEnlaceDeLiveContainer` y `pegarElCopyLaunchUrlDeLiveContainer` |
+| «Probar» usaba el id guardado sin comprobarlo: con un id de otro iPhone o la lista borrada, iOS dejaba la prueba en la lista por defecto de la persona | Sí | `test` resuelve antes la lista (por id y, si no, por título, sin crearla); si no está, no crea nada y pide «Preparar otra vez» | `probarConUnIdDeOtroIPhoneUsaLaListaDelBuzon` |
+| Un JSON de AllThis («v» o «tipo») con el tipo mal escrito o sin tipo acababa como texto suelto en «Vaciar mi mente» y se completaba | Sí | Nuevo `InboxParse.Unreadable` («sin-tipo», «tipo-no-valido»): se queda pendiente | `jsonConTipoMalEscritoOSinTipoSeQuedaPendiente` |
+| Un repetido se completaba sin vaciar las notas aunque el buzón lo hubiera pedido la primera vez | Sí | La huella guarda «:c» si se pidió vaciar las notas; al repetirse se vacían | `alRepetirSeVacianLasNotasSiElBuzonLoPidio` |
+| `scrub` borraba las versiones («lc=# ios=#») y la vuelta a primer plano no llevaba ni el modo (dos revisores, mismo arreglo) | Sí | `scrub` deja «lc=», «ios=» y «app=» seguidos de una versión corta (1–2 cifras y grupos de 1–3); un importe o un teléfono no cabe. «primer-plano» lleva el mismo detalle que «inicio» (calculado una vez por proceso) | `elRegistroGuardaModoYVersiones` |
+| El tope de 2.000 líneas solo se aplicaba en la primera línea de cada proceso; se guardaban 15 días; lo pendiente escribía «buzon · revisado» en cada revisión; cada línea leía y reescribía el archivo (dos revisores) | Sí | Recorte al empezar, al cambiar de día y cada 200 líneas (como mucho 2.200); 14 días contando hoy; «revisado» solo si algo cambia (también el número de pendientes); en iOS se añade al final con `NSFileHandle` (`seekToEndReturningOffset`, `writeData:error:`) sin releer el archivo | `elTopeDeLineasSeCumpleDentroDeLaSesion`, `loPendienteNoEscribeUnaLineaEnCadaRevision`, `recorteYAntiguedad` |
+| «Probar» y «Revisar ahora» con una revisión en marcha contestaban en el acto con el estado anterior (dos revisores) | Sí | Quien espera recibe el resultado de la vuelta encadenada. «Probar» mira su propio recordatorio (por id, solo en memoria) y lleva la hora en ms para que dos pruebas seguidas no parezcan la misma | `probarConUnaRevisionEnMarchaEsperaASuResultado` |
+| Al juntar `inboxSeen` en una restauración se quitaban primero las huellas de este iPhone | Sí | Lo que falta de la copia va delante y lo de aquí detrás; el recorte quita lo de la copia | `alRestaurarSeQuedanLasHuellasDeEsteIPhone` |
+| La tarjeta daba «Sí» a App Intents, AlarmKit y segundo plano instalada directamente, y no hay nada de eso en AllThis | Sí | Estado nuevo «Todavía no» con `InstallModes.built` (vacío); AlarmKit instalada directamente exige además la clave declarada | `funcionesPorModo` |
+| El texto del permiso de Recordatorios de `project.yml` ya no es cierto con los buzones | Sí, pero el arreglo pedido choca con la regla de esta ronda | Ver «Pendiente de decidir»: explicación en la app antes del aviso de iOS y texto propuesto | `prepararYProbarElBuzonDesdeDiagnostico` (sin permiso hasta pulsar «Preparar» en la explicación) |
+| Las listas-buzón salían en Tareas y en «Hoy», y marcarlas ahí perdía el mensaje | Sí | `Inboxes.isInboxList` (por id o por título): `ReminderFeed.visible` y la lista de listas de Ajustes las quitan | `lasListasBuzonNoSalenComoTareas` |
+| La pila de un cierre perdía el nombre de la función (`scrub` tomaba «kfun:…#…» por un enlace) | Sí | `TechLog.frame`: solo el símbolo (`kfun:paquete.Clase#funcion` o `paquete.Clase.funcion` en la JVM), sin dirección ni parámetros, sin pasar por `scrub` | `elCierreGuardaLaFuncionQueFallo` |
+| `pending()` traía también los completados (`predicateForRemindersInCalendars`) y la lista crece sin límite | Sí | `predicateForIncompleteRemindersWithDueDateStarting(nil, nil, [lista])`: Apple dice que con los dos nil da todos los pendientes de esas listas, también sin fecha. Se deja el filtro `!completed`. Cambia lo que decía el plan (B2), que pedía `predicateForRemindersInCalendars` | Solo iOS: compila con `compileKotlinIosArm64`; **probar en el iPhone** (paso 4) |
 
 ### Fuentes
 
@@ -262,8 +303,13 @@ existentes. Dentro de LiveContainer, iOS enseña el texto de LiveContainer, así
   [setUnhandledExceptionHook](https://kotlinlang.org/api/core/kotlin-stdlib/kotlin.native/set-unhandled-exception-hook.html).
 - EventKit:
   [EKEventStoreChangedNotification](https://developer.apple.com/documentation/eventkit/ekeventstorechangednotification),
-  [predicateForReminders(in:)](https://developer.apple.com/documentation/eventkit/ekeventstore/predicateforreminders(in:)) y
+  [predicateForReminders(in:)](https://developer.apple.com/documentation/eventkit/ekeventstore/predicateforreminders(in:)),
+  [predicateForIncompleteReminders(withDueDateStarting:ending:calendars:)](https://developer.apple.com/documentation/eventkit/ekeventstore/predicateforincompletereminders(withduedatestarting:ending:calendars:))
+  («Pass nil for both startDate and endDate to get all incomplete reminders in the specified calendars») y
   [creationDate](https://developer.apple.com/documentation/eventkit/ekcalendaritem/creationdate).
+- Añadir al final de un archivo:
+  [NSFileHandle seekToEndReturningOffset:error:](https://developer.apple.com/documentation/foundation/filehandle/seektoend()) y
+  [writeData:error:](https://developer.apple.com/documentation/foundation/filehandle/write(contentsof:)).
 - Llavero y protección de archivos:
   [kSecAttrAccessibleWhenUnlockedThisDeviceOnly](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly) y
   [NSFileProtectionCompleteUntilFirstUserAuthentication](https://developer.apple.com/documentation/foundation/nsfileprotectioncompleteuntilfirstuserauthentication).

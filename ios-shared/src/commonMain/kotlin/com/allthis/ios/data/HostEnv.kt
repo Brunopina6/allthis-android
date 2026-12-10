@@ -34,7 +34,8 @@ expect object HostEnv {
 /** Una función y si se puede usar en el modo actual. */
 data class InstallFeature(val key: String, val title: String, val state: FeatureState, val why: String)
 
-enum class FeatureState(val label: String) { YES("Sí"), PARTIAL("Con condiciones"), NO("No") }
+/** [NOT_YET]: el modo lo permitiría, pero esta versión de AllThis todavía no lo trae (no se da por hecho lo que no hay). */
+enum class FeatureState(val label: String) { YES("Sí"), PARTIAL("Con condiciones"), NOT_YET("Todavía no"), NO("No") }
 
 /** Qué funciona en cada modo, con el porqué (y la fuente en docs/IOS_HOME_REVIEW.md). Lógica pura. */
 object InstallModes {
@@ -48,6 +49,14 @@ object InstallModes {
         "NSMicrophoneUsageDescription", "NSFaceIDUsageDescription",
     )
 
+    /**
+     * Lo nativo que de verdad trae esta versión de AllThis y depende del modo: «acciones» (App Intents en iosApp), «alarmas»
+     * (AlarmKit, con `NSAlarmKitUsageDescription` en project.yml) y «segundo-plano» (BGAppRefreshTask, con UIBackgroundModes y
+     * BGTaskSchedulerPermittedIdentifiers). Vacío en la base común (10-dic): la zona que añada cada una pone aquí su clave, en el
+     * mismo cambio que el Swift y las claves de Info. Mientras falte, la tarjeta dice «Todavía no» en vez de «Sí».
+     */
+    internal val built: Set<String> = emptySet()
+
     /** «27.0» → 27; null si no se entiende. */
     fun iosMajor(v: String): Int? = v.trim().substringBefore('.').toIntOrNull()
 
@@ -58,7 +67,7 @@ object InstallModes {
         InstallMode.UNKNOWN -> "No se ha podido saber cómo está instalada"
     }
 
-    fun features(h: HostInfo): List<InstallFeature> {
+    fun features(h: HostInfo, have: Set<String> = built): List<InstallFeature> {
         val lc = h.mode == InstallMode.LIVECONTAINER
         val major = iosMajor(h.iosVersion)
         val out = mutableListOf<InstallFeature>()
@@ -74,22 +83,35 @@ object InstallModes {
         out += if (lc) InstallFeature("enlaces", "Enlaces allthis:// desde Atajos", FeatureState.PARTIAL,
             "iOS no conoce allthis:// mientras AllThis vive en LiveContainer. Usa el enlace de lanzamiento de LiveContainer (abajo): abre AllThis aunque esté cerrada.")
         else InstallFeature("enlaces", "Enlaces allthis:// desde Atajos", FeatureState.YES, "iOS abre AllThis con allthis:// directamente.")
-        out += if (lc) InstallFeature("acciones", "Acciones propias de AllThis en Atajos (App Intents)", FeatureState.NO,
-            "LiveContainer no puede registrarlas (LiveContainer #1567). Se usa el buzón de Recordatorios.")
-        else InstallFeature("acciones", "Acciones propias de AllThis en Atajos (App Intents)", FeatureState.YES,
-            "iOS registra las acciones que traiga AllThis en la app Atajos.")
+        val acciones = "Acciones propias de AllThis en Atajos (App Intents)"
         out += when {
-            major != null && major < 26 -> InstallFeature("alarmas", "Alarmas de verdad (AlarmKit)", FeatureState.NO, "AlarmKit necesita iOS 26 o posterior.")
-            lc && ALARMS_KEY !in h.declared -> InstallFeature("alarmas", "Alarmas de verdad (AlarmKit)", FeatureState.NO,
-                "Esta versión de LiveContainer no declara el permiso de alarmas (la 3.8.0 no lo hace; la nightly 3.8.7 o posterior, sí).")
-            lc -> InstallFeature("alarmas", "Alarmas de verdad (AlarmKit)", FeatureState.PARTIAL,
-                "LiveContainer declara el permiso de alarmas: suenan con el botón «Parar» del sistema, sin botones propios.")
-            else -> InstallFeature("alarmas", "Alarmas de verdad (AlarmKit)", FeatureState.YES, "Instalada directamente, iOS 26 o posterior.")
+            lc -> InstallFeature("acciones", acciones, FeatureState.NO, "LiveContainer no puede registrarlas (LiveContainer #1567). Se usa el buzón de Recordatorios.")
+            "acciones" !in have -> InstallFeature("acciones", acciones, FeatureState.NOT_YET,
+                "Instalada así iOS las registraría, pero esta versión de AllThis todavía no trae ninguna. Mientras, usa el buzón de Recordatorios o los enlaces allthis://.")
+            else -> InstallFeature("acciones", acciones, FeatureState.YES, "Salen en la app Atajos al buscar «AllThis».")
         }
-        out += if (lc) InstallFeature("segundo-plano", "Tareas en segundo plano", FeatureState.NO,
-            "LiveContainer no registra las tareas de la app invitada ni la vuelve a abrir. Todo se pone al día al abrir AllThis.")
-        else InstallFeature("segundo-plano", "Tareas en segundo plano", FeatureState.PARTIAL,
-            "iOS deja pedir un rato en segundo plano, pero decide él cuándo: sin hora garantizada.")
+        val alarmas = "Alarmas de verdad (AlarmKit)"
+        out += when {
+            major != null && major < 26 -> InstallFeature("alarmas", alarmas, FeatureState.NO, "AlarmKit necesita iOS 26 o posterior.")
+            lc && ALARMS_KEY !in h.declared -> InstallFeature("alarmas", alarmas, FeatureState.NO,
+                "Esta versión de LiveContainer no declara el permiso de alarmas (la 3.8.0 no lo hace; la nightly 3.8.7 o posterior, sí).")
+            "alarmas" !in have -> InstallFeature("alarmas", alarmas, FeatureState.NOT_YET,
+                "Este modo lo permitiría (iOS 26 o posterior), pero esta versión de AllThis todavía no trae alarmas de AlarmKit. Los avisos siguen siendo notificaciones normales.")
+            lc -> InstallFeature("alarmas", alarmas, FeatureState.PARTIAL,
+                "LiveContainer declara el permiso de alarmas: suenan con el botón «Parar» del sistema, sin botones propios.")
+            ALARMS_KEY !in h.declared -> InstallFeature("alarmas", alarmas, FeatureState.NO,
+                "Esta AllThis no declara el permiso de alarmas: pedirlo cerraría la app.")
+            else -> InstallFeature("alarmas", alarmas, FeatureState.YES, "Instalada directamente, iOS 26 o posterior.")
+        }
+        val fondo = "Tareas en segundo plano"
+        out += when {
+            lc -> InstallFeature("segundo-plano", fondo, FeatureState.NO,
+                "LiveContainer no registra las tareas de la app invitada ni la vuelve a abrir. Todo se pone al día al abrir AllThis.")
+            "segundo-plano" !in have -> InstallFeature("segundo-plano", fondo, FeatureState.NOT_YET,
+                "Instalada así iOS dejaría pedir un rato en segundo plano (sin hora garantizada), pero esta versión de AllThis todavía no lo usa. Todo se pone al día al abrirla.")
+            else -> InstallFeature("segundo-plano", fondo, FeatureState.PARTIAL,
+                "iOS deja pedir un rato en segundo plano, pero decide él cuándo: sin hora garantizada.")
+        }
         out += InstallFeature("llavero", "Claves en el Llavero", FeatureState.YES, if (lc)
             "LiveContainer separa el Llavero por contenedor: si abres AllThis en otro contenedor o pasas a la instalación directa, las claves guardadas no pasan y hay que volver a guardarlas."
             else "Solo en este iPhone, no van a iCloud.")
@@ -104,11 +126,13 @@ object InstallModes {
     }
 
     /**
-     * Enlace que hay que poner en Atajos para abrir [url] en AllThis: instalada directamente, el propio allthis://; dentro de
-     * LiveContainer, el de lanzamiento (con el «Copy Launch URL» pegado, si lo hay; si no, con lo detectado) y, si no se sabe la
-     * carpeta de la app, el de open-url (plan B: necesita AllThis abierta en LiveContainer).
+     * Enlace que hay que poner en Atajos para abrir [url] en AllThis: instalada directamente, el propio allthis:// **siempre** (un
+     * «Copy Launch URL» que quedara de LiveContainer no cuenta); dentro de LiveContainer, el de lanzamiento (con el «Copy Launch
+     * URL» pegado, si lo hay; si no, con lo detectado) y, si no se sabe la carpeta de la app, el de open-url (plan B: necesita
+     * AllThis abierta en LiveContainer). Si no se sabe el modo, el pegado (la persona lo puso a propósito) o allthis://.
      */
     fun shortcutLink(url: String, h: HostInfo, pastedLaunchUrl: String): String {
+        if (h.mode == InstallMode.DIRECT) return url
         IncomingLinks.parseLaunchUrl(pastedLaunchUrl)?.let { return IncomingLinks.viaLiveContainerLaunch(url, it.bundleName, it.containerFolder, it.scheme) }
         if (h.mode != InstallMode.LIVECONTAINER) return url
         val bundle = h.bundleName ?: return IncomingLinks.viaLiveContainer(url)
@@ -117,8 +141,10 @@ object InstallModes {
 
     /** Qué enlace sale de [shortcutLink], dicho para la persona. */
     fun shortcutLinkKind(h: HostInfo, pastedLaunchUrl: String): String = when {
+        h.mode == InstallMode.DIRECT -> "Instalada directamente: el enlace allthis:// tal cual" +
+            (if (IncomingLinks.parseLaunchUrl(pastedLaunchUrl) != null) " (el «Copy Launch URL» guardado es de LiveContainer y aquí no se usa)." else ".")
         IncomingLinks.parseLaunchUrl(pastedLaunchUrl) != null -> "Enlace de lanzamiento con el «Copy Launch URL» que pegaste."
-        h.mode != InstallMode.LIVECONTAINER -> "Instalada directamente: el enlace allthis:// tal cual."
+        h.mode != InstallMode.LIVECONTAINER -> "No se sabe cómo está instalada: el enlace allthis:// tal cual."
         h.bundleName != null -> "Enlace de lanzamiento de LiveContainer con la carpeta detectada" +
             (if (h.containerFolder == null) " (sin carpeta de datos: si tienes varios contenedores, pega el «Copy Launch URL»)." else ".")
         else -> "No se ha podido detectar la carpeta de AllThis: enlace open-url, que solo funciona con AllThis abierta en LiveContainer. Pega el «Copy Launch URL» para mejorarlo."

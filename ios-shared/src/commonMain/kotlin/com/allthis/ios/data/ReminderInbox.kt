@@ -50,6 +50,11 @@ sealed interface InboxParse {
     data class Ok(val msg: InboxMessage) : InboxParse
     /** JSON de una versión más nueva que esta AllThis: se deja pendiente para cuando se actualice. */
     data class Unsupported(val version: Int) : InboxParse
+    /**
+     * JSON de AllThis (lleva «v» o «tipo») que esta versión no sabe repartir: sin «tipo» o con un tipo mal escrito («gasto rápido»).
+     * Se deja pendiente, como lo que no se entiende, en vez de guardarlo como texto suelto. [code]: «sin-tipo» o «tipo-no-valido».
+     */
+    data class Unreadable(val code: String) : InboxParse
     /** Vacío o ilegible. */
     data object Empty : InboxParse
 }
@@ -98,6 +103,8 @@ object InboxParser {
                     }
                     return InboxParse.Ok(InboxMessage(tipo, fields, InboxFormat.JSON, item.createdAt, item.id, rawTitle = title, rawNotes = notes))
                 }
+                // Es un mensaje de AllThis, pero sin un tipo que se pueda repartir: pendiente, nunca como texto suelto.
+                return InboxParse.Unreadable(if (tipo.isEmpty()) "sin-tipo" else "tipo-no-valido")
             }
         }
         // 2) Una línea allthis:// en las notas o en el título (compatibilidad con los atajos de antes).
@@ -207,6 +214,11 @@ object Inboxes {
 
     private var running = false
     private var again: AppTrigger? = null
+    /** Quien pidió una revisión mientras otra estaba en marcha: recibe el resultado de la vuelta siguiente. */
+    private val waiting = mutableListOf<(InboxStatus) -> Unit>()
+    /** Solo en memoria: id del recordatorio → tipo, de los últimos tratados en esta sesión (para que «Probar» mire la suya). */
+    private val handled = LinkedHashMap<String, String>()
+    private const val MAX_HANDLED = 50
 
     // ── Huellas para no repetir ──
 
@@ -219,11 +231,23 @@ object Inboxes {
         return "$idKey:$contentKey"
     }
 
-    /** ¿Ya se procesó? Coincide el id **o** (con fecha) el contenido y la hora de creación. */
-    fun seen(seen: Collection<String>, item: InboxItem): Boolean {
+    /**
+     * Marca que se añade a la huella («…:c») cuando el buzón pidió vaciar las notas: si la primera vez no se pudo completar, al
+     * volver a salir se vacían igual (lo sensible no se queda en Recordatorios ni en iCloud).
+     */
+    internal const val CLEAR_MARK = "c"
+
+    /** La huella guardada que coincide (el id **o**, con fecha, el contenido y la hora de creación), o null si es nuevo. */
+    fun seenEntry(seen: Collection<String>, item: InboxItem): String? {
         val (i, c) = fingerprint(item).split(':')
-        return seen.any { s -> val (si, sc) = s.split(':').let { it[0] to it.getOrElse(1) { "-" } }; si == i || (c != "-" && sc == c) }
+        return seen.lastOrNull { s -> val parts = s.split(':'); parts[0] == i || (c != "-" && parts.getOrElse(1) { "-" } == c) }
     }
+
+    /** ¿Ya se procesó? */
+    fun seen(seen: Collection<String>, item: InboxItem): Boolean = seenEntry(seen, item) != null
+
+    /** ¿Esa huella pedía vaciar las notas? */
+    internal fun wantsClear(entry: String): Boolean = entry.split(':').getOrNull(2) == CLEAR_MARK
 
     // ── Preparar, probar y leer ──
 
@@ -249,6 +273,16 @@ object Inboxes {
         sync(store, AppTrigger.MANUAL)
     }
 
+    /**
+     * Lo que se enseña antes de «Preparar» la primera vez (y antes del aviso de iOS, cuyo texto habla de «Ver mis Recordatorios»):
+     * qué copia el buzón a AllThis y qué hace con el recordatorio.
+     */
+    fun consentText(spec: InboxSpec): String =
+        "Al preparar este buzón, AllThis crea la lista «${spec.listName}» en Recordatorios. Cada vez que abras AllThis o vuelvas a ella, " +
+            "copiará a AllThis el título y las notas de lo que llegue a esa lista (${spec.title.replaceFirstChar { it.lowercase() }}) y lo marcará como " +
+            "completado en Recordatorios, sin borrarlo. El buzón no lee ni cambia tus otras listas. Si aún no has dado el permiso de Recordatorios, iOS te lo " +
+            "pedirá ahora: su texto habla de «Ver mis Recordatorios», pero el mismo permiso sirve para el buzón."
+
     /** Deja de leer el buzón (la lista y sus recordatorios se quedan en Recordatorios). */
     fun forget(store: Store, key: String) { store.update { it.copy(reminderListIds = it.reminderListIds - key) } }
 
@@ -258,11 +292,18 @@ object Inboxes {
      */
     fun test(store: Store, key: String, onResult: (String) -> Unit) {
         val spec = spec(key) ?: return onResult("Ese buzón no existe.")
-        val listId = store.data.value.reminderListIds[key] ?: return onResult("Primero pulsa «Preparar».")
-        val (id, err) = AppleReminders.add(listId, "Prueba de AllThis", null, null, """{"v":1,"tipo":"prueba"}""")
+        if (key !in store.data.value.reminderListIds) return onResult("Primero pulsa «Preparar».")
+        if (AppleReminders.status() != CalAccess.GRANTED) return onResult(RemindersText.explain(AppleReminders.status()))
+        // Primero se comprueba que la lista existe (otro iPhone, copia restaurada, lista borrada): con un id que no está, iOS
+        // dejaría la prueba en la lista por defecto de la persona, que el buzón no lee.
+        val listId = resolveList(store, spec)
+            ?: return onResult("La lista «${spec.listName}» ya no está en Recordatorios. Pulsa «Preparar otra vez» antes de probar.")
+        // «n»: la hora en ms, para que dos pruebas seguidas no parezcan la misma (la huella compara el contenido y el segundo).
+        val (id, err) = AppleReminders.add(listId, "Prueba de AllThis", null, null, """{"v":1,"tipo":"prueba","n":"${Store.now()}"}""")
         if (id == null) return onResult(err ?: "No se pudo crear el recordatorio de prueba.")
         sync(store, AppTrigger.MANUAL) { st ->
-            val ok = st.log.any { it.key == key && it.tipo == InboxParser.TEST && it.outcome == "prueba" }
+            // Solo cuenta esta prueba (por su id), no una de antes que siga en el historial. «-»: llegó como repetida y se completó.
+            val ok = handled[id] == InboxParser.TEST || handled[id] == "-"
             onResult(if (ok) "La prueba ha llegado desde «${spec.listName}» y se ha marcado como completada en Recordatorios. No se ha guardado nada en AllThis."
                 else st.lists[key]?.error ?: "La prueba no ha llegado todavía. Vuelve a intentarlo en unos segundos.")
         }
@@ -273,7 +314,8 @@ object Inboxes {
      * leer al terminar (p. ej. al volver a primer plano y cambiar Recordatorios a la vez).
      */
     fun sync(store: Store, trigger: AppTrigger, onDone: ((InboxStatus) -> Unit)? = null) {
-        if (running) { again = trigger; onDone?.invoke(_status.value); return }
+        // Ya se está leyendo: se lee otra vez al terminar y quien espera recibe el resultado de esa vuelta, no el de antes.
+        if (running) { again = trigger; onDone?.let { waiting += it }; return }
         val d = store.data.value
         val targets = builtIn.filter { it.key in d.reminderListIds }
         val skip = when {
@@ -290,12 +332,17 @@ object Inboxes {
         val log = mutableListOf<InboxLogEntry>()
         fun finish() {
             running = false
-            val total = reports.values.sumOf { it.total }
-            if (total > 0 || reports.values.any { it.error != null }) TechLog.event("buzon", "revisado",
+            val before = _status.value.lists
+            // Solo si ha pasado algo: lo que se queda pendiente (sin buzón todavía) no escribe una línea en cada revisión.
+            val changed = reports.any { (k, r) -> r.saved + r.repeated + r.discarded > 0 || r.error != null || r.kept != (before[k]?.kept ?: 0) }
+            if (changed) TechLog.event("buzon", "revisado",
                 "${trigger.code} " + reports.entries.joinToString(" ") { (k, r) -> "$k=${r.saved}/${r.repeated}/${r.discarded}/${r.kept}" + (if (r.error != null) "!" else "") })
             _status.value = InboxStatus(Store.now(), trigger, reports, null, (log.reversed() + _status.value.log).take(MAX_LOG))
             onDone?.invoke(_status.value)
-            again?.let { t -> again = null; sync(store, t) }
+            val t = again ?: return
+            again = null
+            val waiters = waiting.toList(); waiting.clear()
+            sync(store, t) { st -> waiters.forEach { runCatching { it(st) } } }
         }
         fun next(i: Int) {
             if (i >= targets.size) return finish()
@@ -310,7 +357,11 @@ object Inboxes {
                 next(i + 1)
             }
         }
-        runCatching { next(0) }.onFailure { running = false; TechLog.event("buzon", "error", "sync") }
+        runCatching { next(0) }.onFailure {
+            running = false; again = null; TechLog.event("buzon", "error", "sync")
+            val waiters = waiting.toList(); waiting.clear()
+            (listOfNotNull(onDone) + waiters).forEach { w -> runCatching { w(_status.value) } }
+        }
     }
 
     /** Id de la lista; si el guardado ya no existe (otro iPhone, copia restaurada), se busca por título sin crear nada. */
@@ -331,9 +382,12 @@ object Inboxes {
         var saved = 0; var repeated = 0; var discarded = 0; var kept = 0
         for (item in items.sortedBy { it.createdAt }) {
             val now = Store.now()
-            if (seen(store.data.value.inboxSeen, item)) {
-                // Ya se trató (quizá no se pudo completar, o iCloud le cambió el id): se completa sin volver a guardar.
-                AppleReminders.complete(item.id, clearNotes = false)
+            val already = seenEntry(store.data.value.inboxSeen, item)
+            if (already != null) {
+                // Ya se trató (quizá no se pudo completar, o iCloud le cambió el id): se completa sin volver a guardar y, si la
+                // primera vez se pidió vaciar las notas, se vacían ahora.
+                AppleReminders.complete(item.id, clearNotes = wantsClear(already))?.let { TechLog.event("buzon", "completar-error", spec.key) }
+                noteHandled(item.id, "-")
                 repeated++; log += InboxLogEntry(now, spec.key, "-", "repetido"); continue
             }
             val outcome: InboxOutcome
@@ -341,6 +395,7 @@ object Inboxes {
             when (val p = InboxParser.parse(item)) {
                 InboxParse.Empty -> outcome = InboxOutcome.Discarded("vacio")
                 is InboxParse.Unsupported -> outcome = InboxOutcome.Keep("version-${p.version.coerceIn(0, 999)}")
+                is InboxParse.Unreadable -> outcome = InboxOutcome.Keep(p.code)
                 is InboxParse.Ok -> {
                     tipo = p.msg.tipo
                     outcome = if (tipo == InboxParser.TEST) InboxOutcome.Discarded("prueba")
@@ -358,18 +413,31 @@ object Inboxes {
                 is InboxOutcome.Keep -> { kept++; outcome.code }
             }
             log += InboxLogEntry(now, spec.key, tipo, code)
+            noteHandled(item.id, tipo)
             if (outcome is InboxOutcome.Keep) continue
-            val fp = fingerprint(item)
-            store.update { d -> d.copy(inboxSeen = (d.inboxSeen + fp).takeLast(MAX_SEEN)) }
             val clear = (outcome as? InboxOutcome.Saved)?.clearNotes == true || (outcome as? InboxOutcome.Discarded)?.clearNotes == true
+            val fp = fingerprint(item) + if (clear) ":$CLEAR_MARK" else ""
+            store.update { d -> d.copy(inboxSeen = (d.inboxSeen + fp).takeLast(MAX_SEEN)) }
             AppleReminders.complete(item.id, clearNotes = clear)?.let { TechLog.event("buzon", "completar-error", spec.key) }
         }
         return InboxListReport(saved, repeated, discarded, kept)
     }
 
+    private fun noteHandled(id: String, tipo: String) {
+        handled.remove(id); handled[id] = tipo
+        while (handled.size > MAX_HANDLED) handled.remove(handled.keys.first())
+    }
+
+    /**
+     * ¿Es una lista-buzón? Por el id guardado o por el título (tras restaurar una copia el id puede ser de otro iPhone). Tareas y el
+     * Inicio no las enseñan: sus recordatorios son mensajes para AllThis, no tareas, y marcarlos ahí los perdería.
+     */
+    fun isInboxList(d: AppData, listId: String, listTitle: String): Boolean =
+        listId in d.reminderListIds.values || builtIn.any { it.listName == listTitle }
+
     /** Pruebas: vuelve al estado inicial (sin buzones registrados de más). */
     internal fun reset() {
-        running = false; again = null; _status.value = InboxStatus()
+        running = false; again = null; waiting.clear(); handled.clear(); _status.value = InboxStatus()
         builtIn.clear(); builtIn += bandeja
     }
 
@@ -405,8 +473,15 @@ object AppTriggers {
         return { hooks.remove(entry) }
     }
 
+    /** «modo=livecontainer lc=3.8.0 ios=27.0» de este proceso (no cambia mientras la app está abierta), para el registro técnico. */
+    private var hostDetail = ""
+
+    /** El detalle de la instalación para el registro: modo y versiones (que [TechLog.scrub] deja tal cual). */
+    internal fun hostDetail(h: HostInfo): String =
+        "modo=" + h.mode.name.lowercase() + (h.hostVersion?.let { " lc=$it" } ?: "") + (h.iosVersion.takeIf { it.isNotBlank() }?.let { " ios=$it" } ?: "")
+
     fun fire(store: Store, trigger: AppTrigger) {
-        if (trigger != AppTrigger.REMINDERS_CHANGED) TechLog.event("app", trigger.code)
+        if (trigger != AppTrigger.REMINDERS_CHANGED) TechLog.event("app", trigger.code, if (trigger == AppTrigger.FOREGROUND) hostDetail else "")
         runCatching { Inboxes.sync(store, trigger) }.onFailure { TechLog.event("app", "fallo", "buzones") }
         // Tareas y el Inicio enseñan los Recordatorios: si cambian con la app abierta, se vuelven a leer.
         if (trigger == AppTrigger.REMINDERS_CHANGED && store.data.value.appleRemindersOn) runCatching { AppleRemindersFeed.refresh(store.data.value) }
@@ -418,12 +493,12 @@ object AppTriggers {
      * Devuelve cómo dejar de escuchar.
      */
     fun start(store: Store): () -> Unit {
-        runCatching { val h = HostEnv.info(); TechLog.event("app", "inicio", "modo=" + h.mode.name.lowercase() + (h.hostVersion?.let { " lc=$it" } ?: "") + " ios=" + h.iosVersion) }
+        runCatching { hostDetail = hostDetail(HostEnv.info()); TechLog.event("app", "inicio", hostDetail) }
         fire(store, AppTrigger.OPEN)
         val stopFg = Biometrics.onForeground { fire(store, AppTrigger.FOREGROUND) }
         val stopChanged = runCatching { AppleReminders.onChanged { fire(store, AppTrigger.REMINDERS_CHANGED) } }.getOrDefault({})
         return { stopFg(); stopChanged() }
     }
 
-    internal fun reset() { hooks.clear() }
+    internal fun reset() { hooks.clear(); hostDetail = "" }
 }

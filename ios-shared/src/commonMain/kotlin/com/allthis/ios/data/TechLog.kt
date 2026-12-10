@@ -27,13 +27,17 @@ expect object TechLogDisk {
 object TechLog {
     internal const val MAX_LINE = 300
     internal const val KEEP_DAYS = 14
-    private const val MAX_LINES = 2_000
+    internal const val MAX_LINES = 2_000
+    /** Cada cuántas líneas nuevas se vuelve a recortar dentro de la misma sesión (además de al cambiar de día). */
+    internal const val PRUNE_EVERY = 200
     private val codeShape = Regex("^[a-z0-9._-]{1,40}$")
 
     private val _version = MutableStateFlow(0)
     /** Cambia con cada línea nueva (la tarjeta de Diagnóstico lo escucha con collectAsState). */
     val version: StateFlow<Int> = _version
-    private var pruned = false
+    /** Día del último recorte (null = aún no en esta sesión) y líneas escritas desde entonces. */
+    private var prunedDay: LocalDate? = null
+    private var sincePrune = 0
 
     /** «2026-12-10 10:31:22». */
     private fun stamp(ms: Long): String {
@@ -46,7 +50,16 @@ object TechLog {
      * Quita lo que podría ser personal aunque alguien lo pase por error: la consulta de los enlaces (lo de después de «?»), correos,
      * importes y números largos (teléfonos, tarjetas, IMEI). Deja letras, números cortos y unos pocos signos.
      */
-    fun scrub(s: String): String {
+    fun scrub(s: String): String =
+        s.split(' ').joinToString(" ") { if (versionToken.matches(it)) it else scrubPart(it) }.replace(Regex(" {2,}"), " ").trim()
+
+    /**
+     * Versiones que el propio AllThis escribe («lc=3.8.0», «ios=27.0», «app=0.9.22»): se dejan, porque sin ellas no se sabe con
+     * qué versión pasó algo. Solo con esas claves y cifras cortas (1–2 y 1–3 por grupo): un importe o un teléfono no cabe.
+     */
+    private val versionToken = Regex("^(lc|ios|app)=\\d{1,2}(\\.\\d{1,3}){1,3}$")
+
+    private fun scrubPart(s: String): String {
         var t = s.replace(Regex("([A-Za-z][A-Za-z0-9+.-]*:(//)?[^\\s?#]*)[?#]\\S*"), "$1?…")
         t = t.replace(Regex("[\\w.+-]+@[\\w-]+(\\.[\\w-]+)+"), "‹correo›")
         t = t.replace(Regex("[-+−]?\\d+([.,']\\d+)+"), "#")
@@ -68,10 +81,23 @@ object TechLog {
     fun event(area: String, code: String, detail: String = "") {
         runCatching {
             val now = Store.now()
-            if (!pruned) { pruned = true; TechLogDisk.rewrite { prune(it, Time.local(now).date) } }
+            pruneIfDue(now)
             TechLogDisk.append(line(now, area, code, detail))
             _version.value = _version.value + 1
         }
+    }
+
+    /**
+     * Recorta al empezar cada sesión, al cambiar de día y cada [PRUNE_EVERY] líneas: con AllThis abierta mucho tiempo (LiveContainer
+     * no la cierra) el archivo no pasa de [MAX_LINES] + [PRUNE_EVERY] líneas ni guarda más de [KEEP_DAYS] días.
+     */
+    private fun pruneIfDue(now: Long) {
+        val today = Time.local(now).date
+        if (prunedDay != today || sincePrune >= PRUNE_EVERY) {
+            prunedDay = today; sincePrune = 0
+            TechLogDisk.rewrite { prune(it, today) }
+        }
+        sincePrune++
     }
 
     /** Un enlace recibido: solo su tipo y si es válido. */
@@ -97,7 +123,7 @@ object TechLog {
         runCatching {
             val now = Store.now()
             val type = t::class.simpleName ?: "Throwable"
-            val frames = t.stackTraceToString().lines().map { it.trim() }.filter { it.startsWith("at ") }.take(12).map { scrub(it).take(200) }
+            val frames = t.stackTraceToString().lines().map { it.trim() }.filter { it.startsWith("at ") }.take(12).map { frame(it) }
             val cause = t.cause?.let { it::class.simpleName }
             val text = buildString {
                 appendLine("Cierre de AllThis · ${stamp(now)}")
@@ -105,14 +131,31 @@ object TechLog {
                 frames.forEach { appendLine(it) }
             }
             TechLogDisk.writeCrash(text)
-            TechLogDisk.append(line(now, "cierre", kind.lowercase().takeIf { codeShape.matches(it) } ?: "otro", type + (frames.firstOrNull()?.let { " en " + it.removePrefix("at ") } ?: "")))
+            // La función va aparte de [line]: [scrub] la cortaría (ver [frame]).
+            TechLogDisk.append((line(now, "cierre", kind.lowercase().takeIf { codeShape.matches(it) } ?: "otro", type) +
+                (frames.firstOrNull()?.let { " en " + it.removePrefix("at ") } ?: "")).take(MAX_LINE))
             _version.value = _version.value + 1
         }
     }
 
-    /** Quita las líneas de hace más de [KEEP_DAYS] días (y las que sobran de [MAX_LINES]). */
+    /**
+     * Una línea de la pila, solo con el nombre de la función. Kotlin/Native escribe
+     * «at 12 AllThis 0x0000000100a1b2c3 kfun:com.allthis.ios.data.Inboxes#process(…){}… + 140»: se queda
+     * «at kfun:com.allthis.ios.data.Inboxes#process» (sin dirección ni parámetros). En el ordenador (JVM),
+     * «at com.allthis.ios.data.Inboxes.process(ReminderInbox.kt:300)» queda «at com.allthis.ios.data.Inboxes.process». No pasa por
+     * [scrub], que tomaría «kfun:…#…» por un enlace y quitaría la función. Los nombres de funciones no llevan datos de la persona.
+     */
+    internal fun frame(line: String): String {
+        val body = line.trim().removePrefix("at ").trim()
+        val k = body.indexOf("kfun:")
+        val symbol = (if (k >= 0) body.substring(k) else body.substringAfterLast(' ')).substringBefore('(')
+        val clean = symbol.filter { it.isLetterOrDigit() || it in "._#$<>:/-" }.take(200)
+        return "at " + clean.ifEmpty { "?" }
+    }
+
+    /** Quita las líneas de hace [KEEP_DAYS] días o más (se quedan hoy y los 13 anteriores) y las que sobran de [MAX_LINES]. */
     fun prune(text: String, today: LocalDate): String {
-        val limit = today.minus(KEEP_DAYS, DateTimeUnit.DAY)
+        val limit = today.minus(KEEP_DAYS - 1, DateTimeUnit.DAY)
         val kept = text.lines().filter { it.isNotBlank() }.filter { l ->
             val day = runCatching { LocalDate.parse(l.take(10)) }.getOrNull()
             day == null || day >= limit
@@ -139,5 +182,5 @@ object TechLog {
     }
 
     /** Pruebas: vuelve a limpiar lo antiguo en la próxima línea. */
-    internal fun resetSession() { pruned = false }
+    internal fun resetSession() { prunedDay = null; sincePrune = 0 }
 }

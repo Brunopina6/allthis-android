@@ -494,7 +494,7 @@ class Store(private val fileName: String = FILE) {
         if (text.isNullOrBlank()) return "No hay ninguna restauración que deshacer."
         val old = runCatching { json.decodeFromString(AppData.serializer(), text) }.getOrNull() ?: return "No se pudo leer el estado anterior. No se ha cambiado nada."
         // Lo de este iPhone (bóveda y datos del chequeo de seguridad) no viene de ninguna copia: se queda como está.
-        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck, failedUnlocks = cur.failedUnlocks, lastVaultOpenAt = cur.lastVaultOpenAt) }
+        update { cur -> old.copy(vault = cur.vault, vaultCheck = cur.vaultCheck, failedUnlocks = cur.failedUnlocks, lastVaultOpenAt = cur.lastVaultOpenAt, lcLaunchUrl = cur.lcLaunchUrl) }
         runCatching { LocalFiles.write(undoFile, "") }
         return "Restauración deshecha: has vuelto a los datos de antes."
     }

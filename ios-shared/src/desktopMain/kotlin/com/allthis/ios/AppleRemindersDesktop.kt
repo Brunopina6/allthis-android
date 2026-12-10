@@ -20,8 +20,21 @@ actual object AppleReminders {
     /** En las pruebas: lo que dice ensureList si no puede crear la lista (como sin cuenta de Recordatorios). */
     var createFails: String? = null
     private var listSeq = 0
+    /** En las pruebas: lo que dice complete si no puede guardar (como un conflicto de iCloud); null = funciona. */
+    var completeFails: String? = null
+    /** En las pruebas: pending no contesta hasta [flushPending] (como fetchReminders, que tarda), para ver revisiones solapadas. */
+    var holdPending = false
+    private val held = mutableListOf<() -> Unit>()
+
+    /** Pruebas: contesta los pending retenidos, también los que se pidan al contestar. Devuelve cuántos. */
+    fun flushPending(): Int {
+        var n = 0
+        while (held.isNotEmpty()) { val f = held.removeAt(0); n++; f() }
+        return n
+    }
 
     fun reset() {
+        completeFails = null; holdPending = false; held.clear()
         notesOf.clear(); createdOf.clear(); clearedNotes.clear(); changed.clear(); createFails = null; listSeq = 0
         access = CalAccess.UNKNOWN; grantOnRequest = true; blockedReason = null; stored.clear(); completed.clear(); requests = 0; seq = 0
         listsStored.clear(); listsStored += listOf(ReminderListInfo("l1", "Recordatorios"), ReminderListInfo("l2", "Compras"))
@@ -91,10 +104,12 @@ actual object AppleReminders {
     actual fun pending(listId: String, onResult: (List<InboxItem>, String?) -> Unit) {
         if (access != CalAccess.GRANTED) return onResult(emptyList(), RemindersText.explain(access))
         if (listsStored.none { it.id == listId }) return onResult(emptyList(), "La lista ya no está en Recordatorios.")
-        onResult(stored.filter { it.listId == listId && it.id !in completed }.map { InboxItem(it.id, it.title, notesOf[it.id].orEmpty(), createdOf[it.id] ?: 0L, listId) }, null)
+        val answer = { onResult(stored.filter { it.listId == listId && it.id !in completed }.map { InboxItem(it.id, it.title, notesOf[it.id].orEmpty(), createdOf[it.id] ?: 0L, listId) }, null) }
+        if (holdPending) held += answer else answer()
     }
 
     actual fun complete(id: String, clearNotes: Boolean): String? {
+        completeFails?.let { return it }
         val err = complete(id)
         if (err == null && clearNotes) { notesOf[id] = ""; clearedNotes += id }
         return err

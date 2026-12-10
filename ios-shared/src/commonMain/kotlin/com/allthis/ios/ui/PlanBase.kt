@@ -67,9 +67,13 @@ fun InstallModeCard(store: Store) {
         if (info.iosVersion.isNotBlank()) Small("iOS ${info.iosVersion}")
         Small(if (info.mode == InstallMode.LIVECONTAINER)
             "Para pasar a la instalación directa: haz una copia .allthis aquí, instala AllThis con SideStore, importa la copia y no borres esta hasta comprobar que la otra funciona."
-            else "Lo que funciona instalada así (dentro de LiveContainer cambia: se explica al abrirla allí).")
+            else "Qué se puede usar instalada así y qué no («Todavía no»: este modo lo permitiría, pero AllThis aún no lo trae). Dentro de LiveContainer cambia: se explica al abrirla allí.")
         InstallModes.features(info).forEach { f ->
-            val color = when (f.state) { FeatureState.YES -> AllThisColors.Ink; FeatureState.PARTIAL -> AllThisColors.InkSoft; FeatureState.NO -> AllThisColors.Danger }
+            val color = when (f.state) {
+                FeatureState.YES -> AllThisColors.Ink
+                FeatureState.PARTIAL, FeatureState.NOT_YET -> AllThisColors.InkSoft
+                FeatureState.NO -> AllThisColors.Danger
+            }
             Column(Modifier.padding(top = 6.dp).testTag("instalacion-funcion-${f.key}")) {
                 Text("${f.title}: ${f.state.label}", fontWeight = FontWeight.SemiBold, color = color, style = MaterialTheme.typography.bodyMedium)
                 Small(f.why)
@@ -125,13 +129,22 @@ private fun InboxRow(store: Store, key: String, onMessage: (String) -> Unit) {
     val data by store.data.collectAsState()
     Inboxes.status.collectAsState().value // vuelve a dibujar con cada revisión
     val spec = Inboxes.spec(key) ?: return
+    var explain by remember(key) { mutableStateOf(false) }
     Column(Modifier.padding(top = 8.dp).testTag("buzon-$key")) {
         Text(spec.title, fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
         Small(Inboxes.describe(data, key), Modifier.testTag("buzon-estado-$key"))
-        Row {
-            SubtleButton(if (key in data.reminderListIds) "Preparar otra vez" else "Preparar", { Inboxes.prepare(store, key, onMessage) },
+        val ready = key in data.reminderListIds
+        if (explain && !ready) Column(Modifier.padding(top = 4.dp).testTag("buzon-aviso-$key")) {
+            // Antes del aviso de iOS: su texto (project.yml) habla de «Ver mis Recordatorios»; aquí se dice lo que hace el buzón.
+            Text(Inboxes.consentText(spec), style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink)
+            Row {
+                SubtleButton("Preparar", { explain = false; Inboxes.prepare(store, key, onMessage) }, Modifier.testTag("buzon-aviso-seguir-$key"), icon = AllThisIcons.Check)
+                SubtleButton("Cancelar", { explain = false }, Modifier.testTag("buzon-aviso-cancelar-$key"))
+            }
+        } else Row {
+            SubtleButton(if (ready) "Preparar otra vez" else "Preparar", { if (ready) Inboxes.prepare(store, key, onMessage) else explain = true },
                 Modifier.testTag("buzon-preparar-$key"), icon = AllThisIcons.Check)
-            if (key in data.reminderListIds) SubtleButton("Probar", { Inboxes.test(store, key, onMessage) }, Modifier.testTag("buzon-probar-$key"), icon = AllThisIcons.Repeat)
+            if (ready) SubtleButton("Probar", { Inboxes.test(store, key, onMessage) }, Modifier.testTag("buzon-probar-$key"), icon = AllThisIcons.Repeat)
         }
     }
 }

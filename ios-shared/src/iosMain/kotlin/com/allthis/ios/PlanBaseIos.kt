@@ -29,7 +29,10 @@ import platform.Foundation.NSDataWritingAtomic
 import platform.Foundation.NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication
 import platform.Foundation.NSDictionary
 import platform.Foundation.NSDocumentDirectory
+import platform.Foundation.NSFileHandle
 import platform.Foundation.NSFileManager
+import platform.Foundation.fileHandleForWritingAtPath
+import platform.Foundation.writeData
 import platform.Foundation.NSLock
 import platform.Foundation.NSLog
 import platform.Foundation.NSString
@@ -116,9 +119,19 @@ actual object TechLogDisk {
     private fun writeFile(path: String, text: String): Boolean =
         text.encodeToByteArray().toNSData().writeToFile(path, NSDataWritingAtomic or NSDataWritingFileProtectionCompleteUntilFirstUserAuthentication, null)
 
+    /**
+     * Añade al final con `NSFileHandle` (sin leer ni reescribir el archivo entero). Si aún no existe, o el iPhone no deja abrirlo,
+     * se escribe entero como antes, con la protección de archivo.
+     */
     actual fun append(line: String) {
         NSLog("AllThis %@", line)
-        locked { writeFile(logPath(), readFile(logPath()).orEmpty() + line + "\n") }
+        val bytes = (line + "\n").encodeToByteArray().toNSData()
+        locked {
+            val handle = if (NSFileManager.defaultManager.fileExistsAtPath(logPath())) NSFileHandle.fileHandleForWritingAtPath(logPath()) else null
+            val ok = handle != null && handle.seekToEndReturningOffset(null, null) && handle.writeData(bytes, null)
+            handle?.closeAndReturnError(null)
+            if (!ok) writeFile(logPath(), readFile(logPath()).orEmpty() + line + "\n")
+        }
     }
 
     actual fun read(): String = locked { readFile(logPath()).orEmpty() }

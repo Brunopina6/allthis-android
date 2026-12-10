@@ -173,7 +173,8 @@ internal fun AppleRemindersCard(data: AppData, store: Store) {
         }, Modifier.testTag("recordatorios-apple-on"),
             subtitle = "Lo que dictas a Siri («recuérdame comprar pilas mañana») o apuntas en Recordatorios. Se leen cada vez: no se copian a AllThis, y solo se cambian cuando marcas uno como hecho.")
         if (data.appleRemindersOn) {
-            val lists = remember(data.appleRemindersOn) { AppleReminders.lists() }
+            // Las listas-buzón «AllThis · …» no se enseñan aquí (nunca salen en Tareas ni en «Hoy»).
+            val lists = remember(data.appleRemindersOn) { AppleReminders.lists().filterNot { com.allthis.ios.data.Inboxes.isInboxList(data, it.id, it.title) } }
             if (lists.isNotEmpty()) Text("Listas que se ven", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
             lists.forEach { l ->
                 SwitchRow(l.title, data.appleReminderLists.isEmpty() || l.id in data.appleReminderLists, { on ->

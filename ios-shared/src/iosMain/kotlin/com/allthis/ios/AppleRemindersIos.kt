@@ -142,12 +142,17 @@ actual object AppleReminders {
         }
     }
 
-    /** Todos los de la lista y, aparte, sin completar (`predicateForRemindersInCalendars`). No se usa `reminder.URL`: Atajos no la deja ahí. */
+    /**
+     * Solo los sin completar: `predicateForIncompleteRemindersWithDueDateStarting(nil, nil, …)`, que según Apple da «todos los
+     * pendientes» de esas listas, también los que no tienen fecha (como [incomplete]). Con `predicateForRemindersInCalendars` se
+     * traerían también los miles de completados que el buzón va dejando (nunca borra). El filtro `!completed` se queda por si acaso.
+     * No se usa `reminder.URL`: Atajos no la deja ahí.
+     */
     actual fun pending(listId: String, onResult: (List<InboxItem>, String?) -> Unit) {
         if (status() != CalAccess.GRANTED) return onResult(emptyList(), RemindersText.explain(status()))
         val cal = calendars().firstOrNull { it.calendarIdentifier == listId }
             ?: return onResult(emptyList(), "La lista ya no está en Recordatorios.")
-        val pred = store.predicateForRemindersInCalendars(listOf(cal))
+        val pred = store.predicateForIncompleteRemindersWithDueDateStarting(null, ending = null, calendars = listOf(cal))
         store.fetchRemindersMatchingPredicate(pred) { list ->
             val out = list.orEmpty().mapNotNull { it as? EKReminder }.filter { !it.completed }.take(200).map { r ->
                 val created = r.creationDate?.let { (it.timeIntervalSince1970 * 1000.0).toLong() } ?: 0L

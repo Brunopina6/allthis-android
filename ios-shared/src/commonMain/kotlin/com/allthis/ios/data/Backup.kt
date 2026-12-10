@@ -208,9 +208,17 @@ internal object BackupMerge {
     )
     /**
      * Nunca se restauran: la versión del formato, la bóveda (va en su propia copia) y lo que es de este iPhone (9-dic): los desbloqueos
-     * no completados y la última vez que se abrió la bóveda, que cuenta el chequeo de seguridad de ESTE iPhone.
+     * no completados y la última vez que se abrió la bóveda, que cuenta el chequeo de seguridad de ESTE iPhone. También (10-dic) el
+     * «Copy Launch URL» de LiveContainer: describe esta instalación (carpeta y contenedor); en otra, o al pasar a la instalación
+     * directa, abriría la copia vieja de LiveContainer.
      */
-    val never = setOf("version", "vault", "vaultCheck", "failedUnlocks", "lastVaultOpenAt")
+    val never = setOf("version", "vault", "vaultCheck", "failedUnlocks", "lastVaultOpenAt", "lcLaunchUrl")
+
+    /**
+     * Listas en las que lo de aquí es lo más reciente y, al recortar, se quita lo de la copia antes que lo de aquí: las huellas de
+     * los buzones ([Inboxes.MAX_SEEN]). Lo que falta de la copia va delante y lo de aquí, detrás.
+     */
+    private val localLast = setOf("inboxSeen")
 
     /** Listas que se juntan pero no cuentan como «elementos nuevos» (no salen en ninguna lista de la app): lo último abierto. */
     private val quiet = setOf("recent")
@@ -243,7 +251,7 @@ internal object BackupMerge {
                 m is JsonArray && b is JsonArray -> {
                     val have = m.map(::key).toSet()
                     val extra = b.filter { key(it) !in have }
-                    if (extra.isNotEmpty()) { out[name] = JsonArray(m + extra); added(name, extra.count { it is JsonObject }) }
+                    if (extra.isNotEmpty()) { out[name] = JsonArray(if (name in localLast) extra + m else m + extra); added(name, extra.count { it is JsonObject }) }
                 }
                 m is JsonObject && b is JsonObject && desc.getElementDescriptor(i).kind == StructureKind.MAP -> {
                     val extra = b.filterKeys { it !in m }
@@ -255,7 +263,7 @@ internal object BackupMerge {
         val merged = json.decodeFromJsonElement(AppData.serializer(), JsonObject(out))
         // «Seguir donde lo dejaste»: como mucho [Recent.MAX], lo más reciente de los dos iPhone.
         val capped = if (merged.recent.size > Recent.MAX) merged.copy(recent = merged.recent.sortedByDescending { it.ms }.take(Recent.MAX)) else merged
-        // Buzones de Recordatorios (10-dic): como mucho los últimos [Inboxes.MAX_SEEN].
+        // Buzones de Recordatorios (10-dic): como mucho los últimos [Inboxes.MAX_SEEN]; los de aquí van al final y se quedan.
         val seenCapped = if (capped.inboxSeen.size > Inboxes.MAX_SEEN) capped.copy(inboxSeen = capped.inboxSeen.takeLast(Inboxes.MAX_SEEN)) else capped
         return Result(seenCapped, items, settings, trashed)
     }

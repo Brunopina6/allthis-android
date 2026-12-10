@@ -113,9 +113,9 @@ class CopiasSeguridadTest {
 
     /**
      * Lo que se espera tras restaurar en un iPhone vacío: todo, menos la bóveda (tiene su propia copia), la versión del formato y lo
-     * que es de este iPhone (desbloqueos no completados y última apertura de la bóveda, 9-dic).
+     * que es de este iPhone (desbloqueos no completados y última apertura de la bóveda, 9-dic; «Copy Launch URL» de LiveContainer, 10-dic).
      */
-    private fun expected(d: AppData) = d.copy(vault = emptyList(), vaultCheck = "", version = AppData().version, failedUnlocks = 0, lastVaultOpenAt = 0)
+    private fun expected(d: AppData) = d.copy(vault = emptyList(), vaultCheck = "", version = AppData().version, failedUnlocks = 0, lastVaultOpenAt = 0, lcLaunchUrl = "")
 
     private fun fakeFiles(d: AppData): Map<String, ByteArray> =
         IPhoneBackup.filePaths(d).associateWith { p -> "contenido de $p".encodeToByteArray() }.also { FileIo.fake.putAll(it) }

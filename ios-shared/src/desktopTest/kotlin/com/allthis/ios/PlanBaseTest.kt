@@ -122,9 +122,11 @@ class PlanBaseTest {
         // Se guarda sin open-url y se usa con el esquema y la carpeta pegados.
         assertNull(store.setLcLaunchUrl(IncomingLinks.viaLiveContainerLaunch("allthis://qr", "AllThis.app", "F1", "livecontainer2")))
         assertEquals("livecontainer2://livecontainer-launch?bundle-name=AllThis.app&container-folder-name=F1", store.data.value.lcLaunchUrl)
-        val link = InstallModes.shortcutLink("allthis://buscar", HostInfo(InstallMode.DIRECT), store.data.value.lcLaunchUrl)
+        val link = InstallModes.shortcutLink("allthis://buscar", lc380, store.data.value.lcLaunchUrl)
         assertTrue(link.startsWith("livecontainer2://livecontainer-launch?bundle-name=AllThis.app&container-folder-name=F1&open-url="), link)
         assertEquals("allthis://buscar", comoLiveContainer(link))
+        // Instalada directamente, el pegado no cuenta (revisión 10-dic): allthis:// tal cual.
+        assertEquals("allthis://buscar", InstallModes.shortcutLink("allthis://buscar", HostInfo(InstallMode.DIRECT), store.data.value.lcLaunchUrl))
         assertNull(store.setLcLaunchUrl(""))
         assertEquals("", store.data.value.lcLaunchUrl)
     }
@@ -148,15 +150,25 @@ class PlanBaseTest {
         assertEquals(FeatureState.NO, state(lc380, "segundo-plano"))
         assertEquals(FeatureState.YES, state(lc380, "recordatorios"))
         assertEquals(FeatureState.PARTIAL, state(lc380, "avisos"))
-        // Nightly con la clave de alarmas: con condiciones (sin botones propios).
-        assertEquals(FeatureState.PARTIAL, state(lc380.copy(declared = lc380.declared + InstallModes.ALARMS_KEY), "alarmas"))
+        // Nightly con la clave de alarmas: «Todavía no» mientras AllThis no traiga AlarmKit; con él, con condiciones (sin botones propios).
+        val nightly = lc380.copy(declared = lc380.declared + InstallModes.ALARMS_KEY)
+        assertEquals(FeatureState.NOT_YET, state(nightly, "alarmas"))
+        assertEquals(FeatureState.PARTIAL, InstallModes.features(nightly, setOf("alarmas")).first { it.key == "alarmas" }.state)
         // Un LiveContainer sin la clave de Recordatorios: el buzón no se puede usar.
         assertEquals(FeatureState.NO, state(lc380.copy(declared = emptySet()), "recordatorios"))
-        // Instalada directamente con iOS 27: App Intents y AlarmKit sí; segundo plano sin hora garantizada.
-        val direct = HostInfo(InstallMode.DIRECT, iosVersion = "27.0")
-        assertEquals(FeatureState.YES, state(direct, "alarmas"))
-        assertEquals(FeatureState.YES, state(direct, "acciones"))
-        assertEquals(FeatureState.PARTIAL, state(direct, "segundo-plano"))
+        // Instalada directamente con iOS 27: el modo permite App Intents, AlarmKit y segundo plano, pero esta AllThis aún no los
+        // trae (revisión 10-dic): «Todavía no», nunca «Sí».
+        val direct = HostInfo(InstallMode.DIRECT, iosVersion = "27.0", declared = InstallModes.keysOfInterest.toSet())
+        assertEquals(FeatureState.NOT_YET, state(direct, "alarmas"))
+        assertEquals(FeatureState.NOT_YET, state(direct, "acciones"))
+        assertEquals(FeatureState.NOT_YET, state(direct, "segundo-plano"))
+        // Cuando una zona los añada (y lo ponga en InstallModes.built): sí, y AlarmKit solo con su clave declarada.
+        fun built(h: HostInfo, key: String) = InstallModes.features(h, setOf("acciones", "alarmas", "segundo-plano")).first { it.key == key }.state
+        assertEquals(FeatureState.YES, built(direct, "alarmas"))
+        assertEquals(FeatureState.NO, built(direct.copy(declared = emptySet()), "alarmas"))
+        assertEquals(FeatureState.YES, built(direct, "acciones"))
+        assertEquals(FeatureState.PARTIAL, built(direct, "segundo-plano"))
+        assertEquals(FeatureState.NO, built(lc380, "acciones"))
         assertEquals(FeatureState.NO, state(direct, "extensiones"))
         assertEquals(FeatureState.NO, state(direct, "de-pago"))
         assertEquals(FeatureState.NO, state(direct.copy(iosVersion = "25.1"), "alarmas"))
@@ -407,8 +419,9 @@ class PlanBaseTest {
         TechLog.event("Área Rara", "código con espacios")
         assertTrue(TechLog.lines().last().contains("otro · otro"))
         val hoy = LocalDate(2026, 12, 10)
-        val text = "2026-11-20 10:00:00 · app · viejo\n2026-11-26 10:00:00 · app · justo\n2026-12-10 09:00:00 · app · hoy\n"
-        assertEquals("2026-11-26 10:00:00 · app · justo\n2026-12-10 09:00:00 · app · hoy\n", TechLog.prune(text, hoy))
+        // 14 días: hoy y los 13 anteriores (el 26-nov ya es el día 15 y sale; revisión 10-dic).
+        val text = "2026-11-20 10:00:00 · app · viejo\n2026-11-26 10:00:00 · app · quince\n2026-11-27 10:00:00 · app · justo\n2026-12-10 09:00:00 · app · hoy\n"
+        assertEquals("2026-11-27 10:00:00 · app · justo\n2026-12-10 09:00:00 · app · hoy\n", TechLog.prune(text, hoy))
     }
 
     @Test fun cierreSinElMensajeDeLaExcepcion() {
@@ -426,8 +439,10 @@ class PlanBaseTest {
         val store = Store("a.json")
         store.update { it.copy(lcLaunchUrl = "livecontainer://livecontainer-launch?bundle-name=AllThis.app", inboxSeen = listOf("aa:bb"), reminderListIds = mapOf("bandeja" to "l9")) }
         val fresh = Store("b.json")
+        // El «Copy Launch URL» va en la copia, pero es de esta instalación: no se restaura en otra (revisión 10-dic).
+        assertTrue(store.exportJson().contains("livecontainer-launch?bundle-name=AllThis.app"))
         fresh.importJson(store.exportJson())
-        assertEquals(store.data.value.lcLaunchUrl, fresh.data.value.lcLaunchUrl)
+        assertEquals("", fresh.data.value.lcLaunchUrl)
         assertEquals(listOf("aa:bb"), fresh.data.value.inboxSeen)
         assertEquals(mapOf("bandeja" to "l9"), fresh.data.value.reminderListIds)
     }
@@ -483,6 +498,10 @@ class PlanBaseTest {
         bajarHasta("buzon-preparar-bandeja")
         assertTrue(textOf("buzon-estado-bandeja").startsWith("Sin preparar"))
         rule.onNodeWithTag("buzon-preparar-bandeja").performClick()
+        rule.waitForIdle()
+        // Primero se explica qué hace el buzón (el texto del permiso de iOS no lo dice); después, el permiso.
+        assertEquals(0, AppleReminders.requests)
+        bajarHasta("buzon-aviso-seguir-bandeja"); rule.onNodeWithTag("buzon-aviso-seguir-bandeja").performClick()
         rule.waitForIdle()
         assertEquals(1, AppleReminders.requests)
         assertTrue("bandeja" in store.data.value.reminderListIds)
