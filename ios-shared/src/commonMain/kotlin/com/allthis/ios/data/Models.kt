@@ -412,6 +412,9 @@ data class AppData(
     val cyberInventory: CyberInventory = CyberInventory(),
     /** Inventarios de las otras Wi-Fi analizadas (una por subred), para no perder sus aparatos ni sus alias al cambiar de red. */
     val cyberOtherInventories: List<CyberInventory> = emptyList(),
+    // ── Centro de automatizaciones (10-dic) ──
+    /** Favoritos, instalaciones iniciadas, «ya lo tengo», versiones conocidas, cachés de RoutineHub y del foro e historial ([AutomationState]). */
+    val automations: AutomationState = AutomationState(),
 )
 
 @kotlinx.serialization.Serializable

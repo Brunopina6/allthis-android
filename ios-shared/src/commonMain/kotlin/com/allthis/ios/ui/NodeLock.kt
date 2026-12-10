@@ -36,7 +36,7 @@ import com.allthis.ios.data.Store
 import com.allthis.ios.data.setNodeLocked
 
 /** Nombre de un nodo para enseñarlo («Medicación, citas e historial»). */
-internal fun nodeName(id: String): String = com.allthis.ios.data.RecordSpecs.byNode[id]?.title ?: NodeTree.byId(id)?.name ?: id
+internal fun nodeName(id: String): String = com.allthis.ios.data.RecordSpecs.byNode[id]?.title ?: com.allthis.ios.data.OwnNodes.byId(id)?.name ?: id
 
 /** Pantalla de un nodo protegido: pide Face ID (o el código) al aparecer y con el botón. */
 @Composable

@@ -24,6 +24,8 @@ object NodeLock {
     private val own = listOf(
         "mind.notes", "agenda.reminders", "agenda.countdown", "agenda.calendar", "shopping.list", "finance.main",
         "work.clock", "files.documents", "mind.recorder", "files.scanner", "tools.qr", "auto.places",
+        // Centro de automatizaciones (10-dic): favoritos e historial de instalaciones.
+        OwnNodes.SHORTCUTS,
     )
     val protectable: List<String> get() = (own + RecordSpecs.nodes.map { it.nodeId }).distinct()
 
@@ -70,7 +72,7 @@ object NodeLock {
     }
 
     /** Texto genérico para los avisos de un nodo protegido (se ven en la pantalla bloqueada del iPhone). */
-    fun hiddenBody(nodeId: String): String = "Tienes un aviso en «${com.allthis.core.common.modules.NodeTree.byId(nodeId)?.name ?: "una sección protegida"}». Ábrelo en AllThis para verlo."
+    fun hiddenBody(nodeId: String): String = "Tienes un aviso en «${OwnNodes.byId(nodeId)?.name ?: "una sección protegida"}». Ábrelo en AllThis para verlo."
 }
 
 fun Store.setNodeLocked(nodeId: String, on: Boolean) = update { d ->
