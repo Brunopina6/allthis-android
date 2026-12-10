@@ -31,6 +31,12 @@ actual object BackupDisk {
         if (d.exists()) return false
         return runCatching { d.parentFile?.mkdirs(); File(from).copyTo(d); true }.getOrDefault(false)
     }
+    actual fun link(from: String, to: String): Boolean {
+        val d = File(to)
+        if (d.exists() || !File(from).isFile) return false
+        d.parentFile?.mkdirs()
+        return runCatching { Files.createLink(d.toPath(), File(from).toPath()); true }.getOrElse { copy(from, to) }
+    }
     actual fun beginBackground(): Long { backgroundTasks++; openBackground++; return backgroundTasks.toLong() }
     actual fun endBackground(id: Long) { openBackground-- }
     fun reset() { lockAfterAppends = null; protected = true; appends = 0; backgroundTasks = 0; openBackground = 0 }
@@ -57,12 +63,12 @@ actual object BackupFolder {
         val d = chosen ?: return FolderListing(null, "No hay carpeta elegida.")
         return FolderListing(d.listFiles().orEmpty().filter { it.isFile }.map { FolderEntry(it.name, it.length(), it.lastModified()) }, null)
     }
-    actual fun put(source: String, name: String): String? {
+    actual fun put(source: String, name: String, at: Long): String? {
         val d = chosen ?: return "No hay carpeta elegida."
         val final = File(d, name)
         if (final.exists()) return "Ya hay una copia con ese nombre en la carpeta."
         val partial = File(d, "$name.partial")
-        return runCatching { File(source).copyTo(partial, overwrite = true); check(partial.renameTo(final)); null }.getOrElse { "No se pudo escribir en la carpeta." }
+        return runCatching { File(source).copyTo(partial, overwrite = true); check(partial.renameTo(final)); final.setLastModified(at); null }.getOrElse { "No se pudo escribir en la carpeta." }
     }
     actual fun fetch(name: String, dest: String): String? {
         val d = chosen ?: return "No hay carpeta elegida."
@@ -87,6 +93,8 @@ actual object SharedFiles {
         if (src.length() > maxBytes) return onResult(null, "El archivo es demasiado grande para recibirlo así (más de ${maxBytes / (1024 * 1024)} MB).")
         val dest = File(SharedIntake.target(destDir, src.name)).apply { parentFile?.mkdirs() }
         src.copyTo(dest)
+        // Como en el iPhone: solo se quita la copia que iOS dejó en el Inbox de AllThis.
+        if (SharedIntake.isOwnInbox(src.path, AppDisk.documents())) src.delete()
         onResult(ReceivedFile(dest.path.replace('\\', '/'), SharedIntake.safeName(src.name), src.length()), null)
     }
 }

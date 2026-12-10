@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -59,6 +60,7 @@ import com.allthis.ios.data.Time
 import com.allthis.ios.data.setAutoBackup
 import com.allthis.ios.data.markBackupVerified
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -159,10 +161,12 @@ fun AutoBackupScreen(data: AppData, store: Store, onBack: () -> Unit, drive: Dri
                             Modifier.testTag("auto-carpeta-olvidar"))
                     }
                     SwitchRow("Copiar también a la carpeta", s.folderOn, { on -> store.setAutoBackup { it.copy(folderOn = on) } }, Modifier.testTag("auto-carpeta-on"))
-                    Text("Copias que se conservan en la carpeta", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
+                    Text("Días con copia que se conservan en la carpeta", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft)
                     ChoiceChips(AutoBackupPolicy.keepChoices, s.keep, { "$it" }, { k -> store.setAutoBackup { it.copy(keep = k) } }, Modifier.testTag("auto-conservar"))
-                    Text("Las más antiguas van a la papelera de iOS, nunca se borran; si ese sitio no tiene papelera, se quedan y se dice. Solo se tocan los archivos «AllThis-iPhone-fecha.allthis».",
-                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                    Text("De cada día se queda la copia más nueva, hasta ${s.keep} día${if (s.keep == 1) "" else "s"} distinto${if (s.keep == 1) "" else "s"}: hacer varias copias el mismo día " +
+                        "(con el botón o con un atajo) no se come las de días anteriores. Las demás van a la papelera de iOS, nunca se borran; si ese sitio no tiene papelera, " +
+                        "se quedan y se dice. En iCloud Drive, la papelera («Eliminado recientemente») ocupa espacio 30 días. Solo se tocan los archivos «AllThis-iPhone-fecha.allthis».",
+                        style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.testTag("auto-conservar-ayuda"))
                 }
             }
             // Estado y «Hacer copia ahora».
@@ -175,7 +179,8 @@ fun AutoBackupScreen(data: AppData, store: Store, onBack: () -> Unit, drive: Dri
                         color = AllThisColors.Ink, modifier = Modifier.testTag("auto-estado"))
                     if (state.lastCode.isNotBlank() && state.lastCode != "ok") Text("Último intento: " + AutoBackupPolicy.message(state.lastCode),
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("auto-ultimo-fallo"))
-                    if (state.trashFailed > 0) Text("${state.trashFailed} copia${if (state.trashFailed == 1) "" else "s"} antigua${if (state.trashFailed == 1) "" else "s"} no se pudo mandar a la papelera y se conserva: bórrala tú si quieres.",
+                    if (state.trashFailed > 0) Text(if (state.trashFailed == 1) "1 copia antigua no se pudo mandar a la papelera y se conserva: bórrala tú si quieres."
+                        else "${state.trashFailed} copias antiguas no se pudieron mandar a la papelera y se conservan: bórralas tú si quieres.",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     if (run.running) Text(run.step, color = AllThisColors.SageDark, modifier = Modifier.testTag("auto-en-marcha"))
                     if (run.last.isNotBlank()) Text(run.last, color = AllThisColors.Ink, modifier = Modifier.testTag("auto-resultado"))
@@ -256,6 +261,16 @@ internal fun BlockRestoreCard(store: Store, folder: String?, refresh: Int, prese
     var opened by remember { mutableStateOf<BlockRestore.Opened?>(null) }
     var result by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(folder, refresh) { copies = null }
+    // Revisión del 10-dic: el ZIP en claro de la copia abierta (y la copia traída de la carpeta o de Drive) no se queda en tmp/ si se
+    // sale de la pantalla sin pulsar «Añadir» ni «Cancelar». Al entrar se barre lo que quedara de otras veces (la app se cerró…).
+    DisposableEffect(Unit) {
+        if (presetPath == null) BlockRestore.sweepTemp()
+        onDispose {
+            // Si se está abriendo o añadiendo, lo cierra esa tarea al terminar (no se cancela a medias).
+            if (busy != "abrir" && busy != "restaurar") BlockRestore.close(opened)
+            source?.first?.let { if (isFetchedTemp(it) && busy != "abrir") runCatching { com.allthis.ios.data.AppDisk.delete(it) } }
+        }
+    }
     AllThisCard(Modifier.fillMaxWidth().testTag("restaurar-bloques")) {
         Text("Restaurar una copia", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
         Text("Para copias grandes: se abre por bloques, se comprueba entera y solo se añade lo que falta. No se borra nada.",
@@ -271,11 +286,13 @@ internal fun BlockRestoreCard(store: Store, folder: String?, refresh: Int, prese
                     if (busy != null) return@PrimaryButton
                     busy = "restaurar"
                     scope.launch {
-                        val msg = when (o) {
-                            is BlockRestore.Opened.IPhone -> { val saved = BlockRestore.saveFiles(o); BlockRestore.restore(store, o, saved) }
-                            is BlockRestore.Opened.Other -> when (val b = o.backup) { is OpenedBackup.Android -> store.importAndroid(b.result); is OpenedBackup.IPhone -> store.restoreIPhone(b.json) }
-                        }
-                        BlockRestore.close(o)
+                        // saveFiles no se cancela a medias: si se sale de la pantalla, los datos se juntan igual y el ZIP se borra.
+                        val msg = try {
+                            when (o) {
+                                is BlockRestore.Opened.IPhone -> { val saved = BlockRestore.saveFiles(o); BlockRestore.restore(store, o, saved) }
+                                is BlockRestore.Opened.Other -> when (val b = o.backup) { is OpenedBackup.Android -> store.importAndroid(b.result); is OpenedBackup.IPhone -> store.restoreIPhone(b.json) }
+                            }
+                        } finally { BlockRestore.close(o) }
                         busy = null; opened = null; source = null; result = msg; onDone(msg)
                     }
                 }, Modifier.fillMaxWidth().testTag("restaurar-confirmar"))
@@ -291,8 +308,10 @@ internal fun BlockRestoreCard(store: Store, folder: String?, refresh: Int, prese
                     busy = "abrir"
                     scope.launch {
                         val r = try { Result.success(BlockRestore.open(src.first, pw)) } catch (e: AndroidImportException) { Result.failure(e) } catch (e: Throwable) { Result.failure(AndroidImportException("No se pudo leer la copia.")) }
-                        // Lo que se trajo de la carpeta a tmp/ era una copia temporal: ya no hace falta.
-                        if (src.first.startsWith(com.allthis.ios.data.AppDisk.temp() + "/carpeta-")) runCatching { com.allthis.ios.data.AppDisk.delete(src.first) }
+                        // Lo que se trajo de la carpeta o de Drive a tmp/ era una copia temporal: ya no hace falta.
+                        if (isFetchedTemp(src.first)) runCatching { com.allthis.ios.data.AppDisk.delete(src.first) }
+                        // Se salió de la pantalla mientras se abría: la copia abierta no se usará, y su ZIP en claro se borra ya.
+                        if (!isActive) { r.getOrNull()?.let(BlockRestore::close); return@launch }
                         busy = null
                         r.onSuccess { opened = it; password = ""; store.markBackupVerifiedIfIPhone(it) }.onFailure { error = it.message }
                     }
@@ -339,6 +358,12 @@ internal fun BlockRestoreCard(store: Store, folder: String?, refresh: Int, prese
             }
         }
     }
+}
+
+/** Copia traída a tmp/ solo para restaurarla (de la carpeta elegida o de Drive). Va cifrada; se borra al abrirla o al salir. */
+private fun isFetchedTemp(path: String): Boolean {
+    val t = com.allthis.ios.data.AppDisk.temp() + "/"
+    return path.startsWith(t + "carpeta-") || path.startsWith(t + "drive-")
 }
 
 private fun Store.markBackupVerifiedIfIPhone(o: BlockRestore.Opened) {

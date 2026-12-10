@@ -110,6 +110,24 @@ object IncomingLinks {
         return true
     }
 
+    /**
+     * Un enlace web que llega como actividad (`NSUserActivityTypeBrowsingWeb`), no por `onOpenURL`: es como LiveContainer entrega los
+     * enlaces https compartidos desde su hoja de compartir (TweakLoader/UIKit+GuestHooks.m, `openUniversalLink`). Solo http y https;
+     * lo demás se ignora. Si el mismo enlace llega dos veces seguidas (por la escena y por SwiftUI), cuenta una.
+     */
+    fun handleWeb(url: String): Boolean {
+        val scheme = url.substringBefore(':', "").lowercase()
+        if (scheme != "http" && scheme != "https") return false
+        val at = Store.now()
+        if (url == lastWeb && at - lastWebAt in 0 until WEB_REPEAT_MS) return true
+        lastWeb = url; lastWebAt = at
+        return handle(url)
+    }
+
+    private var lastWeb: String? = null
+    private var lastWebAt = 0L
+    private const val WEB_REPEAT_MS = 3_000L
+
     /** La app ya abrió la vista previa. */
     fun consume() { _pending.value = null }
 

@@ -21,9 +21,16 @@ data class DriveState(
     val pending: DrivePending? = null,
 )
 
-/** Una subida reanudable a medias: la sesión de Google (válida una semana), qué archivo y cuánto mide. */
+/**
+ * Una subida reanudable a medias: la sesión de Google (válida una semana), qué archivo y cuánto mide. [source] es la copia
+ * «congelada» para la subida ([DriveSync.uploadPath], un segundo nombre del mismo archivo), no `ultima.allthis`, que puede cambiar
+ * entre dos trozos; [fingerprint] es su huella (tamaño y SHA-256 del principio y del final): si no coincide al seguir, la subida se
+ * olvida en vez de mandar a Google trozos de dos copias distintas (revisión del 10-dic). Las subidas a medias de antes, sin huella,
+ * no se siguen.
+ */
 @Serializable
-data class DrivePending(val session: String, val name: String, val source: String, val total: Long, val startedAt: Long, val keep: Int = GoogleDrive.KEEP)
+data class DrivePending(val session: String, val name: String, val source: String, val total: Long, val startedAt: Long, val keep: Int = GoogleDrive.KEEP,
+    val fingerprint: String = "")
 
 /**
  * Sesión con Google Drive del iPhone. Los tokens se guardan en el Llavero (desde el 10-dic; antes en `google-drive.json`, que se
@@ -87,6 +94,7 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
         tokens = null
         runCatching { SecretStore.delete(SecretKeys.DRIVE, ACCOUNT) }
         runCatching { LocalFiles.write(FILE, "") }
+        forgetPending(null)
         saveState(DriveState(lastUploadAt = state.lastUploadAt))
     }
 
@@ -113,18 +121,29 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
      * [keep]. [progress] recibe (enviados, total).
      */
     fun uploadFile(source: String, keep: Int, progress: (Long, Long) -> Unit = { _, _ -> }, done: (String?) -> Unit) {
-        val total = runCatching { AppDisk.size(source) }.getOrNull() ?: return done("No se encuentra la copia que había que subir.")
-        withToken({ _: Unit?, e -> done(e) }) { access ->
+        if (uploading) return done("Ya se está subiendo una copia a Google Drive.")
+        if (runCatching { AppDisk.size(source) }.getOrNull() == null) return done("No se encuentra la copia que había que subir.")
+        // La subida a medias de antes (si la hay) se abandona: Google borra sola la sesión sin terminar.
+        forgetPending(null)
+        // Se «congela» la copia con un segundo nombre: si mientras se sube se hace otra copia, ésta no cambia.
+        val frozen = uploadPath()
+        runCatching { AppDisk.delete(frozen) }
+        if (!runCatching { BackupDisk.link(source, frozen) }.getOrDefault(false)) return done("No se pudo preparar la copia para subirla (¿falta espacio?).")
+        val total = AppDisk.size(frozen) ?: return done("No se pudo preparar la copia para subirla.")
+        val print = fingerprint(frozen, total) ?: run { runCatching { AppDisk.delete(frozen) }; return done("No se pudo leer la copia para subirla.") }
+        uploading = true
+        val finish: (String?) -> Unit = { e -> uploading = false; if (state.pending == null) runCatching { AppDisk.delete(frozen) }; done(e) }
+        withToken({ _: Unit?, e -> finish(e) }) { access ->
             val name = GoogleDrive.backupName(now())
             val headers = auth(access) + mapOf("Content-Type" to "application/json; charset=UTF-8", "X-Upload-Content-Type" to "application/octet-stream",
                 "X-Upload-Content-Length" to total.toString())
             Http.requestFull("POST", GoogleDrive.RESUMABLE, headers, GoogleDrive.resumableMeta(name).encodeToByteArray()) { r ->
                 val session = r.headers["location"]
-                if (r.status !in 200..299 || session.isNullOrBlank()) { fail(r.status); return@requestFull done(problem(r.status)) }
-                val p = DrivePending(session, name, source, total, now(), keep.coerceIn(GoogleDrive.keepRange))
+                if (r.status !in 200..299 || session.isNullOrBlank()) { fail(r.status); return@requestFull finish(problem(r.status)) }
+                val p = DrivePending(session, name, frozen, total, now(), keep.coerceIn(GoogleDrive.keepRange), print)
                 saveState(state.copy(pending = p))
                 TechLog.event("drive", "subida-inicio")
-                send(p, 0, progress, done)
+                send(p, 0, progress, finish)
             }
         }
     }
@@ -132,26 +151,46 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
     /** ¿Hay una subida a medias? */
     val hasPending get() = state.pending != null
 
+    /** Hay una subida en marcha ahora mismo (no se empieza otra ni se retoma a la vez). Solo se usa en el hilo principal. */
+    var uploading = false; private set
+
+    /** Olvida la subida a medias y borra su copia congelada (es un segundo nombre de una copia de AllThis, no un archivo de la persona). */
+    private fun forgetPending(event: String?) {
+        val p = state.pending ?: return
+        saveState(state.copy(pending = null))
+        if (p.source == uploadPath()) runCatching { AppDisk.delete(p.source) }
+        event?.let { TechLog.event("drive", it) }
+    }
+
     /**
      * Retoma la subida a medias: pregunta a Google cuánto tiene (`Content-Range: bytes * /total`) y sigue desde ahí. Si la sesión
-     * caducó (una semana) o el archivo ya no es el mismo, la olvida (la copia local sigue ahí y la próxima copia vuelve a subirse).
+     * caducó (una semana) o el archivo ya no es el mismo (tamaño y huella), la olvida (la copia local sigue ahí y la próxima copia
+     * vuelve a subirse entera).
      */
     fun resume(progress: (Long, Long) -> Unit = { _, _ -> }, done: (String?) -> Unit) {
         val p = state.pending ?: return done(null)
-        if (now() - p.startedAt > SESSION_MS || runCatching { AppDisk.size(p.source) }.getOrNull() != p.total) {
-            saveState(state.copy(pending = null)); TechLog.event("drive", "subida-olvidada")
+        if (uploading) return done("Ya se está subiendo una copia a Google Drive.")
+        val size = runCatching { AppDisk.size(p.source) }.getOrNull()
+        if (now() - p.startedAt > SESSION_MS || size != p.total || p.fingerprint.isBlank() || fingerprint(p.source, p.total) != p.fingerprint) {
+            forgetPending("subida-olvidada")
             return done("La subida que quedó a medias ya no se puede seguir. La próxima copia se subirá entera.")
         }
+        uploading = true
+        val finish: (String?) -> Unit = { e -> uploading = false; done(e) }
+        resumeChecked(p, progress, finish)
+    }
+
+    private fun resumeChecked(p: DrivePending, progress: (Long, Long) -> Unit, done: (String?) -> Unit) {
         withToken({ _: Unit?, e -> done(e) }) { _ ->
             Http.requestFull("PUT", p.session, mapOf("Content-Range" to "bytes */${p.total}", "Content-Length" to "0"), ByteArray(0)) { r ->
                 when (r.status) {
                     200, 201 -> finished(p, done)
                     308 -> {
                         val from = GoogleDrive.receivedFrom(r.headers["range"])
-                        if (from == null) { saveState(state.copy(pending = null)); done("Google respondió algo inesperado. La próxima copia se subirá entera.") }
+                        if (from == null) { forgetPending(null); done("Google respondió algo inesperado. La próxima copia se subirá entera.") }
                         else send(p, from, progress, done)
                     }
-                    404, 410 -> { saveState(state.copy(pending = null)); done("La subida que quedó a medias ha caducado en Google. La próxima copia se subirá entera.") }
+                    404, 410 -> { forgetPending(null); done("La subida que quedó a medias ha caducado en Google. La próxima copia se subirá entera.") }
                     else -> { fail(r.status); done(problem(r.status)) }
                 }
             }
@@ -171,21 +210,22 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
                 308 -> {
                     val next = GoogleDrive.receivedFrom(r.headers["range"])
                     when {
-                        next == null -> { saveState(state.copy(pending = null)); done("Google respondió algo inesperado. La próxima copia se subirá entera.") }
+                        next == null -> { forgetPending(null); done("Google respondió algo inesperado. La próxima copia se subirá entera.") }
                         // Sin avance: no se insiste en bucle; queda a medias y se sigue al volver a abrir AllThis.
                         next <= from -> { TechLog.event("drive", "subida-sin-avance"); done("Se cortó la subida a Google Drive. Se seguirá al volver a abrir AllThis.") }
                         else -> send(p, next, progress, done)
                     }
                 }
-                404, 410 -> { saveState(state.copy(pending = null)); done("La sesión de subida ha caducado. La próxima copia se subirá entera.") }
+                404, 410 -> { forgetPending(null); done("La sesión de subida ha caducado. La próxima copia se subirá entera.") }
                 0, in 500..599 -> { TechLog.event("drive", "subida-cortada"); done("Se cortó la subida a Google Drive. Se seguirá al volver a abrir AllThis.") }
-                else -> { saveState(state.copy(pending = null)); fail(r.status); done(problem(r.status)) }
+                else -> { forgetPending(null); fail(r.status); done(problem(r.status)) }
             }
         }
     }
 
     private fun finished(p: DrivePending, done: (String?) -> Unit) {
         saveState(state.copy(pending = null, lastUploadAt = now(), lastError = "", reconnect = false))
+        if (p.source == uploadPath()) runCatching { AppDisk.delete(p.source) }
         TechLog.event("drive", "subida-ok")
         val t = tokens ?: return done(null)
         rotate(t.access, p.keep) { done(null) }
@@ -204,8 +244,58 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
         saveState(state.copy(lastError = problem(status), reconnect = state.reconnect || reconnect))
     }
 
+    /** Descarga entera en memoria (solo para copias pequeñas; la tarjeta de Drive usa [downloadTo]). */
     fun download(file: GoogleDrive.DriveFile, done: (ByteArray?, String?) -> Unit) = withToken(done) { access ->
         Http.request("GET", "${GoogleDrive.API}/files/${file.id}?alt=media", auth(access), null) { s, b -> if (s == 200 && b != null) done(b, null) else done(null, problem(s)) }
+    }
+
+    /**
+     * Descarga [file] a [dest] (ruta absoluta) por trozos de 8 MB con `Range` (descarga parcial de Google: 206), sin tenerla entera en
+     * memoria: así se restauran también las copias grandes que sube la copia automática (revisión del 10-dic). [done] recibe null si
+     * ha ido bien o el motivo; si falla, no queda nada en [dest].
+     */
+    fun downloadTo(file: GoogleDrive.DriveFile, dest: String, progress: (Long, Long) -> Unit = { _, _ -> }, done: (String?) -> Unit) {
+        if (!BackupDisk.startFile(dest)) return done("No se pudo preparar la descarga (¿falta espacio?).")
+        val fail: (String) -> Unit = { e -> runCatching { AppDisk.delete(dest) }; done(e) }
+        val url = "${GoogleDrive.API}/files/${file.id}?alt=media"
+        fun next(from: Long) {
+            withToken({ _: Unit?, e -> fail(e ?: problem(0)) }) { access ->
+                val to = from + GoogleDrive.CHUNK - 1
+                Http.requestFull("GET", url, auth(access) + ("Range" to "bytes=$from-$to"), null) { r ->
+                    val body = r.body
+                    when {
+                        // 200: Google manda el archivo entero (pasa con los pequeños); solo vale si se pidió desde el principio.
+                        r.status == 200 && from == 0L && body != null -> {
+                            if (!BackupDisk.append(dest, body)) return@requestFull fail("No se pudo guardar la copia descargada (¿falta espacio?).")
+                            progress(body.size.toLong(), body.size.toLong()); done(null)
+                        }
+                        r.status == 206 && body != null && body.isNotEmpty() -> {
+                            if (!BackupDisk.append(dest, body)) return@requestFull fail("No se pudo guardar la copia descargada (¿falta espacio?).")
+                            val got = from + body.size
+                            val total = GoogleDrive.rangeTotal(r.headers["content-range"]) ?: file.size.takeIf { it > 0 }
+                            progress(got, total ?: got)
+                            if (total == null || got >= total) done(null) else next(got)
+                        }
+                        // 416: se pidió más allá del final (el tamaño era múltiplo exacto del trozo): ya está todo.
+                        r.status == 416 && from > 0 -> done(null)
+                        else -> fail(problem(r.status))
+                    }
+                }
+            }
+        }
+        next(0)
+    }
+
+    /** Copia «congelada» que se sube a Drive (un segundo nombre de la copia; se quita al acabar o al olvidar la subida). */
+    fun uploadPath(): String = "${AppDisk.documents()}/${AutoBackupRunner.DIR}/$UPLOAD_NAME"
+
+    /** Huella de un archivo para saber que es el mismo al seguir una subida: tamaño y SHA-256 del primer y del último trozo de 64 KB. */
+    internal fun fingerprint(path: String, total: Long): String? {
+        val n = minOf(64L * 1024, total).toInt()
+        val head = runCatching { AppDisk.read(path, 0, n) }.getOrNull() ?: return null
+        val tail = runCatching { AppDisk.read(path, total - n, n) }.getOrNull() ?: return null
+        if (head.size != n || tail.size != n) return null
+        return "$total:" + Docs.hex(Sha256.digest(head + tail))
     }
 
     private fun auth(access: String) = mapOf("Authorization" to "Bearer $access")
@@ -255,6 +345,8 @@ class DriveSync(private val clientId: String = GoogleDrive.CLIENT_ID, private va
         internal const val ACCOUNT = "tokens"
         /** Google guarda la sesión de subida una semana; se da por caducada un poco antes. */
         internal const val SESSION_MS = 6L * 24 * 3600 * 1000
+        /** Nombre de la copia congelada para la subida, en Documents/Copias. */
+        internal const val UPLOAD_NAME = "subiendo-a-drive.allthis"
 
         private var instance: DriveSync? = null
         /** La sesión de la app (la tarjeta de Drive y la copia automática comparten tokens y estado). */

@@ -28,6 +28,7 @@ import com.allthis.ios.data.BlockRestore
 import com.allthis.ios.data.DriveSync
 import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.FileKind
+import com.allthis.ios.data.FolderEntry
 import com.allthis.ios.data.GoogleDrive
 import com.allthis.ios.data.HostEnv
 import com.allthis.ios.data.Http
@@ -180,16 +181,15 @@ class PlanCopiasTest {
     }
 
     @Test fun soloSeRotanLasCopiasDelIphone() {
-        val names = listOf(
-            "AllThis-iPhone-20261201-100000.allthis", "AllThis-iPhone-20261210-100000.allthis", "AllThis-iPhone-20261205-100000.allthis",
-            ".AllThis-iPhone-20261101-100000.allthis.icloud", "AllThis-copia-20261101-100000.allthis", "mis-fotos.zip", "AllThis-iPhone-20261211-100000.allthis.partial",
+        val day = 86_400_000L
+        fun e(n: String, at: Long) = FolderEntry(n, 1, at)
+        val entries = listOf(
+            e("AllThis-iPhone-20261201-100000.allthis", now - 9 * day), e("AllThis-iPhone-20261210-100000.allthis", now), e("AllThis-iPhone-20261205-100000.allthis", now - 5 * day),
+            e(".AllThis-iPhone-20261101-100000.allthis.icloud", now - 30 * day), e("AllThis-copia-20261101-100000.allthis", now - 30 * day), e("mis-fotos.zip", now - 40 * day),
+            e("AllThis-iPhone-20261211-100000.allthis.partial", now),
         )
-        assertEquals(listOf("AllThis-iPhone-20261201-100000.allthis"), AutoBackupPolicy.toRotate(names, 2))
-        assertEquals(emptyList(), AutoBackupPolicy.toRotate(names, 30))
-        // Con «forzar=1» no se rota si la anterior es de hace menos de un día.
-        assertFalse(AutoBackupPolicy.mayRotate(true, now - 3600_000, now))
-        assertTrue(AutoBackupPolicy.mayRotate(true, now - 25 * 3600_000L, now))
-        assertTrue(AutoBackupPolicy.mayRotate(false, now - 60_000, now))
+        assertEquals(listOf("AllThis-iPhone-20261201-100000.allthis"), AutoBackupPolicy.toRotate(entries, 2, TimeZone.UTC))
+        assertEquals(emptyList(), AutoBackupPolicy.toRotate(entries, 30, TimeZone.UTC))
     }
 
     @Test fun carpetasQueNoValen() {

@@ -18,9 +18,13 @@ expect object AudioProbe {
 }
 
 object VoiceImport {
-    val audioExt = setOf("m4a", "mp3", "wav", "aac", "caf", "aif", "aiff")
+    /**
+     * Audios que se intentan importar (cada uno se comprueba después con AVAudioPlayer). FLAC entra: Core Audio lo lee desde iOS 11
+     * (`kAudioFormatFLAC`; revisión del 10-dic, antes se rechazaba sin probarlo).
+     */
+    val audioExt = setOf("m4a", "mp3", "wav", "aac", "caf", "aif", "aiff", "flac")
     /** Formatos de WhatsApp y otros que iOS no reproduce con AVAudioPlayer: se rechazan diciéndolo. */
-    val refusedExt = setOf("opus", "ogg", "oga", "webm", "amr", "3gp", "wma", "flac")
+    val refusedExt = setOf("opus", "ogg", "oga", "webm", "amr", "3gp", "wma")
     internal const val MAX_ZIP = 500L * 1024 * 1024
     internal const val MAX_TEXT = 200_000
     internal const val DIR = "Grabaciones"
@@ -53,17 +57,36 @@ object VoiceImport {
         }.getOrNull()
     }
 
-    /** Un audio que entrará: de un archivo suelto ([path]) o de una entrada del ZIP ([zip] + [entry]). */
-    private class Candidate(val name: String, val path: String? = null, val zip: ZipFileReader? = null, val entry: ZipFileReader.Entry? = null)
+    /** Un audio que entrará: de un archivo suelto ([path]) o de una entrada del ZIP ([zip] + [entry]); [size] en bytes si se sabe. */
+    private class Candidate(val name: String, val path: String? = null, val zip: ZipFileReader? = null, val entry: ZipFileReader.Entry? = null, val size: Long? = null)
 
-    /** Lo preparado fuera del hilo principal: los archivos ya copiados y comprobados, para anotar con [apply]. */
-    class Plan(val files: List<StoredFile>, val duplicates: Int, val refused: List<String>, val lonelyTexts: Int) {
+    /**
+     * Lo preparado fuera del hilo principal: los archivos ya copiados y comprobados, para anotar con [apply]. [texted]: notas de voz que
+     * ya estaban sin transcripción y reciben la del .txt (id → texto); [hadText]: .txt de notas que ya tenían una (no se pisa).
+     */
+    class Plan(val files: List<StoredFile>, val duplicates: Int, val refused: List<String>, val lonelyTexts: Int,
+               val texted: List<Pair<String, String>> = emptyList(), val hadText: Int = 0) {
         val transcripts get() = files.count { it.text.isNotBlank() }
+        /** ¿Se ha hecho algo? (notas nuevas o transcripciones añadidas). */
+        val changed get() = files.isNotEmpty() || texted.isNotEmpty()
     }
 
     /**
-     * Prepara la importación de [paths] (rutas absolutas que dio el selector): abre los ZIP, empareja cada audio con su .txt por el
-     * nombre, salta lo que ya estaba (mismo nombre y misma fecha) y copia cada audio a `Grabaciones/`. Fuera del hilo principal.
+     * Nombre con el que llegó el archivo: sin la carpeta y, si viene de «Recibido», sin el prefijo de hora que se le pone al copiarlo
+     * («1797…-Nota de voz 5-12-2026 18.30.m4a» → «Nota de voz 5-12-2026 18.30.m4a»; revisión del 10-dic). Así la fecha del nombre y
+     * el antiduplicado funcionan igual que al elegirlo con «Importar audio».
+     */
+    fun originalName(path: String): String {
+        val p = path.replace('\\', '/')
+        val n = p.substringAfterLast('/')
+        return if (p.startsWith(SharedIntake.dir() + "/")) SharedIntake.displayName(n) else n
+    }
+
+    /**
+     * Prepara la importación de [paths] (rutas absolutas que dio el selector o que llegaron a «Recibido»): abre los ZIP, empareja cada
+     * audio con su .txt por el nombre y copia cada audio a `Grabaciones/`. Salta lo que ya estaba: mismo título y, o la misma fecha
+     * del nombre de Android, o el mismo tamaño de archivo (los audios sin fecha en el nombre). Un .txt sin su audio se usa como
+     * transcripción de la nota de voz que ya existe con ese nombre, si aún no tiene (nunca se pisa una). Fuera del hilo principal.
      */
     fun prepare(paths: List<String>, existing: List<StoredFile>, now: Long, zone: TimeZone = TimeZone.currentSystemDefault()): Plan {
         val docs = AppDisk.documents()
@@ -72,9 +95,9 @@ object VoiceImport {
         val refused = ArrayList<String>()
         fun refuse(name: String, why: String) { refused += "«${baseName(name)}.${name.substringAfterLast('.', "")}»: $why" }
         for (p in paths) {
-            val name = p.substringAfterLast('/')
+            val name = originalName(p)
             when (kind(name)) {
-                Kind.AUDIO -> audios += Candidate(name, path = p)
+                Kind.AUDIO -> audios += Candidate(name, path = p, size = AppDisk.size(p))
                 Kind.TEXT -> AppDisk.readText(p)?.let { texts[baseName(name)] = it.take(MAX_TEXT).trim() }
                 Kind.REFUSED -> refuse(name, "iOS no reproduce este formato (pasa con los audios de WhatsApp). Conviértelo a m4a o mp3.")
                 Kind.OTHER -> refuse(name, "no es un audio ni un texto.")
@@ -87,7 +110,7 @@ object VoiceImport {
                         val en = e.name.substringAfterLast('/')
                         if (e.name.endsWith("/") || en.startsWith(".") || e.name.startsWith("__MACOSX")) continue
                         when (kind(en)) {
-                            Kind.AUDIO -> audios += Candidate(en, zip = z, entry = e)
+                            Kind.AUDIO -> audios += Candidate(en, zip = z, entry = e, size = e.size)
                             Kind.TEXT -> if (e.size <= MAX_TEXT * 4L) runCatching { z.readSmall(e).decodeToString() }.getOrNull()?.let { texts[baseName(en)] = it.take(MAX_TEXT).trim() }
                             Kind.REFUSED -> refuse(en, "iOS no reproduce este formato (pasa con los audios de WhatsApp). Conviértelo a m4a o mp3.")
                             else -> Unit
@@ -96,13 +119,26 @@ object VoiceImport {
                 }
             }
         }
+        val voices = existing.filter { it.kind == FileKind.VOICE }
+        val sizes = HashMap<String, Long?>()
+        fun sizeOf(f: StoredFile) = sizes.getOrPut(f.path) { runCatching { AppDisk.size("$docs/${f.path}") }.getOrNull() }
         val out = ArrayList<StoredFile>()
+        val texted = LinkedHashMap<String, String>()
         var dup = 0
         val used = HashSet<String>()
         audios.forEachIndexed { i, c ->
             val title = baseName(c.name).take(120)
-            val at = dateFromName(c.name, zone) ?: now
-            if (existing.any { it.kind == FileKind.VOICE && it.name == title && it.at == at } || !used.add("$title|$at")) { dup++; return@forEachIndexed }
+            val dated = dateFromName(c.name, zone)
+            val at = dated ?: now
+            val size = c.size?.takeIf { it > 0 }
+            val same = voices.firstOrNull { it.name == title && ((dated != null && it.at == dated) || (size != null && sizeOf(it) == size)) }
+            if (same != null || !used.add(if (dated != null) "$title|$dated" else "$title|s$size")) {
+                dup++
+                // Ya estaba: si no tenía transcripción y llega su .txt, se le pone.
+                val t = texts[baseName(c.name)]
+                if (same != null && same.text.isBlank() && !t.isNullOrBlank()) texted[same.id] = t
+                return@forEachIndexed
+            }
             val ext = c.name.substringAfterLast('.').lowercase()
             val rel = "$DIR/importada-$now-$i.$ext"
             val abs = "$docs/$rel"
@@ -129,22 +165,44 @@ object VoiceImport {
             }
             out += StoredFile("", FileKind.VOICE, title, rel, at, seconds = secs, text = texts[baseName(c.name)].orEmpty())
         }
-        val matched = out.map { it.name }.toSet() + audios.map { baseName(it.name) }
-        return Plan(out, dup, refused, texts.keys.count { it !in matched })
+        // Los .txt sin audio en este lote: transcripción de la nota de voz que ya existe con ese nombre (la más reciente sin texto).
+        val matched = audios.map { baseName(it.name) }.toSet()
+        var lonely = 0
+        var hadText = 0
+        for ((base, t) in texts) {
+            if (base in matched || t.isBlank()) continue
+            val same = voices.filter { it.name == base.take(120) }
+            val target = same.filter { it.text.isBlank() && it.id !in texted }.maxByOrNull { it.at }
+            when {
+                target != null -> texted[target.id] = t
+                same.isNotEmpty() -> hadText++
+                else -> lonely++
+            }
+        }
+        return Plan(out, dup, refused, lonely, texted.toList(), hadText)
     }
 
-    /** En el hilo principal: anota las notas de voz preparadas. */
-    fun apply(store: Store, plan: Plan) { plan.files.forEach { store.addFile(it) } }
+    /** En el hilo principal: anota las notas de voz preparadas y las transcripciones (solo si la nota sigue sin ninguna). */
+    fun apply(store: Store, plan: Plan) {
+        plan.files.forEach { store.addFile(it) }
+        plan.texted.forEach { (id, t) -> if (store.data.value.files.any { it.id == id && it.text.isBlank() }) store.setFileText(id, t) }
+    }
 
     fun message(plan: Plan): String = buildString {
         val n = plan.files.size
-        append(if (n == 0) "No se ha importado ninguna nota de voz." else "Importada${if (n == 1) "" else "s"} $n nota${if (n == 1) "" else "s"} de voz")
-        if (n > 0) append(if (plan.transcripts > 0) " (${plan.transcripts} con su transcripción)." else ".")
+        val k = plan.texted.size
+        append(when {
+            n > 0 -> "Importada${if (n == 1) "" else "s"} $n nota${if (n == 1) "" else "s"} de voz" + if (plan.transcripts > 0) " (${plan.transcripts} con su transcripción)." else "."
+            k > 0 -> ""
+            else -> "No se ha importado ninguna nota de voz."
+        })
+        if (k > 0) append((if (n > 0) " " else "") + "Añadida la transcripción a $k nota${if (k == 1) "" else "s"} de voz que ya tenías.")
         if (plan.duplicates > 0) append(" ${plan.duplicates} ya estaba${if (plan.duplicates == 1) "" else "n"}.")
-        if (plan.lonelyTexts > 0) append(" ${plan.lonelyTexts} texto${if (plan.lonelyTexts == 1) "" else "s"} sin su audio no se ha${if (plan.lonelyTexts == 1) "" else "n"} usado.")
+        if (plan.hadText > 0) append(" ${plan.hadText} texto${if (plan.hadText == 1) "" else "s"} no se ha${if (plan.hadText == 1) "" else "n"} usado: esa nota ya tenía transcripción y no se cambia.")
+        if (plan.lonelyTexts > 0) append(" ${plan.lonelyTexts} texto${if (plan.lonelyTexts == 1) "" else "s"} sin su audio no se ha${if (plan.lonelyTexts == 1) "" else "n"} usado (no hay ninguna nota de voz con ese nombre).")
         if (plan.refused.isNotEmpty()) append("\nNo se importó:\n" + plan.refused.take(10).joinToString("\n") { "• $it" } +
             if (plan.refused.size > 10) "\n… y ${plan.refused.size - 10} más." else "")
-    }
+    }.trim()
 
     /** Notas de voz sin transcribir (para «Transcribir las que faltan»), las más antiguas primero. */
     fun untranscribed(files: List<StoredFile>): List<StoredFile> = files.filter { it.kind == FileKind.VOICE && it.text.isBlank() }.sortedBy { it.at }

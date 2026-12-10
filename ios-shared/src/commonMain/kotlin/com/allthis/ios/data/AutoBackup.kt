@@ -5,12 +5,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.NonCancellable
+import kotlinx.datetime.LocalDate
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 // Copia automática (10-dic, plan 3.4 «Copia automática y carpeta», huecos 4 y 5). Lo que Android hace con WorkManager cada N días con
 // la app cerrada, en el iPhone se hace **al abrir AllThis o al volver a ella** si toca (iOS no deja hacerlo con la app cerrada dentro de
@@ -90,14 +100,15 @@ object AutoBackupPolicy {
     }
 
     /**
-     * Qué copias de la carpeta sobran: solo las de nombre exacto `AllThis-iPhone-AAAAMMDD-HHMMSS.allthis`, de la más nueva a la más
-     * antigua, a partir de la [keep]-ésima. Los marcadores de iCloud sin descargar (`.AllThis-iPhone-….allthis.icloud`) no cuentan ni
-     * se tocan.
+     * Qué copias de la carpeta sobran (revisión del 10-dic): solo las de nombre exacto `AllThis-iPhone-AAAAMMDD-HHMMSS.allthis`. Se
+     * conserva **la más nueva de cada día**, de los [keep] últimos días con copia; las demás sobran. Así, pulsar «Hacer copia ahora»
+     * varias veces o un atajo cada hora con `forzar=1` no se comen las versiones de días anteriores ni llenan la carpeta. El orden es
+     * por la fecha real del archivo ([FolderEntry.modified]), no por el nombre, que lleva la hora local y engaña si se cambia de zona
+     * horaria o se repite una hora (fin del horario de verano). Los marcadores de iCloud sin descargar (`.….allthis.icloud`) no
+     * cuentan ni se tocan.
      */
-    fun toRotate(names: List<String>, keep: Int): List<String> = names.filter { NAME.matches(it) }.sortedDescending().drop(keep.coerceIn(1, 30))
-
-    /** Con el enlace `forzar=1` no se rota si la copia anterior es de hace menos de un día (que un atajo repetido no se coma las versiones). */
-    fun mayRotate(forced: Boolean, lastAt: Long, now: Long): Boolean = !forced || lastAt <= 0 || now - lastAt >= DAY_MS
+    fun toRotate(entries: List<FolderEntry>, keep: Int, zone: TimeZone = TimeZone.currentSystemDefault()): List<String> =
+        BackupRotation.drop(entries.filter { NAME.matches(it.name) }.map { BackupRotation.Item(it.name, it.modified) }, keep, zone)
 
     /** Cuánto espacio hace falta: lo que ocupan los datos y archivos, más un 5 % y 20 MB de margen. */
     fun spaceNeeded(bytes: Long): Long = bytes + bytes / 20 + 20L * 1024 * 1024
@@ -117,6 +128,41 @@ object AutoBackupPolicy {
         "grande" -> "La copia pasaría de 4 GB, el máximo del formato. Comparte aparte los vídeos o archivos más grandes."
         "clave" -> "La contraseña guardada no vale (¿se cambió?). Vuelve a guardarla."
         else -> "No se pudo hacer la copia. Se volverá a intentar."
+    }
+}
+
+/**
+ * Versiones que se conservan (carpeta elegida y Google Drive). Lógica pura: la más nueva de cada día, de los N últimos días con copia.
+ * El momento de cada copia es el real ([Item.at], en ms; de la fecha del archivo o de Drive) y solo si falta se saca del nombre.
+ */
+@OptIn(ExperimentalTime::class)
+object BackupRotation {
+    class Item(val name: String, val at: Long)
+
+    private val stamp = Regex("(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})(\\d{2})")
+
+    /** Momento que dice el nombre (…-AAAAMMDD-HHMMSS…, hora local), o 0. Solo cuando no hay fecha del archivo. */
+    fun fromName(name: String, zone: TimeZone): Long {
+        val m = stamp.find(name) ?: return 0
+        val v = m.groupValues.drop(1).map { it.toInt() }
+        return runCatching { LocalDateTime(LocalDate(v[0], v[1], v[2]), LocalTime(v[3], v[4], v[5])).toInstant(zone).toEpochMilliseconds() }.getOrDefault(0)
+    }
+
+    /** Nombres que sobran, con [keep] entre 1 y 30. */
+    @OptIn(ExperimentalTime::class)
+    fun drop(items: List<Item>, keep: Int, zone: TimeZone): List<String> {
+        val k = keep.coerceIn(1, 30)
+        fun at(i: Item) = if (i.at > 0) i.at else fromName(i.name, zone)
+        val sorted = items.sortedWith(compareByDescending<Item> { at(it) }.thenByDescending { it.name })
+        val days = HashSet<LocalDate>()
+        val out = ArrayList<String>()
+        for (i in sorted) {
+            val day = Instant.fromEpochMilliseconds(at(i)).toLocalDateTime(zone).date
+            // Se queda si es la primera (la más nueva) de su día y aún caben días; si no, sobra.
+            if (days.size < k && days.add(day)) continue
+            out += i.name
+        }
+        return out
     }
 }
 
@@ -162,6 +208,11 @@ expect object BackupDisk {
     fun replace(from: String, to: String): Boolean
     /** Copia un archivo (no sobrescribe). */
     fun copy(from: String, to: String): Boolean
+    /**
+     * Segundo nombre para el mismo archivo (enlace duro, no ocupa espacio; si el disco no lo admite, una copia). No sobrescribe. Sirve
+     * para «congelar» la copia que se sube a Drive: aunque `ultima.allthis` pase a ser otra, este nombre sigue siendo la de antes.
+     */
+    fun link(from: String, to: String): Boolean
     /** Pide a iOS un rato para terminar si la app pasa a segundo plano (`beginBackgroundTask`). Devuelve el identificador. */
     fun beginBackground(): Long
     fun endBackground(id: Long)
@@ -177,8 +228,11 @@ expect object BackupFolder {
     /** Nombre de la carpeta elegida, o null si no hay. */
     fun chosenName(): String?
     fun list(): FolderListing
-    /** Copia [source] (ruta absoluta) a la carpeta como [name]: primero `name.partial` y después se renombra. Null = bien. */
-    fun put(source: String, name: String): String?
+    /**
+     * Copia [source] (ruta absoluta) a la carpeta como [name]: primero `name.partial` y después se renombra. La fecha del archivo
+     * queda en [at] (el momento de la copia): con ella se ordenan las versiones. Null = bien.
+     */
+    fun put(source: String, name: String, at: Long): String?
     /** Copia [name] de la carpeta a [dest] (ruta absoluta), para restaurarla. Null = bien. */
     fun fetch(name: String, dest: String): String?
     /** Manda [name] a la papelera (`trashItemAtURL`). Si no se puede, no se borra: null = bien, si no, el motivo. */
@@ -354,10 +408,11 @@ object AutoBackupRunner {
             if (wantsFolder) {
                 _status.value = AutoBackupRun(true, "Copiando a la carpeta…", _status.value.last)
                 val name = GoogleDrive.backupName(now)
-                folder = runCatching { BackupFolder.put(latest, name) }.getOrElse { "No se pudo copiar a la carpeta." } ?: ""
-                if (folder == "" && AutoBackupPolicy.mayRotate(force, st.lastFolderAt, now)) {
-                    val names = BackupFolder.list().entries?.map { it.name }.orEmpty()
-                    for (old in AutoBackupPolicy.toRotate(names, d.autoBackup.keep)) {
+                folder = runCatching { BackupFolder.put(latest, name, now) }.getOrElse { "No se pudo copiar a la carpeta." } ?: ""
+                // Se rota siempre (también en las forzadas): se queda la más nueva de cada día de los N últimos días con copia.
+                if (folder == "") {
+                    val entries = BackupFolder.list().entries.orEmpty()
+                    for (old in AutoBackupPolicy.toRotate(entries, d.autoBackup.keep)) {
                         if (runCatching { BackupFolder.trash(old) }.getOrElse { "error" } == null) trashed++ else trashFailed++
                     }
                 }
@@ -395,7 +450,10 @@ object AutoBackupRunner {
             }
             append(".")
             if (o.trashed > 0) append(" ${o.trashed} copia${if (o.trashed == 1) "" else "s"} antigua${if (o.trashed == 1) "" else "s"} a la papelera.")
-            if (o.trashFailed > 0) append(" ${o.trashFailed} copia${if (o.trashFailed == 1) "" else "s"} antigua${if (o.trashed == 1) "" else "s"} no se pudo mandar a la papelera: se conserva${if (o.trashFailed == 1) "" else "n"}.")
+            if (o.trashFailed > 0) {
+                val one = o.trashFailed == 1
+                append(" ${o.trashFailed} copia${if (one) "" else "s"} antigua${if (one) "" else "s"} no se ${if (one) "pudo" else "pudieron"} mandar a la papelera: se conserva${if (one) "" else "n"}.")
+            }
             if (w != null && w.missing > 0) append(" ${w.missing} archivo${if (w.missing == 1) " ya no estaba" else "s ya no estaban"} en el iPhone.")
         }
     }
@@ -462,11 +520,26 @@ object BlockRestore {
     /** Copias de Android o JSON que se abren en memoria: hasta 300 MB. */
     internal const val MAX_MEMORY = 300L * 1024 * 1024
 
-    /** Descifra y comprueba [path] (ruta absoluta del `.allthis`). Fuera del hilo principal. Lanza [AndroidImportException] con el motivo. */
-    suspend fun open(path: String, password: String): Opened = withContext(Dispatchers.Default) {
+    /**
+     * Descifra y comprueba [path] (ruta absoluta del `.allthis`). Fuera del hilo principal. Lanza [AndroidImportException] con el motivo.
+     * No se cancela a medias ([NonCancellable]). Si quien la pidió se cancela (se cerró la pantalla) mientras se abría, Kotlin descarta
+     * el resultado al volver: entonces se cierra aquí mismo, para que su ZIP en claro no se quede en tmp/ (revisión del 10-dic).
+     */
+    suspend fun open(path: String, password: String): Opened {
+        var done: Opened? = null
+        try {
+            return withContext(NonCancellable + Dispatchers.Default) { openNow(path, password).also { done = it } }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            done?.let { close(it) }
+            throw e
+        }
+    }
+
+    private fun openNow(path: String, password: String): Opened = run {
         val total = AppDisk.size(path) ?: throw AndroidImportException("No se pudo leer la copia.")
-        val temp = "${AppDisk.temp()}/restaurar-${Store.now()}.zip"
+        val temp = "${AppDisk.temp()}/$TEMP_PREFIX${Store.now()}.zip"
         if (!BackupDisk.startFile(temp)) throw AndroidImportException("No se pudo preparar la copia (¿falta espacio?).")
+        opening.update { it + temp }
         try {
             val sink = FileSink(temp)
             val alive = { runCatching { BackupDisk.protectedDataAvailable() }.getOrDefault(false) }
@@ -489,6 +562,7 @@ object BlockRestore {
                 }
             }
         } catch (e: Throwable) {
+            opening.update { it - temp }
             runCatching { AppDisk.delete(temp) }
             throw if (e is AndroidImportException) e else AndroidImportException("No se pudo leer la copia.")
         }
@@ -509,7 +583,7 @@ object BlockRestore {
     }
 
     /** Guarda los archivos que faltan (fuera del hilo principal). Devuelve las rutas disponibles y cuántos fallaron. */
-    suspend fun saveFiles(o: Opened.IPhone): Pair<Set<String>, Int> = withContext(Dispatchers.Default) {
+    suspend fun saveFiles(o: Opened.IPhone): Pair<Set<String>, Int> = withContext(NonCancellable + Dispatchers.Default) {
         val docs = AppDisk.documents()
         IPhoneBackupStream.saveFiles(o.backup, exists = { rel -> AppDisk.exists("$docs/$rel") || FileIo.exists(rel) }) { rel, body ->
             val abs = "$docs/$rel"
@@ -526,5 +600,19 @@ object BlockRestore {
     fun restore(store: Store, o: Opened.IPhone, saved: Pair<Set<String>, Int>): String = store.restoreIPhone(o.backup.json, emptyMap(), saved.first, saved.second)
 
     /** Borra el ZIP temporal (es una copia en claro de AllThis en tmp/, no un archivo de la persona). */
-    fun close(o: Opened?) { o?.let { runCatching { AppDisk.delete(it.temp) } } }
+    fun close(o: Opened?) { o?.let { opening.update { s -> s - it.temp }; runCatching { AppDisk.delete(it.temp) } } }
+
+    internal const val TEMP_PREFIX = "restaurar-"
+    /** ZIP en claro abiertos ahora mismo (no se barren). Se cambia con `update` (se toca desde varios hilos). */
+    private val opening = MutableStateFlow<Set<String>>(emptySet())
+    /** Lo que AllThis deja en tmp/ al restaurar: el ZIP en claro y las copias (cifradas) traídas de la carpeta o de Drive. */
+    private val tempNames = Regex("^(restaurar-\\d+\\.zip|(carpeta|drive)-\\d+\\.allthis)$")
+
+    /**
+     * Borra de tmp/ los ZIP en claro de restauraciones que quedaron a medias (la app se cerró, o se salió de la pantalla en mal
+     * momento) y las copias traídas para restaurar. Solo esos nombres y nunca lo que está abierto. Devuelve cuántos ha quitado.
+     */
+    fun sweepTemp(): Int = runCatching { AppDisk.list(AppDisk.temp()) }.getOrDefault(emptyList())
+        .filter { e -> tempNames.matches(e.path.substringAfterLast('/')) && e.path !in opening.value && runCatching { AppDisk.delete(e.path) }.getOrDefault(false) }
+        .size
 }

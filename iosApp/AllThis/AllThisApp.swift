@@ -30,6 +30,14 @@ struct AllThisApp: App {
                 .onOpenURL { url in
                     _ = IncomingLinks.shared.handle(url: url.absoluteString)
                 }
+                // Enlaces web compartidos con la hoja de compartir de LiveContainer: LiveContainer no los entrega por openURL, sino
+                // como actividad web (NSUserActivityTypeBrowsingWeb; TweakLoader/UIKit+GuestHooks.m, openUniversalLink). Kotlin solo
+                // acepta http/https y, si también llega por la escena (QuickActions.swift), lo cuenta una vez.
+                .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+                    if let url = activity.webpageURL {
+                        _ = IncomingLinks.shared.handleWeb(url: url.absoluteString)
+                    }
+                }
         }
     }
 }

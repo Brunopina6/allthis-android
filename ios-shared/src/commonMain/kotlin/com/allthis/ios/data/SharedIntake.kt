@@ -102,6 +102,19 @@ object SharedIntake {
      */
     fun done(f: ReceivedFile) { if (f.path.startsWith(dir() + "/")) runCatching { AppDisk.delete(f.path) } }
 
+    /**
+     * ¿[path] es la copia que iOS dejó en la carpeta Inbox **de AllThis** («Abrir con…» con la app instalada directamente)? Solo esa se
+     * quita después de copiarla a Recibido. Un archivo en el Inbox de otra app (o de LiveContainer) es de la persona y no se toca
+     * (revisión del 10-dic: antes bastaba con que la ruta tuviera «/Documents/Inbox/»). `/private/var` y `/var` son la misma carpeta.
+     */
+    fun isOwnInbox(path: String, documents: String): Boolean {
+        fun norm(p: String) = p.replace('\\', '/').let { if (it.startsWith("/private/var/")) it.removePrefix("/private") else it }
+        val p = norm(path)
+        val inbox = norm(documents).trimEnd('/') + "/Inbox/"
+        if (documents.isBlank() || p.split('/').any { it == ".." || it == "." }) return false
+        return p.startsWith(inbox) && p.length > inbox.length && '/' !in p.substring(inbox.length)
+    }
+
     /** Ruta de destino para un archivo recibido. */
     internal fun target(destDir: String, name: String, now: Long = Store.now()) = "$destDir/$now-${safeName(name)}"
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -21,17 +22,20 @@ import com.allthis.core.designsystem.component.AllThisCard
 import com.allthis.core.designsystem.component.AllThisTextField
 import com.allthis.core.designsystem.component.PrimaryButton
 import com.allthis.core.designsystem.component.SubtleButton
+import com.allthis.core.designsystem.component.formatBytes
 import com.allthis.core.designsystem.theme.AllThisColors
-import com.allthis.ios.data.AndroidImport
+import com.allthis.ios.data.AppDisk
 import com.allthis.ios.data.AndroidImportException
 import com.allthis.ios.data.DriveSync
 import com.allthis.ios.data.GoogleDrive
 import com.allthis.ios.data.OpenedBackup
 import com.allthis.ios.data.BackupPassword
+import com.allthis.ios.data.BlockRestore
 import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.IPhoneBackup
 import com.allthis.ios.data.Store
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -47,9 +51,12 @@ fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync.shared() }, 
     var confirm by remember { mutableStateOf("") }
     var files by remember { mutableStateOf<List<GoogleDrive.DriveFile>?>(null) }
     var chosen by remember { mutableStateOf<GoogleDrive.DriveFile?>(null) }
-    var opened by remember { mutableStateOf<OpenedBackup?>(null) }
+    var opened by remember { mutableStateOf<BlockRestore.Opened?>(null) }
+    var progress by remember { mutableStateOf<String?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
+    // La copia abierta (un ZIP en claro en tmp/) se borra también si se sale de la pantalla sin «Añadir» ni «Cancelar».
+    DisposableEffect(Unit) { onDispose { if (busy != "restaurar") BlockRestore.close(opened) } }
 
     AllThisCard(Modifier.fillMaxWidth().testTag("drive")) {
         Text("Google Drive", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
@@ -81,26 +88,42 @@ fun DriveCard(store: Store, drive: DriveSync = remember { DriveSync.shared() }, 
         val c = chosen
         when {
             o != null -> {
-                val what = when (o) { is OpenedBackup.Android -> "Copia de Android: ${o.result.summary}."; is OpenedBackup.IPhone -> "Copia del iPhone." }
-                Text(what, color = AllThisColors.Ink, modifier = Modifier.testTag("drive-resumen"))
-                PrimaryButton("Añadir a este iPhone", {
-                    onMessage(when (o) { is OpenedBackup.Android -> store.importAndroid(o.result); is OpenedBackup.IPhone -> store.restoreIPhone(o.json, o.files) })
-                    opened = null; chosen = null; password = ""
+                Text(BlockRestore.summary(o), color = AllThisColors.Ink, modifier = Modifier.testTag("drive-resumen"))
+                PrimaryButton(if (busy == "restaurar") "Añadiendo…" else "Añadir a este iPhone", {
+                    if (busy != null) return@PrimaryButton
+                    busy = "restaurar"
+                    scope.launch {
+                        val msg = try {
+                            when (o) {
+                                is BlockRestore.Opened.IPhone -> { val saved = BlockRestore.saveFiles(o); BlockRestore.restore(store, o, saved) }
+                                is BlockRestore.Opened.Other -> when (val b = o.backup) { is OpenedBackup.Android -> store.importAndroid(b.result); is OpenedBackup.IPhone -> store.restoreIPhone(b.json) }
+                            }
+                        } finally { BlockRestore.close(o) }
+                        busy = null; opened = null; chosen = null; password = ""
+                        onMessage(msg)
+                    }
                 }, Modifier.fillMaxWidth().testTag("drive-confirmar"))
-                SubtleButton("Cancelar", { opened = null; chosen = null }, modifier = Modifier.fillMaxWidth())
+                SubtleButton("Cancelar", { BlockRestore.close(o); opened = null; chosen = null }, modifier = Modifier.fillMaxWidth())
             }
             c != null -> {
-                Text("Restaurar la copia del ${c.label}${if (c.fromAndroid) " (Android)" else ""}", color = AllThisColors.Ink)
+                Text("Restaurar la copia del ${c.label}${if (c.fromAndroid) " (Android)" else ""} (${formatBytes(c.size)})", color = AllThisColors.Ink)
+                // Revisión del 10-dic: se descarga por trozos a un archivo y se abre por bloques, como las copias grandes de la carpeta.
+                Text("Se descarga a este iPhone por trozos y se abre por bloques: sirve también para copias grandes. Hace falta espacio libre para la copia y otro tanto para abrirla.",
+                    style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+                progress?.let { Text(it, color = AllThisColors.SageDark, modifier = Modifier.testTag("drive-descargando")) }
                 PrimaryButton(if (busy == "abrir") "Abriendo…" else "Abrir con la contraseña", {
                     if (busy != null || password.isEmpty()) { if (password.isEmpty()) error = "Escribe la contraseña de recuperación."; return@PrimaryButton }
                     busy = "abrir"
                     val pw = password
-                    drive.download(c) { bytes, err ->
-                        if (bytes == null) { busy = null; onMessage(err ?: "No se pudo descargar."); return@download }
+                    val dest = "${AppDisk.temp()}/drive-${Store.now()}.allthis"
+                    drive.downloadTo(c, dest, progress = { got, total -> progress = "Descargando… ${if (total > 0) got * 100 / total else 0} %" }) { err ->
+                        progress = null
+                        if (err != null) { busy = null; onMessage(err); return@downloadTo }
                         scope.launch {
-                            val r = withContext(Dispatchers.Default) {
-                                try { Result.success(AndroidImport.open(bytes, pw)) } catch (e: AndroidImportException) { Result.failure(e) } catch (e: Throwable) { Result.failure(AndroidImportException("No se pudo leer la copia.")) }
-                            }
+                            val r = try { Result.success(BlockRestore.open(dest, pw)) } catch (e: AndroidImportException) { Result.failure(e) } catch (e: Throwable) { Result.failure(AndroidImportException("No se pudo leer la copia.")) }
+                            // La copia descargada va cifrada y ya no hace falta: lo abierto está en el ZIP temporal.
+                            runCatching { AppDisk.delete(dest) }
+                            if (!isActive) { r.getOrNull()?.let(BlockRestore::close); return@launch }
                             busy = null
                             r.onSuccess { opened = it }.onFailure { error = it.message }
                         }

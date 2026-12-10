@@ -36,6 +36,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         // Con la app cerrada, el acceso pulsado llega aquí al abrirla.
         if let item = options.shortcutItem { QuickActions.handle(item) }
+        // Con la app cerrada, un enlace web compartido puede llegar aquí como actividad (ver QuickActionSceneDelegate).
+        for activity in options.userActivities where activity.activityType == NSUserActivityTypeBrowsingWeb {
+            if let url = activity.webpageURL { _ = IncomingLinks.shared.handleWeb(url: url.absoluteString) }
+        }
         let config = UISceneConfiguration(name: nil, sessionRole: connectingSceneSession.role)
         config.delegateClass = QuickActionSceneDelegate.self
         return config
@@ -47,5 +51,13 @@ final class QuickActionSceneDelegate: NSObject, UIWindowSceneDelegate {
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem,
                      completionHandler: @escaping (Bool) -> Void) {
         completionHandler(QuickActions.handle(shortcutItem))
+    }
+
+    /// Enlaces web que llegan como actividad con la app abierta: así los entrega LiveContainer al compartir un enlace
+    /// (UIActivityContinuationManager con NSUserActivityTypeBrowsingWeb). Por si SwiftUI no llama a onContinueUserActivity
+    /// al haber un delegado de escena propio; si llegan por los dos sitios, Kotlin los cuenta una vez.
+    func scene(_ scene: UIScene, continue userActivity: NSUserActivity) {
+        guard userActivity.activityType == NSUserActivityTypeBrowsingWeb, let url = userActivity.webpageURL else { return }
+        _ = IncomingLinks.shared.handleWeb(url: url.absoluteString)
     }
 }

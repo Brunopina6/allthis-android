@@ -155,7 +155,7 @@ internal fun ReceivedFileCard(f: ReceivedFile, data: AppData, store: Store, go: 
                         val plan = withContext(Dispatchers.Default) { VoiceImport.prepare(listOf(f.path), existing, now) }
                         VoiceImport.apply(store, plan)
                         busy = false
-                        if (plan.files.isNotEmpty()) finish(VoiceImport.message(plan)) else msg = VoiceImport.message(plan)
+                        if (plan.changed) finish(VoiceImport.message(plan)) else msg = VoiceImport.message(plan)
                     }
                 }, Modifier.testTag("recibido-voz"), icon = AllThisIcons.Mic)
                 else -> Unit
@@ -205,8 +205,8 @@ internal fun VoiceImportCard(data: AppData, store: Store, onSaved: (String) -> U
         }
     }
     AllThisCard(Modifier.fillMaxWidth().testTag("voz-importar-tarjeta")) {
-        Text("Las notas de voz de Android: en Android, Grabadora › «Exportar todas (ZIP)», y aquí «Importar audio». También vale cualquier m4a, mp3 o wav; " +
-            "un .txt con el mismo nombre se usa como transcripción.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+        Text("Las notas de voz de Android: en Android, Grabadora › «Exportar todas (ZIP)», y aquí «Importar audio». También vale cualquier m4a, mp3, wav o flac; " +
+            "un .txt con el mismo nombre se usa como transcripción (también de una nota que ya tengas sin transcribir).", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
         busy?.let { Text(it, color = AllThisColors.SageDark, modifier = Modifier.testTag("voz-importando")) }
         Row(verticalAlignment = Alignment.CenterVertically) {
             SubtleButton("Importar audio", {
@@ -220,7 +220,7 @@ internal fun VoiceImportCard(data: AppData, store: Store, onSaved: (String) -> U
                         val plan = withContext(Dispatchers.Default) { VoiceImport.prepare(paths, existing, now) }
                         VoiceImport.apply(store, plan)
                         busy = null
-                        if (plan.files.isNotEmpty()) onSaved(VoiceImport.message(plan)) else onError(VoiceImport.message(plan))
+                        if (plan.changed) onSaved(VoiceImport.message(plan)) else onError(VoiceImport.message(plan))
                     }
                 }
             }, Modifier.testTag("voz-importar"), icon = AllThisIcons.Download)

@@ -15,21 +15,27 @@ import platform.Foundation.NSDate
 import platform.Foundation.NSFileCoordinator
 import platform.Foundation.NSFileHandle
 import platform.Foundation.NSFileManager
+import platform.Foundation.NSFileModificationDate
 import platform.Foundation.NSFileProtectionComplete
 import platform.Foundation.NSFileProtectionKey
 import platform.Foundation.NSFileSize
+import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSNumber
+import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSThread
 import platform.Foundation.NSURL
 import platform.Foundation.NSURLContentModificationDateKey
 import platform.Foundation.NSURLFileSizeKey
 import platform.Foundation.base64EncodedStringWithOptions
 import platform.Foundation.create
+import platform.Foundation.dateWithTimeIntervalSince1970
 import platform.Foundation.writeToURL
 import platform.Foundation.fileHandleForWritingAtPath
 import platform.Foundation.timeIntervalSince1970
 import platform.Foundation.writeData
 import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationProtectedDataDidBecomeAvailable
+import platform.UIKit.UIApplicationProtectedDataWillBecomeUnavailable
 import platform.UIKit.UIDocumentPickerDelegateProtocol
 import platform.UIKit.UIDocumentPickerViewController
 import platform.UniformTypeIdentifiers.UTTypeFolder
@@ -47,11 +53,30 @@ import kotlin.concurrent.Volatile
 actual object BackupDisk {
     private val fm get() = NSFileManager.defaultManager
 
-    /** `isProtectedDataAvailable` es de UIKit (hilo principal): se lee allí y se guarda para los hilos de fondo. */
+    /**
+     * `isProtectedDataAvailable` es de UIKit (hilo principal): se lee allí y se guarda para los hilos de fondo. Para que la copia (en
+     * un hilo de fondo) se entere de que el iPhone se bloquea **a mitad**, el valor guardado también cambia con los avisos de UIKit
+     * `protectedDataWillBecomeUnavailable` (unos 10 s antes de cerrar los archivos protegidos) y `protectedDataDidBecomeAvailable`,
+     * que llegan al hilo principal (revisión del 10-dic: antes solo se actualizaba al llamarlo desde el hilo principal).
+     */
     @Volatile private var lastProtected = true
+    @Volatile private var observing = false
+
+    private fun observe() {
+        if (observing) return
+        observing = true
+        val center = NSNotificationCenter.defaultCenter
+        center.addObserverForName(UIApplicationProtectedDataWillBecomeUnavailable, `object` = null, queue = NSOperationQueue.mainQueue) { _ -> lastProtected = false }
+        center.addObserverForName(UIApplicationProtectedDataDidBecomeAvailable, `object` = null, queue = NSOperationQueue.mainQueue) { _ -> lastProtected = true }
+    }
 
     actual fun protectedDataAvailable(): Boolean {
-        if (NSThread.isMainThread) lastProtected = UIApplication.sharedApplication.isProtectedDataAvailable()
+        if (NSThread.isMainThread) {
+            observe()
+            lastProtected = UIApplication.sharedApplication.isProtectedDataAvailable()
+        } else if (!observing) {
+            dispatch_async(dispatch_get_main_queue()) { observe() }
+        }
         return lastProtected
     }
 
@@ -85,6 +110,13 @@ actual object BackupDisk {
         val ok = fm.copyItemAtPath(from, toPath = to, error = null)
         if (ok) fm.setAttributes(mapOf(NSFileProtectionKey to NSFileProtectionComplete), ofItemAtPath = to, error = null)
         return ok
+    }
+
+    actual fun link(from: String, to: String): Boolean {
+        if (fm.fileExistsAtPath(to) || !fm.fileExistsAtPath(from)) return false
+        fm.createDirectoryAtPath(to.substringBeforeLast('/'), withIntermediateDirectories = true, attributes = null, error = null)
+        // Enlace duro (APFS): mismo archivo, sin ocupar más. Si no se puede, una copia con la misma protección.
+        return fm.linkItemAtPath(from, toPath = to, error = null) || copy(from, to)
     }
 
     actual fun beginBackground(): Long {
@@ -189,7 +221,7 @@ actual object BackupFolder {
         if (out == null) FolderListing(null, "No se puede leer la carpeta elegida (¿se borró o se quitó el permiso?). Vuelve a elegirla.") else FolderListing(out, null)
     }
 
-    actual fun put(source: String, name: String): String? = withFolder<String?>("No hay carpeta elegida.") { folder ->
+    actual fun put(source: String, name: String, at: Long): String? = withFolder<String?>("No hay carpeta elegida.") { folder ->
         var problem: String? = "No se pudo escribir en la carpeta."
         // Una sola operación coordinada sobre la carpeta: se escribe «nombre.partial» y después se renombra (iCloud nunca ve una copia a medias).
         NSFileCoordinator(filePresenter = null).coordinateWritingItemAtURL(folder, options = 0u, error = null) { u ->
@@ -201,6 +233,8 @@ actual object BackupFolder {
             if (fm.fileExistsAtPath(partial.path!!)) fm.removeItemAtURL(partial, error = null)
             if (!fm.copyItemAtURL(NSURL.fileURLWithPath(source), toURL = partial, error = null)) { problem = "No se pudo escribir en la carpeta (¿falta espacio?)."; return@coordinateWritingItemAtURL }
             if (!fm.moveItemAtURL(partial, toURL = final, error = null)) { fm.removeItemAtURL(partial, error = null); problem = "No se pudo terminar la copia en la carpeta."; return@coordinateWritingItemAtURL }
+            // La fecha del archivo es la de la copia (con ella se ordenan las versiones; el nombre lleva la hora local).
+            fm.setAttributes(mapOf(NSFileModificationDate to NSDate.dateWithTimeIntervalSince1970(at / 1000.0)), ofItemAtPath = final.path!!, error = null)
             problem = null
         }
         problem
@@ -271,8 +305,10 @@ actual object SharedFiles {
                     }
                 }
             }
-            // La copia que deja iOS en Documents/Inbox («Abrir con…», instalada directamente) es nuestra: ya está en Recibido.
-            if (result.first != null && "/Documents/Inbox/" in (u.path ?: "")) fm.removeItemAtURL(u, error = null)
+            // La copia que deja iOS en el Inbox de AllThis («Abrir con…», instalada directamente) es nuestra: ya está en Recibido.
+            // Solo esa: un archivo de otra app (también el Inbox de otra app o de LiveContainer) nunca se borra.
+            val src = u.URLByResolvingSymlinksInPath?.path ?: u.path ?: ""
+            if (result.first != null && SharedIntake.isOwnInbox(src, AppDisk.documents())) fm.removeItemAtURL(u, error = null)
             return result
         } finally { if (scoped) u.stopAccessingSecurityScopedResource() }
     }

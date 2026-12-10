@@ -1,5 +1,6 @@
 package com.allthis.ios.data
 
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -117,6 +118,10 @@ object GoogleDrive {
 
     data class DriveFile(val id: String, val name: String, val size: Long, val modified: String) {
         val fromAndroid get() = ANDROID_NAME.matches(name)
+        /** Momento real (ms) según Drive (`modifiedTime`, RFC 3339) o, si falta, según el nombre. */
+        @OptIn(kotlin.time.ExperimentalTime::class)
+        fun instant(zone: TimeZone): Long =
+            modified.takeIf { it.isNotBlank() }?.let { runCatching { kotlin.time.Instant.parse(it).toEpochMilliseconds() }.getOrNull() } ?: BackupRotation.fromName(name, zone)
         /** «7 dic 2026 21:30» a partir del nombre (…-AAAAMMDD-HHMMSS.allthis). */
         val label: String get() {
             val m = Regex("(\\d{4})(\\d{2})(\\d{2})-(\\d{2})(\\d{2})").find(name) ?: return name
@@ -146,9 +151,18 @@ object GoogleDrive {
         return head.encodeToByteArray() + bytes + "\r\n--$boundary--\r\n".encodeToByteArray()
     }
 
-    /** Qué copias del iPhone sobran (se guardan las [keep] más recientes, de 1 a 30; las de Android no se tocan nunca). */
-    fun toDelete(files: List<DriveFile>, keep: Int = KEEP): List<DriveFile> =
-        files.filter { IPHONE_NAME.matches(it.name) }.sortedByDescending { it.name }.drop(keep.coerceIn(keepRange))
+    /**
+     * Qué copias del iPhone sobran (se guardan las [keep] más recientes, de 1 a 30, como en Android; las de Android no se tocan nunca).
+     * Se ordenan por la fecha real de Drive (`modifiedTime`, en UTC), no por el nombre, que lleva la hora local del iPhone y engaña al
+     * cambiar de zona horaria o en la hora repetida de octubre (revisión del 10-dic). Sin fecha, por el nombre.
+     */
+    fun toDelete(files: List<DriveFile>, keep: Int = KEEP, zone: TimeZone = TimeZone.currentSystemDefault()): List<DriveFile> =
+        files.filter { IPHONE_NAME.matches(it.name) }
+            .sortedWith(compareByDescending<DriveFile> { it.instant(zone) }.thenByDescending { it.name })
+            .drop(keep.coerceIn(keepRange))
+
+    /** «bytes 0-8388607/20000000» → 20000000 (tamaño total en una respuesta 206). Null si no se entiende. */
+    fun rangeTotal(contentRange: String?): Long? = contentRange?.substringAfterLast('/', "")?.trim()?.toLongOrNull()
 
     /** Metadatos de la copia en la subida reanudable: nombre y carpeta privada appDataFolder. */
     fun resumableMeta(name: String) = """{"name":"$name","parents":["appDataFolder"]}"""
