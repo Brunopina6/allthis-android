@@ -17,7 +17,9 @@ jobs:
   ipa:
     # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
     runs-on: macos-26
-    timeout-minutes: 75
+    # 10-dic: con el plan completo, enlazar el framework Release de Kotlin tarda unos 55 min en esta máquina (antes, 25).
+    # El repositorio es público: los minutos de macOS no se pagan.
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v4
       - name: Más memoria para Kotlin/Native (solo en esta máquina de CI)
@@ -102,7 +104,7 @@ jobs:
     needs: ipa
     # macos-26 (Xcode 26): mlx-swift-lm 3.x necesita Swift 6.2 (swift-tools-version 6.2).
     runs-on: macos-26
-    timeout-minutes: 50
+    timeout-minutes: 120
     steps:
       - uses: actions/checkout@v4
       - name: Más memoria para Kotlin/Native (solo en esta máquina de CI)
