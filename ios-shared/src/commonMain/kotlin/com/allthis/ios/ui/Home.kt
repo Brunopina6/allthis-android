@@ -129,16 +129,26 @@ fun HomeScreen(
         // Inicio vacío: bienvenida (en el sitio de la cápsula; si la cápsula está oculta, aquí arriba).
         if (empty && HomeSections.HERO !in sections) item(key = "bienvenida") { WelcomeCard(go, onDemo) }
         val pinned = data.notes.sortedWith(compareByDescending<com.allthis.ios.data.Note> { it.pinned }.thenByDescending { it.updatedAt }).take(2)
+        // Cápsula grande (10-dic): lo más importante (la cuenta atrás o la tarea destacada más próxima). Solo si la cápsula se ve:
+        // con ella oculta en Personalizar inicio, la destacada sigue en «Próximos eventos».
+        val important = if (HomeSections.HERO in sections && !empty) HomeLogic.important(data.events, data.tasks, now) else null
+        val heroEventId = important?.eventId
         // Tarjetas en el orden y con las ocultas de Ajustes › Personalizar inicio.
         for (section in sections) when (section) {
-        HomeSections.HERO -> item(key = "hero") { if (empty) WelcomeCard(go, onDemo) else TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) } }
+        HomeSections.HERO -> item(key = "hero") {
+            when {
+                empty -> WelcomeCard(go, onDemo)
+                important != null -> ImportantPill(important) { go(important.taskId?.let { Screen.TaskEdit(it) } ?: Screen.CountdownEdit(important.eventId)) }
+                else -> TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) }
+            }
+        }
         HomeSections.EVENTS -> item(key = "events") {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 HomeSectionTitle("Próximos eventos", "Ver todos", "Ver todas las cuentas atrás") { go(Screen.Countdown) }
-                // Las destacadas (hasta 2) o, si no hay, la más próxima (las que se repiten cuentan su siguiente fecha).
-                val featured = HomeLogic.featured(data.events, now)
+                // Las destacadas (hasta 2) o, si no hay, la más próxima (las que se repiten cuentan su siguiente fecha), sin la de la cápsula grande.
+                val featured = HomeLogic.featured(data.events, now, heroEventId)
                 Column(Modifier.testTag("inicio-evento"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    if (featured.isEmpty()) AllThisCard(Modifier.fillMaxWidth(), onClick = { go(Screen.CountdownEdit(null)) }) {
+                    if (featured.isEmpty() && heroEventId == null) AllThisCard(Modifier.fillMaxWidth(), onClick = { go(Screen.CountdownEdit(null)) }) {
                         Text("Sin acontecimientos próximos.", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodyLarge)
                         SubtleButton("Crear cuenta atrás", { go(Screen.CountdownEdit(null)) }, Modifier.testTag("crear-cuenta-atras"), icon = AllThisIcons.Add)
                     }
@@ -146,7 +156,7 @@ fun HomeScreen(
                     featured.forEach { e -> EventCard(e, now) { go(Screen.CountdownEdit(e.id)) } }
                 }
                 // Lista de Android (`UpcomingCard`): las 4 siguientes con lo que falta; sin repetir las de arriba.
-                val rows = HomeLogic.upcomingRows(data.events, now)
+                val rows = HomeLogic.upcomingRows(data.events, now, heroEventId = heroEventId)
                 if (rows.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("inicio-proximos"), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                     rows.forEachIndexed { i, e ->
                         if (i > 0) androidx.compose.material3.HorizontalDivider(Modifier.padding(start = 62.dp), color = AllThisColors.Outline)
@@ -403,9 +413,11 @@ private fun WelcomeCard(go: (Screen) -> Unit, onDemo: () -> Unit) {
     }
 }
 
-/** Cápsula de líquido de Android: se llena con lo que llevas hecho hoy. */
+/** Aspecto de la cápsula grande del Inicio en cada tema (cristal, borde y colores del texto). */
+private class HeroLook(val look: PillLook, val textColor: Color, val softAlpha: Float, val iconTint: Color, val titleColor: Color)
+
 @Composable
-private fun TodayPill(left: Int, done: Int, onClick: () -> Unit) {
+private fun heroLook(): HeroLook {
     val theme = ThemeState.current
     val look = when (theme.layout) {
         HomeLayout.EMERALD -> PillLook.EMERALD_GOLD
@@ -415,23 +427,71 @@ private fun TodayPill(left: Int, done: Int, onClick: () -> Unit) {
     }
     val darkText = look == PillLook.GLASS || look == PillLook.DARK_GLASS && !theme.isDark
     val textColor = if (look == PillLook.GLASS) AllThisColors.Ink else Color.White
+    return HeroLook(
+        look, textColor, if (darkText) 0.7f else 0.8f,
+        iconTint = if (look == PillLook.GLASS) AllThisColors.SageDark else if (look == PillLook.NEON) AllThisColors.Sage else Color.White,
+        titleColor = if (look == PillLook.NEON) AllThisColors.SageDeep else textColor,
+    )
+}
+
+/** Cápsula grande del Inicio (150 dp, con los colores líquidos del tema); [content] va arriba, sobre el cristal. */
+@Composable
+private fun HeroPill(progress: Float, h: HeroLook, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+    val theme = ThemeState.current
+    LiquidPill(
+        progress = progress, liquidTop = theme.liquidTop, liquidBottom = theme.liquidBottom, look = h.look,
+        rim = if (h.look == PillLook.NEON) AllThisColors.Sage else Color.White,
+        glow = if (h.look == PillLook.GLASS) Color.White else theme.liquidGlow,
+        modifier = modifier.fillMaxWidth().height(150.dp).pressable(onClick = onClick),
+        contentAlignment = Alignment.TopCenter,
+    ) { content() }
+}
+
+/** Cápsula de líquido de Android: se llena con lo que llevas hecho hoy (cuando no hay nada destacado como «Lo más importante»). */
+@Composable
+private fun TodayPill(left: Int, done: Int, onClick: () -> Unit) {
+    val h = heroLook()
     val total = left + done
     val progress = if (total == 0) 1f else done.toFloat() / total
-    LiquidPill(
-        progress = progress, liquidTop = theme.liquidTop, liquidBottom = theme.liquidBottom, look = look,
-        rim = if (look == PillLook.NEON) AllThisColors.Sage else Color.White,
-        glow = if (look == PillLook.GLASS) Color.White else theme.liquidGlow,
-        modifier = Modifier.fillMaxWidth().height(150.dp).pressable(onClick = onClick),
-        contentAlignment = Alignment.TopCenter,
-    ) {
+    HeroPill(progress, h, Modifier.testTag("inicio-hoy-capsula"), onClick) {
         Row(Modifier.fillMaxWidth().padding(start = 30.dp, end = 30.dp, top = 26.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(AllThisIcons.Today, null, tint = if (look == PillLook.GLASS) AllThisColors.SageDark else if (look == PillLook.NEON) AllThisColors.Sage else Color.White, modifier = Modifier.size(36.dp))
+            Icon(AllThisIcons.Today, null, tint = h.iconTint, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(14.dp))
             Column(Modifier.weight(1f)) {
-                Text(if (left == 0) "Todo al día" else "Para hoy", style = TextStyle(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), color = if (look == PillLook.NEON) AllThisColors.SageDeep else textColor)
-                Text(if (done > 0) "$done hecha${if (done == 1) "" else "s"} hoy" else "Toca para ver tus tareas", style = TextStyle(fontSize = 14.sp), color = textColor.copy(alpha = if (darkText) 0.7f else 0.8f))
+                Text(if (left == 0) "Todo al día" else "Para hoy", style = TextStyle(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), color = h.titleColor)
+                Text(if (done > 0) "$done hecha${if (done == 1) "" else "s"} hoy" else "Toca para ver tus tareas", style = TextStyle(fontSize = 14.sp), color = h.textColor.copy(alpha = h.softAlpha))
             }
-            Text(left.toString(), style = TextStyle(fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp), color = textColor)
+            Text(left.toString(), style = TextStyle(fontSize = 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp), color = h.textColor)
+        }
+    }
+}
+
+/**
+ * Cápsula grande con lo más importante (10-dic): la cuenta atrás o la tarea destacada más próxima, con su icono, lo que falta, la
+ * fecha y el número grande de días. El líquido sube conforme se acerca. Tocarla abre su editor.
+ */
+@Composable
+private fun ImportantPill(i: HomeLogic.Important, onClick: () -> Unit) {
+    val h = heroLook()
+    val (big, caption) = HomeLogic.importantDays(i)
+    HeroPill(i.progress, h, Modifier.testTag("inicio-importante").semantics(mergeDescendants = true) { role = Role.Button }, onClick) {
+        Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(if (i.isTask) AllThisIcons.Reminders else EventIcons.byKey(i.icon), null, tint = h.iconTint, modifier = Modifier.size(36.dp))
+            Spacer(Modifier.width(14.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Lo más importante", style = TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp),
+                    color = h.textColor.copy(alpha = h.softAlpha), maxLines = 1)
+                Text(i.title, style = TextStyle(fontSize = 20.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold), color = h.titleColor,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("importante-titulo"))
+                Text("${i.remaining} · ${i.whenText}", style = TextStyle(fontSize = 14.sp, lineHeight = 18.sp), color = h.textColor.copy(alpha = h.softAlpha),
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(big, style = TextStyle(fontSize = if (big.length > 3) 34.sp else 44.sp, lineHeight = 46.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp),
+                    color = h.textColor, maxLines = 1, modifier = Modifier.testTag("importante-dias"))
+                if (caption.isNotEmpty()) Text(caption, style = TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.SemiBold), color = h.textColor.copy(alpha = h.softAlpha), maxLines = 1)
+            }
         }
     }
 }
@@ -452,9 +512,10 @@ private fun EventCard(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.datet
                 Text("${Countdowns.remainingText(e, now)} · ${Countdowns.whenText(e, now)}", color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
-        Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            HorizontalCapsule(progress, pal, Modifier.weight(1f).height(14.dp))
-            Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Ink, modifier = Modifier.padding(start = 8.dp))
+        // 10-dic: cápsula el doble de gorda (28 dp, antes 14) con la misma longitud (mismo peso y el mismo % al lado, centrado a su altura).
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+            HorizontalCapsule(progress, pal, Modifier.weight(1f).height(28.dp))
+            Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }
@@ -466,7 +527,8 @@ private fun UpcomingRow(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.dat
     val progress = Countdowns.progress(e, now)
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).pressable(onClick = onClick).padding(vertical = 8.dp).testTag("proximo-${e.id}"),
         verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.width(4.dp).height(40.dp).clip(RoundedCornerShape(2.dp)).background(pal.accent))
+        // La franja de color acompaña a la fila, que ahora es más alta por la cápsula doble (10-dic).
+        Box(Modifier.width(4.dp).height(50.dp).clip(RoundedCornerShape(2.dp)).background(pal.accent))
         Spacer(Modifier.width(8.dp))
         IconBadge(EventIcons.byKey(e.icon), pal.container, pal.accent, size = 38.dp)
         Column(Modifier.weight(1f).padding(start = 10.dp)) {
@@ -474,10 +536,11 @@ private fun UpcomingRow(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.dat
             Text(Countdowns.whenText(e, now), color = AllThisColors.InkSoft, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         Column(Modifier.width(96.dp).padding(start = 8.dp)) {
-            Text(Countdowns.remainingText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.labelLarge, maxLines = 1)
-            Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                HorizontalCapsule(progress, pal, Modifier.weight(1f).height(12.dp))
-                Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelSmall, color = AllThisColors.Ink, modifier = Modifier.padding(start = 4.dp))
+            Text(Countdowns.remainingText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            // 10-dic: cápsula el doble de gorda (24 dp, antes 12) con el mismo ancho; el % centrado a su altura.
+            Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(24.dp), verticalAlignment = Alignment.CenterVertically) {
+                HorizontalCapsule(progress, pal, Modifier.weight(1f).height(24.dp))
+                Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelSmall, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
             }
         }
     }

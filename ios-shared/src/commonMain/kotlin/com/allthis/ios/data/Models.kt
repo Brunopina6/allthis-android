@@ -61,6 +61,9 @@ data class TaskItem(
     // ── Funciones nuevas de la agenda (9-dic) ──
     /** Veces que se ha pospuesto (desde la app o desde el aviso); vuelve a 0 al cambiarle la fecha. Ver [TaskPatterns]. */
     val snoozeCount: Int = 0,
+    // ── Cápsula grande del Inicio (10-dic) ──
+    /** «Lo más importante»: con fecha, sale en la cápsula grande del Inicio ([HomeLogic.important]). Las copias viejas cargan con false. */
+    val pinned: Boolean = false,
 )
 
 @Serializable

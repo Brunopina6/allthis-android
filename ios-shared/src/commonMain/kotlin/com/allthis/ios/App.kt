@@ -676,7 +676,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back, s.tab)
                         Screen.GarageTrips -> com.allthis.ios.ui.GarageTripsScreen(data, store, back, go)
                         Screen.CarAuto -> com.allthis.ios.ui.CarAutoScreen(store, back, go)
-                        Screen.Countdown -> CountdownsScreen(data, store, { go(Screen.CountdownEdit(it)) }, back, familyLocked = "family.people" in lockedNodes)
+                        Screen.Countdown -> CountdownsScreen(data, store, { go(Screen.CountdownEdit(it)) }, back, familyLocked = "family.people" in lockedNodes,
+                            onOpenTask = { go(Screen.TaskEdit(it)) }, tasksLocked = "agenda.reminders" in lockedNodes)
                         Screen.Shopping -> com.allthis.ios.ui.ShoppingListScreen(data, store, back, store::deleteShopping)
                         Screen.Calendar -> CalendarScreen(data, store, go, back)
                         Screen.Clock -> com.allthis.ios.ui.ClockScreen(data, store, back)
