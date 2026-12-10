@@ -2,8 +2,9 @@
 
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
-La 0.13 junta tres tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic y el plan de paridad total
-con Android en «modo doble» (10-dic). 1316 pruebas en Windows (`:ios-shared:desktopTest`, 0 fallos); compila para iPhone y
+La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total
+con Android en «modo doble» (10-dic) y el Centro de automatizaciones (10-dic). 1417 pruebas en Windows
+(`:ios-shared:desktopTest`, 104 clases, 0 fallos); compila para iPhone y
 simulador (`compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`). El Swift nuevo y los cambios de `iosApp/project.yml`
 solo se compilan en GitHub Actions (lista al final). **Nada se ha probado todavía en el iPhone real.** Qué probar y en qué
 orden: docs/IOS_PROBAR_EN_EL_IPHONE.md.
@@ -116,7 +117,8 @@ docs/IOS_PARIDAD_TOTAL_PLAN.md. Cada zona la programó un agente y la revisaron 
     explotando (KEV). HSTS con max-age=0 cuenta como «Falta».
 
 **Lo que no es posible (y se explica en la app).** Leer los avisos de otras apps como en Android (se usan automatizaciones
-de Atajos), FinanceKit, push, iCloud, Siri, NFC, widgets y extensiones propios, App Intents y alarmas dentro de
+de Atajos), FinanceKit, push, iCloud, SiriKit (Siri solo lanza atajos por su nombre), NFC, widgets y extensiones propios,
+App Intents y alarmas dentro de
 LiveContainer 3.8.0, ejecutar AllThis con la app cerrada dentro de LiveContainer, SSID de la Wi-Fi y MAC de otros
 aparatos, y bloquear capturas de pantalla.
 
@@ -127,6 +129,73 @@ plano, enlaces web) y `Shake.swift` (pantalla privada); en `iosApp/project.yml`,
 `BGTaskSchedulerPermittedIdentifiers`, `UIBackgroundModes`, `CFBundleDocumentTypes`, `UTExportedTypeDeclarations`, los
 textos ampliados de Fotos, micrófono y voz, y los frameworks Photos, Contacts, ContactsUI, BackgroundTasks y AlarmKit
 (débil); y en `.github/workflows/ios.yml`, el paso que corta la IPA si `Metadata.appintents` no nombra las dos acciones.
+Del Centro de automatizaciones (siguiente apartado): `AllThisActionsIntents.swift` (13 acciones), los 9 atajos de app nuevos
+de `AllThisAtajos` en `ExpenseIntent.swift`, el puente renombrado de `AppleTranslator.swift` y el paso de `ios.yml` que exige
+las 13 acciones en `Metadata.appintents`. El Centro no cambia `iosApp/project.yml`.
+
+### Centro de automatizaciones (10-dic)
+
+Inicio › Automatizaciones › «Centro de automatizaciones». Una biblioteca de atajos de Apple elegidos a mano, con su
+procedencia, y las acciones propias de AllThis para Atajos. Detalle, decisiones y fuentes en
+docs/IOS_CENTRO_AUTOMATIZACIONES.md; qué probar, en docs/IOS_PROBAR_EN_EL_IPHONE.md (bloque 8 y Parte B, pasos 9 a 12).
+Lo marcado con **[solo instalada directamente]** no funciona dentro de LiveContainer.
+
+- **Catálogo.** 71 atajos y 10 recetas revisados a mano, que vienen dentro de la app (funcionan sin conexión). Las 18
+  categorías salen siempre, cada una con sus atajos y con las acciones y recetas de AllThis que le tocan (por ejemplo, NFC
+  enseña su receta aunque no haya atajos). El catálogo no crece solo: ninguna fuente tiene una lista que se pueda leer y sus
+  condiciones no lo permiten; los atajos nuevos llegan con cada versión de AllThis, y la pantalla lo explica.
+- **Fuentes en línea y sus límites.** Solo HTTPS, sin claves, User-Agent «AllThis» y sin datos personales; la pantalla dice
+  qué se consulta.
+  - RoutineHub (versión publicada de cada atajo): solo los atajos que has tocado (favoritos, «Ya lo tengo», instalaciones
+    iniciadas y la ficha abierta), nunca el catálogo entero. Caché de 24 h, una petición por atajo al día, 25 por vuelta (los
+    que más tiempo llevan sin pedirse primero), 2 s entre peticiones y respeto a `Retry-After` (segundos o fecha). RoutineHub
+    ve qué atajos se consultan y la IP, no tu nombre ni tu cuenta.
+  - Foro de Automators: como mucho 3 peticiones por actualización y sin repetir antes de una hora si falla o pide esperar.
+    Sus temas se enseñan aparte («Populares en el foro» o «Recientes en el foro»), con los enlaces «no verificados».
+  - Sin conexión se ve todo lo guardado con el aviso «Sin conexión · datos del <fecha>», que se quita al volver a ir bien.
+  - Apagados: los RSS de ShareShortcuts y Shortcuts Gallery (falta su permiso escrito); Reddit e iOSHaven, sin conexión.
+- **Cifras honestas.** Cada cifra dice su fuente, su periodo y la fecha del dato («1,2 mil descargas · RoutineHub (resumen
+  de gluebyte) · último mes · dato del …»). «Más descargados» y «Más votados» tienen una lista por fuente y periodo, sin
+  mezclarlas; «Tendencias» es una instantánea con fecha. Cada tarjeta dice categoría, fuente y autor («autor sin confirmar»
+  si no se sabe).
+- **Ficha.** Qué hace, versión publicada y fecha, compatibilidad con iOS 27 (solo «confirmado» si alguien lo afirma; si no,
+  aviso), servicios externos sin afirmar lo que no se sabe, avisos de riesgo para quien usa la app y punto «Nueva versión
+  X» cuando el autor publica otra.
+- **Instalación con confirmación.** «Instalar en Atajos» abre el enlace iCloud del autor y es Atajos quien enseña la vista
+  previa y pide confirmar; si no hay enlace, «Descargar desde la publicación» abre la página original. AllThis no instala
+  nada por su cuenta ni puede ver tu biblioteca de Atajos, así que «Ya lo tengo» lo marcas tú (también sin pasar por
+  Instalar). La ficha aconseja duplicar antes un atajo que hayas modificado. Dentro de LiveContainer, volver a AllThis lo
+  haces tú.
+- **Actualizaciones.** Al entrar con la caché caducada, al deslizar hacia abajo y al abrir una ficha. «Ya lo tengo» apunta
+  la versión real (o espera a la primera respuesta de RoutineHub). Avisos opcionales de versiones nuevas de tus favoritos,
+  una vez por versión y con permiso pedido al encender el interruptor; con el nodo protegido el aviso no dice qué atajo.
+  **[solo instalada directamente]** Revisión de favoritos en segundo plano, como mucho una vez al día y cuando iOS da un
+  rato; dentro de LiveContainer, al abrir AllThis.
+- **Buscador.** En español y en lenguaje normal («quiero mejorar la duración de mi batería»), perdona tildes, erratas y
+  plurales; los instalables salen antes que los bloqueados. Orden por descargas, votos, valoración, nombre, publicación o
+  actualización. Botón opcional «Preguntar a la IA» con el modelo local, que solo reordena los resultados.
+- **Seguridad.** Solo se abren enlaces de RoutineHub e iCloud revisados; lo demás pregunta antes. Los atajos excluidos (por
+  ejemplo, pasar Spotify a MP3 o firmar apps con E-Sign) se ocultan también cuando llegan del foro con otro nombre u otro
+  orden, y sus fichas se rechazan aunque el ID venga con ceros o mayúsculas. El catálogo se deduplica (ID de RoutineHub,
+  iCloud y nombre con autor).
+- **Favoritos e historial.** Favoritos, «Ya lo tengo», instalaciones iniciadas e historial de cambios entran en la copia y,
+  al restaurar, se juntan con los de este iPhone sin perder nada.
+- **Atajos propios de AllThis.** 13 acciones (apuntar gasto o ingreso, consultar saldo, añadir recordatorio, crear cuenta
+  atrás, apuntar horas extra, guardar aparcamiento, añadir a la compra, ver la compra, marcar como comprado, quitar lo
+  comprado, crear nota, próximas alarmas y exportar copia), cada una con «Probar en AllThis» (vista previa, «Hacerlo» y
+  «Deshacer») y recetas paso a paso que enlazan con ellas (gastos con Apple Pay, horario laboral, aparcamiento, NFC, alarma,
+  CarPlay, notas con Siri…).
+  - En LiveContainer: enlace `allthis://accion/…` ya preparado para «Abrir URL»; AllThis se abre, enseña qué va a hacer y no
+    guarda nada hasta pulsar «Hacerlo». Donde se ofrece un buzón en su lugar, la ficha dice en qué se diferencia.
+  - **[solo instalada directamente]** Las 13 como acciones de la app Atajos, sin abrir AllThis, y 10 frases de atajo de app
+    (Spotlight y Atajos), como «Apuntar un Ingreso en AllThis». Piden desbloquear el iPhone si está bloqueado.
+  - Siri: receta «Crear notas con Siri» («Oye Siri, nota rápida») para los dos modos; Siri lanza el atajo por su nombre.
+  - Con la sección protegida o el bloqueo general, las respuestas no enseñan lo guardado. Importes en céntimos; el registro
+    técnico solo anota la acción y si salió bien.
+- **Sin probar en el iPhone real.** Todo lo anterior pasa 101 pruebas propias (`CentroAutomatizacionesTest`,
+  `CentroAutomatizacionesRevisionTest`, `CentroAutomatizacionesHuecosTest`, `AccionesPropiasTest`,
+  `AccionesPropiasRevisionTest`). **Antes de vender AllThis** hay que pedir permiso escrito a RoutineHub (uso de la API y de
+  sus cifras), ShareShortcuts y Shortcuts Gallery.
 
 ### Funciones nuevas del 9-dic
 

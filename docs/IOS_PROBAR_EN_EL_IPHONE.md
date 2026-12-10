@@ -1,7 +1,7 @@
 # Probar AllThis 0.13 en el iPhone
 
 Lista para el propietario (10-dic-2026). iPhone 13 Pro Max, iOS 27.0. Todo lo de la 0.13 está hecho en código y pasa
-1316 pruebas en Windows, pero **nada se ha probado aún en el iPhone real**. Ve en orden: cada bloque necesita lo anterior.
+1417 pruebas en Windows, pero **nada se ha probado aún en el iPhone real**. Ve en orden: cada bloque necesita lo anterior.
 Apunta el resultado de cada paso (✅, ❌ y qué salió) y, si algo falla, mira antes Ajustes › Diagnóstico › Registro técnico
 y pulsa «Compartir»: no lleva datos personales.
 
@@ -162,3 +162,36 @@ Repite de A lo que quieras comparar y añade esto:
 12. Al día siguiente, con un favorito en el Centro y los avisos encendidos: el registro técnico tiene «atajos · routinehub»
    aunque no hayas abierto el Centro (revisión en segundo plano). Abre un enlace iCloud de un atajo desde su ficha: Atajos
    enseña la vista previa; vuelve a AllThis.
+
+---
+
+## Centro de automatizaciones (resumen rápido)
+
+Pasos cortos para comprobar lo esencial del Centro. El detalle está en el bloque 8 de la Parte A y en los pasos 9 a 12 de la
+Parte B. Apunta ✅ o ❌ en cada paso.
+
+### En LiveContainer
+
+1. Inicio › Automatizaciones › «Centro de automatizaciones». Con conexión, el indicador de actualización sale y se quita
+   solo.
+2. Busca «Quiero mejorar la duración de mi batería»: los primeros resultados son de «Batería y diagnóstico» y, arriba, la
+   receta de AllThis de ahorro de batería.
+3. Abre «Battery Checker»: la ficha dice la versión publicada y «Comprobado en RoutineHub el …».
+4. Pulsa «Instalar en Atajos» (o «Descargar desde la publicación» si no sale): Atajos enseña la vista previa y **pide
+   confirmar**; AllThis no instala nada por su cuenta. Apunta si se abre Atajos o Safari.
+5. Vuelve a AllThis a mano (dentro de LiveContainer no vuelve solo) y comprueba que sigue en la ficha.
+6. Pulsa «Ya lo tengo»: la ficha lo recuerda al salir y volver a entrar.
+7. Marca Battery Checker como favorito: sale en «Favoritos».
+8. Con conexión, desliza hacia abajo en la lista: «Actualizado» o «Todo estaba al día».
+9. Pon el modo avión y desliza otra vez: sale «Sin conexión · datos del <fecha>» y se sigue viendo todo. Quita el modo avión
+   y desliza: el aviso desaparece.
+
+### Instalada directamente
+
+1. Repite los pasos 1 a 9 de arriba. En el paso 5, apunta si AllThis vuelve sola o hay que volver a mano.
+2. En la app Atajos › AllThis deben salir las 13 acciones «… en AllThis». Prueba dos o tres:
+   - «Apuntar gasto o ingreso en AllThis» con 1,50 € y tipo Gasto: sale en Finanzas en céntimos exactos.
+   - «Añadir a la compra en AllThis» con «leche x2»: el diálogo dice qué añadió y la lista lo tiene.
+   - «Crear nota en AllThis» con un título: la nota sale en AllThis.
+3. En Spotlight, «Apuntar un Ingreso en AllThis» apunta un ingreso (no un gasto).
+4. Con el iPhone bloqueado, ejecuta una acción: debe pedir desbloquearlo.

@@ -339,6 +339,33 @@ Diez funciones del encargo, más «Guardar aparcamiento» y «Exportar copia», 
 - App Intents propias: hechas (apartado «App Intents propias de AllThis»); lo que queda por probar en el iPhone está en su último párrafo.
 - Antes de vender AllThis: pedir permiso escrito a cada plataforma para enseñar cifras (si no, poner su `showFigures` a false) y para encender los RSS.
 
+## Tabla final (10-dic): implementado, verificado y pendiente
+
+Estado al cerrar el Centro en la rama `ios` (commit de documentación del 10-dic). Suite completa: 1417 pruebas de
+`:ios-shared:desktopTest` en 104 clases, 0 fallos; `compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64` sin
+errores. «LC» = dentro de LiveContainer; «directa» = instalada directamente con SideStore.
+
+| Implementado | Verificado automáticamente (qué prueba) | Pendiente de probar en el iPhone 13 Pro Max con iOS 27 |
+|---|---|---|
+| Catálogo empaquetado (71 atajos, 10 recetas, 18 categorías), deduplicado y con lector tolerante (LC y directa) | `CentroAutomatizacionesTest` (catálogo igual al JSON, 18 categorías, 25 obligatorios, deduplicación), `CentroAutomatizacionesRevisionTest.elCatalogoDeLaAppSaleDeduplicado` | Que la lista se vea en los siete temas y que las 18 categorías se lean |
+| RoutineHub: solo lo que toca la persona, caché de 24 h, 25 por vuelta en rotación, 2 s entre peticiones, `Retry-After` en segundos o fecha, pausa ante 429 (LC y directa) | `CentroAutomatizacionesTest` (límites, reintentos, 429), `CentroAutomatizacionesHuecosTest` (`routineHubSoloPreguntaPorLoQueTocaLaPersona…`, `conMasDe25Pendientes…`, `retryAfterTambienConFechaHttp`, `dosSegundosEntrePeticiones…`) | Peticiones reales con URLSession en los dos modos; que sin favoritos no haya peticiones (registro técnico) |
+| Foro de Automators: 3 peticiones como mucho, pausa de una hora si falla o pide esperar, temas aparte con enlaces «no verificados» | `CentroAutomatizacionesRevisionTest` (`elForoHaceComoMuchoTresPeticionesYNoRepiteEnSeguida`, `unRetryAfterDelForoParaLaTandaYSeRespeta`) | Que «Populares en el foro» se llene y que un tema enseñe sus enlaces |
+| Cifras con fuente, periodo y fecha, sin mezclar fuentes ni periodos; tendencias con fecha; autor en cada tarjeta | `CentroAutomatizacionesRevisionTest` (`ordenarPorDescargasOVotosNoMezclaPeriodos`, `laCifraDeLaTarjetaLlevaFuentePeriodoYFecha`), `CentroAutomatizacionesHuecosTest` (`tendenciasDelCatalogo…`, `elAutorSaleEnLasTarjetas`) | Leer las tarjetas de «Battery Status» y «Tendencias» en modo avión |
+| Ficha: versión, iOS 27 confirmado solo con afirmación positiva, servicios externos, avisos de riesgo, punto de versión nueva | `ios27SoloSeDaPorConfirmadoConUnaAfirmacionPositiva`, `losServiciosExternosDicenLaVerdad`, `losAvisosDeLaFichaNoLlevanNotasInternas`, `elPuntoDeVersionNueva…` | Abrir Battery Checker y Battery Report y leer la ficha con VoiceOver |
+| Instalación: enlace iCloud del autor o publicación original; Atajos pide confirmar; «Ya lo tengo» con la versión real, también sin instalar | `CentroAutomatizacionesTest` (instalar, validación de enlaces), `yaLoTengoSinConsultarNoApuntaLaVersionDelCatalogo`, `autorYaLoTengoSinInstalarYServiciosDesconocidos` | Que Atajos enseñe la vista previa y pida confirmar en los dos modos; volver a AllThis (a mano en LC); qué hace Atajos de iOS 27 con un nombre repetido |
+| Favoritos, historial y avisos opcionales de versiones nuevas (permiso al encender); revisión de favoritos al abrir (LC y directa) y con `BGAppRefreshTask` (solo directa) | `CentroAutomatizacionesTest` (favoritos una vez al día, nodo protegido), `losAvisosDeFavoritosPidenPermiso`, `restaurarUneLosFavoritosYLasInstalacionesDeLaCopia` | Aviso real de una versión nueva (permiso concedido y denegado; en LC lo abre LiveContainer); revisión en segundo plano al día siguiente con la instalación directa |
+| Actualizar al entrar, al deslizar y al abrir una ficha; aviso «Sin conexión · datos del <fecha>» que se borra | `elAvisoDeSinConexionSeBorraSiLaActualizacionVaBien`, `laFichaEsperaALaActualizacionEnCursoEnVezDeDescartarse` | Deslizar con y sin conexión y ver que el indicador se quita y el aviso desaparece |
+| Buscador en español (tildes, erratas, plurales), instalables primero, orden, IA local opcional que solo reordena | `lasCincoBusquedasDelEncargoDanResultadosSensatos`, `elBuscadorPerdonaTildesErratasYPlurales` | «Preguntar a la IA» con el modelo local real |
+| Seguridad: solo RoutineHub e iCloud revisados, excluidos ocultos también con otro nombre, fichas de excluidos rechazadas, lista de bloqueo del JSON | `validacionDeEnlacesTambienMaliciosos`, `losTemasConNombresEquivalentesDeLosExcluidosSeOcultan`, `lasFichasDeExcluidosConCerosOMayusculasSeRechazan`, `laListaDeBloqueoDelCatalogo…` | Nada que tocar en el iPhone: es lógica pura |
+| 13 acciones propias con «Probar en AllThis», «Hacerlo» y «Deshacer», y enlaces `allthis://accion` (LC y directa) | `AccionesPropiasTest` (23), `AccionesPropiasRevisionTest` (11), `laListaDeLaCompraSeGestionaDesdeAtajos`, `laRecetaEnlazaConSuAccionEnLaFicha` | Abrir un enlace `allthis://accion` desde un atajo con «Abrir URL» dentro de LC |
+| App Intents de las 13 acciones y 10 frases de atajo de app en `AllThisAtajos` (solo directa) | `AccionesPropiasTest.elSwiftTieneLasAccionesYComoMuchoDiezAtajosDeApp` (solo revisa el texto del Swift); el Swift **se comprueba en la CI** | Que salgan en Atajos y Spotlight, que «Apuntar un Ingreso en AllThis» apunte un ingreso, que pidan desbloquear con el iPhone bloqueado |
+| Recetas en orden y enlazadas con las acciones; receta «Crear notas con Siri» | `laRecetaDeGastosVaEnElOrden…`, `lasRecetasEnlazanConLasAccionesPropias`, `notasConSiriEnLosDosModos` | Seguir la receta de gastos con un pago de 1 € y decir «Oye Siri, nota rápida» en los dos modos |
+
+**Antes de vender AllThis**: hay que pedir **permiso escrito** a RoutineHub (para usar su API `versions/latest` y enseñar
+sus cifras), a ShareShortcuts y a Shortcuts Gallery (para leer sus RSS y enseñar sus datos). Mientras no lo haya, los RSS
+siguen apagados (`AutomationConfig.rssShareShortcuts` y `AutomationConfig.rssShortcutsGallery` a false) y, si alguna
+plataforma no da permiso para las cifras, su `showFigures` se pone a false.
+
 ## Fuentes consultadas
 
 - Apple, ejecutar atajos con Siri por su nombre: https://support.apple.com/guide/shortcuts/apd07c25bb38/ios
