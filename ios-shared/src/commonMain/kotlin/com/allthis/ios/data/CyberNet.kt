@@ -62,7 +62,7 @@ object Subnet {
 class TlsRaw(val chain: List<ByteArray>, val trusted: Boolean, val trustError: String?)
 
 /** Servicio anunciado por Bonjour/mDNS en la red local. */
-data class BonjourService(val name: String, val type: String, val host: String? = null, val port: Int? = null)
+data class BonjourService(val name: String, val type: String, val host: String? = null, val port: Int? = null, /** IP (preferida la IPv4) tras resolverlo; para el inventario de «Mi Wi-Fi». */ val ip: String? = null)
 
 /** Funciones de red del teléfono. Las respuestas llegan en el hilo principal. */
 expect object NetProbe {

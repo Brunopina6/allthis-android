@@ -394,6 +394,9 @@ data class AppData(
     val widget: WidgetSettings = WidgetSettings(),
     /** Última vez que iOS dio un rato en segundo plano ([BackgroundRefresh]). De este iPhone: no se restaura. */
     val bgRefresh: BgRefreshState = BgRefreshState(),
+    // ── CyberLab: Mi Wi-Fi (10-dic, plan completo) ──
+    /** Último inventario de los aparatos de la Wi-Fi propia, con los alias que pone la persona ([LanInventory]). */
+    val cyberInventory: CyberInventory = CyberInventory(),
 )
 
 @kotlinx.serialization.Serializable

@@ -58,7 +58,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private enum class CyberTab(val label: String) { PASSWORDS("Contraseñas"), URL("URL y QR"), FILE("Archivo"), NET("Red"), HISTORY("Informes") }
+private enum class CyberTab(val label: String) {
+    PASSWORDS("Contraseñas"), URL("URL y QR"), FILE("Archivo"), NET("Red"),
+    // Plan completo (10-dic): lo mejor de Fing, HE.NET Network Tools, Network Analyzer… para la red y los equipos propios.
+    WIFI("Mi Wi-Fi"), LOOKUP("Consultas"), UTIL("Utilidades"),
+    HISTORY("Informes"),
+}
 
 /** Resultado del análisis de un archivo elegido (no se conoce su nombre: iOS no lo da aquí). */
 private data class FileResult(val size: Long, val kind: CyberFileKind, val sha256: String, val sha512: String = "", val sha1: String = "", val md5: String = "")
@@ -208,11 +213,14 @@ fun CyberLabScreen(store: com.allthis.ios.data.Store? = null, onBack: () -> Unit
                     onSave = store?.let { st -> { r: FileResult -> msg = com.allthis.ios.data.CyberHistory.savedMessage(com.allthis.ios.data.CyberHistory.add(st, "Archivo: huella y tipo real", "Archivo de ${MagicBytes.size(r.size)}", fileFindings(r, expected, fileName), fileNotes(r))) } },
                 )
                 CyberTab.NET -> item { CyberNetPanel(store) { msg = it } }
+                CyberTab.WIFI -> item { CyberWifiPanel(store) { msg = it } }
+                CyberTab.LOOKUP -> item { CyberLookupPanel(store) { msg = it } }
+                CyberTab.UTIL -> item { CyberUtilPanel { msg = it } }
                 CyberTab.HISTORY -> item { CyberHistoryPanel(store, reports) }
             }
             item {
                 Text(
-                    "En iPhone no se pueden escanear rangos de red ni inspeccionar apps: iOS no lo permite a las apps. En «Red» se comprueba tu conexión y UN equipo tuyo de la red local.",
+                    "Solo para tu red y tus equipos. En «Mi Wi-Fi» se listan los aparatos de tu Wi-Fi (/24 como mucho, tras confirmar que es tuya) y en «Red» se comprueban los puertos de UN equipo tuyo. iOS no deja ver la MAC de otros equipos, capturar tráfico ni inspeccionar otras apps.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("nota-ios"),
                 )
             }

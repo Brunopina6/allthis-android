@@ -314,3 +314,85 @@ Lo que no se ha podido comprobar en el ordenador: que `UIPasteboard` borre de ve
 - Diagnóstico de conexión con Wi-Fi, con datos y con VPN.
 - Huellas SHA-1 y MD5 de un archivo grande, con progreso y cancelar.
 - Pestaña «Monitor» de Device Tools con una TV o un móvil Android reales.
+
+
+## 🆕 Plan completo (10-dic): CyberLab, lo mejor de las apps de seguridad y redes
+
+El encargo «añade las mejores apps de hacking» se ha entendido como herramientas **defensivas y de diagnóstico** para la red y los
+equipos propios, como el CyberLab de Android. Nada contra terceros: los barridos y los puertos solo van a IP privadas de la red
+propia y solo tras marcar «Es mi red/equipo». No hay fuerza bruta, ni rotura de contraseñas o Wi-Fi, ni captura de tráfico, ni
+exploits, ni suplantación.
+
+### Qué ofrecen las mejores apps de iOS y qué se puede hacer sin jailbreak ni permisos de pago
+
+| App | Qué ofrece (según su ficha o su ayuda) | ¿Se puede en AllThis? |
+|---|---|---|
+| Fing | Escaneo de la Wi-Fi con nombre, modelo y fabricante. Su propia ayuda dice que la app de iOS **ya no muestra la MAC** y que reconoce peor los equipos; también quitó Wake-on-LAN del móvil ([ficha](https://apps.apple.com/app/id430921107), [ayuda de Fing](https://help.fing.com/hc/en-us/articles/14557409680412)) | Sí, el inventario (Bonjour + barrido suave). La MAC, no: Apple dice que no hay forma soportada de leer la MAC de otros equipos ([foro de Apple](https://developer.apple.com/forums/thread/689735)) |
+| HE.NET Network Tools | Ping, barrido de ping, traceroute, DNS (SOA, NS, A, AAAA, MX, TXT, rDNS), WHOIS, calculadora de IP, iperf, puertos, TLS, ARP/NDP ([ficha](https://apps.apple.com/app/id858241710), [web](https://networktools.he.net/)) | Ping, traceroute, DNS, RDAP y calculadora, sí. ARP/NDP no lo da iOS a las apps |
+| Network Analyzer Pro | Escáner de la LAN, ping, traceroute, puertos, DNS, WHOIS, prueba de velocidad, IP externa, DNS y puerta de enlace ([ficha](https://apps.apple.com/us/app/network-analyzer-wifi-scanner-speed-test-tools/id557405467)) | Todo menos la prueba de velocidad (ver abajo) y la puerta de enlace (iOS no la da) |
+| iNetTools | Ping, DNS, traceroute, puertos, WHOIS, monitor de servidores, escaneo de la LAN, IPv4 e IPv6 ([ficha](https://apps.apple.com/app/id561659975)) | Sí, salvo el monitor en segundo plano (necesitaría tareas en segundo plano) |
+| Herramientas hechas solo con sockets BSD | Un desarrollador cuenta que un socket ICMP `SOCK_DGRAM` «no necesita entitlements» y sirve para ping, traceroute, MTR y Path MTU; DoH, Bonjour con NWBrowser y comprobación de IPv6 también ([dev.to](https://dev.to/dtisch/what-i-learned-building-9-network-tools-on-ios-without-entitlements-10ii)) | Es la base de la implementación |
+| Termius, a-Shell | Terminales con SSH | No se han investigado en esta ronda: un cliente SSH no es diagnóstico y queda fuera del encargo |
+
+**Qué permite iOS (comprobado en documentación):**
+
+- **ICMP sin root.** `socket(AF_INET, SOCK_DGRAM, IPPROTO_ICMP)`. Según `icmp(4)` de XNU, solo se pueden enviar ecos, sellos de tiempo y máscaras (ICMP_ECHO, ICMP_TSTAMP, ICMP_MASKREQ), y el proceso sin privilegios recibe los «tiempo excedido» para traceroute; `IP_TTL` está entre las opciones válidas. Los paquetes llegan con la cabecera IP delante ([icmp.4 en XNU](https://github.com/apple-oss-distributions/xnu/blob/main/bsd/man/man4/icmp.4), [SimplePing de Apple](https://developer.apple.com/library/archive/samplecode/SimplePing/Introduction/Intro.html), [foro de Apple](https://developer.apple.com/forums/thread/36230)).
+- **Red local.** Unidifusión TCP/UDP a la red local con `NSLocalNetworkUsageDescription`. Ya estaba en el Info.plist de AllThis, y LiveContainer también la declara. Bonjour solo para los tipos de `NSBonjourServices`, sin cambiarlos.
+- **Multidifusión y difusión (SSDP/UPnP, Wake-on-LAN a toda la red).** Exigen `com.apple.developer.networking.multicast`, que no está a nuestro alcance ([FAQ de privacidad de red local](https://developer.apple.com/forums/thread/663875), [hilo de Wake-on-LAN](https://developer.apple.com/forums/thread/770023), [Apple](https://developer.apple.com/news/?id=0oi77447)). **No** se usa SSDP.
+- **SSID y BSSID de la Wi-Fi.** `NEHotspotNetwork.fetchCurrent` exige el entitlement `com.apple.developer.networking.wifi-info` («Access Wi-Fi Information») y además permiso de ubicación ([foro de Apple](https://developer.apple.com/forums/thread/748672)). No se añade (regla: no hay entitlements nuevos), así que no se muestra.
+- **Prueba de velocidad.** Los puntos de medida de Cloudflare piden un token en cada petición ([Cloudflare](https://developers.cloudflare.com/network-quality/reference/measurement-endpoints/)). No he encontrado un servicio gratuito, sin clave y documentado para apps, así que **no se hace**. La pantalla lo explica y remite a speed.cloudflare.com en Safari.
+
+### Qué se ha hecho
+
+Hay tres pestañas nuevas en CyberLab: «Mi Wi-Fi», «Consultas» y «Utilidades». Las antiguas no cambian.
+
+- Lógica:
+  - `data/CyberTools.kt`: subredes, decodificadores, JWT, huellas, Wake-on-LAN y OUI.
+  - `data/CyberLookups.kt`: DoH, SPF/DMARC, RDAP, cabeceras, NVD e IPv6.
+  - `data/CyberLan.kt`: ICMP, ping, traceroute, inventario y envío de WoL.
+- Lo nativo va detrás de `expect object NetLab`:
+  - en el iPhone, `iosMain/NetLabIos.kt` (sockets BSD);
+  - en el ordenador, un doble determinista: `desktopMain/NetLabDesktop.kt`.
+- Pantalla: `ui/CyberTools.kt`.
+- Pruebas: `PlanCyberlabTest` (24, con respuestas grabadas y tres recorridos con la regla de Compose).
+
+| Función | Qué hace en el iPhone | Modo | Estado |
+|---|---|---|---|
+| Aparatos de mi Wi-Fi | Hace lo mismo que el inventario de Android:<ul><li>Escucha Bonjour 10 s, con los tipos de `NSBonjourServices`; ahora también se lee la IP del anuncio.</li><li>Toca con suavidad cada IP de la /24 privada de en0, 16 a la vez y con 400 ms de espera: primero un eco ICMP y, si no contesta, TCP a 80, 443 y 62078. «Rechazado» también cuenta como que hay equipo, y nunca se envía nada.</li><li>Añade el nombre por DNS inverso.</li></ul>Exige marcar «Es mi red o tengo permiso». Las redes mayores se limitan a la /24 del iPhone, y las IP públicas o CGNAT se rechazan. Se guarda el último inventario (campo nuevo `AppData.cyberInventory`, al final y con valor por defecto; va en la copia, y `CopiasSeguridadTest` lo recorre solo) con alias por aparato. Marca «nuevo» y «ya no visto» y avisa de ADB anunciado. El informe nunca lleva IP completas. El fabricante sale por OUI sin conexión **solo** si el aparato anuncia su MAC en el nombre AirPlay (`AABBCCDDEEFF@Nombre`); la MAC privada (aleatoria) se detecta | Los dos | 🆕 |
+| Ping | 4 ecos ICMP (IPv4), uno por segundo, con resumen de pérdidas y mín./media/máx. Solo se acepta la respuesta con nuestro identificador y número de secuencia | Los dos | 🆕 |
+| Traceroute | Un eco por salto con `IP_TTL` de 1 a 30. Se para al llegar, si es inalcanzable o tras 6 saltos mudos | Los dos | 🆕 (sin probar en el iPhone: el envío con TTL en `SOCK_DGRAM` está documentado, pero no visto) |
+| Wake-on-LAN | Paquete mágico de 102 bytes al puerto 9: directo a la IP del equipo (IPv4 privada) y a la difusión de la Wi-Fi. Si iOS rechaza la difusión, se dice. Pide «Es mío o tengo permiso» | Los dos | 🟡 La difusión casi seguro la bloquea iOS, y el envío directo solo llega si el router recuerda el equipo |
+| DNS completo | A, AAAA, MX, TXT, NS, CNAME, SOA y CAA (o todos), por DoH JSON a Cloudflare o Google. Se envían el nombre y el tipo. Dice si la respuesta va validada con DNSSEC (AD) ([Cloudflare](https://developers.cloudflare.com/1.1.1.1/encryption/dns-over-https/make-api-requests/dns-json/), [Google](https://developers.google.com/speed/public-dns/docs/doh/json)). Incluye «Revisar el correo»: SPF (+all, ?all, varios) y DMARC (p=none/quarantine/reject) | Los dos | 🆕 |
+| WHOIS/RDAP | Dominio (se pregunta por el registrado), IP pública o AS a [rdap.org](https://rdap.org/). Muestra registrador, titular, alta, caducidad, estado y servidores. Avisa de caducidad cercana, de que falta el bloqueo de transferencia o DNSSEC y de si está en periodo de borrado. Las IP privadas no se envían. Los .es suelen dar 404 (Red.es no ofrece RDAP), y se dice | Los dos | 🆕 |
+| Cabeceras de seguridad | HEAD (o GET si da 405 o 501) a una web https. Puntúa HSTS, CSP, X-Frame-Options/frame-ancestors, nosniff, Referrer-Policy y Permissions-Policy (nota de A a F), y avisa si Server o X-Powered-By delatan la versión | Los dos | 🆕 |
+| CVE de un producto | API 2.0 del NVD con `keywordSearch`, sin clave ([NVD](https://nvd.nist.gov/developers/start-here)). El límite de 5 consultas cada 30 s se respeta en el iPhone antes de enviar. Muestra primero los que están en la lista KEV de CISA y luego por CVSS (v4 > v3.1 > v3.0 > v2), con el texto en español si existe | Los dos | 🆕 |
+| IP pública e IPv6 | api.ipify.org y api6.ipify.org, más las IPv6 globales de las interfaces | Los dos | 🆕 |
+| Calculadora de subredes | IPv4 (prefijo o máscara, /31 y /32 según RFC 3021) e IPv6 (forma corta RFC 5952, comprobada contra Java) | Los dos | 🆕 |
+| Decodificadores | Base64 normal y URL (comprobado contra Java), hexadecimal, URL (%) y JWT sin verificar la firma: avisa de «none», sin firma, sin caducidad o caducado | Los dos | 🆕 |
+| ¿Qué huella es? | Por la forma: MD5/NTLM, SHA-1, SHA-2/3, bcrypt, Argon2, scrypt, crypt de Linux, PBKDF2 de Django… No intenta romperla | Los dos | 🆕 |
+| Prueba de velocidad, SSID, MAC/ARP, captura de tráfico, SSDP | Tarjeta «Lo que no se puede en el iPhone» con el motivo | — | ➖ |
+
+**Modo doble.** Nada de esto depende de App Intents, AlarmKit ni segundo plano, así que funciona igual dentro de LiveContainer y
+con la app instalada directamente. El permiso de Red local lo pide iOS a nombre de la app que se ejecuta: LiveContainer dentro de
+LC y AllThis instalada directamente. Las dos lo declaran. No hay claves nuevas en el Info.plist ni entitlements nuevos, y
+`NSBonjourServices` no se ha tocado.
+
+**Tabla OUI.** Tiene 66 prefijos MA-L (Apple, Raspberry Pi, Espressif, Synology, QNAP, Sonos, TP-Link, AVM, Sagemcom, Askey,
+Arcadyan, Sercomm, Zyxel, Huawei…). Se comprobaron uno a uno el 10-dic-2026 en la API de [maclookup.app](https://maclookup.app/),
+que publica el registro del IEEE ([IEEE](https://standards-oui.ieee.org/)). Solo se le enviaron los prefijos, nunca datos del
+propietario.
+
+**Compilación.** No hay Swift nuevo. `NetLabIos.kt` compila con `compileKotlinIosArm64`. Construye la `sockaddr_in` byte a byte,
+así que no depende del orden de bytes.
+
+### Pendiente de probar en el iPhone real (CyberLab, 10-dic)
+
+- Ping a 1.1.1.1 y al router, con Wi-Fi y con datos, dentro de LiveContainer y con la app instalada directamente.
+- Traceroute a 1.1.1.1: ¿llegan los «tiempo excedido» por el socket `SOCK_DGRAM` con `IP_TTL`? Si no llegan, todos los saltos saldrán «*». La alternativa sería UDP con TTL y el ICMP leído por el mismo socket ICMP.
+- Inventario de la Wi-Fi de casa:
+  - aparece el aviso de Red local (a nombre de LiveContainer dentro de LC);
+  - tiempo total (se espera de 25 a 40 s);
+  - ¿se ven el router, la tele y los altavoces?
+  - ¿da nombres el DNS inverso del router (Movistar, Digi…)?
+- Wake-on-LAN a un PC con WoL: el envío directo con el PC dormido hace poco, y el error que da iOS en la difusión.
+- DNS, RDAP, cabeceras, CVE e IPv6 reales: el formato de CAA de Cloudflare, los 404 de los .es y el 403/429 del NVD.

@@ -145,7 +145,10 @@ private class BrowseDelegate(private val onFound: (BonjourService) -> Unit, priv
     }
 
     override fun netServiceDidResolveAddress(sender: NSNetService) {
-        onFound(BonjourService(sender.name, sender.type, sender.hostName, sender.port.toInt().takeIf { it > 0 }))
+        // 10-dic (Mi Wi-Fi): también la IP, para unir el anuncio con el barrido. Se prefiere la IPv4.
+        val ips = sender.addresses.orEmpty().mapNotNull { (it as? platform.Foundation.NSData)?.toByteArray()?.let { b -> LanInventory.sockaddrIp(b) } }
+        val ip = ips.firstOrNull { IpLiteral.parseV4(it) != null } ?: ips.firstOrNull()
+        onFound(BonjourService(sender.name, sender.type, sender.hostName, sender.port.toInt().takeIf { it > 0 }, ip))
     }
 
     fun stop() { resolving.forEach { it.stop() }; resolving.clear() }
