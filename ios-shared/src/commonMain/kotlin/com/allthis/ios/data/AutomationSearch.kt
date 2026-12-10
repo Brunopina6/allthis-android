@@ -106,15 +106,17 @@ object AutomationSearch {
         a.summary to 3.0, a.category.label to 2.0)
 
     /**
-     * Atajos del catálogo para [query], los mejores primero (nunca los ocultos). Los bloqueados y obsoletos salen, pero detrás. Sin
-     * consulta, todos en el orden recibido.
+     * Atajos del catálogo para [query], los mejores primero (nunca los ocultos). Los bloqueados y obsoletos salen, pero siempre detrás
+     * de todos los instalables (revisión 10-dic: antes solo se les dividía la puntuación y podían quedar delante). Sin consulta, todos en
+     * el orden recibido.
      */
     fun search(query: String, items: List<AutomationItem>, max: Int = 60): List<AutomationItem> {
         val shown = items.filter { it.status != AutoStatus.HIDDEN }
         if (query.isBlank()) return shown
-        return shown.map { i -> i to score(query, itemFields(i)) * (if (i.installable) 1.0 else 0.5) }
+        return shown.map { i -> i to score(query, itemFields(i)) }
             .filter { it.second >= MIN_SCORE }
-            .sortedWith(compareByDescending<Pair<AutomationItem, Double>> { it.second }.thenBy { TextNorm.normalize(it.first.name) })
+            .sortedWith(compareByDescending<Pair<AutomationItem, Double>> { it.first.installable }.thenByDescending { it.second }
+                .thenBy { TextNorm.normalize(it.first.name) })
             .take(max).map { it.first }
     }
 
@@ -157,11 +159,39 @@ enum class InstallState(val label: String) {
     NONE(""), STARTED("Instalación iniciada"), OWNED("Lo tienes"), UPDATE("Actualización disponible")
 }
 
+/** Un grupo de la lista ordenada por descargas o votos: cifras de un mismo periodo (o sin cifra). */
+data class AutoPeriodGroup(val period: String?, val title: String, val items: List<AutomationItem>)
+
 /**
  * Clasificaciones (decisión 2 del director): «Más descargados» y «Más votados» solo dentro de cada fuente o con la cifra de la fuente
  * principal del atajo, diciendo cuál; nunca se suman plataformas ni se mezclan periodos.
  */
 object AutomationRanking {
+    /** Orden de los periodos: los totales primero, después el último mes y la última semana; lo demás, al final. */
+    internal fun periodRank(p: String?): Int = when (p) { "total" -> 0; "mes" -> 1; "semana" -> 2; null -> 4; else -> 3 }
+
+    /** Cifra con la que se ordena un atajo por descargas o votos: la de su fuente principal (la primera anotada con esa cifra). */
+    fun rankStat(i: AutomationItem, votes: Boolean): AutoStat? = i.stats.firstOrNull { (if (votes) it.votes else it.downloads) != null }
+
+    private fun metric(s: AutoStat?, votes: Boolean): Long? = if (votes) s?.votes else s?.downloads
+
+    /**
+     * Grupos de la lista ordenada por descargas o votos (revisión 10-dic): primero las cifras totales, después las del último mes y las
+     * de la última semana, y al final los que no tienen cifra. Dentro de cada grupo se ordena por la cifra; entre grupos nunca se compara.
+     */
+    fun periodGroups(items: List<AutomationItem>, by: AutoSort): List<AutoPeriodGroup> {
+        val votes = when (by) { AutoSort.DOWNLOADS -> false; AutoSort.VOTES -> true; else -> return listOf(AutoPeriodGroup(null, "", items)) }
+        val noun = if (votes) "votos" else "descargas"
+        return sort(items, by).groupBy { rankStat(it, votes)?.periodKey }.entries.sortedBy { periodRank(it.key) }.map { (p, list) ->
+            val title = when (p) {
+                null -> "Sin cifra de $noun"
+                "total" -> "Cifras totales de $noun"
+                else -> "Cifras de $noun del ${AutoText.period(p)} (no se comparan con los totales)"
+            }
+            AutoPeriodGroup(p, title, list)
+        }
+    }
+
     /** Fecha de la última versión conocida: la de RoutineHub si se consultó y es más reciente; si no, la del catálogo. */
     fun effectiveUpdate(i: AutomationItem, rh: Map<String, RhLatest>): LocalDate? {
         val api = i.routinehubId?.let { rh[it] }?.takeIf { it.version.isNotBlank() }?.let { AutoText.parseRelease(it.release) }
@@ -173,13 +203,28 @@ object AutomationRanking {
     fun latestVersion(i: AutomationItem, rh: Map<String, RhLatest>): String =
         i.routinehubId?.let { rh[it] }?.version?.takeIf { it.isNotBlank() } ?: i.baselineVersion
 
+    /**
+     * Versión que publica ahora el autor, solo si se sabe: la de RoutineHub si respondió bien en las últimas 24 h; la del catálogo si el
+     * atajo no está en RoutineHub (no hay otra forma de saberlo). Vacía si hay que esperar a la próxima consulta.
+     */
+    fun verifiedVersion(i: AutomationItem, rh: Map<String, RhLatest>, now: Long): String {
+        val id = i.routinehubId ?: return i.baselineVersion
+        val e = rh[id]?.takeIf { it.version.isNotBlank() && it.okAt > 0 && now - it.okAt < AutomationSync.DAY } ?: return ""
+        return e.version
+    }
+
     fun sort(items: List<AutomationItem>, by: AutoSort, rh: Map<String, RhLatest> = emptyMap()): List<AutomationItem> {
         val name = compareBy<AutomationItem> { TextNorm.normalize(it.name) }
         fun <T : Comparable<T>> desc(f: (AutomationItem) -> T?): Comparator<AutomationItem> =
             compareBy<AutomationItem> { f(it) == null }.thenByDescending(f).then(name)
         return when (by) {
-            AutoSort.DOWNLOADS -> items.sortedWith(desc { it.primaryStat?.downloads })
-            AutoSort.VOTES -> items.sortedWith(desc { it.primaryStat?.votes })
+            // Revisión 10-dic: primero por periodo (totales, último mes, última semana) y solo después por la cifra, para no comparar
+            // los 1.293 del último mes de un atajo con los millones totales de otro.
+            AutoSort.DOWNLOADS, AutoSort.VOTES -> {
+                val votes = by == AutoSort.VOTES
+                items.sortedWith(compareBy<AutomationItem> { periodRank(rankStat(it, votes)?.periodKey) }
+                    .thenByDescending { metric(rankStat(it, votes), votes) ?: 0L }.then(name))
+            }
             AutoSort.RATING -> items.sortedWith(desc { it.rating?.rating })
             AutoSort.NAME -> items.sortedWith(name)
             AutoSort.PUBLISHED -> items.sortedWith(desc { it.publishedDate })
@@ -187,16 +232,23 @@ object AutomationRanking {
         }
     }
 
-    /** Fuentes con cifras de al menos [min] atajos (texto exacto de la fuente y periodo), la que más tiene primero. */
-    fun sources(items: List<AutomationItem>, min: Int = 2): List<String> = items.flatMap { i -> i.stats.filter { it.downloads != null || it.votes != null }.map { it.source }.distinct() }
-        .groupingBy { it }.eachCount().filter { it.value >= min }.entries.sortedByDescending { it.value }.map { it.key }
+    /**
+     * Clasificaciones con cifras de votos o descargas ([votes]) de al menos [min] atajos: una por fuente ([AutoStat.label]) y periodo
+     * (revisión 10-dic: antes se agrupaba solo por el texto de la fuente y el resumen de gluebyte mezclaba totales, meses y semanas). La
+     * que más atajos tiene, primero; a igualdad, los totales antes.
+     */
+    fun sources(items: List<AutomationItem>, votes: Boolean, min: Int = 2): List<AutoRankSource> =
+        items.filter { it.status != AutoStatus.HIDDEN }
+            .flatMap { i -> i.stats.filter { metric(it, votes) != null }.map { AutoRankSource(it.label, it.periodKey) }.distinct() }
+            .groupingBy { it }.eachCount().filter { it.value >= min }.entries
+            .sortedWith(compareByDescending<Map.Entry<AutoRankSource, Int>> { it.value }.thenBy { periodRank(it.key.period) }.thenBy { it.key.label })
+            .map { it.key }
 
-    /** Los atajos con cifra de [source], ordenados por descargas o por votos de esa fuente (con la cifra para enseñarla). */
-    fun topBySource(items: List<AutomationItem>, source: String, votes: Boolean, max: Int = 10): List<Pair<AutomationItem, AutoStat>> =
+    /** Los atajos con cifra de [source] (fuente y periodo), ordenados por descargas o por votos de esa fuente (con la cifra para enseñarla). */
+    fun topBySource(items: List<AutomationItem>, source: AutoRankSource, votes: Boolean, max: Int = 10): List<Pair<AutomationItem, AutoStat>> =
         items.filter { it.installable || it.status == AutoStatus.OBSOLETE || it.status == AutoStatus.BLOCKED }
-            .mapNotNull { i -> i.stats.firstOrNull { it.source == source && (if (votes) it.votes else it.downloads) != null }?.let { i to it } }
-            .filter { it.first.status != AutoStatus.HIDDEN }
-            .sortedWith(compareByDescending<Pair<AutomationItem, AutoStat>> { (if (votes) it.second.votes else it.second.downloads) ?: 0 }.thenBy { it.first.name })
+            .mapNotNull { i -> i.stats.firstOrNull { source.matches(it) && metric(it, votes) != null }?.let { i to it } }
+            .sortedWith(compareByDescending<Pair<AutomationItem, AutoStat>> { metric(it.second, votes) ?: 0 }.thenBy { it.first.name })
             .take(max)
 
     /** Actualizados recientemente: por fecha de la última versión conocida. */

@@ -5,6 +5,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -77,6 +78,11 @@ data class AutomationState(
     val favCheckedAt: Long = 0,
     /** Botón «Preguntar a la IA» (solo reordena los resultados locales). Apagado por defecto. */
     val aiButton: Boolean = false,
+    // ── Revisión 10-dic (campos nuevos al final, con valor por defecto) ──
+    /** Último intento del foro que recibió respuesta del servidor pero no los datos: no se vuelve a pedir antes de [AutomationSync.FORUM_RETRY]. */
+    val forumTriedAt: Long = 0,
+    /** El foro pidió esperar (429 / Retry-After): nada antes de esta hora. */
+    val forumPausedUntil: Long = 0,
 )
 
 // ───────────────────────────── Configuración interna ─────────────────────────────
@@ -209,14 +215,31 @@ object AutomationParsers {
 
 data class RssEntry(val title: String, val link: String, val pubDate: String)
 
-/** Lo que no se enseña nunca (decisión 3): los excluidos no obligatorios y la lista de bloqueo, también si llegan del foro. */
+/**
+ * Lo que no se enseña nunca (decisión 3): los excluidos no obligatorios y la lista de bloqueo, también si llegan del foro. Revisión
+ * 10-dic: antes se buscaba el nombre normalizado entero dentro del título y «Spotify to MP3» o «E-Sign No Revoke for iOS 27» se colaban;
+ * ahora basta con que el título lleve todas las palabras que identifican al excluido, en cualquier orden y con cualquier unión.
+ */
 object AutomationSafety {
-    private val blockedWords = listOf("apk", "unc0ver", "jailbreak", "mobilegestalt", "esign", "signed installer", "sideloading")
+    /** Palabras sueltas o frases que bloquean un tema por sí solas («e-sign», «e sign» y «esign» son lo mismo). */
+    private val blockedPatterns = listOf("apk", "unc0ver", "jailbreak", "mobilegestalt", "e ?sign", "signed installer", "sideloading", "sideload")
+        .map { Regex("(^|[^a-z0-9])$it([^a-z0-9]|$)") }
+
+    /** Palabras que no identifican a nadie («download», «to», «for», «ios»…): no cuentan al comparar nombres. */
+    private val generic = setOf("download", "downloader", "downloads", "descargar", "descarga", "descargador", "to", "a", "the", "for", "de", "del",
+        "para", "con", "y", "and", "no", "en", "shortcut", "shortcuts", "atajo", "atajos", "ios", "ipados", "iphone", "app", "new", "nuevo", "nueva",
+        "updated", "update", "actualizado", "actualizada", "canceled", "cancelled", "cancelado", "version", "v", "free", "gratis", "by", "por")
+
+    /** Minúsculas, sin tildes y con las uniones de una letra juntas («E-Sign» → «esign»). */
+    private fun flat(s: String): String = TextNorm.normalize(s).replace(Regex("\\b([a-z])[-‐–]([a-z])"), "$1$2")
+
+    /** Palabras que identifican un nombre: «Spotify ➤ MP3» → {spotify, mp3}; «download E-sign No Revoke» → {esign, revoke}. */
+    fun significant(name: String): Set<String> = TextNorm.words(flat(name)).filter { it !in generic }.toSet()
 
     fun hiddenTopic(title: String, catalog: AutoCatalog): Boolean {
-        val n = " " + AutomationDedup.normName(title) + " "
-        val flat = TextNorm.normalize(title)
-        return catalog.hiddenNames.any { n.contains(" $it ") } || blockedWords.any { w -> Regex("(^|[^a-z0-9])${Regex.escape(w)}([^a-z0-9]|$)").containsMatchIn(flat) }
+        val f = flat(title)
+        val words = TextNorm.words(f).toSet()
+        return catalog.hiddenTokenSets.any { words.containsAll(it) } || blockedPatterns.any { it.containsMatchIn(f) }
     }
 }
 
@@ -234,6 +257,8 @@ object AutomationSync {
     internal const val MAX_RETRY_WAIT = 60_000L
     internal const val MAX_HISTORY = 200
     internal const val HOUR = 3600L * 1000
+    /** Tras un intento del foro que el servidor contestó mal (5xx, 4xx…), espera mínima antes de otro (al entrar o al deslizar). */
+    internal const val FORUM_RETRY = HOUR
     internal const val NOTICE_PREFIX = "atajos."
 
     /** Red y espera entre peticiones (las pruebas ponen un doble y una espera instantánea). */
@@ -282,8 +307,15 @@ object AutomationSync {
         return (first + rest).distinct()
     }
 
-    /** ¿Toca actualizar al entrar? (RoutineHub cada 24 h, el foro cada 12 h). */
-    fun stale(st: AutomationState, now: Long): Boolean = now - st.rhCheckedAt >= DAY || now - st.forum.fetchedAt >= FORUM_GAP
+    /**
+     * ¿Toca pedir el foro? Cada 12 h y, además (revisión 10-dic), nunca durante la pausa que pidió con 429 ni antes de una hora después
+     * de un intento que el servidor contestó mal. Sin conexión no cuenta como intento (no llegó nada al servidor).
+     */
+    fun forumDue(st: AutomationState, now: Long): Boolean =
+        now - st.forum.fetchedAt >= FORUM_GAP && now >= st.forumPausedUntil && now - st.forumTriedAt >= FORUM_RETRY
+
+    /** ¿Toca actualizar al entrar? (RoutineHub cada 24 h, el foro cada 12 h si no está en pausa). */
+    fun stale(st: AutomationState, now: Long): Boolean = now - st.rhCheckedAt >= DAY || forumDue(st, now)
 
     /** Resultado de una vuelta por RoutineHub. */
     data class RhReport(val asked: Int = 0, val ok: Int = 0, val changed: List<AutoChange> = emptyList(), val error: String? = null, val paused: Boolean = false, val due: Int = 0)
@@ -316,7 +348,17 @@ object AutomationSync {
                 val change = if (parsed != null && previous.isNotBlank() && AutoText.normVersion(previous) != AutoText.normVersion(parsed.version) && item != null)
                     AutoChange(item.id, parsed.version, parsed.release, previous, now) else null
                 if (change != null) changes += change
+                // «Ya lo tengo» sin versión comprobada (revisión 10-dic): con la primera respuesta se decide cuál tiene. Si la versión
+                // publicada salió el día que dijo tenerlo o antes, es la suya; si salió después, tiene la anterior (la del catálogo).
+                val known = item?.let { i -> a.knownVersions[i.id]?.takeIf { it.isBlank() && parsed != null }?.let { _ ->
+                    val ownedDay = a.owned.firstOrNull { it.id == i.id }?.at?.let { AutoText.firstIsoDate(Format.dayOf(it)) }
+                    val release = AutoText.parseRelease(parsed!!.release)
+                    val v = if (ownedDay != null && release != null && release > ownedDay) previous else parsed.version
+                    i.id to v.ifBlank { parsed.version }
+                } }
                 d.copy(automations = a.copy(routinehub = a.routinehub + (id to entry),
+                    knownVersions = if (known == null) a.knownVersions else a.knownVersions + known,
+                    owned = if (known == null) a.owned else a.owned.map { o -> if (o.id == known.first && o.version.isBlank()) o.copy(version = known.second) else o },
                     changes = if (change == null) a.changes else (a.changes + change).takeLast(MAX_HISTORY)))
             }
             if (r.status == 429) {
@@ -359,26 +401,44 @@ object AutomationSync {
         store.update { x -> x.copy(automations = x.automations.copy(notified = x.automations.notified + fresh.associate { it.id to it.version })) }
     }
 
-    /** Actualiza el foro (recientes, populares y más vistos del mes) si han pasado [FORUM_GAP]; como mucho 3 peticiones. */
+    /**
+     * Actualiza el foro (recientes, populares y más vistos del mes) si toca ([forumDue]). Revisión 10-dic: como mucho 3 peticiones por
+     * actualización de verdad (una por lista, sin reintentos: antes cada lista pasaba por [fetchPolite] y podían salir 9); ante un 429 se
+     * para la tanda y no se vuelve a pedir hasta `Retry-After` (como mínimo una hora); sin conexión se para a la primera; y si el
+     * servidor contesta mal, no se repite antes de [FORUM_RETRY] aunque se vuelva a entrar en el nodo.
+     */
     suspend fun refreshForum(store: Store, now: Long = Store.now(), catalog: AutoCatalog = AutoCatalog.bundled): String? {
         val st0 = store.data.value.automations
-        if (now - st0.forum.fetchedAt < FORUM_GAP) return null
+        if (!forumDue(st0, now)) return null
         val got = mutableListOf<List<ForumTopic>?>()
         var offline = false
+        var pausedUntil = 0L
         for ((i, url) in AutomationEndpoints.forum.withIndex()) {
             if (i > 0) pause(GAP_MS)
-            val r = fetchPolite(url)
+            val r = fetch(url)
             if (r.status <= 0) { offline = true; got += null; break }
+            if (r.status == 429) {
+                pausedUntil = now + (retryAfterMs(r.headers["retry-after"]) ?: HOUR).coerceAtLeast(HOUR)
+                got += null; break
+            }
             got += if (r.status == 200) AutomationParsers.forumTopics(r.body?.decodeToString(), catalog) else null
         }
         val any = got.any { it != null }
-        val error = if (any) null else if (offline) "Sin conexión con el foro de Automators." else "El foro de Automators no ha respondido bien."
+        val error = when {
+            any -> null
+            offline -> "Sin conexión con el foro de Automators."
+            pausedUntil > 0 -> "El foro de Automators pide esperar: se vuelve a consultar más tarde."
+            else -> "El foro de Automators no ha respondido bien."
+        }
         store.update { d ->
             val a = d.automations
             val f = a.forum
             d.copy(automations = a.copy(
                 forum = if (!any) f else ForumCache(got.getOrNull(0) ?: f.latest, got.getOrNull(1) ?: f.hot, got.getOrNull(2) ?: f.top, now),
-                lastError = error ?: a.lastError, lastErrorAt = if (error != null) now else a.lastErrorAt,
+                forumTriedAt = if (!any && !offline) now else a.forumTriedAt,
+                forumPausedUntil = if (pausedUntil > 0) pausedUntil else a.forumPausedUntil,
+                lastError = error ?: a.lastError.takeUnless { it.contains("foro") }.orEmpty(),
+                lastErrorAt = if (error != null) now else a.lastErrorAt,
             ))
         }
         TechLog.event("atajos", "foro", if (any) "ok" else "error")
@@ -409,6 +469,10 @@ object AutomationSync {
             val rh = refreshRoutineHub(store, candidates(store.data.value.automations, catalog, opened), now, catalog)
             val forum = refreshForum(store, now, catalog)
             val errors = listOfNotNull(rh.error, forum)
+            // El aviso de la pantalla es el de ESTA actualización (revisión 10-dic): antes un «Sin conexión» viejo se quedaba aunque
+            // ahora todo hubiera ido bien (RoutineHub sin nada pendiente y el foro contestando).
+            store.update { d -> d.copy(automations = d.automations.copy(lastError = errors.joinToString(" "),
+                lastErrorAt = if (errors.isEmpty()) d.automations.lastErrorAt else now)) }
             return when {
                 errors.isNotEmpty() -> errors.joinToString(" ") + " Se enseñan los datos guardados."
                 rh.asked == 0 && rh.due == 0 && store.data.value.automations.forum.fetchedAt != now -> "Todo estaba al día (RoutineHub se consulta como mucho una vez al día por atajo)."
@@ -418,21 +482,36 @@ object AutomationSync {
         } finally { _busy.value = false }
     }
 
-    /** Al abrir una ficha: su versión de RoutineHub si lleva más de 24 h sin consultarse (no cuenta como actualización completa). */
+    /**
+     * Al abrir una ficha: su versión de RoutineHub si lleva más de 24 h sin consultarse (no cuenta como actualización completa). Si hay
+     * otra actualización en curso (lo normal al entrar con la caché caducada), espera a que termine en vez de descartarse (revisión
+     * 10-dic); si esa ya lo pidió, no se repite (como mucho una vez al día por atajo).
+     */
     suspend fun refreshOne(store: Store, item: AutomationItem, now: Long = Store.now(), catalog: AutoCatalog = AutoCatalog.bundled): RhReport? {
         val id = item.routinehubId ?: return null
-        if (!item.installable || _busy.value) return null
+        if (!item.installable) return null
+        while (_busy.value) _busy.first { !it }
         _busy.value = true
         try { return refreshRoutineHub(store, listOf(id), now, catalog, markChecked = false) } finally { _busy.value = false }
     }
 
     /** Lee un tema del foro (al abrirlo la persona) y devuelve sus enlaces de atajos ya validados; los bloqueados no salen. */
-    suspend fun topicLinks(id: Long, catalog: AutoCatalog = AutoCatalog.bundled): List<ForumLink>? {
-        val r = fetchPolite(AutomationEndpoints.topic(id))
+    suspend fun topicLinks(id: Long, catalog: AutoCatalog = AutoCatalog.bundled, now: Long = Store.now(), store: Store? = null): List<ForumLink>? {
+        // Si el foro pidió esperar, tampoco se pide el tema (revisión 10-dic).
+        if (store != null && now < store.data.value.automations.forumPausedUntil) return null
+        val r = fetch(AutomationEndpoints.topic(id))
+        if (r.status == 429 && store != null) {
+            val until = now + (retryAfterMs(r.headers["retry-after"]) ?: HOUR).coerceAtLeast(HOUR)
+            store.update { d -> d.copy(automations = d.automations.copy(forumPausedUntil = until)) }
+        }
         if (r.status != 200) return null
         return AutomationParsers.topicLinks(r.body?.decodeToString()).mapNotNull { raw ->
             when (val c = ShortcutLinks.check(raw, catalog)) {
-                is ShortcutLinks.Check.Icloud -> ForumLink(c.url, true, null, catalog.visible.firstOrNull { it.icloudUrl == c.url }?.id)
+                // Deduplicación por ID de iCloud (revisión 10-dic): también con el enlace secundario. Si es un atajo del catálogo, se
+                // lleva a su ficha (con su aviso y su publicación original) y nunca se abre ese enlace para instalar.
+                is ShortcutLinks.Check.Icloud -> ForumLink(c.url, true, null, catalog.visible.firstOrNull { i ->
+                    c.id == i.icloudUrl?.let(ShortcutLinks::icloudId) || c.id == i.icloudSecondary?.let(ShortcutLinks::icloudId)
+                }?.id)
                 is ShortcutLinks.Check.Trusted -> ShortcutLinks.routinehubIdOf(c.url)?.let { rid ->
                     ForumLink("https://routinehub.co/shortcut/$rid/", false, rid, catalog.byRoutinehub[rid]?.takeIf { it.status != AutoStatus.HIDDEN }?.id)
                 }
@@ -521,14 +600,55 @@ fun Store.startAutoInstall(i: AutomationItem, now: Long = Store.now()): InstallT
     return t
 }
 
-/** «Ya lo tengo» (o «ya no lo tengo»): solo lo que dice la persona; guarda la versión que se conoce ahora. */
+/**
+ * «Ya lo tengo» (o «ya no lo tengo»): solo lo que dice la persona. Revisión 10-dic: la versión se apunta solo si se sabe cuál publica
+ * ahora el autor (RoutineHub respondió en las últimas 24 h, o el atajo no está en RoutineHub y solo existe la del catálogo). Si no, se
+ * queda vacía y la decide la próxima respuesta de RoutineHub ([AutomationSync.refreshRoutineHub]); antes se apuntaba la del catálogo
+ * y salía una «Actualización disponible» falsa cuando la persona ya había instalado la nueva.
+ */
 fun Store.setAutoOwned(i: AutomationItem, owned: Boolean, now: Long = Store.now()) = update { d ->
     val a = d.automations
-    val version = AutomationRanking.latestVersion(i, a.routinehub)
+    val version = AutomationRanking.verifiedVersion(i, a.routinehub, now)
     d.copy(automations = a.copy(
         owned = if (owned) a.owned.filter { it.id != i.id } + AutoOwned(i.id, now, version) else a.owned.filter { it.id != i.id },
         knownVersions = if (owned) a.knownVersions + (i.id to version) else a.knownVersions - i.id,
     ))
+}
+
+/**
+ * Restaurar una copia (revisión 10-dic): [AutomationState] es un objeto, no un mapa, y [BackupMerge] solo lo tomaba de la copia si aquí
+ * seguía como de fábrica; con entrar una vez en el nodo (un «Sin conexión» basta) se perdían los favoritos, las instalaciones y los
+ * «Ya lo tengo» de la copia. Ahora se juntan campo a campo sin pisar nada de aquí: lo de la persona se une (lo de aquí gana si chocan),
+ * las cachés se quedan con lo más reciente y lo que describe el estado de ESTE iPhone (pausas, últimos intentos, último error) no se toca.
+ */
+internal object AutomationBackup {
+    /** Resultado: el estado unido y cuántos favoritos y «Ya lo tengo» nuevos llegaron de la copia. */
+    class Merged(val state: AutomationState, val added: Int)
+
+    fun merge(local: AutomationState, backup: AutomationState): Merged {
+        // iPhone recién instalado: la copia entera, como el resto de ajustes que siguen de fábrica.
+        if (local == AutomationState()) return Merged(backup, backup.favorites.size + backup.owned.size)
+        val favs = local.favorites + backup.favorites.filter { it !in local.favorites }
+        val owned = local.owned + backup.owned.filter { b -> local.owned.none { it.id == b.id } }
+        val installs = (local.installs + backup.installs.filter { b -> local.installs.none { it.id == b.id && it.at == b.at } })
+            .sortedBy { it.at }.takeLast(AutomationSync.MAX_HISTORY)
+        val changes = (local.changes + backup.changes.filter { b -> local.changes.none { it.id == b.id && AutoText.normVersion(it.version) == AutoText.normVersion(b.version) } })
+            .sortedBy { it.detectedAt }.takeLast(AutomationSync.MAX_HISTORY)
+        val rh = backup.routinehub + local.routinehub.filter { (k, v) -> (backup.routinehub[k]?.requestedAt ?: -1L) <= v.requestedAt }
+        val state = local.copy(
+            favorites = favs,
+            installs = installs,
+            owned = owned,
+            knownVersions = backup.knownVersions + local.knownVersions,
+            routinehub = rh,
+            forum = if (backup.forum.fetchedAt > local.forum.fetchedAt) backup.forum else local.forum,
+            notifyFavorites = local.notifyFavorites || backup.notifyFavorites,
+            notified = backup.notified + local.notified,
+            changes = changes,
+            aiButton = local.aiButton || backup.aiButton,
+        )
+        return Merged(state, (favs.size - local.favorites.size) + (owned.size - local.owned.size))
+    }
 }
 
 fun Store.setAutoNotify(on: Boolean) = update { it.copy(automations = it.automations.copy(notifyFavorites = on)) }

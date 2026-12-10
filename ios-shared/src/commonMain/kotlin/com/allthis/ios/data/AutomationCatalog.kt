@@ -86,12 +86,47 @@ data class AutoStat(
     val note: String = "",
 ) {
     val rating: Double? get() = Regex("([0-9]+(?:[.,][0-9]+)?)\\s*/\\s*5").find(voteType)?.groupValues?.get(1)?.replace(',', '.')?.toDoubleOrNull()
-    /** «Fuente · dato del 10-12-2026» (y el periodo si no es el total). */
+
+    /**
+     * Nombre de la fuente con lo que la distingue de otras de la misma plataforma (revisión 10-dic): «RoutineHub (listado por
+     * popularidad)», «RoutineHub (resumen de gluebyte)», «RoutineHub (ficha)», «ShareShortcuts (top 10)». Antes se cortaba en « (» y
+     * salían tres «RoutineHub» iguales con clasificaciones distintas.
+     */
+    val label: String get() {
+        val base = source.substringBefore(" (").trim().ifBlank { source.trim() }
+        val q = source.substringAfter(" (", "").substringBeforeLast(")").trim()
+            .replace(Regex("\\s*publicad[oa] en .*$"), "")
+            .replace("top10.html", "top 10")
+            .replace(Regex("\\s*/\\s*ficha$"), "")
+            .replace(Regex("\\s*/\\S+/"), "")
+            .replace(Regex("\\s+"), " ").trim()
+        return if (q.isBlank()) base else "$base ($q)"
+    }
+
+    /** Periodo normalizado: «total», «mes», «semana» u otro texto. */
+    val periodKey: String get() = TextNorm.normalize(period).ifBlank { "total" }
+
+    /** «Fuente (lo que la distingue) · periodo · dato del 10-12-2026»: siempre con la fecha y, si no es el total, con el periodo. */
     val caption: String get() = buildString {
-        append(source.substringBefore(" (").ifBlank { source })
-        if (period.isNotBlank() && period != "total") append(" · ").append(AutoText.period(period))
+        append(label)
+        if (periodKey != "total") append(" · ").append(AutoText.period(period))
         if (dataDate.isNotBlank()) append(" · dato del ").append(AutoText.date(dataDate))
     }
+
+    /** Cifras y pie para una tarjeta: «1,2 mil descargas · 0 votos · RoutineHub (resumen de gluebyte) · último mes · dato del…». */
+    val figuresLine: String? get() = listOfNotNull(downloads?.let { "${AutoText.short(it)} descargas" },
+        votes?.let { "${AutoText.short(it)} ${voteType.substringBefore(" (").ifBlank { "votos" }}" })
+        .joinToString(" · ").takeIf { it.isNotBlank() }?.let { "$it · $caption" }
+}
+
+/**
+ * Una clasificación de «Más descargados» o «Más votados»: una fuente ([AutoStat.label]) y un periodo. Las cifras de periodos
+ * distintos (total, último mes, última semana) nunca se comparan entre sí, aunque vengan del mismo resumen.
+ */
+data class AutoRankSource(val label: String, val period: String) {
+    /** Rótulo de la ficha del selector: la fuente y, si no es el total, el periodo. */
+    val title: String get() = if (period == "total") label else "$label · ${AutoText.period(period)}"
+    fun matches(s: AutoStat): Boolean = s.label == label && s.periodKey == period
 }
 
 /** Un atajo del catálogo. Las descripciones son propias, en español. */
@@ -141,8 +176,19 @@ data class AutomationItem(
     /** Cifra de la fuente principal: la primera anotada (la de la publicación original). */
     val primaryStat: AutoStat? get() = stats.firstOrNull { it.downloads != null || it.votes != null }
     val rating: AutoStat? get() = stats.firstOrNull { it.rating != null }
-    /** iOS 27 confirmado por el autor o la ficha. */
-    val ios27Confirmed: Boolean get() = Regex("iOS 27").containsMatchIn(iosText) && !Regex("(iOS )?(26/)?27 sin confirmar", RegexOption.IGNORE_CASE).containsMatchIn(iosText)
+    /**
+     * iOS 27 confirmado por el autor o la ficha (revisión 10-dic). Antes bastaba con que el texto dijera «iOS 27»: «Hubo pantallas en
+     * blanco en iOS 27…» o «Nugget desaconseja iOS 27» contaban como confirmados. Ahora hace falta una afirmación positiva
+     * («actualizada para iOS 27», «iOS 27 según la ficha», «compatible con iOS 27», «probado en iOS 27», «funciona en iOS 27») y que ni la
+     * compatibilidad ni el aviso hablen de iOS 27 sin confirmar, sin probar, con fallos o desaconsejado.
+     */
+    val ios27Confirmed: Boolean get() {
+        val positive = Regex("(?:actualizad[oa] para|compatible con|probad[oa] en|funciona en) (?:iOS )?27\\b|\\biOS 27 según", RegexOption.IGNORE_CASE)
+        val negative = Regex("\\b27\\b[^.;]*(?:sin confirmar|sin probar|probable|desaconseja|pantallas en blanco|fallos?\\b|no funciona)|" +
+            "(?:desaconseja|no funciona|fallos?\\b|pantallas en blanco)[^.;]*\\b(?:iOS |OS )?27\\b", RegexOption.IGNORE_CASE)
+        val all = iosText + ". " + riskNote.orEmpty()
+        return positive.containsMatchIn(iosText) && !negative.containsMatchIn(all)
+    }
     val needsAppleIntelligence: Boolean get() = Regex("con Apple Intelligence|Apple Intelligence para", RegexOption.IGNORE_CASE).containsMatchIn(iosText)
 }
 
@@ -188,8 +234,13 @@ class AutoCatalog(
     val blockedIcloud: Set<String> by lazy {
         all.filter { it.risk == AutoRisk.EXCLUDE }.flatMap { listOfNotNull(it.icloudUrl, it.icloudSecondary) }.mapNotNull(ShortcutLinks::icloudId).toSet()
     }
-    /** Nombres normalizados de los excluidos no obligatorios: un tema del foro con ese nombre no se enseña. */
-    val hiddenNames: Set<String> by lazy { all.filter { it.status == AutoStatus.HIDDEN }.map { AutomationDedup.normName(it.name) }.filter { it.length >= 4 }.toSet() }
+    /**
+     * Palabras que identifican a cada excluido no obligatorio («spotify» + «mp3», «esign» + «revoke»…): un tema del foro que las lleve
+     * todas no se enseña, se escriba como se escriba («Spotify to MP3», «E-Sign No Revoke for iOS 27»). Ver [AutomationSafety].
+     */
+    val hiddenTokenSets: List<Set<String>> by lazy {
+        all.filter { it.status == AutoStatus.HIDDEN }.map { AutomationSafety.significant(it.name.substringBefore(" (").substringBefore(" [")) }.filter { it.isNotEmpty() }
+    }
 
     companion object {
         /** Catálogo empaquetado (se lee una vez). */
@@ -205,9 +256,13 @@ object AutomationCatalogParser {
         val problems = mutableListOf<String>()
         val root = runCatching { json.parseToJsonElement(text) as? JsonObject }.getOrNull()
             ?: return AutoCatalog("", emptyList(), emptyList(), emptyList(), listOf("catálogo ilegible"))
-        val items = (root["items"] as? JsonArray).orEmpty().mapIndexedNotNull { i, e ->
+        val read = (root["items"] as? JsonArray).orEmpty().mapIndexedNotNull { i, e ->
             runCatching { item(e as JsonObject) }.getOrElse { problems += "atajo $i: ${it.message ?: "ilegible"}"; null }
         }.distinctBy { it.id }
+        // Deduplicación entre repositorios (revisión 10-dic): antes solo se llamaba desde las pruebas; ahora el catálogo que se enseña
+        // ya sale unido (por ID de RoutineHub, de iCloud y nombre + autor), con la publicación original y las cifras de cada fuente aparte.
+        val items = AutomationDedup.merge(read)
+        if (items.size < read.size) problems += "duplicados unidos: ${read.size - items.size}"
         val recipes = (root["recetas"] as? JsonArray).orEmpty().mapIndexedNotNull { i, e ->
             runCatching { recipe(e as JsonObject) }.getOrElse { problems += "receta $i: ${it.message ?: "ilegible"}"; null }
         }
@@ -241,7 +296,7 @@ object AutomationCatalogParser {
         }
         return AutomationItem(
             id = id, name = name, category = category, sourceText = o.str("source").orEmpty(), url = url,
-            routinehubId = o.str("routinehubId")?.takeIf { r -> r.all(Char::isDigit) },
+            routinehubId = o.str("routinehubId")?.let(ShortcutLinks::normRoutinehubId),
             // Solo enlaces iCloud con la forma exacta (https://www.icloud.com/shortcuts/ + 32 hexadecimales).
             icloudUrl = o.str("icloudUrl")?.let(ShortcutLinks::normalizeIcloud),
             icloudSecondary = o.str("icloudUrlSecundario")?.let(ShortcutLinks::normalizeIcloud),
@@ -415,18 +470,32 @@ object ShortcutLinks {
             if (id in catalog.blockedIcloud) return Check.Rejected(t, "Ese atajo está bloqueado por seguridad.")
             return Check.Icloud("https://$ICLOUD_HOST/shortcuts/$id", id)
         }
-        routinehubIdOf(t)?.let { if (it in catalog.blockedRoutinehub) return Check.Rejected(t, "Ese atajo está bloqueado por seguridad.") }
+        // RoutineHub (revisión 10-dic): cualquier número de la ruta que sea el de un excluido bloquea el enlace, con ceros delante
+        // («/shortcut/015144/»), con otra ruta o con mayúsculas («/Shortcut/15144/»). Antes solo se miraba `/shortcut/<número>` exacto.
+        if (bare == "routinehub.co") {
+            val path = t.substring(8).dropWhile { it != '/' && it != '?' && it != '#' }
+            val ids = Regex("\\d{1,12}").findAll(path).mapNotNull { normRoutinehubId(it.value) }.toSet()
+            if (ids.any { it in catalog.blockedRoutinehub }) return Check.Rejected(t, "Ese atajo está bloqueado por seguridad.")
+        }
         val allowed = baseHosts + catalog.catalogHosts
         val url = httpsOrNull(t) ?: return Check.Rejected(t, "No es un enlace web válido.")
         return if (host in allowed) Check.Trusted(url, host) else Check.Ask(url, host)
     }
 
-    /** ID de una ficha de RoutineHub (`https://routinehub.co/shortcut/14796/`). */
+    /** ID de una ficha de RoutineHub (`https://routinehub.co/shortcut/14796/`), sin ceros delante y sin distinguir mayúsculas. */
     fun routinehubIdOf(raw: String): String? {
         val host = hostOf(raw) ?: return null
         if (host.removePrefix("www.") != "routinehub.co") return null
         val path = trim(raw).substring(8).dropWhile { it != '/' && it != '?' && it != '#' }.substringBefore('?').substringBefore('#')
-        return Regex("^/shortcut/(\\d{1,7})(/.*)?$").find(path)?.groupValues?.get(1)
+        return Regex("^/shortcut/(\\d{1,12})(/.*)?$", RegexOption.IGNORE_CASE).find(path)?.groupValues?.get(1)?.let(::normRoutinehubId)
+    }
+
+    /** «015144» → «15144»; null si no es un número de 1 a 7 cifras (sin contar los ceros de delante) o es 0. */
+    fun normRoutinehubId(s: String): String? {
+        val t = s.trim()
+        if (t.isEmpty() || !t.all(Char::isDigit)) return null
+        val n = t.trimStart('0')
+        return n.takeIf { it.isNotEmpty() && it.length <= 7 }
     }
 }
 
@@ -467,18 +536,25 @@ object AutomationDedup {
             val keys = listOfNotNull(
                 it.routinehubId?.let { r -> "rh:$r" },
                 it.icloudUrl?.let(ShortcutLinks::icloudId)?.let { c -> "ic:$c" },
+                it.icloudSecondary?.let(ShortcutLinks::icloudId)?.let { c -> "ic:$c" },
                 normAuthor(it.author).takeIf { a -> a.isNotBlank() && a != "sin confirmar" }?.let { a -> "na:${normName(it.name)}|$a" },
             )
             keys.forEach { k -> seen[k]?.let { j -> union(j, i) } ?: run { seen[k] = i } }
         }
         val groups = items.indices.groupBy(::find)
-        return groups.values.map { idx ->
-            val members = idx.map { items[it] }
-            val best = members.sortedWith(compareByDescending<AutomationItem> { originality(it) }
+        return groups.values.flatMap { idx ->
+            val all = idx.map { items[it] }
+            // Si un miembro está excluido, el grupo entero lo está (revisión 10-dic): una copia «limpia» de un atajo bloqueado subida a
+            // otro repositorio no se enseña nunca y sus ID siguen bloqueando los enlaces que lleguen del foro.
+            val excluded = all.filter { it.risk == AutoRisk.EXCLUDE }
+            if (excluded.isNotEmpty()) return@flatMap excluded + (all - excluded.toSet()).map {
+                it.copy(risk = AutoRisk.EXCLUDE, mandatory = false, riskNote = "Copia de un atajo bloqueado.")
+            }
+            val best = all.sortedWith(compareByDescending<AutomationItem> { originality(it) }
                 .thenBy { it.publishedDate?.toEpochDays() ?: Long.MAX_VALUE }.thenBy { it.id }).first()
-            val extra = members.filter { it !== best }.flatMap { it.stats }
+            val extra = all.filter { it !== best }.flatMap { it.stats }
                 .filter { s -> best.stats.none { b -> b.source == s.source && b.period == s.period } }.distinctBy { it.source + "|" + it.period }
-            if (extra.isEmpty()) best else best.copy(stats = best.stats + extra)
+            listOf(if (extra.isEmpty()) best else best.copy(stats = best.stats + extra))
         }.sortedBy { m -> items.indexOfFirst { it.id == m.id } }
     }
 }

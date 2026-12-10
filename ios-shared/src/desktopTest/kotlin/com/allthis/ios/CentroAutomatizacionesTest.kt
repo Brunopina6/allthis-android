@@ -234,10 +234,14 @@ class CentroAutomatizacionesTest {
         assertTrue(top("zzqqxx").isEmpty())
         // Las palabras vacías solas no devuelven medio catálogo.
         assertTrue(AutomationSearch.search("quiero", catalog.visible).size < catalog.visible.size)
-        // Los bloqueados salen detrás de los instalables.
-        val r = AutomationSearch.search("descargar", catalog.visible)
-        val firstBlocked = r.indexOfFirst { !it.installable }
-        if (firstBlocked >= 0) assertTrue(r.drop(firstBlocked).none { it.installable && AutomationSearch.search("descargar", listOf(it)).isNotEmpty() && r.indexOf(it) < firstBlocked })
+        // Los bloqueados salen detrás de TODOS los instalables (revisión 10-dic: la comprobación de antes era siempre verdadera y, con
+        // «descargar», R⤓Download salía por delante de varios instalables).
+        listOf("descargar", "download", "r download", "youtube", "mobilegestalt nugget").forEach { q ->
+            val r = AutomationSearch.search(q, catalog.visible)
+            val firstBlocked = r.indexOfFirst { !it.installable }
+            if (firstBlocked >= 0) assertTrue(r.drop(firstBlocked).none { it.installable }, "$q: ${r.map { it.id }}")
+        }
+        assertTrue(AutomationSearch.search("descargar", catalog.visible).any { !it.installable }, "la prueba tiene que ver algún bloqueado")
     }
 
     @Test fun laIaSoloReordenaNuncaAnadeNiQuita() {
@@ -255,10 +259,14 @@ class CentroAutomatizacionesTest {
 
     @Test fun ordenarPorDescargasVotosNombreYFechas() {
         val v = catalog.visible
-        val dl = AutomationRanking.sort(v, AutoSort.DOWNLOADS).mapNotNull { it.primaryStat?.downloads }
-        assertEquals(dl.sortedDescending(), dl)
+        // De más a menos dentro de cada periodo (revisión 10-dic: los totales no se comparan con las cifras de un mes o una semana).
         val withDl = AutomationRanking.sort(v, AutoSort.DOWNLOADS)
-        assertTrue(withDl.takeWhile { it.primaryStat?.downloads != null }.size == dl.size, "los que no tienen cifra van al final")
+        withDl.mapNotNull { AutomationRanking.rankStat(it, false) }.groupBy { it.periodKey }.values.forEach { g ->
+            val dl = g.map { it.downloads!! }
+            assertEquals(dl.sortedDescending(), dl)
+        }
+        val n = withDl.count { AutomationRanking.rankStat(it, false) != null }
+        assertTrue(withDl.takeWhile { AutomationRanking.rankStat(it, false) != null }.size == n, "los que no tienen cifra van al final")
         val names = AutomationRanking.sort(v, AutoSort.NAME).map { com.allthis.ios.data.TextNorm.normalize(it.name) }
         assertEquals(names.sorted(), names)
         val pub = AutomationRanking.sort(v, AutoSort.PUBLISHED).mapNotNull { it.publishedDate }
@@ -272,12 +280,12 @@ class CentroAutomatizacionesTest {
 
     @Test fun lasClasificacionesNuncaMezclanFuentes() {
         val v = catalog.visible
-        val sources = AutomationRanking.sources(v)
-        assertTrue(sources.isNotEmpty())
-        sources.forEach { s ->
-            listOf(false, true).forEach { votes ->
+        listOf(false, true).forEach { votes ->
+            val sources = AutomationRanking.sources(v, votes)
+            assertTrue(sources.isNotEmpty())
+            sources.forEach { s ->
                 val top = AutomationRanking.topBySource(v, s, votes)
-                top.forEach { (_, stat) -> assertEquals(s, stat.source) }
+                top.forEach { (_, stat) -> assertTrue(s.matches(stat)); assertEquals(s.period, stat.periodKey); assertEquals(s.label, stat.label) }
                 val nums = top.map { (if (votes) it.second.votes else it.second.downloads) ?: 0 }
                 assertEquals(nums.sortedDescending(), nums)
                 assertTrue(top.none { it.first.status == AutoStatus.HIDDEN })
@@ -391,10 +399,12 @@ class CentroAutomatizacionesTest {
         store.toggleAutoFavorite(bc.id)
         store.setAutoOwned(bc, true, t0)
         assertEquals(InstallState.OWNED, AutomationRanking.installState(bc, store.data.value.automations))
-        assertEquals(bc.baselineVersion, store.data.value.automations.knownVersions[bc.id])
-        // Misma versión que el catálogo: no hay cambio.
+        // Sin consultar RoutineHub no se sabe qué versión tiene (revisión 10-dic): se queda vacía hasta la primera respuesta.
+        assertEquals("", store.data.value.automations.knownVersions[bc.id])
+        // Misma versión que el catálogo: no hay cambio, y la versión publicada antes de «Ya lo tengo» pasa a ser la suya.
         net.answer = { ok(rhBody("7696", bc.baselineVersion)) }
         assertTrue(AutomationSync.refreshRoutineHub(store, listOf("7696"), t0).changed.isEmpty())
+        assertEquals(bc.baselineVersion, store.data.value.automations.knownVersions[bc.id])
         // Versión nueva: cambio, punto y (sin avisos activados) ninguna notificación.
         net.answer = { ok(rhBody("7696", "8.0", "December 9, 2026")) }
         val r = AutomationSync.refreshRoutineHub(store, listOf("7696"), t0 + day)

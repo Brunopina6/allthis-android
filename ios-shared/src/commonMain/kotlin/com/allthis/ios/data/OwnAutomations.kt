@@ -80,6 +80,13 @@ object OwnAutomations {
     /** Recetas: las 10 del catálogo, con la parte de AllThis comprobada en el código. */
     val recipes: List<OwnAutomation> get() = recipeList
 
+    /**
+     * Pasos del catálogo que se enseñan (revisión 10-dic): los que hablan de AllThis se quitan, porque en el catálogo eran notas de la
+     * investigación («nombre sin verificar», «parámetros sin confirmar aquí») y la parte de AllThis la ponen los pasos comprobados en el
+     * código de cada receta. Los demás (las acciones de Atajos) se dejan tal cual.
+     */
+    internal fun catalogSteps(steps: List<String>): List<String> = steps.filter { !it.contains("AllThis", ignoreCase = true) }
+
     private val recipeList: List<OwnAutomation> by lazy {
         val base = AutoCatalog.bundled.recipes.associateBy { it.id }
         fun r(id: String, title: String, cat: AutoCategory, extraSteps: List<String> = emptyList(), links: List<OwnLink> = emptyList(),
@@ -88,7 +95,7 @@ object OwnAutomations {
             return OwnAutomation(
                 id = id, title = b?.name ?: title, kind = OwnKind.RECIPE, category = b?.category ?: cat,
                 summary = b?.summary.orEmpty(), whatFor = b?.whatFor.orEmpty(), triggers = b?.triggers.orEmpty(),
-                steps = b?.steps.orEmpty() + extraSteps, links = links, inbox = inbox, screen = screen,
+                steps = catalogSteps(b?.steps.orEmpty()) + extraSteps, links = links, inbox = inbox, screen = screen,
                 permissions = b?.permissions.orEmpty(), iosText = b?.iosText.orEmpty(),
                 riskNote = b?.riskNote,
                 keywords = b?.keywords.orEmpty() + extraKeywords, sourceUrl = b?.url.orEmpty(),
@@ -109,7 +116,8 @@ object OwnAutomations {
             r("receta-gastos-apple-pay", "Gastos con Apple Pay", AutoCategory.FINANCE,
                 extraSteps = listOf(
                     "La lista que lee AllThis se llama «${ExpenseCapture.LIST_NAME}»: prepárala antes en Finanzas › Captura automática de gastos.",
-                    "Instalada directamente, puedes usar la acción «Registrar gasto en AllThis» en lugar del recordatorio.",
+                ) + ExpenseCapture.recipe(CaptureSource.TRANSACTION, direct = false).take(2) + listOf(
+                    "Instalada directamente, en lugar del diccionario y el recordatorio puedes usar la acción «${ExpenseCapture.SHORTCUT_NAME}» (importe, comercio y tarjeta de la entrada del atajo).",
                     "Alternativa que abre AllThis: «Abrir URL» con allthis://gasto?importe=[Importe]&comercio=[Comercio]&origen=wallet (pasa cada valor por «Codificar URL»). Se abre la vista previa y no se guarda nada sin confirmar."),
                 links = listOf(OwnLink("Gasto rápido (plantilla)", "allthis://gasto?importe=12,50&comercio=Ejemplo&origen=wallet")),
                 inbox = ExpenseCapture.LIST_NAME, screen = "finance.capture"),

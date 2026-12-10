@@ -247,6 +247,13 @@ internal object BackupMerge {
             val b = theirs[name] ?: continue
             val m = mine[name]
             if (b == def[name] || b == m) continue
+            // Centro de automatizaciones (revisión 10-dic): objeto con datos de la persona y cachés que cambian solas; se junta campo a
+            // campo ([AutomationBackup]) en vez de quedarse con lo de aquí en cuanto deja de estar como de fábrica.
+            if (name == "automations") {
+                val r = AutomationBackup.merge(local.automations, backup.automations)
+                if (r.state != local.automations) { out[name] = json.encodeToJsonElement(AutomationState.serializer(), r.state); items += r.added; if (r.added == 0) settings++ }
+                continue
+            }
             if (m == null || m == def[name]) {
                 out[name] = b
                 if (b is JsonArray) added(name, b.count { it is JsonObject }) else settings++
