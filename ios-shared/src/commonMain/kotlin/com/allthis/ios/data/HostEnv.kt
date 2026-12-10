@@ -55,7 +55,10 @@ object InstallModes {
      * BGTaskSchedulerPermittedIdentifiers). Vacío en la base común (10-dic): la zona que añada cada una pone aquí su clave, en el
      * mismo cambio que el Swift y las claves de Info. Mientras falte, la tarjeta dice «Todavía no» en vez de «Sí».
      */
-    internal val built: Set<String> = emptySet()
+    internal val built: Set<String> = setOf(
+        // Agenda (10-dic): AlarmKit con el puente iosApp/AllThis/AppleAlarms.swift, `NSAlarmKitUsageDescription` y `-weak_framework AlarmKit`.
+        "alarmas",
+    )
 
     /** «27.0» → 27; null si no se entiende. */
     fun iosMajor(v: String): Int? = v.trim().substringBefore('.').toIntOrNull()

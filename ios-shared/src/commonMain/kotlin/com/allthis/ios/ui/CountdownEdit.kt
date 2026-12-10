@@ -182,7 +182,9 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
                 }
                 if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
                 Hint(iosNotice)
-                Hint("«Urgente» usa los avisos urgentes de iOS: no esperan al resumen programado y pasan las concentraciones que los permitan. Suenan una vez; iOS no deja a una app normal sonar con el iPhone en silencio ni a pantalla completa (la alarma del reloj de iOS sí).")
+                Hint("«Urgente» usa los avisos urgentes de iOS: no esperan al resumen programado y pasan las concentraciones que los permitan. Suenan una vez. " +
+                    if (data.realAlarmsOn) "Con «Alarmas de verdad» activado en Ajustes, además suena como el despertador (también en silencio y a pantalla completa, con «Parar»), si iOS lo deja en este iPhone."
+                    else "Para que suene como el despertador (también en silencio y a pantalla completa), activa «Alarmas de verdad» en Ajustes › Avisos (iOS 26 o posterior; dentro de LiveContainer, solo si LiveContainer lo permite).")
             }
             AllThisCard(Modifier.fillMaxWidth()) {
                 SwitchRow("Destacar en Inicio", pinned, { pinned = it }, subtitle = "Sale primero en «Próximos eventos».")

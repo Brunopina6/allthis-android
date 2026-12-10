@@ -124,6 +124,9 @@ object IncomingLinks {
             "qr", "leerqr", "leer-qr" -> Incoming.Open("tools.qr")
             "traducir", "translate" -> Incoming.Open("tools.translate")
             "nuevo", "anadir", "añadir", "add" -> Incoming.Open("mind.inbox")
+            // Automatización «Hora del día» de Atajos (plan 3.2 b, 10-dic): abrir AllThis ya pone los avisos al día (al abrir y al volver a
+            // primer plano se recalculan); se abre Tareas, donde se ve lo que sigue insistiendo.
+            "reprogramar", "reschedule" -> Incoming.Open("agenda.reminders")
             "abrir", "open", "ir" -> {
                 val target = (get("seccion", "sección", "section", "nodo") ?: rest.substringBefore('?').trim('/').substringAfter('/', "")).trim().lowercase()
                 if (target.isEmpty()) Incoming.Invalid("Falta la sección. Ejemplo: allthis://abrir?seccion=garage.fuel")

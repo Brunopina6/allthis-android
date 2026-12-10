@@ -363,6 +363,12 @@ data class AppData(
     val inboxSeen: List<String> = emptyList(),
     /** Lista de Recordatorios de cada buzón preparado (clave del buzón → `calendarIdentifier`). Sin preparar = no se lee. */
     val reminderListIds: Map<String, String> = emptyMap(),
+    // ── Agenda: avisos fiables (10-dic) ──
+    /**
+     * «Alarmas de verdad» (AlarmKit, iOS 26+): las cuentas atrás con «Alarma» y los temporizadores suenan como el despertador. Apagado
+     * hasta que la persona lo activa y da el permiso; dentro de LiveContainer solo si LiveContainer declara el permiso ([AlarmSupport]).
+     */
+    val realAlarmsOn: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable

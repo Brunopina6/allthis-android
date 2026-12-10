@@ -133,10 +133,12 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                             checked = data.remindersOn,
                             onCheckedChange = { on ->
                                 if (!on) { store.setReminders(false); message = null }
-                                else Notifier.requestPermission { ok ->
+                                // 10-dic: con el error de iOS, si lo hay (dentro de LiveContainer, sin «Fix Local Notification»).
+                                else Notifier.requestPermissionDetailed { ok, error ->
                                     store.checkNotifyPermission()
                                     if (ok) { store.setReminders(true); message = null }
-                                    else message = "El iPhone no deja avisar. Actívalo en Ajustes del iPhone › Notificaciones (si usas LiveContainer, en LiveContainer)."
+                                    else message = error?.let { com.allthis.ios.data.NotifyCheck.permissionError(it, runCatching { com.allthis.ios.data.HostEnv.info() }.getOrElse { com.allthis.ios.data.HostInfo(com.allthis.ios.data.InstallMode.UNKNOWN) }) }
+                                        ?: "El iPhone no deja avisar. Actívalo en Ajustes del iPhone › Notificaciones (si usas LiveContainer, en LiveContainer)."
                                 }
                             },
                             colors = SwitchDefaults.colors(checkedTrackColor = ThemeState.current.accent),
@@ -178,6 +180,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     )
                 }
             }
+            // Avisos fiables (10-dic): aviso de prueba, cupo de iOS, aviso de seguridad y alarmas de verdad (AlarmKit).
+            avisosFiablesSettings(data, store)
             // Calendario «AllThis», Recordatorios de Apple y repaso semanal (funciones nuevas de la agenda, 9-dic).
             agendaAppleSettings(data, store, go)
             item(key = SettingsAnchor.LOOK) { Section("Apariencia y movimiento") }

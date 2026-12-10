@@ -103,6 +103,7 @@ import com.allthis.ios.ui.EntryEditScreen
 import com.allthis.ios.ui.RecordsScreen
 import com.allthis.ios.ui.RecordEditScreen
 import com.allthis.ios.data.checkBudgets
+import com.allthis.ios.data.checkKmDue
 import com.allthis.ios.data.checkFinanceNotices
 import com.allthis.ios.data.updateMovement
 import com.allthis.ios.data.setPinnedNode
@@ -393,9 +394,30 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     val reminderSync = remember { com.allthis.ios.data.ReminderSync() }
     // Precio de la luz: al descargarse precios nuevos cambia el aviso de la hora más barata (por eso cuenta [lightVersion]).
     val light by com.allthis.ios.data.Electricity.status.collectAsState()
+    // Desde el 10-dic con el cupo real de iOS (64 menos los avisos de otras apps), el aviso de seguridad y las alarmas ([ReminderTick]).
     LaunchedEffect(data, light.version) {
-        runCatching { reminderSync.apply(ReminderPlan.plan(data, Format.nowLocal())) }
+        runCatching { com.allthis.ios.data.ReminderTick.run(data, Format.nowLocal(), reminderSync) }
     }
+    // Avisos fiables (plan 3.2 b y c): al volver a primer plano se recalcula (lo pasado sale, entra lo siguiente) y se vuelven a
+    // registrar los botones de los avisos (en LiveContainer otras apps invitadas comparten el registro); al cambiar la hora o la zona
+    // horaria, se reprograma todo.
+    androidx.compose.runtime.DisposableEffect(store, reminderSync) {
+        val stopHook = com.allthis.ios.data.AppTriggers.add("avisos") { s, t ->
+            if (t == com.allthis.ios.data.AppTrigger.FOREGROUND) {
+                runCatching { com.allthis.ios.data.Notifier.refreshCategories() }
+                com.allthis.ios.data.ReminderTick.run(s.data.value, Format.nowLocal(), reminderSync)
+            }
+        }
+        val stopTime = runCatching {
+            com.allthis.ios.data.Notifier.onTimeChange {
+                com.allthis.ios.data.TechLog.event("avisos", "cambio-hora")
+                runCatching { com.allthis.ios.data.ReminderTick.run(store.data.value, Format.nowLocal(), reminderSync, force = true) }
+            }
+        }.getOrDefault({})
+        onDispose { stopHook(); stopTime() }
+    }
+    // Mantenimiento por km (hueco 15): al cambiar repostajes, trayectos, km o mantenimientos, aviso único a menos de 500 km.
+    LaunchedEffect(data.records, data.maintenance) { runCatching { store.checkKmDue() } }
     // Se descargan al abrir la app (y al volver a ella) si la persona lo activó; como mucho una vez por día y fecha ([Electricity.refresh]).
     val lightActive = com.allthis.ios.data.Electricity.active(data)
     LaunchedEffect(lightActive) { if (lightActive) com.allthis.ios.data.Electricity.refresh(Format.nowLocal()) }
@@ -411,7 +433,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     LaunchedEffect(Unit) { store.checkNotifyPermission() }
     LaunchedEffect(notifyPermission) {
         val p = notifyPermission ?: return@LaunchedEffect
-        if (reminderSync.permission(p.allowed)) runCatching { reminderSync.apply(ReminderPlan.plan(store.data.value, Format.nowLocal()), force = true) }
+        if (reminderSync.permission(p.allowed)) runCatching { com.allthis.ios.data.ReminderTick.run(store.data.value, Format.nowLocal(), reminderSync, force = true) }
     }
     // Presupuestos: al cruzar el 50, 80 o 100 % del mes se guarda el aviso (y ReminderPlan lo lanza enseguida).
     LaunchedEffect(data.movements, data.records) {

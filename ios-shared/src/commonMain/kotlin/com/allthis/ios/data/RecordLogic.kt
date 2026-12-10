@@ -265,21 +265,45 @@ data class CycleForecast(
 
 /** Recordatorios que no caben en el aviso único de [KindSpec.reminder]: tomas, rutinas, gestiones sin respuesta y ciclo. */
 internal object RecordReminders {
-    /** [body] oculta el texto si la sección está protegida. Devuelve (grupo, aviso). */
-    fun plan(d: AppData, now: LocalDateTime, body: (String, String) -> String): List<Pair<String, PlannedReminder>> {
+    /**
+     * [body] oculta el texto si la sección está protegida. Devuelve (grupo, aviso). [dry] recibe cuándo se acaban los avisos sueltos
+     * de algo que sigue después (para el aviso de seguridad, [Watchdog]).
+     * Desde el 10-dic (plan 3.2 b), las tomas sin fecha de fin y las rutinas van con avisos que iOS repite solo ([RepeatRule]): siguen
+     * llegando aunque no se abra AllThis. Con fecha de fin, avisos sueltos (no avisa de un tratamiento ya terminado).
+     */
+    fun plan(d: AppData, now: LocalDateTime, body: (String, String) -> String, dry: (LocalDateTime) -> Unit = {}): List<Pair<String, PlannedReminder>> {
         val out = mutableListOf<Pair<String, PlannedReminder>>()
         val p = ReminderPlan.PREFIX
         val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
         val until = LocalDateTime(now.date.plus(2, DateTimeUnit.DAY), LocalTime(0, 0))
         d.records.forEach { r ->
             when (r.kind) {
-                "med" -> if (Doses.notify(r)) Doses.upcoming(r, now, until).take(Doses.MAX_PER_MED).forEach { at ->
+                "med" -> if (Doses.notify(r)) {
                     val text = "Toma: ${r.title}" + r.place.takeIf { it.isNotBlank() }?.let { " ($it)" }.orEmpty()
-                    out += "dose.${r.id}" to PlannedReminder("${p}rec.${r.id}.dose.${at.date}T${HourMin.text(at.time)}", "Medicación", body("health.main", text), at)
+                    if (RepeatingReminders.doseRepeats(r, now.date)) {
+                        RepeatingReminders.doses(d, r, now).forEach { (rule, at) ->
+                            out += "dose.${r.id}" to PlannedReminder("${p}rec.${r.id}.dose.cada.${rule.key}", "Medicación", body("health.main", text), at, repeat = rule)
+                        }
+                    } else {
+                        val loose = Doses.upcoming(r, now, until).take(Doses.MAX_PER_MED)
+                        loose.forEach { at ->
+                            out += "dose.${r.id}" to PlannedReminder("${p}rec.${r.id}.dose.${at.date}T${HourMin.text(at.time)}", "Medicación", body("health.main", text), at)
+                        }
+                        // El tratamiento sigue después de la ventana: el aviso de seguridad tiene que llegar antes de quedarse sin avisos.
+                        if (loose.isNotEmpty() && Doses.active(r, until.date)) dry(loose.last())
+                    }
                 }
                 "routine" -> {
                     val t = RoutineDays.time(r) ?: return@forEach
                     if (r.done) return@forEach
+                    // Repetitivo salvo que hoy toque, ya esté hecha y aún no haya pasado su hora (iOS la avisaría igual).
+                    val repeating = RepeatingReminders.routineRepeats(d, r, t, now)
+                    if (repeating) RepeatingReminders.routines(d, r, t, now).forEach { (rule, at) ->
+                        val steps = RoutineDays.steps(r)
+                        val text = "Toca: ${r.title}" + if (steps > 0) " ($steps paso${if (steps == 1) "" else "s"})" else ""
+                        out += "routine.${r.id}" to PlannedReminder("${p}rec.${r.id}.routine.cada.${rule.key}", "Rutina", body("agenda.routines", text), at, repeat = rule)
+                    }
+                    var lastLoose: LocalDateTime? = null
                     var first = true
                     for (i in 0..2) {
                         val day = now.date.plus(i, DateTimeUnit.DAY)
@@ -287,7 +311,7 @@ internal object RecordReminders {
                         val steps = RoutineDays.steps(r)
                         val text = "Toca: ${r.title}" + if (steps > 0) " ($steps paso${if (steps == 1) "" else "s"})" else ""
                         val at = LocalDateTime(day, t)
-                        out += "routine.${r.id}" to PlannedReminder("${p}rec.${r.id}.routine.$day", "Rutina", body("agenda.routines", text), at)
+                        if (!repeating) { out += "routine.${r.id}" to PlannedReminder("${p}rec.${r.id}.routine.$day", "Rutina", body("agenda.routines", text), at); lastLoose = at }
                         // Insistencia (como Android): solo la próxima vez que toca, como mucho 6 veces y nunca en las horas de descanso.
                         val every = RoutineSteps.nagMinutes(r)
                         if (first && every != null) for (k in 1..RoutineSteps.NAG_MAX) {
@@ -297,6 +321,8 @@ internal object RecordReminders {
                         }
                         first = false
                     }
+                    // Bucle de 3 días (hoy ya hecha): la rutina sigue, así que el aviso de seguridad llega tras el último.
+                    lastLoose?.let(dry)
                 }
                 // Fin de la garantía de un objeto del inventario: 30 días antes (u hoy si queda menos), como Android.
                 "inventory" -> {

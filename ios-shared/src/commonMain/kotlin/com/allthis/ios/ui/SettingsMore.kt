@@ -192,12 +192,12 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
                     // 9-dic: el mensaje cuenta lo que iOS ha aceptado de verdad (antes daba por hecho que se habían programado todos,
                     // también sin permiso, porque iOS responde más tarde y en silencio).
                     com.allthis.core.designsystem.component.SubtleButton("Reprogramar todos los avisos", {
-                        val list = runCatching { ReminderPlan.plan(data, Format.nowLocal()) }.getOrDefault(emptyList())
                         rescheduled = "Programando…"
                         com.allthis.ios.data.Notifier.permission { perm ->
                             permission = perm; asked = true
+                            // 10-dic: con el cupo real, el aviso de seguridad y las alarmas, como la app ([ReminderTick]).
                             runCatching {
-                                com.allthis.ios.data.Notifier.scheduleChecked(list) { ok, bad -> rescheduled = com.allthis.ios.data.RescheduleReport.message(list.size, ok, bad, perm) }
+                                com.allthis.ios.data.ReminderTick.runChecked(store?.data?.value ?: data, Format.nowLocal()) { n, ok, bad -> rescheduled = com.allthis.ios.data.RescheduleReport.message(n, ok, bad, perm) }
                             }.onFailure { rescheduled = "No se pudieron programar los avisos." }
                         }
                     }, Modifier.testTag("reprogramar-avisos"), icon = AllThisIcons.Repeat)
@@ -206,6 +206,8 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
             }
             // Base común (10-dic): cómo está instalada, buzones de Recordatorios y registro técnico.
             if (store != null) {
+                // Avisos fiables (10-dic): aviso de prueba («Fix Local Notification» en LiveContainer), cupo y aviso de seguridad.
+                item { AvisosFiablesCard(data, store) }
                 item { InstallModeCard(store) }
                 item { ReminderInboxesCard(store) }
             }
@@ -217,6 +219,7 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
 /** Tipo de aviso en palabras (antes salían en inglés los que faltaban: «backup», «vault»…). Nunca el título ni el texto. */
 internal fun kindLabel(kind: String): String = when (kind) {
     "task" -> "tarea"
+    "watchdog" -> "aviso de seguridad"
     "event" -> "cuenta atrás"
     "cal" -> "cita"
     "doc" -> "documento"

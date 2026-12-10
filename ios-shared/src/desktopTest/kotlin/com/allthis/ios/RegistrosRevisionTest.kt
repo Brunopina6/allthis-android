@@ -88,9 +88,10 @@ class RegistrosRevisionTest {
 
         val laborable = finde.copy(extra = mapOf("days" to "De lunes a viernes", "time" to "07:30"))
         val d = AppData(remindersOn = true, records = listOf(laborable))
-        assertEquals(listOf("allthis.rec.r.routine.2026-12-07", "allthis.rec.r.routine.2026-12-08", "allthis.rec.r.routine.2026-12-09"), ids(d, at(6), "allthis.rec.r.routine."))
-        // Hecha hoy: ya no avisa hoy.
-        assertEquals(2, ids(d.copy(records = listOf(laborable.copy(history = listOf("2026-12-07")))), at(6), "allthis.rec.r.routine.").size)
+        // 10-dic (plan 3.2 a): un aviso semanal que se repite solo por cada día que toca (antes, 3 días sueltos).
+        assertEquals((1..5).map { "allthis.rec.r.routine.cada.0730.d$it" }, ids(d, at(6), "allthis.rec.r.routine.").sorted())
+        // Hecha hoy y su hora no ha pasado: avisos sueltos sin el de hoy.
+        assertEquals(listOf("allthis.rec.r.routine.2026-12-08", "allthis.rec.r.routine.2026-12-09"), ids(d.copy(records = listOf(laborable.copy(history = listOf("2026-12-07")))), at(6), "allthis.rec.r.routine."))
         // La racha salta el fin de semana (no tocaba).
         assertEquals(3, RoutineDays.streak(laborable.copy(history = listOf("2026-12-03", "2026-12-04", "2026-12-07")), lunes))
         assertEquals(2, RoutineDays.streak(laborable.copy(history = listOf("2026-12-03", "2026-12-04")), lunes))

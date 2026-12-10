@@ -13,6 +13,12 @@ object NotificationActions {
     const val snooze10 = "allthis.snooze10"
     const val snooze60 = "allthis.snooze60"
     const val done = "allthis.done"
+    /**
+     * Categoría de las tareas que insisten (plan 3.2 c, 10-dic): los mismos tres botones y un cuarto, «Dejar de insistir» (iOS
+     * enseña como mucho cuatro). Solo para las que insisten de verdad ([Tasks.nags]).
+     */
+    const val taskNagCategory = "allthis.task.nag"
+    const val stopNag = "allthis.stopnag"
 
     /** Botones de la categoría de tareas, en orden: identificador y texto. */
     val taskButtons: List<Pair<String, String>> get() = taskButtons(10)
@@ -23,6 +29,13 @@ object NotificationActions {
      */
     fun taskButtons(shortMinutes: Int): List<Pair<String, String>> =
         listOf(snooze10 to "Posponer ${Prefs.minutesText(shortMinutes)}", snooze60 to "Posponer 1 h", done to "Hecho")
+
+    /** Botones de [taskNagCategory]: los de siempre y «Dejar de insistir» (cuatro, el máximo de iOS). */
+    fun nagButtons(shortMinutes: Int): List<Pair<String, String>> = taskButtons(shortMinutes) + (stopNag to "Dejar de insistir")
+
+    /** Avisos ya entregados de la tarea [taskId] que hay que quitar al dejar de insistir: el principal y sus insistencias. */
+    fun nagDeliveredIds(taskId: String): List<String> =
+        listOf("${ReminderPlan.PREFIX}task.$taskId") + (1..10).map { "${ReminderPlan.PREFIX}task.$taskId.n$it" }
 
     private val nagSuffix = Regex("""\.n\d+$""")
 
@@ -47,6 +60,8 @@ object NotificationActions {
                 val s = if (action == snooze10) Snooze.MIN10 else Snooze.HOUR
                 d.copy(tasks = d.tasks.map { if (it.id == id) Tasks.snooze(it, s, now, d.reminderHour, d.snoozeMinutes) else it })
             }
+            // «Dejar de insistir»: sigue avisando a su hora (si se pospone o se repite), pero sin repetir. No se borra nada.
+            stopNag -> if (t.nagPaused) null else d.copy(tasks = d.tasks.map { if (it.id == id) it.copy(nagPaused = true) else it })
             done -> {
                 val repl = Tasks.toggle(t, now.date, nowMs)
                 val extra = repl.drop(1)
@@ -64,7 +79,11 @@ object NotificationActions {
     fun handle(store: Store, requestId: String, action: String, now: LocalDateTime = Format.nowLocal(), nowMs: Long = Store.now()): Boolean {
         if (apply(store.data.value, requestId, action, now, nowMs) == null) return false
         store.update { d -> apply(d, requestId, action, now, nowMs) ?: d }
-        runCatching { Notifier.schedule(ReminderPlan.plan(store.data.value, now)) }
+        // Tras «Dejar de insistir» se quitan también las insistencias que ya estaban en la pantalla bloqueada.
+        if (action == stopNag) taskId(requestId)?.let { runCatching { Notifier.removeDelivered(nagDeliveredIds(it)) } }
+        TechLog.event("avisos", "boton", action.removePrefix(ReminderPlan.PREFIX))
+        // Por la misma función que la app: cupo real, aviso de seguridad y alarmas (plan 3.2 b).
+        runCatching { ReminderTick.run(store.data.value, now, null) }
         return true
     }
 }

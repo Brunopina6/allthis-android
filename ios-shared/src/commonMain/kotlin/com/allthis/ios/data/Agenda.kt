@@ -200,7 +200,8 @@ internal object Alerts {
     /**
      * ¿Es urgente? Los avisos que en Android eran «Alarma sonora» ([CountdownEvent.alarmAlerts]). iOS no deja a una app normal
      * sonar con el teléfono en silencio ni a pantalla completa: se envían con el nivel «urgente» de iOS (time-sensitive), que no
-     * espera al resumen programado y se enseña durante una concentración que permita los avisos urgentes.
+     * espera al resumen programado y se enseña durante una concentración que permita los avisos urgentes. Desde el 10-dic, con
+     * «Alarmas de verdad» (AlarmKit, iOS 26+) además suenan como alarma ([AlarmPlan]).
      */
     fun urgent(e: CountdownEvent, code: String): Boolean = e.alarmAlerts.any { base(it) == base(code) }
 

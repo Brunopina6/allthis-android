@@ -100,6 +100,8 @@ internal fun TasksScreen(data: AppData, store: Store, onEdit: (String?) -> Unit,
             }
             item(key = "vistas") { ChoiceChips(TaskView.entries, view, { it.label }, { view = it }, Modifier.testTag("vistas-tareas")) }
             // Tareas atascadas, repeticiones a mano y hora habitual (sin IA ni red; nada cambia hasta tocar un botón).
+            // Tareas que siguen insistiendo (plan 3.2 c, 10-dic): «Dejar de insistir» también desde aquí, según los datos.
+            item(key = "insistiendo") { NaggingCard(data, store) }
             item(key = "sugerencias") { TaskHintsCard(data, store, { onEdit(it) }) { undo = it } }
             item(key = "repaso") { SubtleButton("Repaso de la semana ›", onWeek, Modifier.testTag("ir-repaso"), icon = AllThisIcons.Week) }
             when (view) {

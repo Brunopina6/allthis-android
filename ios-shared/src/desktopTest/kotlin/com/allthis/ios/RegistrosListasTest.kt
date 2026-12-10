@@ -169,7 +169,8 @@ class RegistrosListasTest {
         assertEquals(RoutineSteps.NAG_MAX, nags.size, "solo la próxima vez que toca y como mucho 6")
         assertEquals(at(8, 15), nags.first().at)
         assertEquals(at(9, 30), nags.last().at)
-        assertEquals(3, l.size - nags.size, "el aviso de cada día sigue igual")
+        // 10-dic (plan 3.2 a): el aviso de cada día es ahora uno solo que se repite (antes, 3 días sueltos).
+        assertEquals(listOf("allthis.rec.r.routine.cada.0800"), l.filterNot { it.id.contains(".n") }.map { it.id }, "el aviso de cada día se repite solo")
         // Hecha hoy: deja de insistir hoy y la insistencia pasa al día siguiente.
         val done = plan(AppData(records = listOf(r.copy(history = listOf(lunes.toString())))), at(7), "allthis.rec.r.routine")
         assertTrue(done.filter { it.id.contains(".n") }.all { it.at.date == LocalDate(2026, 12, 8) })

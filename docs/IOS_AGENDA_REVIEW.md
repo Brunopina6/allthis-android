@@ -36,7 +36,7 @@ Los datos nuevos son campos con valor por defecto: los archivos antiguos se sigu
 | Tipo «Tarea» o «Recordatorio» (`kind`); los recordatorios llevan campana en vez de casilla | 🆕 `TaskItem.reminder`, pastillas `tipo-tarea` en el editor |
 | Insistir cada 5, 15 o 60 min o cada día, con límite | ✅ ya estaba (5, 10, 15, 30 o 60 min, como mucho 10 veces); 🆕 «Cada día» |
 | «Dejar de insistir» (`nagPaused`): avisa a su hora, pero no repite | 🆕 interruptor `pausar-insistir` en el editor; `Tasks.nags` |
-| Botón «Dejar de insistir» en el propio aviso | ⚠️ no está: la categoría del aviso tiene «Posponer 10 min», «Posponer 1 h» y «Hecho» (iOS enseña pocos botones). Se pausa en el editor |
+| Botón «Dejar de insistir» en el propio aviso | ✅ desde el 10-dic: cuarto botón en la categoría `allthis.task.nag` (solo tareas que insisten) y tarjeta en Tareas (ver «Plan completo (10-dic)») |
 | Insistencia que se acelera (`nagEscalate`) | ➖ no se puede elegir en ninguna pantalla de Android |
 | Aviso al llegar o al salir de un lugar guardado (`placeId` + `placeTrigger`) | 🆕 tarjeta «Avisarme por ubicación» (`tarea-lugar`); en el plan va como aviso por región (`allthis.task.<id>.place`) con los botones de tarea |
 | Que el aviso por lugar no se repita al entrar y salir varias veces (`placeFiredAt`) | ⚠️ iOS vigila la región sin abrir la app: el aviso se repite en cada entrada (o salida) mientras la tarea esté pendiente. Al marcarla hecha deja de avisar |
@@ -201,14 +201,93 @@ La prueba antigua `AndroidImportTest.leeLaCopiaYColocaCadaCosa` comprobaba el fo
   - necesita la clave `NSAlarmKitUsageDescription` en el Info.plist de la app;
   - para la presentación de cuenta atrás necesita una extensión de widget (Live Activity).
 
-  Dentro de LiveContainer no hay ni la clave ni la extensión. Queda pendiente para cuando AllThis se instale como app
-  propia.
+  Dentro de LiveContainer no hay ni la clave ni la extensión. **Actualizado el 10-dic:** AllThis ya trae AlarmKit con un puente Swift
+  (`AppleAlarms.swift`), solo alarmas de fecha fija con el «Parar» del sistema (sin cuenta atrás, que es lo que necesitaría la
+  extensión) y la clave en `project.yml`. Funciona instalada directamente; dentro de LiveContainer solo si la app anfitriona declara la
+  clave (3.8.0 no). Ver «Plan completo (10-dic)».
 - **Sonido y vibración por aviso.** iOS usa los ajustes de sonido de la app.
 - **Avisos que suenan en bucle o vibran repetidamente.** No se hace. La insistencia de las tareas son avisos sueltos con
   límite (como mucho 10), y el aviso urgente suena una sola vez.
 - **Widget de Inicio.** Necesita WidgetKit, que va en una extensión, y LiveContainer no carga extensiones.
-- **Botón «Dejar de insistir» en el aviso.** Se pausa en el editor de la tarea.
+- **Botón «Dejar de insistir» en el aviso.** ✅ Hecho el 10-dic (cuarto botón y tarjeta en Tareas).
 - **Aviso por lugar una sola vez.** iOS repite el aviso de región en cada entrada o salida mientras esté programado.
+
+## 🆕 Plan completo (10-dic): avisos fiables y alarmas (modo doble)
+
+Sección 3.2 de `docs/IOS_PARIDAD_TOTAL_PLAN.md` (apartados a, b, c y d) y hueco 15 (aviso por km). Pruebas en
+`ios-shared/src/desktopTest/.../PlanAvisosTest.kt` (17). Lógica en `data/AvisosFiables.kt` (`RepeatRule`, `RepeatingReminders`,
+`ReminderQuota`, `Watchdog`, `ReminderTick`, `ReminderDelivery`, `AlarmPlan`, `AlarmSupport`, `NotifyCheck`, `Nagging`, `KmDue`) y cambios
+en `data/Reminders.kt` (`ReminderPlan.planFull`), `data/RecordLogic.kt` (tomas y rutinas) y `data/NotificationActions.kt`. Pantallas en
+`ui/AvisosFiables.kt`. Lo nativo va detrás de `Notifier` (ya existía) y del nuevo `expect object SystemAlarms`: la versión real está en
+`iosMain/NotifierIos.kt` y `iosMain/AlarmsIos.kt` (con el puente Swift `iosApp/AllThis/AppleAlarms.swift`), y hay dobles deterministas en
+`desktopMain/NotifierDesktop.kt` y `desktopMain/AvisosDesktop.kt`.
+
+### Qué hay en cada modo
+
+| Función | (A) Dentro de LiveContainer 3.8.0 | (B) Instalada directamente con SideStore |
+|---|---|---|
+| Comprobar que los avisos llegan (aviso de prueba a +10 s) | Sí. Si iOS lo rechaza o no lo guarda, dice que hay que activar «Fix Local Notification» | Sí |
+| Avisos que se repiten solos (tomas sin fecha de fin y rutinas) | Sí, si llegan los avisos (con «Fix Local Notification») | Sí |
+| Cupo real (64 − avisos ajenos − 1) y «Abre AllThis…» | Sí. Cuenta los avisos de otras apps invitadas que vea iOS | Sí |
+| Recalcular al volver y al cambiar la hora | Sí (con la app abierta o al abrirla; LiveContainer no despierta la app) | Sí |
+| «Dejar de insistir» en el aviso y en Tareas | Sí. Tocar el aviso con AllThis cerrada abre LiveContainer: por eso está también la tarjeta en Tareas | Sí |
+| Alarmas de verdad (AlarmKit) | **No**: LiveContainer 3.8.0 no declara `NSAlarmKitUsageDescription` y pedir el permiso cerraría la app. Ajustes lo explica y deja el interruptor desactivado. Con la nightly 3.8.7 o posterior (que sí lo declara), con condiciones | Sí (iOS 26 o posterior) |
+
+### Funciones
+
+| Función | Dónde | Qué hace | Límites |
+|---|---|---|---|
+| Aviso de prueba («Fix Local Notification» comprobado) | Ajustes › Avisos › «Que los avisos lleguen» (`avisos-fiables`, `avisos-probar`, `avisos-prueba-resultado`) y Diagnóstico | Programa `allthis.prueba` a +10 s y mira con `getPendingNotificationRequests` si iOS lo guardó. Dice el permiso, el error de iOS (dominio y código) y cuántos avisos hay de AllThis y de otras apps. Dentro de LiveContainer, si falla, explica cómo activar «Fix Local Notification» | En LiveContainer, la opción solo cambia el `bundleIdentifier` del centro de avisos si está activada (o con el SideStore integrado) ([Notification.m](https://github.com/LiveContainer/LiveContainer/blob/5e25b29094b47cce3112de078d5cf63ac363bb8d/TweakLoader/Notification.m)). **Sin probar en el iPhone** qué contesta iOS con la opción apagada (error o aviso no guardado): se cubren los dos casos |
+| Error del permiso de avisos | Ajustes › «Avisar de tareas y cuentas atrás» | `Notifier.requestPermissionDetailed` devuelve también el `NSError` (antes se descartaba). El mensaje lo enseña y, dentro de LiveContainer, apunta a «Fix Local Notification». Queda en el registro técnico (solo dominio y código) | — |
+| Tomas sin fecha de fin y rutinas que se repiten solas | Automático | `PlannedReminder.repeat` (`RepeatRule`: hora, minuto y día de la semana) → `UNCalendarNotificationTrigger` con `repeats = true`. Tomas: una regla diaria por hora, solo sin fecha de fin y si el tratamiento ya ha empezado (con fecha de fin, avisos sueltos hasta esa fecha, como antes). Rutinas: diaria si es todos los días; si no, una semanal por día (`RoutineDays.options`). Si hoy ya está hecha y su hora no ha pasado, se mantiene el bucle de 3 días de avisos sueltos. Las horas de descanso mueven también la regla (hora y, si pasa la medianoche, el día). La regla entra en la firma del plan | Un aviso repetitivo cuenta como uno en el tope de 64 ([foro de Apple](https://developer.apple.com/forums/thread/106829), [UNCalendarNotificationTrigger](https://developer.apple.com/documentation/usernotifications/uncalendarnotificationtrigger)). La insistencia de las rutinas sigue con avisos sueltos (solo la próxima vez) |
+| Cupo real de iOS | Automático; cifras en «Que los avisos lleguen» (`avisos-cupo`) | `Notifier.otherPending` cuenta los avisos pendientes que no empiezan por `allthis.`. El plan lleva `64 − ajenos − 1` (uno para el aviso de seguridad); si iOS no contesta, 47 + 1 = 48. Orden: repetitivos, lugares (como mucho 20) y sueltos, los más próximos antes | iOS conserva los últimos añadidos si se pasan de 64 ([foro de Apple](https://developer.apple.com/forums/thread/860039)): por eso se recorta antes de enviar |
+| Aviso de seguridad «Abre AllThis» | Automático (`allthis.watchdog`); `avisos-seguridad` dice cuándo llegará | Solo si hace falta: a la hora del primer aviso que no cupo, o 5 min después del último aviso suelto de algo que sigue (tomas con fecha de fin más allá de la ventana de 2 días, rutina ya hecha hoy). Nunca antes de 15 min y fuera del descanso. Texto sin datos | Tocarlo dentro de LiveContainer abre LiveContainer (hay que elegir AllThis) |
+| Recalcular | Al cambiar los datos, al volver a primer plano (disparador de la base `AppTriggers`, oyente «avisos»), con `UIApplicationSignificantTimeChangeNotification` y `NSSystemTimeZoneDidChangeNotification` (siempre, aunque el plan no cambie) y tras un botón de un aviso (`NotificationActions.handle` pasa por `ReminderTick.run`). «Reprogramar todos los avisos» de Diagnóstico también | `ReminderTick` | Nada con la app cerrada: lo que no quepa espera a que se abra AllThis. Pulsar un aviso con AllThis cerrada abre LiveContainer, no AllThis ([LCBootstrap.m](https://github.com/LiveContainer/LiveContainer/blob/5e25b29094b47cce3112de078d5cf63ac363bb8d/LiveContainer/LCBootstrap.m)) |
+| `allthis://reprogramar` | «Que los avisos lleguen» › «Copiar el enlace» (`avisos-enlace-reprogramar`) | Para la automatización opcional «Hora del día» de Atajos: abre AllThis (en LiveContainer, con el enlace de lanzamiento) y, al abrirse, se recalculan los avisos; enseña Tareas | Con el iPhone bloqueado puede no abrirse ([Apple Community](https://discussions.apple.com/thread/255525435)) |
+| «Dejar de insistir» en el aviso | Botón del aviso | Categoría `allthis.task.nag` con un cuarto botón (el máximo de iOS), solo para las tareas que insisten. Pone `nagPaused` (no completa ni borra), quita del centro de notificaciones el aviso y sus insistencias `.n1`–`.n10` y reprograma. Las categorías se vuelven a registrar al volver a primer plano (en LiveContainer otras apps comparten el registro) | El aviso por lugar no cambia de categoría |
+| «Dejar de insistir» en la app | Tareas › tarjeta `insistiendo` (`insistiendo-<id>`, `dejar-insistir-<id>`) | Según los datos (pendiente, insiste, ya avisó y le quedan insistencias), no según los avisos entregados: vale también si la pulsación se perdió al abrir en frío | — |
+| Identificadores propios | Todo el plan | Solo se quitan y reponen los avisos `allthis.*` del plan (`NotifyCheck.managed`); el de prueba se respeta hasta que llegue y los de otras apps no se tocan nunca | — |
+| Alarmas de verdad (AlarmKit) | Ajustes › Avisos › «Alarmas de verdad» (`alarmas-reales`, `alarmas-explicacion`) | Las cuentas atrás con «Alarma» (avisos urgentes) y los temporizadores suenan como el despertador, también en silencio y a pantalla completa, con el «Parar» del sistema. Solo `.fixed` (fecha fija), sin cuenta atrás ni botones propios. Como mucho 20 en los próximos 30 días. AllThis llama a la sincronización **siempre** (vacía si el ajuste está apagado, para cancelar) y el aviso normal va sin sonido solo en las alarmas que AlarmKit confirmó; el resto, aviso normal. El ajuste entra en la firma del plan. Las cuentas atrás respetan las horas de descanso (suena al acabar); los temporizadores, no; el parquímetro sigue con aviso normal. Antes de pedir el permiso se comprueba que la app que se ejecuta declara `NSAlarmKitUsageDescription` (patrón de `AppleRemindersIos.kt`/`HostApp`) | Modo (A) con 3.8.0: no (se explica). iOS 27 tiene fallos de AlarmKit en todas las apps ([foro 846063](https://developer.apple.com/forums/thread/846063), [foro 844479](https://developer.apple.com/forums/thread/844479)). Botones «Posponer» y «Hecho» en la alarma: no (necesitan intents o una extensión) |
+| Aviso de mantenimiento por km (hueco 15) | Garaje › mantenimiento (`aviso-km-<tipo>`) | Como `checkKmDue` de Android: al cambiar repostajes, trayectos, km o mantenimientos, si los km (el del vehículo o la lectura más alta) llegan a menos de 500 km del «próximo», un aviso único a +1 min (`allthis.garage.km.<id>`). Se apunta en el mantenimiento (`kmAlertFor`, `kmAlertAt`) para no repetirlo; al hacer el mantenimiento cambia el «próximo» y se vuelve a vigilar. La insignia de 1.000 km sigue aparte | Lo comprobé antes: el garaje no lo tenía (solo la fecha prevista por km de `KmPace`) |
+
+### Código Swift y `project.yml` (se comprueba en la CI)
+
+- `iosApp/AllThis/AppleAlarms.swift`: `AppleAlarms: NSObject, NativeAlarms`, todo dentro de `#if canImport(AlarmKit)` y `@available(iOS 26.0, *)`.
+  Revisado contra la documentación de Apple (iOS 26):
+  [`AlarmManager`](https://developer.apple.com/documentation/alarmkit/alarmmanager) (`shared`, `authorizationState`, `requestAuthorization() async throws`,
+  `schedule(id:configuration:) async throws`, `cancel(id:) throws`, `alarms`),
+  [`AlarmManager.AlarmConfiguration.alarm(schedule:attributes:stopIntent:secondaryIntent:sound:)`](https://developer.apple.com/documentation/alarmkit/alarmmanager/alarmconfiguration),
+  [`Alarm.Schedule.fixed(Date)`](https://developer.apple.com/documentation/alarmkit/alarm/schedule-swift.enum),
+  [`AlarmPresentation(alert:countdown:paused:)`](https://developer.apple.com/documentation/alarmkit/alarmpresentation),
+  [`AlarmPresentation.Alert(title:secondaryButton:secondaryButtonBehavior:)`](https://developer.apple.com/documentation/alarmkit/alarmpresentation/alert-swift.struct)
+  (el de `stopButton` está obsoleto: el sistema pone «Parar»),
+  [`AlarmAttributes(presentation:metadata:tintColor:)`](https://developer.apple.com/documentation/alarmkit/alarmattributes) y
+  [`AuthorizationState`](https://developer.apple.com/documentation/alarmkit/alarmmanager/authorizationstate-swift.enum).
+  `AlarmManager.alarms` se lee con `try?` porque en alguna beta fue `throws`; así compila en los dos casos.
+  Registro propio en `UserDefaults` (`allthis.alarmas.registro`: clave → «uuid|segundos|título»), porque dentro de LiveContainer
+  `AlarmManager.alarms` incluye las de otras apps invitadas.
+- `AllThisApp.swift`: `AlarmsBridge.shared.impl = AppleAlarms()`.
+- `project.yml`: clave nueva `NSAlarmKitUsageDescription` y `-weak_framework AlarmKit` (como `Translation`). No se cambia ninguna clave existente,
+  ni el bundle ID, ni la firma.
+- `InstallModes.built` ya incluye «alarmas»: Diagnóstico dice «Sí» (instalada directamente) o «Con condiciones» (LiveContainer nightly) en vez de
+  «Todavía no». `PlanBaseTest.funcionesPorModo` cambia a propósito por eso.
+
+Campos nuevos (con valor por defecto y al final; entran en la copia y `CopiasSeguridadTest` los recorre solos; la importación de Android no
+cambia): `AppData.realAlarmsOn` y `Maintenance.kmAlertFor` / `kmAlertAt`. Pruebas cambiadas a propósito: `ResumenAvisosTest.avisosDeTareasLlevanLosBotones`
+(la tarea que insiste va con la categoría nag) , `PlanBaseTest.funcionesPorModo` (AlarmKit ya está), `RegistrosListasTest.insistenciaDelAvisoDeLaRutina` y
+`RegistrosRevisionTest.rutinaSoloLosDiasQueTocaYConRacha` (las rutinas ya se repiten solas).
+
+Otras fuentes: ventana de 30 días y tope prudente de alarmas ([foro de Apple 825427](https://developer.apple.com/forums/thread/825427));
+cuenta atrás y `.custom` necesitan widget o intents, que no funcionan en LiveContainer ([LC #1567](https://github.com/LiveContainer/LiveContainer/issues/1567),
+[Scheduling an alarm with AlarmKit](https://developer.apple.com/documentation/alarmkit/scheduling-an-alarm-with-alarmkit));
+permisos de LiveContainer ([entitlements.xml](https://github.com/LiveContainer/LiveContainer/blob/5e25b29094b47cce3112de078d5cf63ac363bb8d/entitlements.xml)).
+
+**No posible (no se simula):** alarmas con LiveContainer 3.8.0; botones propios o cuenta atrás en la alarma; despertar AllThis con la app
+cerrada para reprogramar (en el modo directo, `BGAppRefreshTask` queda para la zona de segundo plano: no lo trae esta tanda).
+
+Pendiente de probar en el iPhone real: el aviso de prueba con «Fix Local Notification» apagado y encendido; que `getPendingNotificationRequests`
+vea los avisos de otras apps invitadas; avisos repetitivos con AllThis cerrada 4 días; el cuarto botón dentro de LiveContainer; AlarmKit en modo
+directo (permiso, alarma a 2 min en silencio y bloqueado, cancelar al apagar) y en LiveContainer nightly; tras la renovación de 7 días de SideStore.
 
 ## Pendiente de probar en el iPhone real
 
