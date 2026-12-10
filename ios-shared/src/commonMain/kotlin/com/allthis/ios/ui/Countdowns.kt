@@ -140,7 +140,8 @@ internal fun CountdownsScreen(
 }
 
 /**
- * Tarea con fecha en «Ver todos» (10-dic): su cápsula se llena desde el día en que se creó hasta su fecha, como una cuenta atrás.
+ * Tarea con fecha en «Ver todos» (10-dic): su cápsula se llena desde el día en que se creó (o, si se repite, desde la ocurrencia
+ * anterior) hasta su fecha, como una cuenta atrás ([HomeLogic.taskProgress]).
  * El color sale de la prioridad (normal, salvia; alta, amarillo; urgente, melocotón). Tocarla abre la tarea.
  */
 @Composable

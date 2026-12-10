@@ -513,8 +513,9 @@ private fun EventCard(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.datet
             }
         }
         // 10-dic: cápsula el doble de gorda (28 dp, antes 14) con la misma longitud (mismo peso y el mismo % al lado, centrado a su altura).
+        // [HomeCapsule]: relleno proporcional al % y pista acorde al tema (también en Amatista y Neón).
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            HorizontalCapsule(progress, pal, Modifier.weight(1f).height(28.dp))
+            HomeCapsule(progress, pal, Modifier.weight(1f).height(28.dp))
             Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
     }
@@ -537,9 +538,10 @@ private fun UpcomingRow(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.dat
         }
         Column(Modifier.width(96.dp).padding(start = 8.dp)) {
             Text(Countdowns.remainingText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // 10-dic: cápsula el doble de gorda (24 dp, antes 12) con el mismo ancho; el % centrado a su altura.
+            // 10-dic: cápsula el doble de gorda (24 dp, antes 12) con el mismo ancho; el % centrado a su altura. Con [HomeCapsule] el
+            // relleno no tiene mínimo: en esta columna estrecha un 5 % se ve como un 5 %, no como un tercio.
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                HorizontalCapsule(progress, pal, Modifier.weight(1f).height(24.dp))
+                HomeCapsule(progress, pal, Modifier.weight(1f).height(24.dp))
                 Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelSmall, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
             }
         }

@@ -6,6 +6,7 @@ import com.allthis.core.designsystem.theme.HomeLayout
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
@@ -88,25 +89,42 @@ object HomeLogic {
     }
 
     /**
-     * Cápsula de una tarea: se llena desde el día en que se creó ([TaskItem.createdAt], en hora local) hasta su fecha. Sin hora
+     * Cápsula de una tarea: se llena desde el inicio de su ciclo hasta su fecha. El inicio es el día en que se creó
+     * ([TaskItem.createdAt], en hora local); en una tarea que se repite y ya ha dado alguna vuelta, la ocurrencia anterior de la
+     * serie (como [Countdowns.cycleStart]), para que la cápsula mida el ciclo actual y no salga siempre casi llena. Sin hora
      * cuenta por días, como las cuentas atrás (el mismo día, llena); con hora, por minutos hasta esa hora. Vacía si no tiene fecha.
      */
     @OptIn(ExperimentalTime::class)
     fun taskProgress(t: TaskItem, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): Float {
         val due = isoDate(t.due) ?: return 0f
         val time = HourMin.parse(t.time)
-        val created = Instant.fromEpochMilliseconds(t.createdAt).toLocalDateTime(tz)
+        val created = if (t.createdAt > 0) Instant.fromEpochMilliseconds(t.createdAt).toLocalDateTime(tz) else null
+        val previous = previousOccurrence(t, due)
+        // El ciclo empieza en lo más tardío entre la creación y la ocurrencia anterior.
+        val start = listOfNotNull(created, previous?.let { LocalDateTime(it, time ?: LocalTime(0, 0)) }).maxOrNull()
         if (time == null) {
             val left = now.date.daysUntil(due)
             if (left <= 0) return 1f
-            val total = created.date.daysUntil(due)
-            return if (t.createdAt <= 0 || total <= 0) 0f else (1f - left.toFloat() / total).coerceIn(0f, 0.999f)
+            val total = start?.date?.daysUntil(due) ?: return 0f
+            return if (total <= 0) 0f else (1f - left.toFloat() / total).coerceIn(0f, 0.999f)
         }
         val end = LocalDateTime(due, time).toInstant(tz)
         val left = (end - now.toInstant(tz)).inWholeMinutes
         if (left <= 0) return 1f
-        val total = (end - created.toInstant(tz)).inWholeMinutes
-        return if (t.createdAt <= 0 || total <= 0) 0f else (1f - left.toFloat() / total).coerceIn(0f, 0.999f)
+        val total = (end - (start ?: return 0f).toInstant(tz)).inWholeMinutes
+        return if (total <= 0) 0f else (1f - left.toFloat() / total).coerceIn(0f, 0.999f)
+    }
+
+    /**
+     * Ocurrencia de la serie anterior a [due] en una tarea que se repite (contada desde su ancla, sin deriva, como en
+     * [Tasks.toggle]); null si no se repite o si [due] es la primera (entonces el ciclo empieza al crearla).
+     */
+    private fun previousOccurrence(t: TaskItem, due: LocalDate): LocalDate? {
+        if (!Repeat.isOn(t.repeat)) return null
+        val anchor = isoDate(t.anchor) ?: return null
+        if (anchor >= due) return null
+        val n = Repeat.firstOnOrAfter(anchor, t.repeat, t.every, due)
+        return if (n > 0) Repeat.nth(anchor, t.repeat, t.every, n - 1).takeIf { it < due } else null
     }
 
     /** Lo que falta para una tarea: «Vencida», «Hoy», «Mañana» o «En N días». */
@@ -133,8 +151,8 @@ object HomeLogic {
 
     /**
      * Lo más importante para la cápsula grande del Inicio: entre las cuentas atrás destacadas que no han pasado y las tareas
-     * destacadas sin hacer y con fecha, la de fecha más próxima (a igual fecha, la cuenta atrás antes que la tarea; después, por
-     * título). Una tarea destacada vencida también cuenta (y gana: es lo primero que hay que hacer). Null si no hay ninguna
+     * destacadas sin hacer y con fecha, la de fecha más próxima (a igual fecha, la de hora más temprana, y lo que no lleva
+     * hora al final del día; después, la cuenta atrás antes que la tarea y, por último, por título). Una tarea destacada vencida también cuenta (y gana: es lo primero que hay que hacer). Null si no hay ninguna
      * destacada: entonces la cápsula grande sigue siendo la de las tareas de hoy.
      */
     fun important(events: List<CountdownEvent>, tasks: List<TaskItem>, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): Important? {
@@ -147,7 +165,9 @@ object HomeLogic {
             val d = isoDate(t.due) ?: return@mapNotNull null
             Important(t.title, d, t.time, now.date.daysUntil(d), taskProgress(t, now, tz), taskRemaining(t, now.date), taskWhen(t), taskId = t.id)
         }
-        return (fromEvents + fromTasks).minWithOrNull(compareBy<Important>({ it.date }, { if (it.isTask) 1 else 0 }, { it.title.lowercase() }, { it.title }))
+        return (fromEvents + fromTasks).minWithOrNull(
+            compareBy<Important>({ it.date }, { HourMin.parse(it.time)?.let(HourMin::text) ?: "99" }, { if (it.isTask) 1 else 0 }, { it.title.lowercase() }, { it.title }),
+        )
     }
 
     /** Número grande de la cápsula y lo que va debajo: «Hoy», «1 día», «5 días» o, en una tarea vencida, «2 días tarde». */

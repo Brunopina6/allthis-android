@@ -15,6 +15,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import com.allthis.core.designsystem.theme.AppThemes
 import com.allthis.ios.data.AppData
 import com.allthis.ios.data.CountdownEvent
 import com.allthis.ios.data.Format
@@ -23,6 +26,7 @@ import com.allthis.ios.data.Repeat
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.TaskItem
 import com.allthis.ios.data.Tasks
+import com.allthis.ios.ui.HomeCapsuleStyle
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -159,6 +163,61 @@ class CapsulaImportanteTest {
         assertEquals(1f, HomeLogic.taskProgress(conHora, LocalDateTime(today, LocalTime(16, 0)), tz))
         // La cápsula grande usa ese progreso.
         assertEquals(0.5f, HomeLogic.important(emptyList(), listOf(conHora.copy(pinned = true)), now, tz)!!.progress, 0.0001f)
+    }
+
+    @Test fun unaTareaQueSeRepiteMideElCicloActualYNoDesdeQueSeCreo() {
+        // Semanal destacada creada hace 70 días: al completarla hoy, la cápsula empieza vacía (antes salía llena al 91 %).
+        val vieja = LocalDateTime(today.plus(-70, DateTimeUnit.DAY), LocalTime(9, 0))
+        val semanal = task("s", d(0), pinned = true, created = ms(vieja)).copy(repeat = Repeat.WEEKLY)
+        val siguiente = Tasks.toggle(semanal, today, ms(now)).single { !it.done }
+        assertEquals(d(7), siguiente.due)
+        assertEquals(0f, HomeLogic.taskProgress(siguiente, now, tz), 0.0001f)
+        assertEquals(0f, HomeLogic.important(emptyList(), listOf(siguiente), now, tz)!!.progress, 0.0001f)
+        // A los tres días del ciclo, 3 de 7; y en el ciclo siguiente vuelve a empezar.
+        assertEquals(3f / 7f, HomeLogic.taskProgress(siguiente, LocalDateTime(today.plus(3, DateTimeUnit.DAY), LocalTime(12, 0)), tz), 0.0001f)
+        val otra = Tasks.toggle(siguiente, today.plus(7, DateTimeUnit.DAY), ms(now)).single { !it.done }
+        assertEquals(d(14), otra.due)
+        assertEquals(0f, HomeLogic.taskProgress(otra, LocalDateTime(today.plus(7, DateTimeUnit.DAY), LocalTime(12, 0)), tz), 0.0001f)
+        // Con hora: el ciclo empieza a la hora de la ocurrencia anterior (hoy a las 9:00); a mediodía lleva 3 h de 7 días.
+        val conHora = Tasks.toggle(semanal.copy(time = "09:00"), today, ms(now)).single { !it.done }
+        assertEquals(3f / (7 * 24), HomeLogic.taskProgress(conHora, now, tz), 0.0001f)
+        // En el primer ciclo sigue contando desde que se creó; y si se creó después de la ocurrencia anterior, también.
+        assertEquals(9f / 19f, HomeLogic.taskProgress(task("p", "2026-12-20", created = ms(LocalDateTime(2026, 12, 1, 22, 0))).copy(repeat = Repeat.WEEKLY), now, tz), 0.0001f)
+        val importada = task("i", d(4), created = ms(LocalDateTime(today.plus(-2, DateTimeUnit.DAY), LocalTime(9, 0))))
+            .copy(repeat = Repeat.WEEKLY, anchor = d(-10))
+        assertEquals(2f / 6f, HomeLogic.taskProgress(importada, now, tz), 0.0001f)
+    }
+
+    @Test fun aIgualFechaGanaLaQueLlegaAntes() {
+        // Dos cuentas atrás destacadas mañana: gana la de las 9:00 aunque por título iría la otra.
+        val alfa = event("alfa", d(1), pinned = true, title = "Alfa").copy(time = "20:00")
+        val zeta = event("zeta", d(1), pinned = true, title = "Zeta").copy(time = "09:00")
+        assertEquals("zeta", HomeLogic.important(listOf(alfa, zeta), emptyList(), now, tz)!!.eventId)
+        // Una tarea de mañana a las 8:00 gana a una cuenta atrás de mañana a las 22:00.
+        val tarea = task("t", d(1), pinned = true, time = "08:00")
+        assertEquals("t", HomeLogic.important(listOf(alfa.copy(time = "22:00")), listOf(tarea), now, tz)!!.taskId)
+        // Lo que no lleva hora va al final del día; sin horas, la cuenta atrás antes que la tarea, como antes.
+        assertEquals("zeta", HomeLogic.important(listOf(alfa.copy(time = null), zeta), emptyList(), now, tz)!!.eventId)
+        assertEquals("alfa", HomeLogic.important(listOf(alfa.copy(time = null)), listOf(tarea.copy(time = null)), now, tz)!!.eventId)
+    }
+
+    // ───────────── Cápsulas del Inicio el doble de gordas ─────────────
+
+    @Test fun laCapsulaGruesaEsProporcionalYSigueAlTema() {
+        // Sin mínimo: en la columna estrecha de «Próximos eventos» (unos 60 dp) un 2 % y un 10 % se ven como tales.
+        assertEquals(1.2f, HomeCapsuleStyle.fillWidth(60f, 0.02f), 0.0001f)
+        assertEquals(6f, HomeCapsuleStyle.fillWidth(60f, 0.10f), 0.0001f)
+        assertEquals(0f, HomeCapsuleStyle.fillWidth(60f, 0f))
+        assertEquals(60f, HomeCapsuleStyle.fillWidth(60f, 1.5f))
+        // Temas claros: la pista clara de siempre; Amatista y Neón: pista oscura de su propia superficie, sin beis ni blanco.
+        val claros = listOf(AppThemes.Sage, AppThemes.Terracotta, AppThemes.Emerald, AppThemes.Blue, AppThemes.Classic)
+        claros.forEach { assertEquals(Color.White, HomeCapsuleStyle.track(it).colors.last(), it.name) }
+        listOf(AppThemes.Amethyst, AppThemes.Neon).forEach { t ->
+            val pista = HomeCapsuleStyle.track(t)
+            assertEquals(listOf(t.background, t.surfaceSubtle), pista.colors, t.name)
+            assertEquals(t.outlineStrong, pista.rim, t.name)
+            assertTrue(pista.colors.all { it.luminance() < 0.1f }, "${t.name}: pista oscura")
+        }
     }
 
     @Test fun textosDeLaTarea() {
