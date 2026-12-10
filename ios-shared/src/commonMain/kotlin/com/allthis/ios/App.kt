@@ -202,6 +202,12 @@ sealed interface Screen {
     data object SafetyCheck : Screen
     /** Precio de la luz (PVPC) por horas (9-dic). */
     data object Electricity : Screen
+    /** Familia (10-dic, plan 3.3): personas, cumpleaños automáticos, acontecimientos enlazados y próximas fechas. */
+    data object Family : Screen
+    /** Ficha de una persona de Familia (null = nueva). */
+    data class MemberEdit(val id: String?) : Screen
+    /** Acontecimiento familiar (null = nuevo; [memberId]: persona con la que empieza). */
+    data class FamilyEventEdit(val id: String?, val memberId: String? = null) : Screen
 }
 
 /**
@@ -260,7 +266,9 @@ object IosAvailability {
     ) + com.allthis.ios.data.RecordSpecs.nodes.associate { it.nodeId to Screen.Records(it.nodeId) } +
         // Secciones con pantalla propia (sus registros antiguos siguen a un toque desde ella).
         // El diario abre su línea temporal («un día como hoy»); Documentos tiene archivo, OCR y bóveda.
-        mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents(), "work.main" to Screen.Work, "garage.vehicles" to Screen.Garage)
+        mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents(), "work.main" to Screen.Work, "garage.vehicles" to Screen.Garage,
+            // Familia (10-dic): la vista con personas y próximos cumpleaños; la lista anterior sigue a un toque desde ella.
+            "family.people" to Screen.Family)
 
     /**
      * Pantalla para un enlace `allthis://`: los accesos rápidos ([com.allthis.ios.data.Incoming.Open]) van directos a su sección
@@ -292,6 +300,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.EntryEdit -> "agenda.calendar"
     is Screen.Records -> s.nodeId
     is Screen.RecordEdit -> com.allthis.ios.data.NodeLock.nodeOfKind(s.kind)
+    is Screen.MemberEdit, is Screen.FamilyEventEdit -> "family.people"
     is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
@@ -623,7 +632,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "drive") com.allthis.core.designsystem.component.SubtleButton("Resumen del mes, coste por km y CSV ›", { go(Screen.GarageTrips) }, Modifier.testTag("ir-resumen-trayectos"))
                                 })
                         }
-                        is Screen.RecordEdit -> com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { base ->
+                        Screen.Family -> com.allthis.ios.ui.FamilyScreen(data, store, go, back)
+                        is Screen.MemberEdit -> com.allthis.ios.ui.MemberEditScreen(data.records.firstOrNull { it.id == s.id && it.kind == com.allthis.ios.data.Family.KIND }, data, store, go, back)
+                        is Screen.FamilyEventEdit -> com.allthis.ios.ui.FamilyEventEditScreen(data.events.firstOrNull { it.id == s.id }, s.memberId, data, store, go, back)
+                        // Una persona de Familia (desde el buscador o la lista) se edita en su ficha, que pone al día su cumpleaños.
+                        is Screen.RecordEdit -> if (s.kind == com.allthis.ios.data.Family.KIND) com.allthis.ios.ui.MemberEditScreen(data.records.firstOrNull { it.id == s.id }, data, store, go, back)
+                        else com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { base ->
                             // Presupuestos y suscripciones ofrecen también las categorías propias (como Android).
                             val spec = com.allthis.ios.data.FinanceSpecs.adapt(base, data, data.records.firstOrNull { it.id == s.id })
                             RecordEditScreen(spec, data.records.firstOrNull { it.id == s.id },

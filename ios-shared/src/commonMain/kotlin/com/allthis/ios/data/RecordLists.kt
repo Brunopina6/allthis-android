@@ -323,7 +323,9 @@ object CycleDays {
     fun protection(r: Rec): String? = if (sex(r)) r.x(PROTECTION).takeIf { it in protections && it != protections.first() } else null
     /** «relaciones (con protección)», o vacío. */
     fun sexText(r: Rec): String = if (!sex(r)) "" else "relaciones" + (protection(r)?.let { " (${it.lowercase()})" } ?: "")
-    val flows = listOf("Sin sangrado", "Manchado", "Ligero", "Medio", "Abundante")
+    /** Manchado: no inicia una regla ni se pinta como tal fuera de una (hueco 27). */
+    internal const val SPOTTING = "Manchado"
+    val flows = listOf("Sin sangrado", SPOTTING, "Ligero", "Medio", "Abundante")
     val symptoms = listOf("Dolor abdominal", "Dolor de cabeza", "Hinchazón", "Pecho sensible", "Acné", "Dolor de espalda", "Náuseas", "Cansancio", "Antojos")
     val moods = listOf("Sin anotar", "Bien", "Tranquila", "Sensible", "Irritable", "Triste", "Ansiosa")
 

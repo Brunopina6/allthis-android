@@ -426,6 +426,11 @@ data class CountdownEvent(
     val cycles: List<CycleLog> = emptyList(),
     /** Marca de agua (AAAA-MM-DD): los ciclos que se calculan con la regla solo cuentan después de este día (cambiar la regla no inventa ciclos). */
     val cyclesFrom: String? = null,
+    // ── Familia (hueco 18, plan 3.3, 10-dic) ──
+    /** Acontecimiento familiar ([FamilyKind]): vacío = cuenta atrás normal; «BIRTHDAY» = cumpleaños automático de una persona de Familia. */
+    val familyKind: String = "",
+    /** Persona de Familia (id del registro «member») a la que se refiere; null = ninguna en concreto. */
+    val memberId: String? = null,
 )
 
 /**

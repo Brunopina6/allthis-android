@@ -140,7 +140,8 @@ class RegistrosTerceraTest {
         assertTrue(day(3).sex)
         assertEquals("c1", day(3).dayId)
         assertFalse(day(3).period)
-        assertTrue(day(5).period) // manchado cuenta como sangrado
+        // Hueco 27 (10-dic): un manchado suelto entre reglas no se pinta como regla (como `CycleScreen` de Android). Antes: assertTrue.
+        assertFalse(day(5).period)
         assertTrue(day(6).notes)
         // Se esperaba el 1 de diciembre: con retraso, la regla prevista va desde hoy y no se pintan días fértiles.
         assertFalse(day(1).predicted)

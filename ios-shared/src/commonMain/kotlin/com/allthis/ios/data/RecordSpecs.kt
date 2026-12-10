@@ -463,10 +463,28 @@ object RecordSpecs {
     )
 
     // ---------------- Familia ----------------
+    /**
+     * Personas de la familia (10-dic, plan 3.3). Se editan en la vista «Familia» (`ui/Family.kt`): al guardar se crea su cumpleaños como
+     * cuenta atrás anual, que es la que avisa (este registro no avisa: así no llegan dos avisos).
+     */
+    val members = KindSpec(
+        Family.KIND, "Familia", "Añadir persona",
+        listOf(t("Nombre"), f(Field.STATUS, "Parentesco", *Family.relations.toTypedArray()), f(Field.DATE, "Fecha de nacimiento"), f(Field.NOTE, "Nota", multiline = true)),
+        badge = { r, today ->
+            Family.nextBirthday(r, today)?.let { n ->
+                val days = today.daysUntil(n)
+                Badge(Family.birthdayLine(r, today).orEmpty(), if (days == 0) Tone.GOOD else if (days <= 7) Tone.WARN else Tone.INFO)
+            }
+        },
+        subtitle = { r -> Family.subtitle(r, Format.today()) },
+        sortKey = { r, today -> (Family.nextBirthday(r, today)?.toString() ?: "9999") + r.title.lowercase() },
+    )
     val people = KindSpec(
         "person", "Personas", "Añadir fecha",
         listOf(t("Persona o acontecimiento"), f(Field.STATUS, "Tipo", "Cumpleaños", "Aniversario", "Santo", "Cole", "Cita", "Otro"), f(Field.DATE, "Fecha"), f(Field.NOTE, "Nota", multiline = true)),
-        badge = { r, today ->
+        badge = badge@{ r, today ->
+            // Pasada a Familia (10-dic): ya avisa su cuenta atrás; esta fecha se conserva, sin aviso.
+            if (r.x(Family.MOVED).isNotBlank()) return@badge Badge("En Familia", Tone.INFO)
             val n = FamilyCalc.next(r, today)?.let { today.daysUntil(it) }
             val turns = FamilyCalc.turning(r, today)?.let { if (r.status == "Cumpleaños") "Cumple $it · " else "$it años · " }.orEmpty()
             when {
@@ -479,7 +497,7 @@ object RecordSpecs {
         },
         subtitle = { r -> join(r.status, r.date?.let(Format::date).orEmpty(), age(r)) },
         sortKey = { r, today -> FamilyCalc.next(r, today)?.toString() ?: "9999" },
-        reminder = { r, today -> FamilyCalc.next(r, today)?.let { n -> n.toString() to "${r.status.ifBlank { "Hoy" }}: ${r.title}" + (FamilyCalc.turning(r, today)?.let { " (cumple $it)" } ?: "") } },
+        reminder = { r, today -> if (r.x(Family.MOVED).isNotBlank()) null else FamilyCalc.next(r, today)?.let { n -> n.toString() to "${r.status.ifBlank { "Hoy" }}: ${r.title}" + (FamilyCalc.turning(r, today)?.let { " (cumple $it)" } ?: "") } },
     )
     val gifts = KindSpec(
         "gift", "Regalos", "Añadir idea",
@@ -639,7 +657,7 @@ object RecordSpecs {
         NodeSpec("home.plants", "Plantas y jardín", listOf(plants), "Riego cada N días con aviso y «Regada hoy»."),
         NodeSpec("shopping.orders", "Pedidos y garantías", listOf(orders), "Apunta tus compras en línea para seguir la entrega, el plazo de devolución y la garantía."),
         NodeSpec("shopping.prices", "Precios y deseos", listOf(wishes), "Lista de deseos con precio objetivo."),
-        NodeSpec("family.people", "Personas y acontecimientos", listOf(people), "Cumpleaños, aniversarios, cole y citas con cuenta atrás."),
+        NodeSpec("family.people", "Personas y acontecimientos", listOf(members, people), "Cumpleaños, aniversarios, cole y citas con cuenta atrás."),
         NodeSpec("family.gifts", "Regalos y relaciones", listOf(gifts), "Ideas de regalo por persona y último contacto."),
         NodeSpec("family.pets", "Mascotas", listOf(pets), "Fichas y citas: veterinario, vacunas y desparasitación, con aviso."),
         NodeSpec("family.contacts", "Contactos", listOf(contacts), "Teléfonos y correos importantes."),

@@ -139,7 +139,7 @@ object ReminderPlan {
             }
         }
         // Cuentas atrás y citas: sus avisos para las próximas ocurrencias (3 si se repiten).
-        fun series(kind: String, id: String, title: String, s: Series, codes: List<String>, urgent: (String) -> Boolean = { false }) {
+        fun series(kind: String, id: String, title: (LocalDate) -> String, s: Series, codes: List<String>, urgent: (String) -> Boolean = { false }) {
             if (codes.isEmpty()) return
             val first = s.index(now) ?: return
             for (n in first until first + if (s.repeating) 3 else 1) {
@@ -148,13 +148,15 @@ object ReminderPlan {
                 codes.distinct().forEach { c ->
                     val at = Alerts.at(day, s.time, c, d.reminderHour) ?: return@forEach
                     val id2 = "$kind.$id.$c" + if (s.repeating) ".$day" else ""
-                    timed += "$kind.$id" to PlannedReminder("$PREFIX$id2", title, Alerts.body(c, s.time), at, urgent = urgent(c))
+                    timed += "$kind.$id" to PlannedReminder("$PREFIX$id2", title(day), Alerts.body(c, s.time), at, urgent = urgent(c))
                 }
             }
         }
         // «Avisos activos» apagado: la cuenta atrás sigue (y su repetición), pero sin avisos; la lista se conserva.
         d.events.filter { it.alertsOn }.forEach { e ->
-            Countdowns.series(e)?.let { series("event", e.id, if ("agenda.countdown" in hidden) "Cuenta atrás" else e.title, it, e.alerts ?: Alerts.legacy) { c -> Alerts.urgent(e, c) } }
+            // Familia (10-dic): «Cumpleaños de Ana (cumple 8)»; con Familia protegida, tampoco se dice de quién es.
+            val hide = "agenda.countdown" in hidden || (e.familyKind.isNotBlank() && "family.people" in hidden)
+            Countdowns.series(e)?.let { series("event", e.id, { day -> if (hide) "Cuenta atrás" else Family.alertTitle(d, e, day) ?: e.title }, it, e.alerts ?: Alerts.legacy) { c -> Alerts.urgent(e, c) } }
         }
         // Citas: con su regla completa, fechas sueltas y sin las ocurrencias borradas.
         d.calendar.forEach { c ->

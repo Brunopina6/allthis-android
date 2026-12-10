@@ -460,8 +460,8 @@ class Store(private val fileName: String = FILE) {
             docs = other.docs.filter { Docs.isLink(it) || here(it.path) },
             events = other.events.map { e -> if (e.photo.isBlank() || here(e.photo)) e else e.copy(photo = "") },
             avatarPath = other.avatarPath.takeIf { it.isBlank() || here(it) }.orEmpty(),
-            // Foto del aparcamiento: si su archivo no llegó, el aparcamiento se trae igual, sin foto.
-            records = other.records.map { r -> ParkingPhoto.of(r).let { p -> if (r.kind != "parking" || p.isBlank() || here(p)) r else r.copy(extra = r.extra - ParkingPhoto.KEY) } },
+            // Foto del aparcamiento (y de las personas de Familia): si su archivo no llegó, se trae igual, sin foto.
+            records = other.records.map { r -> ParkingPhoto.of(r).let { p -> if (r.kind !in ParkingPhoto.kinds || p.isBlank() || here(p)) r else r.copy(extra = r.extra - ParkingPhoto.KEY) } },
             finderDownloads = other.finderDownloads.filter { here(it.path) },
             // 9-dic: lo de «Eliminados recientemente» con foto (cuenta atrás, aparcamiento) también: sin su archivo, se trae sin foto.
             trash = other.trash.map { t -> DeletedItems.withoutMissingPhoto(t, ::here) },

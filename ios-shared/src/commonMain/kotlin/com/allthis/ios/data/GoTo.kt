@@ -61,6 +61,7 @@ object GoTo {
         "agenda.daily" to listOf("resumen", "resumen diario", "mi dia"),
         "auto.places" to listOf("lugares", "casa", "domicilio", "ubicacion"),
         "tools.cleandroid" to listOf("limpiar", "limpieza", "espacio", "duplicados"),
+        "family.people" to listOf("familia", "cumpleanos", "hijos", "pareja", "aniversario", "santo"),
     )
 
     /** Secciones de AllThis que ya están en el iPhone ([ready]), sin las de módulos apagados. */

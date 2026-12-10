@@ -103,6 +103,9 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
                 store.saveCountdown(k)
                 date = k.date; repeat = k.repeat; every = k.every; start = k.start
             }
+            // Familia (10-dic): el cumpleaños de una persona se cambia desde su ficha (al guardarla se vuelven a poner su nombre y su fecha).
+            if (event?.familyKind == com.allthis.ios.data.FamilyKind.BIRTHDAY) Hint("Es un cumpleaños de Familia: el nombre y la fecha se cambian en Familia › la persona. Aquí, los avisos, el color, la foto y el inicio.",
+                Modifier.testTag("evento-familia"))
             AllThisTextField(title, { title = it }, "Nombre del acontecimiento", Modifier.fillMaxWidth().testTag("evento-titulo"))
             AllThisCard(Modifier.fillMaxWidth()) {
                 DateField("Fecha", date, { date = it })

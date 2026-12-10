@@ -89,7 +89,7 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
             if (data.events.isNotEmpty() && upcoming.isEmpty() && past.isEmpty()) item(key = "vacio-pestana") {
                 EmptyState(AllThisIcons.Countdown, if (tab == 1) "Nada en los próximos 30 días" else "Sin cuentas atrás pasadas", "Aquí aparecerán cuando corresponda.")
             }
-            items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, data.showSeconds, { onEdit(e.id) }) { store.togglePinEvent(e.id) } }
+            items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, data.showSeconds, com.allthis.ios.data.Family.cardLine(data, e, now), { onEdit(e.id) }) { store.togglePinEvent(e.id) } }
             if (past.isNotEmpty()) {
                 item(key = "pasados") { Text("Pasados (${past.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp)) }
                 items(past, key = { it.id }) { e ->
@@ -111,7 +111,7 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
 }
 
 @Composable
-private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, seconds: Boolean, onOpen: () -> Unit, onPin: () -> Unit) {
+private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, seconds: Boolean, family: String?, onOpen: () -> Unit, onPin: () -> Unit) {
     val pal = EventPalettes.byKey(e.color)
     AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
         LiquidPill(
@@ -135,6 +135,8 @@ private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime
                     Text(it, color = AllThisColors.Ink, style = MaterialTheme.typography.titleSmall, modifier = Modifier.testTag("segundos-${e.id}"))
                 }
                 Text(Countdowns.whenText(e, now), color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall)
+                // Familia (10-dic): «Cumple 8 · Hijo/a», «Aniversario · 10 años».
+                family?.let { Text(it, color = AllThisColors.Ink, style = MaterialTheme.typography.labelLarge, modifier = Modifier.testTag("familia-cuenta-${e.id}")) }
             }
         }
         Row(verticalAlignment = Alignment.CenterVertically) {

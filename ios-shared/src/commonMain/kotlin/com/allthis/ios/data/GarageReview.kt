@@ -275,9 +275,11 @@ fun Store.clearParkingMeter(id: String) {
  */
 object ParkingPhoto {
     internal const val KEY = "photo"
+    /** Registros con foto en [KEY]: el aparcamiento y, desde el 10-dic, las personas de Familia ([Family.PHOTO]). */
+    internal val kinds = setOf("parking", Family.KIND)
     fun of(r: Rec): String = r.extra[KEY].orEmpty()
-    /** Fotos de aparcamientos que hay que llevar en la copia. */
-    fun paths(records: List<Rec>): List<String> = records.filter { it.kind == "parking" }.map(::of).filter { it.isNotBlank() }
+    /** Fotos de aparcamientos (y de las personas de Familia) que hay que llevar en la copia. */
+    fun paths(records: List<Rec>): List<String> = records.filter { it.kind in kinds }.map(::of).filter { it.isNotBlank() }
 }
 
 /** Guarda la foto [tempPath] (ruta absoluta, ya sin ubicación) en el aparcamiento. Devuelve el error o null si fue bien. */

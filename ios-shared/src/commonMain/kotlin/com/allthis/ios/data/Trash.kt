@@ -146,7 +146,7 @@ object DeletedItems {
      */
     internal fun photoOf(t: TrashedItem): String? = when (t.kind) {
         TrashKind.EVENT -> runCatching { json.decodeFromString(CountdownEvent.serializer(), t.json) }.getOrNull()?.photo
-        TrashKind.REC -> runCatching { json.decodeFromString(Rec.serializer(), t.json) }.getOrNull()?.takeIf { it.kind == "parking" }?.let(ParkingPhoto::of)
+        TrashKind.REC -> runCatching { json.decodeFromString(Rec.serializer(), t.json) }.getOrNull()?.takeIf { it.kind in ParkingPhoto.kinds }?.let(ParkingPhoto::of)
         else -> null
     }?.takeIf { it.isNotBlank() }
 
@@ -240,6 +240,8 @@ fun Store.restoreTrashed(trashId: String): Boolean {
     val t = data.value.trash.firstOrNull { it.id == trashId } ?: return false
     var ok = false
     update { d -> DeletedItems.restore(d, t)?.also { ok = true } ?: d }
+    // Familia (10-dic): al recuperar una persona vuelve también su cuenta atrás de cumpleaños, si se borró con ella.
+    if (ok) Family.birthdayInTrash(data.value, t)?.let { c -> update { d -> DeletedItems.restore(d, c) ?: d } }
     if (ok) UndoCenter.restored(t)
     return ok
 }

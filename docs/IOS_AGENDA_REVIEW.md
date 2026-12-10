@@ -336,8 +336,74 @@ cerrada dentro de LiveContainer; sin eso no tiene sentido montar encima la regla
 - **Pendiente** (tras probarlo en el iPhone): título de Android «Lista de la compra: N productos», `AppData.lastFix` para ordenar por
   cercanía, regla de 3 h con `leaveFiredAt` y la concentración propia de 23 a 7.
 
+## 🆕 Plan completo (10-dic): Familia, cumpleaños y salud (sección 3.3)
+
+Hecho **sin depender de importar los datos de Android** (no los hay): las personas y sus fechas se apuntan a mano en el iPhone.
+`AndroidImport.kt` no cambia: lo que trae (fechas en «Personas y acontecimientos») sigue llegando igual y se puede pasar a Familia.
+
+### Qué hay en cada modo
+
+| | A) Dentro de LiveContainer | B) Instalada directamente (SideStore) |
+|---|---|---|
+| Personas, cumpleaños, acontecimientos, vista «Familia» | Sí | Sí |
+| Avisos de los cumpleaños | Sí (notificaciones locales; al tocarlas se abre LiveContainer y hay que elegir AllThis) | Sí (abren AllThis) |
+| «Desde Contactos» | Sin probar: si no se abre, se escriben los datos a mano | Sí |
+| Foto del carrete | Sí (ya se usaba en las cuentas atrás) | Sí |
+
+### Funciones
+
+- **Personas de la familia** (tipo de registro `member`, en el nodo `family.people`): nombre, parentesco (Pareja, Hijo/a, Madre/padre…),
+  fecha de nacimiento opcional **con o sin año** (sin año se guarda «MM-DD» en `Rec.extra["md"]` y no se dice la edad), foto opcional
+  (carrete, guardada sin ubicación en `photos/member-…jpg`, entra en la copia), teléfono y nota. Ficha: `MemberEditScreen`
+  (`persona-*`); desde el buscador o la lista, una persona abre su ficha.
+- **Desde Contactos**: `CNContactPickerViewController` (`ContactPicker` en `ContactsIos.kt`; doble en `ContactsDesktop.kt`). No pide
+  permiso: AllThis solo recibe el contacto elegido. Se comprueba `isKeyAvailable` antes de leer cada dato (leer uno que no vino lanza una
+  excepción de Objective-C). Trae nombre, cumpleaños (con o sin año), el primer teléfono y la miniatura.
+- **Cumpleaños automático**: al guardar una persona con fecha se crea o pone al día una cuenta atrás anual enlazada
+  (`CountdownEvent.familyKind = "birthday"`, `memberId`), «Cumpleaños de X», tarta, color melocotón, categoría Familia, avisos el día
+  antes a las 09:00 y el mismo día (como `FamilyRepository.syncBirthday` de Android). Empieza hoy (no se inventan ciclos pasados, hueco 22);
+  al corregir la fecha se congela el historial (`Countdowns.freeze`). El 29-feb se celebra el 28 en años no bisiestos. Quitar la fecha
+  manda la cuenta atrás a «Eliminados recientemente».
+- **Edad que cumple**: en el aviso («Cumpleaños de Lucía (cumple 9)»), en la tarjeta de Cuentas atrás («Cumple 9 · Hijo/a»,
+  `familia-cuenta-<id>`) y en Familia. Con el nodo Familia protegido, el aviso solo dice «Cuenta atrás».
+- **Sin avisar dos veces**: la persona no avisa (solo su cuenta atrás); si ya había una cuenta atrás anual del mismo día con su nombre, se
+  enlaza en vez de crear otra (conserva sus avisos); las fechas «Cumpleaños» de la lista anterior con el mismo nombre y día se marcan
+  (`extra["familia"]`, insignia «En Familia») y dejan de avisar. **No se borra nada.**
+- **Acontecimientos enlazados**: aniversario, santo, cita, colegio, vacaciones u otro, de una persona o de todos (`FamilyEventEditScreen`,
+  `acontecimiento-*`). Aniversario y santo se repiten cada año; el aniversario dice cuántos años hace. Son cuentas atrás normales (salen en
+  Cuentas atrás y en el Calendario) y «Más opciones» abre su ficha completa.
+- **Vista «Familia»** (`FamilyScreen`, `familia-*`): próximas fechas del año (cumpleaños con la edad y acontecimientos), pestañas
+  Personas / Acontecimientos, «Pasar a Familia» para las fechas antiguas (Cumpleaños → persona; Aniversario/Santo → acontecimiento anual;
+  la original se conserva marcada) y enlaces a la lista anterior y a «Regalos y relaciones». Se abre desde su sección (`family.people`).
+- **Borrar una persona**: va a «Eliminados recientemente» con su cuenta atrás; sus otros acontecimientos se quedan. Al recuperarla vuelve
+  también su cuenta atrás y los acontecimientos vuelven a estar enlazados.
+- **Ciclo, manchado (hueco 27)**: en el calendario del ciclo, un «Manchado» solo se pinta como regla si cae dentro de una regla (inicio
+  apuntado o días con sangrado), como `CycleScreen` de Android; uno suelto entre reglas ya no. El historial de ciclos (hueco 22) ya estaba.
+  Lo que depende de reimportar Android (arreglo del manchado al importar) no se hace: no hay datos que importar.
+
+### Límites
+
+- «Desde Contactos» no se ha probado dentro de LiveContainer; si el selector no aparece, los datos se escriben a mano (lo dice la ficha).
+- Los contactos no se sincronizan: se copian una vez al elegirlos. AllThis no lee la agenda entera.
+- Sin datos de ejemplo: las personas no tienen `isDemo` y no se crea ninguna de muestra.
+
+### Código Swift y `project.yml` (se comprueba en la CI)
+
+- Sin Swift nuevo. `iosApp/project.yml`: se añaden `-framework Contacts -framework ContactsUI` a `OTHER_LDFLAGS` (el framework de Kotlin
+  es estático). **No hay claves nuevas en Info**: el selector de contactos no pide permiso (no hace falta `NSContactsUsageDescription`).
+
+### Fuentes
+
+- https://developer.apple.com/documentation/contactsui/cncontactpickerviewcontroller (no pide acceso a Contactos; solo el contacto elegido)
+- https://developer.apple.com/documentation/contacts/cncontact/iskeyavailable(_:) (comprobar cada dato antes de leerlo)
+- https://developer.apple.com/documentation/contacts/cncontact/birthday (cumpleaños sin año: `year` vacío)
+
+Pruebas: `PlanFamiliaTest` (lógica y recorridos de pantalla); `RegistrosTerceraTest` ajustada al manchado suelto.
+
 ## Pendiente de probar en el iPhone real
 
+- «Desde Contactos» en Familia, dentro de LiveContainer e instalada directamente (y que llegue la foto y el cumpleaños sin año).
+- Aviso de un cumpleaños de Familia con la edad, y que no llegue dos veces si había una fecha en la lista anterior.
 - Aviso urgente con una concentración activa (y si llega como urgente sin la capacidad en la firma).
 - Aviso por ubicación de una tarea (con el permiso de ubicación «Siempre»).
 - Elegir la foto de una cuenta atrás dentro de LiveContainer.

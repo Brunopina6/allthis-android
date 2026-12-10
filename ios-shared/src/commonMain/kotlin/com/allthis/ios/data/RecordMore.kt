@@ -374,7 +374,15 @@ object CycleCalendar {
             val n = r.number?.toInt()?.coerceIn(1, 10) ?: 1
             for (i in 0 until n) out += s.plus(i, DateTimeUnit.DAY)
         }
-        records.filter { it.kind == "cycleday" && it.status.isNotBlank() && it.status != CycleDays.flows.first() }.forEach { r -> Days.parse(r.date)?.let { out += it } }
+        // Días con sangrado de verdad (ligero, medio o abundante): siempre son regla.
+        records.filter { it.kind == "cycleday" && it.status in Cycle.bleedingFlows }.forEach { r -> Days.parse(r.date)?.let { out += it } }
+        // Manchado (hueco 27, 10-dic): solo se pinta dentro de una regla (entre su primer y su último día), como `CycleScreen` de Android.
+        // Un manchado suelto entre reglas no es regla: antes se pintaba como tal (aunque la previsión ya no lo contaba).
+        val spans = Cycle.spans(records.filter { it.kind == "period" || it.kind == "cycleday" })
+        records.filter { it.kind == "cycleday" && it.status == CycleDays.SPOTTING }.forEach { r ->
+            val d = Days.parse(r.date) ?: return@forEach
+            if (spans.any { d >= it.start && d <= it.end }) out += d
+        }
         return out
     }
 
