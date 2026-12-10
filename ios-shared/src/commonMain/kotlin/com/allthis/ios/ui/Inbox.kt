@@ -204,6 +204,8 @@ fun IncomingScreen(item: Incoming, data: AppData, store: Store, go: (Screen) -> 
         is Incoming.Shared -> ReceivedScreen(item, data, store, go, onBack)
         // allthis://copia desde un atajo (ui/AutoBackup.kt).
         is Incoming.Backup -> IncomingBackupScreen(item, data, store, go, onBack)
+        // Acciones propias de AllThis (10-dic, Centro de automatizaciones): vista previa y «Hacerlo» (ui/OwnActionsUi.kt).
+        is Incoming.Action -> IncomingActionScreen(item, data, store, go, onBack)
         is Incoming.Invalid -> Column(Modifier.fillMaxSize()) {
             ScreenTopBar("Enlace de AllThis", onBack)
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

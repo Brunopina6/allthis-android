@@ -336,6 +336,8 @@ internal fun screenNode(s: Screen): String? = when (s) {
         is com.allthis.ios.data.Incoming.Clock -> "work.clock"
         // Un evento del coche cambia el aparcamiento y los trayectos: con Aparcamiento protegido, Face ID antes.
         is com.allthis.ios.data.Incoming.Car -> "garage.parking"
+        // Acciones propias (10-dic): con su sección protegida, Face ID antes de enseñar la vista previa o la respuesta.
+        is com.allthis.ios.data.Incoming.Action -> com.allthis.ios.data.OwnActions.nodeOf(s.item.code)
         else -> null
     }
     else -> IosAvailability.ready.entries.firstOrNull { it.value == s }?.key
