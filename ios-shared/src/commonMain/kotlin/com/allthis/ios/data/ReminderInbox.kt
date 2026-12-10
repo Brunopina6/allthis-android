@@ -201,7 +201,7 @@ object Inboxes {
      * Buzones de la app. Las zonas siguientes añaden aquí el suyo (gastos, coche…), una línea cada una. El orden importa solo
      * para repartir un tipo que no es de la lista donde llegó: gana el primero que lo acepta.
      */
-    private val builtIn: MutableList<InboxSpec> = mutableListOf(bandeja)
+    private val builtIn: MutableList<InboxSpec> = mutableListOf(bandeja, ExpenseCapture.inbox)
 
     fun specs(): List<InboxSpec> = builtIn.toList()
     fun spec(key: String): InboxSpec? = builtIn.firstOrNull { it.key == key }
@@ -438,7 +438,7 @@ object Inboxes {
     /** Pruebas: vuelve al estado inicial (sin buzones registrados de más). */
     internal fun reset() {
         running = false; again = null; waiting.clear(); handled.clear(); _status.value = InboxStatus()
-        builtIn.clear(); builtIn += bandeja
+        builtIn.clear(); builtIn += bandeja; builtIn += ExpenseCapture.inbox
     }
 
     /** Estado de un buzón para la pantalla. */
@@ -483,6 +483,8 @@ object AppTriggers {
     fun fire(store: Store, trigger: AppTrigger) {
         if (trigger != AppTrigger.REMINDERS_CHANGED) TechLog.event("app", trigger.code, if (trigger == AppTrigger.FOREGROUND) hostDetail else "")
         runCatching { Inboxes.sync(store, trigger) }.onFailure { TechLog.event("app", "fallo", "buzones") }
+        // Gastos de la acción «Registrar gasto en AllThis» (instalada directamente): archivos que dejó en segundo plano (plan 3.1).
+        if (trigger != AppTrigger.REMINDERS_CHANGED) runCatching { ExpenseCapture.syncDrop(store) }.onFailure { TechLog.event("app", "fallo", "gastos") }
         // Tareas y el Inicio enseñan los Recordatorios: si cambian con la app abierta, se vuelven a leer.
         if (trigger == AppTrigger.REMINDERS_CHANGED && store.data.value.appleRemindersOn) runCatching { AppleRemindersFeed.refresh(store.data.value) }
         for ((name, hook) in hooks.toList()) runCatching { hook(store, trigger) }.onFailure { TechLog.event("app", "fallo", name) }

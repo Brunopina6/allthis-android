@@ -270,3 +270,52 @@ Dos revisores encontraron estos fallos; cada arreglo tiene una prueba en `Finanz
   los turnos tipo.
 - **Sin probar en el iPhone real:** todo lo de esta revisión (en especial Face ID al ver una ausencia protegida y los avisos
   de suscripciones con «2 días antes»).
+
+## 🆕 Plan completo (10-dic): captura automática de gastos con Apple Pay
+
+Plan 3.1 de `docs/IOS_PARIDAD_TOTAL_PLAN.md` y encargo `docs/IOS_CAPTURA_GASTOS_ENCARGO.md`. Pantalla: Finanzas › «Captura automática de gastos» (y desde ahí, «Dónde puedes recortar»). Código: `data/ExpenseCapture.kt`, `data/SpendCuts.kt`, `ui/BankCapture.kt`, `iosApp/AllThis/ExpenseIntent.swift`; pruebas en `PlanGastosTest` (25).
+
+### Qué hace
+
+- **Lector de avisos por plantillas** (`CaptureTemplates`): Wallet (título = tarjeta o banco, subtítulo = comercio cortado en «,», «·» o «–», cuerpo = importe; «+» delante = devolución), «Transacción» (Importe en texto con símbolo, Comercio, Tarjeta) y Kutxabank u otro banco con una plantilla genérica tolerante: si duda, el gasto entra «Por revisar», nunca se inventa. Importes europeos en céntimos (`12,50 €`, `1.234,56 EUR`, `1 234,56 €`, `€4.80`, `12.50`), nunca `Double`. Se descartan códigos y OTP (sin guardar ni el texto), saldos, ingresos y transferencias recibidas. Pendientes y rechazados se reconocen.
+- **Conciliación entre fuentes** (`CaptureMatch`): wallet-aviso, transacción, kutxabank, manual y CSV. Mismo importe y mismo comercio normalizado en 10 minutos = el mismo pago: se junta y se queda el dato más completo (tarjeta, comercio, categoría). Si el importe coincide pero el comercio no casa, va a «No cuentan» como posible duplicado (no suma hasta que la persona diga «Es distinto»). Dos compras iguales de verdad (dos cafés) se quedan las dos: cada fuente solo puede juntarse una vez con cada gasto. «Transacción» queda «detectado» (pendiente) hasta que lo confirma un aviso o la persona; un aviso de pago rechazado lo pasa a «No cuentan» (anulado), sin borrarlo. El extracto CSV marca como posible duplicado lo capturado con el mismo importe y ±2 días.
+- **Clasificación que aprende**: diccionario local de comercios (`Classify`) y reglas por comercio; al cambiar la categoría desde el historial, se guarda la regla (`learnCategory`) y los siguientes del mismo comercio van a esa.
+- **Entrada en los dos modos**: buzón de Recordatorios «AllThis · Gastos» (JSON versionado `{"v":1,"tipo":"gasto",…}` en las notas, o los formatos antiguos `AT|gasto|importe|comercio` y `allthis://gasto?…`). Con consentimiento previo, como los demás buzones; el recordatorio se marca como completado (nunca se borra) y si iCloud le cambia el id no se repite. Instalada directamente, además, la acción de Atajos **«Registrar gasto en AllThis»** (App Intent en Swift) que deja un JSON en `Application Support/BuzonGastos` sin abrir la app; AllThis lo lee al abrirse o al volver a primer plano y lo renombra a `.hecho` o `.error` (no lo borra).
+- **Pantalla**: estado por fuente (activa, último gasto, por dónde llegó), interruptor general y por fuente, asistente paso a paso para iOS 27 (Wallet, Transacción, Kutxabank con la ruta Buzón › Configurar notificaciones › Tarjetas › «Cargos en tarjeta», «Entrega inmediata», activar la automatización y «Ejecutar inmediatamente»), cómo añadir el atajo (archivo firmado dentro de la app si existe, enlace de iCloud guardado abierto con `shortcuts://import-shortcut?url=…`, o la receta manual que se puede copiar), detectados sin confirmar, historial con cambio de categoría, diagnóstico (último mensaje: fecha, vía, fuente, qué campos llegaron y qué se hizo; sin importe ni comercio), «Probar» (gasto de ejemplo de 0,01 € con `isDemo` que pasa por todo el camino y se quita) y aviso opcional «Gasto anotado».
+- **Dónde puedes recortar**: barras del mes actual frente a la media de los 3 meses anteriores por categoría y por comercio, en qué gastas menos, y propuestas con ahorro estimado: suscripciones que se solapan (vídeo, música, nube), suscripciones caras, subidas de precio, comercios que crecen, pequeños gastos repetidos y gastos fuera de lo normal. Reutiliza `FinStats`, `Subs`, `SpendAnomaly` y `Forecast`. Los datos de ejemplo no cuentan.
+
+### Modo doble
+
+| | Dentro de LiveContainer | Instalada directamente (SideStore) |
+|---|---|---|
+| Buzón «AllThis · Gastos» | Sí (vía principal) | Sí (respaldo) |
+| Acción «Registrar gasto en AllThis» | No: LiveContainer no registra las acciones de la app invitada (LiveContainer #1567); la pantalla lo dice | Sí, en segundo plano (iOS 26+: `supportedModes = .background`; antes, `openAppWhenRun = false`) |
+| «Gasto anotado» | Al entrar en AllThis | Al pagar (lo envía la acción si la persona lo activó y hay permiso de avisos) |
+| Enlace `allthis://gasto` | Abre AllThis (plan B) | Abre AllThis (plan B) |
+
+### Lo que no es posible (y se dice en la pantalla)
+
+- iOS no deja que una app cree automatizaciones ni atajos: cada persona las crea en su iPhone con el asistente. Una automatización que llama a otro atajo no le pasa los datos del pago, por eso la receta va dentro de la propia automatización.
+- Esta versión no trae un `.shortcut` firmado (`iosApp/AllThis/Resources` no existe): firmarlo exige un Mac. Si se añade como `Registrar gasto en AllThis.shortcut`, la pantalla lo ofrece solo.
+- «Transacción» solo salta en pagos en tienda y no avisa de devoluciones; el aviso de Wallet no recoge el Apple Watch; si iOS pierde un aviso, el gasto no llega (queda el extracto CSV). En iOS 27.0 la automatización «Notificación» a veces no salta ([foro de Apple 852334](https://developer.apple.com/forums/thread/852334)).
+- AllThis no se conecta al banco ni usa la red para esto: todo se calcula en el iPhone.
+
+### Se comprueba en la CI (no se compila en Windows)
+
+- `iosApp/AllThis/ExpenseIntent.swift` (AppEnum `FuenteGasto`, `RegistrarGastoIntent`, `AllThisAtajos: AppShortcutsProvider` en el destino principal, frases con `\(.applicationName)`). No hace falta ninguna clave nueva en `project.yml` ni entitlement.
+- Paso nuevo en `.github/workflows/ios.yml`: avisa (sin cortar la IPA) si falta `AllThis.app/Metadata.appintents` o no nombra `RegistrarGastoIntent`. Xcode lo genera en «Extract App Intents Metadata»; si faltara, la acción no saldría en Atajos.
+
+### Probar en el iPhone
+
+1. Finanzas › «Captura automática de gastos» › «Preparar» el buzón (explica qué hace y después pide el permiso de Recordatorios) › «Probar»: debe decir que el gasto de prueba se leyó y se ha quitado.
+2. Crear la automatización con el asistente (empezar por el aviso de Wallet), pagar algo pequeño y volver a AllThis: el gasto sale en el historial y en Finanzas.
+3. Instalada directamente: en Atajos, buscar «AllThis» › «Registrar gasto en AllThis» y ejecutarla a mano con un importe; al abrir AllThis aparece el gasto.
+
+### Fuentes
+
+- App Intents, `supportedModes`: https://developer.apple.com/documentation/appintents/appintent/supportedmodes
+- `openAppWhenRun` obsoleto en iOS 26: https://developer.apple.com/forums/thread/804015
+- APIs de App Intents en iOS 26 y 27: https://app.unpkg.com/@capgo/capgo-skills@1.2.1/files/skills/capacitor-app-intents/references/ios-26-27-apis.md
+- Metadata.appintents y su extracción: https://developer.apple.com/forums/thread/786405 y https://developer.apple.com/forums/thread/763602
+- `AppShortcutsProvider` en el destino principal: https://developer.apple.com/forums/thread/843454 y https://developer.apple.com/forums/thread/759160
+- LiveContainer y las acciones de la app invitada: https://github.com/LiveContainer/LiveContainer/issues/1567

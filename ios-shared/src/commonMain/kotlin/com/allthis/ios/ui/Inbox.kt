@@ -364,6 +364,9 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
                     "Añade «Abrir URLs». Al pagar, AllThis enseña el gasto y solo lo guarda si pulsas «Guardar gasto».",
                 ))
                 Hint("Ojo: solo funciona con los pagos con Apple Pay de las tarjetas que elijas. No detecta los pagos con la tarjeta física, las domiciliaciones ni las transferencias.")
+                // Captura automática (10-dic): sin abrir AllThis al pagar, con el buzón de Recordatorios o la acción propia.
+                Hint("Para que se guarde solo, sin abrir AllThis al pagar (con el aviso de Wallet, «Transacción» o Kutxabank): Finanzas › «Captura automática de gastos». El atajo deja en la lista «AllThis · Gastos» de Recordatorios un JSON como este:")
+                CaptureJsonExample { copied = it }
                 Example(expense) { Clipboard.copy(it); copied = "Copiado: $it" }
             }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-aparcar")) {

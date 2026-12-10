@@ -160,7 +160,8 @@ class PlanBaseTest {
         // trae (revisión 10-dic): «Todavía no», nunca «Sí».
         val direct = HostInfo(InstallMode.DIRECT, iosVersion = "27.0", declared = InstallModes.keysOfInterest.toSet())
         assertEquals(FeatureState.NOT_YET, state(direct, "alarmas"))
-        assertEquals(FeatureState.NOT_YET, state(direct, "acciones"))
+        // 10-dic (Finanzas, plan 3.1): ya trae la acción «Registrar gasto en AllThis» (InstallModes.built = acciones).
+        assertEquals(FeatureState.YES, state(direct, "acciones"))
         assertEquals(FeatureState.NOT_YET, state(direct, "segundo-plano"))
         // Cuando una zona los añada (y lo ponga en InstallModes.built): sí, y AlarmKit solo con su clave declarada.
         fun built(h: HostInfo, key: String) = InstallModes.features(h, setOf("acciones", "alarmas", "segundo-plano")).first { it.key == key }.state

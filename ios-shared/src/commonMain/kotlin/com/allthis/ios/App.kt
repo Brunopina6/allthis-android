@@ -174,6 +174,10 @@ sealed interface Screen {
     data object Forecast : Screen
     /** Informe del mes en PDF y CSV de los movimientos (9-dic). */
     data object FinanceReport : Screen
+    /** Finanzas › «Captura automática de gastos» (10-dic, plan 3.1). */
+    data object BankCapture : Screen
+    /** Finanzas › «Dónde puedes recortar». */
+    data object SpendCuts : Screen
     data object Work : Screen
     data object Garage : Screen
     /** [tab]: pestaña con la que se abre (0 ficha … 4 multas). */
@@ -290,7 +294,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
-    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport -> "finance.main"
+    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport, Screen.BankCapture, Screen.SpendCuts -> "finance.main"
     Screen.Payslip -> "work.main"
     // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
     is Screen.Incoming -> if (s.item is com.allthis.ios.data.Incoming.Clock) "work.clock" else null
@@ -516,7 +520,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             links = listOf("Suscripciones y presupuestos" to { go(Screen.Records("finance.subscriptions")) }, "Dinero prestado" to { go(Screen.Records("finance.lent")) },
                                 "Estadísticas" to { go(Screen.FinanceStats) }, "Previsión" to { go(Screen.Forecast) }, "Informe y exportar" to { go(Screen.FinanceReport) }, "Préstamos e hipotecas" to { go(Screen.Records("finance.subscriptions", 2)) },
                                 "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) },
-                                "Tique a gasto (foto o PDF)" to { go(Screen.Receipt) }, "Gasto al pagar (Atajos)" to { go(Screen.Shortcuts) }),
+                                "Tique a gasto (foto o PDF)" to { go(Screen.Receipt) }, "Gasto al pagar (Atajos)" to { go(Screen.Shortcuts) },
+                                "Captura automática de gastos" to { go(Screen.BankCapture) }, "Dónde puedes recortar" to { go(Screen.SpendCuts) }),
                             onUpdate = store::updateMovement,
                             expenseCats = data.expenseCategories(), incomeCats = data.incomeCategories(),
                             onAddRefund = { c, cat, n, d -> store.addRefund(c, cat, n, d) },
@@ -537,6 +542,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Split -> com.allthis.ios.ui.SplitScreen(data, store, back)
                         Screen.Forecast -> com.allthis.ios.ui.ForecastScreen(data, store, back)
                         Screen.FinanceReport -> com.allthis.ios.ui.FinanceReportScreen(data, store, back)
+                        Screen.BankCapture -> com.allthis.ios.ui.BankCaptureScreen(store, back) { go(Screen.SpendCuts) }
+                        Screen.SpendCuts -> com.allthis.ios.ui.SpendCutsScreen(visible, back)
                         Screen.Work -> com.allthis.ios.ui.WorkScreen(data, store, back, go)
                         Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
                         is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back, s.tab)

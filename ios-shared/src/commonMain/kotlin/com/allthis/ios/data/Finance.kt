@@ -429,15 +429,25 @@ object BankCsv {
     fun preview(rows: List<CsvTx>, d: AppData): List<CsvPreview> {
         val have = d.movements.map { it.source }.filter { it.isNotEmpty() }.toSet()
         val manual = d.movements.filter { it.source.isEmpty() }.map { Triple(it.date, it.cents, it.income) }.toSet()
+        // Captura automática (10-dic): lo que llegó de Wallet, Transacción, el banco o el gasto rápido de Atajos ya está apuntado;
+        // el extracto lo trae uno o dos días después. Mismo importe y ±2 días = posible duplicado (se revisa, no se marca solo).
+        val captured = d.movements.filter { m -> autoSources.any { m.source.startsWith(it) } }
+        fun capturedNear(r: CsvTx): Boolean {
+            val day = Days.parse(r.date) ?: return false
+            return captured.any { m -> m.cents == abs(r.cents) && (m.income == r.income) && Days.parse(m.date)?.let { abs(daysBetween(it, day)) <= 2 } == true }
+        }
         return rows.zip(sources(rows)).map { (r, src) ->
             val status = when {
                 src in have -> CsvPreview.Status.ALREADY
-                Triple(r.date, abs(r.cents), r.income) in manual -> CsvPreview.Status.MAYBE_DUPLICATE
+                Triple(r.date, abs(r.cents), r.income) in manual || capturedNear(r) -> CsvPreview.Status.MAYBE_DUPLICATE
                 else -> CsvPreview.Status.NEW
             }
             CsvPreview(r, src, Classify.category(r.concept, r.income, d.merchantRules), status)
         }
     }
+
+    /** Orígenes de lo capturado al pagar (y los nombres que daba el plan: recordatorio, wallet, aviso, atajo). */
+    internal val autoSources = listOf("auto:", "atajo:", "recordatorio:", "wallet:", "aviso:")
 
     fun toMovement(p: CsvPreview, category: String, id: String, now: Long): Movement =
         Movement(id, abs(p.tx.cents), p.tx.income, category, Merchant.display(p.tx.concept), p.tx.date, now, source = p.source, merchant = p.tx.concept)

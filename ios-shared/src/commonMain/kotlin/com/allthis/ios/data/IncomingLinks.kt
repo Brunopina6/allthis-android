@@ -11,7 +11,11 @@ sealed interface Incoming {
     /** `allthis://capturar?texto=…` → a la bandeja «Vaciar mi mente» (o a tarea, nota, cita o enlace). */
     data class Capture(val text: String) : Incoming
     /** `allthis://gasto?importe=12,50&comercio=…` → gasto rápido. [cents] es null si el importe no se entiende (se escribe a mano). */
-    data class Expense(val cents: Long?, val merchant: String, val note: String = "", val date: String? = null, val rawAmount: String = "") : Incoming
+    data class Expense(
+        val cents: Long?, val merchant: String, val note: String = "", val date: String? = null, val rawAmount: String = "",
+        /** Captura (10-dic): tarjeta, fuente («wallet-aviso», «transaccion», «kutxabank»…) y el texto del aviso, si venían. */
+        val card: String = "", val origin: String = "", val title: String = "", val body: String = "",
+    ) : Incoming
     /**
      * `allthis://aparcar[?nota=…]` → guardar dónde está aparcado el coche (p. ej. desde una automatización de Atajos al desconectar
      * CarPlay o el Bluetooth del coche). Se guarda solo si hay ubicación y se enseña siempre lo que ha pasado. [receivedAt]: cuándo
@@ -96,12 +100,25 @@ object IncomingLinks {
                 val clean = clean(text, MAX_TEXT, multiline = true)
                 if (clean.isBlank()) Incoming.Invalid("No llegó ningún texto. El atajo debe abrir allthis://capturar?texto= seguido del texto.") else Incoming.Capture(clean)
             }
-            "gasto", "expense", "pago" -> {
-                val raw = get("importe", "amount", "cantidad").orEmpty()
-                val merchant = clean(get("comercio", "merchant", "tienda").orEmpty(), MAX_MERCHANT, multiline = false)
+            "gasto", "expense", "pago", "aviso" -> {
+                var raw = get("importe", "amount", "cantidad").orEmpty()
+                var merchant = clean(get("comercio", "merchant", "tienda").orEmpty(), MAX_MERCHANT, multiline = false)
                 val note = clean(get("nota", "concepto", "note").orEmpty(), MAX_NOTE, multiline = false)
                 val date = get("fecha", "date")?.let { BankCsv.date(it.take(30)) }
-                Incoming.Expense(amount(raw), merchant, note, date, clean(raw, 40, multiline = false))
+                val card = clean(get("tarjeta", "card").orEmpty(), 40, multiline = false)
+                val origin = clean(get("origen", "fuente", "app").orEmpty(), 30, multiline = false)
+                val title = clean(get("titulo", "title").orEmpty(), 200, multiline = false)
+                val subtitle = clean(get("subtitulo", "subtitle").orEmpty(), 200, multiline = false)
+                val body = clean(get("cuerpo", "texto", "mensaje", "body").orEmpty(), 1_000, multiline = true)
+                // Captura (10-dic): un aviso del banco o de Wallet sin importe suelto se lee con las plantillas para rellenar la vista previa.
+                if ((raw.isBlank() || merchant.isBlank()) && (title.isNotBlank() || subtitle.isNotBlank() || body.isNotBlank())) {
+                    val src = CaptureSource.normalize(origin.ifBlank { if (host == "aviso") CaptureSource.BANK else "" }, true, raw.isNotBlank())
+                    (CaptureTemplates.parse(CaptureInput(src, CaptureVia.LINK, title, subtitle, body, raw, merchant, card, at = 0)) as? CaptureParse.Payment)?.let { p ->
+                        if (raw.isBlank()) raw = Format.money(p.cents).removeSuffix(" €")
+                        if (merchant.isBlank()) merchant = p.merchant
+                    }
+                }
+                Incoming.Expense(amount(raw), merchant, note, date, clean(raw, 40, multiline = false), card, origin, title, body)
             }
             "aparcar", "aparcamiento", "parking", "park" ->
                 Incoming.Park(clean(get("nota", "note", "texto").orEmpty(), MAX_PARK_NOTE, multiline = false))

@@ -363,6 +363,11 @@ data class AppData(
     val inboxSeen: List<String> = emptyList(),
     /** Lista de Recordatorios de cada buzón preparado (clave del buzón → `calendarIdentifier`). Sin preparar = no se lee. */
     val reminderListIds: Map<String, String> = emptyMap(),
+    // ── Captura automática de gastos (10-dic, plan 3.1) ──
+    /** Ajustes de la captura: pausa, fuentes apagadas, aviso «Gasto anotado» y enlace de iCloud del atajo ([ExpenseCapture]). */
+    val capture: CaptureSettings = CaptureSettings(),
+    /** Historial de importaciones (los últimos 200): fuente, vía, qué pasó y el movimiento enlazado; sin importes ni comercios. */
+    val captureLog: List<CaptureEntry> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
