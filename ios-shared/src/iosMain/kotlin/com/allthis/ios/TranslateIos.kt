@@ -9,7 +9,7 @@ import platform.darwin.dispatch_get_main_queue
  * que se registra aquí al arrancar la app. La detección del idioma sí se hace desde Kotlin (NaturalLanguage).
  */
 interface NativeTranslator {
-    fun translate(text: String, from: String?, to: String, done: (String?, String?) -> Unit)
+    fun translateNative(text: String, from: String?, to: String, done: (String?, String?) -> Unit)
 }
 
 object TranslatorBridge {
@@ -19,7 +19,7 @@ object TranslatorBridge {
 actual object Translator {
     actual fun translate(text: String, from: String?, to: String, onResult: (String?, String?) -> Unit) {
         val t = TranslatorBridge.impl ?: return onResult(null, "La traducción de Apple no está disponible en este iPhone (necesita iOS 18 o posterior).")
-        t.translate(text, from, to) { r, err -> dispatch_async(dispatch_get_main_queue()) { onResult(r, err) } }
+        t.translateNative(text, from, to) { r, err -> dispatch_async(dispatch_get_main_queue()) { onResult(r, err) } }
     }
 
     actual fun detect(text: String): String? = Languages.normalize(NLLanguageRecognizer.dominantLanguageForString(text))

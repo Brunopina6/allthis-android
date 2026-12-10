@@ -9,7 +9,7 @@ import Translation
 /// La parte Kotlin (TranslateIos.kt) la llama a través de `TranslatorBridge`; aquí solo se traduce.
 /// La primera vez que hace falta un idioma, iOS muestra su propia hoja para descargarlo.
 final class AppleTranslator: NSObject, NativeTranslator {
-    func translate(text: String, from: String?, to: String, done: @escaping (String?, String?) -> Void) {
+    func translateNative(text: String, from: String?, to: String, done: @escaping (String?, String?) -> Void) {
         #if canImport(Translation)
         if #available(iOS 18.0, *) {
             DispatchQueue.main.async { TranslateHost.run(text: text, from: from, to: to, done: done) }
