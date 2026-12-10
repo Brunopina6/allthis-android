@@ -212,7 +212,9 @@ internal object BackupMerge {
      * «Copy Launch URL» de LiveContainer: describe esta instalación (carpeta y contenedor); en otra, o al pasar a la instalación
      * directa, abriría la copia vieja de LiveContainer.
      */
-    val never = setOf("version", "vault", "vaultCheck", "failedUnlocks", "lastVaultOpenAt", "lcLaunchUrl")
+    val never = setOf("version", "vault", "vaultCheck", "failedUnlocks", "lastVaultOpenAt", "lcLaunchUrl",
+        // Inicio y ajustes (10-dic, plan 3.6): el widget (marcador de una carpeta de este iPhone) y el estado del segundo plano.
+        "widget", "bgRefresh")
 
     /**
      * Listas en las que lo de aquí es lo más reciente y, al recortar, se quita lo de la copia antes que lo de aquí: las huellas de

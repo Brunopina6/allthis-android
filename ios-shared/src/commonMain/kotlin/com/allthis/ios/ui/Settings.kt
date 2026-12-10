@@ -225,6 +225,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                     }
                     SwitchRow("Ocultar en el selector de apps", data.hideInSwitcher, store::setHideInSwitcher, Modifier.testTag("ocultar-selector"),
                         subtitle = "Tapa AllThis al cambiar de app o abrir el Centro de control. iOS no deja bloquear las capturas de pantalla")
+                    // 10-dic (plan 3.6): tapa opaca mientras se graba o se duplica la pantalla.
+                    PrivateScreenRow(data, store)
                 }
             }
             item { NodeLockSettings(data, store) }
@@ -244,6 +246,8 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                             "(con LiveContainer, en los de LiveContainer).",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp),
                     )
+                    // 10-dic (plan 3.6): estado real de cada permiso, sin volver a pedirlo, y guía de LiveContainer.
+                    NavLine(AllThisIcons.Lock, "Centro de permisos", "Qué permite iOS ahora, sin volver a pedir nada", Modifier.testTag("ir-permisos")) { go(Screen.Permissions) }
                     SubtleButton("Abrir Ajustes del iPhone", { Links.open("app-settings:") }, Modifier.testTag("abrir-ajustes-iphone"), icon = AllThisIcons.Settings)
                 }
             }
@@ -290,6 +294,14 @@ fun SettingsScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen)
                         if (data.trash.isEmpty()) "Recupera lo que borres" else "${data.trash.size} elemento${if (data.trash.size == 1) "" else "s"} que puedes recuperar",
                         Modifier.testTag("ir-papelera")) { go(Screen.Trash) }
                     NavLine(AllThisIcons.Bolt, "Precio de la luz", "PVPC de hoy y de mañana, horas más baratas y aviso", Modifier.testTag("ir-luz")) { go(Screen.Electricity) }
+                }
+            }
+            // 10-dic (plan 3.6): accesos con atajos de Apple y widget con Scriptable.
+            item { Section("Fuera de la app") }
+            item {
+                AllThisCard(Modifier.fillMaxWidth()) {
+                    NavLine(AllThisIcons.Link, "Accesos rápidos", "Centro de control, pantalla de inicio, «Tocar atrás» y Siri", Modifier.testTag("ir-accesos")) { go(Screen.Shortcuts) }
+                    NavLine(AllThisIcons.Home, "Widget en la pantalla de inicio", "Con la app Scriptable, sin datos sensibles", Modifier.testTag("ir-widget")) { go(Screen.Widget) }
                 }
             }
             item {

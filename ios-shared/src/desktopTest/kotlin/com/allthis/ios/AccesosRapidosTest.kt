@@ -1,5 +1,8 @@
 package com.allthis.ios
 
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -40,7 +43,10 @@ class AccesosRapidosTest {
         assertEquals(Incoming.Open(IncomingLinks.OPEN_SEARCH), IncomingLinks.parse("allthis://buscar"))
         assertEquals(Incoming.Open("tools.qr"), IncomingLinks.parse("allthis://qr/"))
         assertEquals(Incoming.Open("tools.translate"), IncomingLinks.parse("ALLTHIS://Traducir"))
-        assertEquals(Incoming.Open("mind.inbox"), IncomingLinks.parse("allthis://nuevo"))
+        // 10-dic (plan 3.6): «Añadir» abre «¿Qué quieres añadir?», como en Android; «hoy», el Inicio.
+        assertEquals(Incoming.Open(IncomingLinks.OPEN_QUICK_ADD), IncomingLinks.parse("allthis://nuevo"))
+        assertEquals(Incoming.Open(IncomingLinks.OPEN_HOME), IncomingLinks.parse("allthis://hoy"))
+        assertEquals(Incoming.Open("mind.inbox"), IncomingLinks.parse("allthis://abrir?seccion=mind.inbox"))
         assertEquals(Incoming.Open("garage.fuel"), IncomingLinks.parse("allthis://abrir?seccion=garage.fuel"))
         assertEquals(Incoming.Open("garage.fuel"), IncomingLinks.parse("allthis://abrir/garage.fuel"))
         assertEquals(Incoming.Open("mind.notes"), IncomingLinks.parse("allthis://abrir?secci%C3%B3n=MIND.NOTES"))
@@ -75,6 +81,8 @@ class AccesosRapidosTest {
         rule.runOnIdle { assertTrue(IncomingLinks.handle("allthis://buscar")) }
         rule.waitUntil(5000) { rule.onAllNodesWithTag("buscar-todo").fetchSemanticsNodes().isNotEmpty() }
         rule.runOnIdle { IncomingLinks.handle("allthis://nuevo") }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("rapido-note").fetchSemanticsNodes().isNotEmpty() }
+        rule.runOnIdle { IncomingLinks.handle("allthis://abrir?seccion=mind.inbox") }
         rule.waitUntil(5000) { rule.onAllNodesWithTag("bandeja-dictar").fetchSemanticsNodes().isNotEmpty() }
         rule.runOnIdle { IncomingLinks.handle("allthis://abrir?seccion=tools.inventada") }
         rule.waitUntil(5000) { rule.onAllNodesWithTag("enlace-no-valido").fetchSemanticsNodes().isNotEmpty() }
@@ -96,7 +104,8 @@ class AccesosRapidosTest {
         rule.setContent { AllThisIosApp(Store(), Screen.Shortcuts) }
         rule.waitForIdle()
         rule.onNodeWithTag("atajo-accesos").performScrollTo()
-        rule.onNodeWithText("allthis://buscar").assertExists()
+        // 10-dic (plan 3.6): la tarjeta de accesos de la pantalla de inicio también enseña allthis://buscar; se mira la de siempre.
+        rule.onNode(hasText("allthis://buscar") and hasAnyAncestor(hasTestTag("atajo-accesos"))).assertExists()
         rule.onNodeWithText("allthis://abrir?seccion=garage.fuel").assertExists()
     }
 }

@@ -210,6 +210,8 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
                 item { AvisosFiablesCard(data, store) }
                 item { InstallModeCard(store) }
                 item { ReminderInboxesCard(store) }
+                // Plan 3.6 (10-dic): BGAppRefreshTask (solo instalada directamente).
+                item { BackgroundRefreshCard(data) }
             }
             item { TechLogCard() }
         }

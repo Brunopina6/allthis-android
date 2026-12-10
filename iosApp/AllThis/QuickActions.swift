@@ -29,6 +29,9 @@ enum QuickActions {
 final class AppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
         application.shortcutItems = QuickActions.items
+        // Plan 3.6 (10-dic): tarea ligera en segundo plano. Apple pide registrarla antes de que termine de abrirse la app;
+        // la parte Kotlin solo la registra instalada directamente y si el Info.plist la declara (en LiveContainer, nunca).
+        InicioIosKt.registerBackgroundTasks()
         return true
     }
 

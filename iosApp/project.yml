@@ -61,6 +61,10 @@ targets:
         NSBonjourServices: ["_http._tcp", "_https._tcp", "_airplay._tcp", "_raop._tcp", "_googlecast._tcp", "_ipp._tcp", "_ipps._tcp", "_printer._tcp", "_pdl-datastream._tcp", "_scanner._tcp", "_smb._tcp", "_afpovertcp._tcp", "_ssh._tcp", "_sftp-ssh._tcp", "_rfb._tcp", "_hap._tcp", "_homekit._tcp", "_companion-link._tcp", "_spotify-connect._tcp", "_daap._tcp", "_adb._tcp", "_adb-tls-connect._tcp", "_adb-tls-pairing._tcp"]
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Plan 3.6 (10-dic): solo instalada directamente. Cuando iOS le da un rato, AllThis lee los buzones de Recordatorios, vuelve
+        # a calcular los avisos y pone al día el archivo del widget. Dentro de LiveContainer no se registra (su Info.plist no lo declara).
+        BGTaskSchedulerPermittedIdentifiers: [com.allthis.ios.refresh]
+        UIBackgroundModes: [fetch]
         NSAlarmKitUsageDescription: "AllThis pone alarmas que suenan aunque el iPhone esté en silencio solo si activas «Alarmas de verdad» en Ajustes: para las cuentas atrás marcadas como «Alarma» y los temporizadores. Las paras con el botón del sistema."
     settings:
       base:
@@ -74,7 +78,7 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ENABLE_USER_SCRIPT_SANDBOXING: NO
         FRAMEWORK_SEARCH_PATHS: "$(SRCROOT)/../ios-shared/build/xcode-frameworks/$(CONFIGURATION)/$(SDK_NAME)"
-        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared", "-framework", "AVFoundation", "-framework", "AVFAudio", "-framework", "CoreLocation", "-framework", "MapKit", "-framework", "Speech", "-framework", "VisionKit", "-framework", "PDFKit", "-framework", "PhotosUI", "-framework", "CoreImage", "-framework", "UserNotifications", "-framework", "UniformTypeIdentifiers", "-framework", "LocalAuthentication", "-framework", "NaturalLanguage", "-framework", "Security", "-framework", "CFNetwork", "-framework", "Vision", "-framework", "EventKit", "-framework", "CoreMotion", "-framework", "Contacts", "-framework", "ContactsUI", "-weak_framework", "Translation", "-weak_framework", "AlarmKit"]
+        OTHER_LDFLAGS: ["$(inherited)", "-framework", "AllThisShared", "-framework", "AVFoundation", "-framework", "AVFAudio", "-framework", "CoreLocation", "-framework", "MapKit", "-framework", "Speech", "-framework", "VisionKit", "-framework", "PDFKit", "-framework", "PhotosUI", "-framework", "CoreImage", "-framework", "UserNotifications", "-framework", "UniformTypeIdentifiers", "-framework", "LocalAuthentication", "-framework", "NaturalLanguage", "-framework", "Security", "-framework", "CFNetwork", "-framework", "Vision", "-framework", "EventKit", "-framework", "CoreMotion", "-framework", "Contacts", "-framework", "ContactsUI", "-framework", "BackgroundTasks", "-weak_framework", "Translation", "-weak_framework", "AlarmKit"]
     preBuildScripts:
       - name: Compilar la parte Kotlin
         basedOnDependencyAnalysis: false

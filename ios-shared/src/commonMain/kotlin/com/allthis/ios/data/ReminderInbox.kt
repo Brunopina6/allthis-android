@@ -472,7 +472,9 @@ object Inboxes {
 }
 
 /** Qué pone en marcha una revisión. */
-enum class AppTrigger(val code: String) { OPEN("abrir"), FOREGROUND("primer-plano"), REMINDERS_CHANGED("recordatorios"), MANUAL("manual") }
+enum class AppTrigger(val code: String) { OPEN("abrir"), FOREGROUND("primer-plano"), REMINDERS_CHANGED("recordatorios"), MANUAL("manual"),
+    /** Un rato en segundo plano que da iOS (BGAppRefreshTask, solo instalada directamente; plan 3.6). */
+    BACKGROUND("segundo-plano") }
 
 /**
  * Lo que se hace al abrir AllThis, al volver a primer plano y cuando cambia Recordatorios con la app abierta (plan 3.0 B3).
@@ -488,6 +490,9 @@ object AppTriggers {
         hooks += entry
         return { hooks.remove(entry) }
     }
+
+    /** ¿Hay un oyente con ese nombre? (p. ej. «copia», para saber si la copia automática corre en segundo plano). */
+    fun has(name: String): Boolean = hooks.any { it.first == name }
 
     /** «modo=livecontainer lc=3.8.0 ios=27.0» de este proceso (no cambia mientras la app está abierta), para el registro técnico. */
     private var hostDetail = ""

@@ -313,3 +313,62 @@ las 11) y contra el nuevo (pasan las 11). Lo que solo existe en el iPhone (Event
 - Llavero y protección de archivos:
   [kSecAttrAccessibleWhenUnlockedThisDeviceOnly](https://developer.apple.com/documentation/security/ksecattraccessiblewhenunlockedthisdeviceonly) y
   [NSFileProtectionCompleteUntilFirstUserAuthentication](https://developer.apple.com/documentation/foundation/nsfileprotectioncompleteuntilfirstuserauthentication).
+
+## 🆕 Plan completo (10-dic): inicio y ajustes (plan 3.6)
+
+Seis piezas, cada una con su modo (A = dentro de LiveContainer; B = instalada directamente con SideStore). Lógica en
+`ios-shared/src/commonMain/kotlin/com/allthis/ios/data/PlanInicio.kt`, pantallas en `ui/PlanInicio.kt` y `ui/TabBar.kt`, lo nativo en
+`iosMain/InicioIos.kt` (dobles deterministas en `desktopMain/InicioDesktop.kt`). Pruebas: `desktopTest/PlanInicioTest.kt`.
+
+### Qué hay y dónde
+
+| Pieza | Modo | Dónde | Qué hace | Límites |
+|---|---|---|---|---|
+| Barra de pestañas del tema en todas las pestañas | A y B | `App.kt` (fuera de `AnimatedContent`), `ui/TabBar.kt`, `TabNav` | La barra del tema está ahora en la raíz de cada pestaña (Agenda, Mi mente, Más, Módulos, Notas, Tareas, Estadísticas, Perfil, Cuentas atrás) y no solo en el Inicio. Marca la pestaña en la que estás. «Inicio» vacía la pila; las demás dejan el Inicio debajo, sin apilarse. Cambio de pestaña con fundido (se deduce de las dos pilas). Se oculta en los detalles, con el teclado abierto, en una sección protegida cerrada y con la app bloqueada. Cada pantalla con barra deja su alto libre abajo; el aviso de problema y «Deshacer» suben por encima. | El gesto de volver desde una pestaña lleva al Inicio (como el botón atrás de Android). |
+| Accesos rápidos (Centro de control, pantalla de inicio, «Tocar atrás», Siri) | A: enlace de lanzamiento de LiveContainer; B: `allthis://` | Ajustes › «Accesos rápidos» y Atajos de Apple › tarjeta `atajo-pantalla-inicio` | Seis accesos (Añadir, Hoy, Vaciar mi mente, Buscar, Tareas, Leer QR) con su enlace listo para «Abrir URLs», botón «Crear atajo» (`shortcuts://create-shortcut`), pasos por sitio y, en LiveContainer sin carpeta detectada, campo para pegar «Copy Launch URL». `allthis://nuevo` abre ahora «¿Qué quieres añadir?» (como Android) y el nuevo `allthis://hoy` vuelve al Inicio vaciando la pila. | AllThis no puede poner controles ni widgets propios (son extensiones): se usa el control «Atajo» de Apple. En iOS 26 el control podía abrir Atajos en vez de la app; la guía dice cómo arreglarlo. |
+| Centro de permisos | A y B | Ajustes › Permisos › «Centro de permisos» (`Screen.Permissions`); se mantiene `abrir-ajustes-iphone` | Estado real de avisos (y si los urgentes están activos), ubicación (exacta o aproximada), cámara, micrófono, voz, Recordatorios, Calendarios, Movimiento, alarmas, Face ID, Fotos (no hace falta: selector de iOS) y red local (iOS no deja consultarlo). Solo lee: «Pedir» sale si iOS aún no ha preguntado y la app que se ejecuta declara la explicación (en LiveContainer, la de LiveContainer; si no, no se ofrece). Lo denegado lleva a Ajustes. Avisa de que quitar un permiso cierra la app (LiveContainer). Guía de LiveContainer: «Fix File Picker & Local Notification» y dejar apagado «(Legacy) Fix File Picker». | Se vuelve a mirar al volver a la app. Face ID no dice si se ha denegado hasta que se usa. |
+| Pantalla privada | A y B | Ajustes › Seguridad › «Pantalla privada» (`pantalla-privada`) | Mientras se graba o se duplica la pantalla (`UITraitCollection.sceneCaptureState == .active`), una ventana propia opaca por encima de todo (nivel de alerta + 1, también encima de los diálogos) y se cierra el teclado. Se mira al activarse la app, con `UIScreenCapturedDidChangeNotification` y con `registerForTraitChanges` desde Swift. El desenfoque del selector de apps sigue aparte. | Las capturas de pantalla no se pueden bloquear en iOS: solo se detectan después. Se dice en la pantalla. |
+| Widget con Scriptable | A y B | Ajustes › «Widget en la pantalla de inicio» (`Screen.Widget`) | AllThis escribe `allthis-widget.json` en la carpeta que elijas (lo mejor, la de Scriptable en iCloud Drive) con un marcador de seguridad; un script de Scriptable (botón «Copiar el script») lo enseña. Lleva cuántas tareas hay hoy (y hasta tres títulos), las próximas cuentas atrás y cuántos productos hay en la compra, con enlaces a cada sección. Se pone al día al abrir, al volver y al salir (y en segundo plano en el modo B), solo si cambia. | Nunca importes, notas, salud, ciclo, documentos, nada de una sección protegida ni datos de ejemplo; con el bloqueo de AllThis activado, sin títulos. Scriptable no se puede abrir desde AllThis: la persona instala el script una vez. |
+| Tareas en segundo plano (`BGAppRefreshTask`) | Solo B | `registerBackgroundTasks()` desde el AppDelegate; Diagnóstico › «Tareas en segundo plano» | Si la app está instalada directamente y el Info.plist declara `com.allthis.ios.refresh` y el modo `fetch`, cuando iOS da un rato: buzones de Recordatorios y ganchos de otras zonas (`AppTrigger.BACKGROUND`), recálculo de avisos y widget. Se vuelve a pedir al salir de la app (no antes de 4 h). | iOS decide cuándo (puede tardar días). En LiveContainer no se registra (LiveContainer no lo hace por la app invitada). La copia automática no existe todavía en esta rama: si toca copia, solo queda el aviso «Toca hacer una copia» y el resumen dice «copia-pendiente». |
+
+### Cambios en datos, Info y Swift
+
+- `AppData` (al final, con valor por defecto): `privateScreen`, `widget` (`WidgetSettings`) y `bgRefresh` (`BgRefreshState`). Entran en
+  la copia; `widget` y `bgRefresh` no se restauran en otro iPhone (`BackupMerge.never`: el marcador de la carpeta es de este iPhone).
+- `iosApp/project.yml`: `BGTaskSchedulerPermittedIdentifiers: [com.allthis.ios.refresh]`, `UIBackgroundModes: [fetch]` y
+  `-framework BackgroundTasks`. **Se comprueba en la CI.**
+- Swift: `QuickActions.swift` llama a `InicioIosKt.registerBackgroundTasks()` al abrir; `Shake.swift` registra
+  `UITraitSceneCaptureState` (iOS 17) y llama a `InicioIosKt.screenCaptureChanged()`. **Se comprueba en la CI.**
+
+### Cómo probarlo en el iPhone
+
+1. Barra: en el Inicio toca «Agenda» y «Más»: la barra sigue abajo y marca la pestaña. Abre una nota o «+»: desaparece. Toca «Inicio»
+   desde cualquier pestaña: vuelves al Inicio sin pantallas debajo.
+2. Accesos: Ajustes › «Accesos rápidos» › tarjeta «Accesos en el Centro de control…» › «Copiar» en «Hoy» › «Crear atajo» › pega en
+   «Abrir URLs». Añade el control «Atajo» al Centro de control y pruébalo con AllThis cerrada.
+3. Permisos: Ajustes › Permisos › «Centro de permisos». Comprueba que lo ya decidido no tiene «Pedir». Quita uno en Ajustes del iPhone
+   (iOS cerrará la app) y vuelve: sale «Denegado».
+4. Pantalla privada: actívala y empieza una grabación de pantalla desde el Centro de control: AllThis queda tapada en la grabación.
+5. Widget: instala Scriptable, en AllThis activa el widget, elige la carpeta «Scriptable», copia el script, pégalo en Scriptable y añade
+   su widget a la pantalla de inicio.
+6. Segundo plano (solo instalada directamente): Ajustes › Diagnóstico › «Tareas en segundo plano» dice si está registrada y la última vez.
+
+### Fuentes
+
+- Ajustes de app de LiveContainer («Fix File Picker & Local Notification», «(Legacy) Fix File Picker»):
+  [App settings](https://livecontainer.github.io/docs/guides/app-settings) y
+  [Using guest apps](https://livecontainer.github.io/docs/faq/using-guest-apps).
+- App Intents (y por tanto controles propios) imposibles dentro de LiveContainer: [LiveContainer #1567](https://github.com/LiveContainer/LiveContainer/issues/1567).
+- Scriptable: [FileManager](https://docs.scriptable.app/filemanager/),
+  [leer un JSON de iCloud Drive](https://talk.automators.fm/t/reading-json-file-from-icloud-drive/7065) y
+  [ejemplo de widget que lee un archivo](https://gist.github.com/marco79cgn/ac9a8add1c7dc5a6749b751a1d2a05a4).
+- Grabación de pantalla: [sceneCaptureState](https://developer.apple.com/documentation/uikit/uitraitcollection/scenecapturestate),
+  [isCaptured (obsoleto)](https://developer.apple.com/documentation/uikit/uiscreen/iscaptured),
+  [foro de Apple 762744](https://developer.apple.com/forums/thread/762744) y
+  [foro de Apple 824922](https://developer.apple.com/forums/thread/824922).
+- Atajos: [Crear un atajo](https://support.apple.com/guide/shortcuts/apda283236d7/ios),
+  [Atajos en el Centro de control](https://support.apple.com/guide/shortcuts/apd06a9201d4/ios),
+  [Tocar atrás](https://support.apple.com/111772) y
+  [control de atajo que abre Atajos en iOS 26](https://discussions.apple.com/thread/256156511).
+- [BGTaskScheduler](https://developer.apple.com/documentation/backgroundtasks/bgtaskscheduler) (registrar antes de terminar de abrir la
+  app; `BGTaskSchedulerPermittedIdentifiers` y el modo `fetch` para `BGAppRefreshTask`).

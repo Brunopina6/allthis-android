@@ -264,7 +264,6 @@ fun HomeScreen(
             }
         }
     }
-        BottomBar(theme.layout, go)
     }
 }
 
@@ -579,80 +578,4 @@ private fun SpaceTile(id: String, name: String, ready: Boolean, pinned: Boolean,
         }
         Text(name, style = TextStyle(fontSize = 14.sp, fontWeight = FontWeight.SemiBold, lineHeight = 17.sp), color = if (AllThisColors.isDark) Color.White else AllThisColors.Ink, maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
-}
-
-/**
- * Barra inferior de cada tema (como `ThemedBottomBar` y la barra del Clásico de Android) con el «+» de «¿Qué quieres añadir?» en
- * el centro. En el iPhone solo está en el Inicio: cada pestaña abre su pantalla y se vuelve con «Volver» o deslizando.
- */
-@Composable
-private fun BottomBar(layout: HomeLayout, go: (Screen) -> Unit) {
-    val tabs = HomeLogic.tabs(layout)
-    val filled = layout == HomeLayout.TERRACOTTA || layout == HomeLayout.EMERALD
-    val flat = layout == HomeLayout.SAGE || layout == HomeLayout.CLASSIC
-    val shape = RoundedCornerShape(30.dp)
-    val bar = if (flat) Modifier.fillMaxWidth().background(AllThisColors.Surface)
-        else Modifier.padding(horizontal = 14.dp, vertical = 8.dp).fillMaxWidth().clip(shape).then(
-            if (filled) Modifier.background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage, AllThisColors.SageDark)))
-            else Modifier.background(AllThisColors.Surface).border(1.dp, if (layout == HomeLayout.NEON) AllThisColors.Sage.copy(alpha = 0.35f) else AllThisColors.OutlineStrong, shape))
-    Column(Modifier.fillMaxWidth().testTag("barra-inferior")) {
-        if (flat) Box(Modifier.fillMaxWidth().height(1.dp).background(AllThisColors.Outline))
-        Row(bar.height(66.dp).padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            tabs.forEach { key ->
-                if (key == HomeLogic.TAB_ADD) Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size(50.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(AllThisColors.AccentTop, AllThisColors.Sage)))
-                            .then(if (filled) Modifier.border(2.dp, AllThisColors.OnAccent.copy(alpha = 0.8f), CircleShape) else Modifier)
-                            .pressable { go(Screen.QuickAdd) }.testTag("barra-anadir").clearAndSetSemantics { contentDescription = "Añadir"; role = Role.Button },
-                        contentAlignment = Alignment.Center,
-                    ) { Icon(AllThisIcons.Add, null, tint = AllThisColors.OnAccent, modifier = Modifier.size(28.dp)) }
-                } else {
-                    val selected = key == HomeLogic.TAB_HOME
-                    val fg = when {
-                        filled -> if (selected) AllThisColors.OnAccent else AllThisColors.OnAccent.copy(alpha = 0.82f)
-                        selected -> AllThisColors.Sage
-                        else -> AllThisColors.InkSoft
-                    }
-                    Column(
-                        Modifier.weight(1f).fillMaxSize().padding(vertical = 6.dp).clip(RoundedCornerShape(18.dp))
-                            .then(if (selected && !flat) Modifier.background(if (filled) Color.Black.copy(alpha = 0.14f) else AllThisColors.SageContainer) else Modifier)
-                            .pressable { tabScreen(key)?.let(go) }.testTag("pestana-$key")
-                            // Solo la etiqueta accesible (sin texto suelto): así no se confunde con las tarjetas que se llaman igual.
-                            .clearAndSetSemantics { contentDescription = HomeLogic.tabLabel(key); role = Role.Tab },
-                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                    ) {
-                        Icon(tabIcon(key, selected), null, tint = fg, modifier = Modifier.size(24.dp))
-                        Text(HomeLogic.tabLabel(key), style = TextStyle(fontSize = if (HomeLogic.tabLabel(key).length > 9) 10.sp else 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal),
-                            color = fg, maxLines = 1, softWrap = false)
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun tabIcon(key: String, selected: Boolean): ImageVector = when (key) {
-    HomeLogic.TAB_HOME -> if (selected) AllThisIcons.HomeFilled else AllThisIcons.Home
-    HomeLogic.TAB_AGENDA, HomeLogic.TAB_CALENDAR -> AllThisIcons.Calendar
-    HomeLogic.TAB_MODULES -> AllThisIcons.Modules
-    HomeLogic.TAB_NOTES -> AllThisIcons.Edit
-    HomeLogic.TAB_TASKS -> AllThisIcons.Tasks
-    HomeLogic.TAB_STATS -> AllThisIcons.Stats
-    HomeLogic.TAB_MIND -> AllThisIcons.Mind
-    HomeLogic.TAB_MORE -> AllThisIcons.MoreHoriz
-    HomeLogic.TAB_COUNTDOWNS -> AllThisIcons.Countdown
-    else -> AllThisIcons.Profile
-}
-
-/** Pantalla de cada pestaña (null = Inicio, donde ya se está). */
-internal fun tabScreen(key: String): Screen? = when (key) {
-    HomeLogic.TAB_AGENDA, HomeLogic.TAB_CALENDAR -> Screen.Calendar
-    HomeLogic.TAB_MODULES -> Screen.AllAreas
-    HomeLogic.TAB_NOTES -> Screen.Notes
-    HomeLogic.TAB_TASKS -> Screen.Tasks
-    HomeLogic.TAB_STATS -> Screen.HomeStats
-    HomeLogic.TAB_MIND -> Screen.Area(com.allthis.core.common.modules.NodeIds.AREA_MIND)
-    HomeLogic.TAB_COUNTDOWNS -> Screen.Countdown
-    HomeLogic.TAB_PROFILE, HomeLogic.TAB_MORE -> Screen.Settings
-    else -> null
 }
