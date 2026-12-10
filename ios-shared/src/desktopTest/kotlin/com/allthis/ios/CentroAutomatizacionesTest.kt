@@ -593,10 +593,10 @@ class CentroAutomatizacionesTest {
         assertEquals(catalog.recipes.map { it.id }.toSet(), OwnAutomations.recipes.map { it.id }.toSet())
         assertTrue(all.any { it.kind == OwnKind.INTENT && it.intentName == "Registrar gasto en AllThis" })
         assertTrue(all.any { it.kind == OwnKind.INTENT && it.intentName == "Evento del coche en AllThis" })
-        val hosts = setOf("capturar", "gasto", "aparcar", "trayecto", "recoger", "fichar", "hecho", "buscar", "capturas", "versiones", "traducir", "nuevo", "hoy", "reprogramar", "copia", "abrir")
+        val hosts = setOf("capturar", "gasto", "aparcar", "trayecto", "recoger", "fichar", "hecho", "buscar", "capturas", "versiones", "traducir", "nuevo", "hoy", "reprogramar", "copia", "abrir", "accion")
         all.flatMap { it.links }.forEach { l ->
             assertTrue(l.url.startsWith("allthis://"), l.url)
-            assertTrue(l.url.removePrefix("allthis://").substringBefore('?') in hosts, l.url)
+            assertTrue(l.url.removePrefix("allthis://").substringBefore('?').substringBefore('/') in hosts, l.url)
         }
         assertEquals("AllThis · Gastos", OwnAutomations.byId("receta-gastos-apple-pay")!!.inbox)
         assertEquals("AllThis · Coche", OwnAutomations.byId("receta-aparcamiento")!!.inbox)

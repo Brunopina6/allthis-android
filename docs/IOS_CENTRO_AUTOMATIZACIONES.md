@@ -256,7 +256,49 @@ No interrumpas el desarrollo de los demás módulos ni elimines funcionalidades 
 - Pantalla: cabecera, explicación de qué se consulta, aviso discreto «Sin conexión · datos del <fecha>», buscador, categorías (las 18, con glifo en colores del tema), selector de orden (descargas, votos, valoración, nombre, publicación, actualización), secciones (Más descargados, Más votados, Tendencias, Más vistos del mes en el foro, Actualizados recientemente, Nuevos, Recomendados, Favoritos, Historial de instalaciones iniciadas, Atajos propios de AllThis) y opciones (avisos de favoritos, botón de IA). Deslizar hacia abajo actualiza. Tarjeta: glifo, nombre, categoría, fuente, cifras de la fuente principal y punto de actualización. Ficha: nombre e icono, autor, estado, qué hace y para qué sirve, aviso, cifras por fuente con fecha, versión, última actualización, historial de cambios y enlace al historial de RoutineHub, compatibilidad (avisa si iOS 27 no está confirmado o si es antiguo), requisitos y permisos, servicios externos, Instalar/Descargar, «Ya lo tengo», favorito, «Ver publicación original» y Volver. Fichas propias con pasos, enlaces que se copian y «Abrir en AllThis». Temas del foro con sus enlaces validados.
 - Segundo plano: gancho `AppTriggers` «atajos» (`AutomationHooks`): al abrir y al volver (los dos modos) y con el `BGAppRefreshTask` que ya existe (modo directo), revisa solo los favoritos y como mucho una vez al día. Avisos opcionales con el notificador de siempre (`LocalNotice`), una vez por versión; con el nodo protegido, el aviso no dice qué atajo.
 - Red: el cliente HTTP de siempre (`Http.requestFull`, URLSession) detrás de `AutomationNet`; abrir enlaces con `Links.open` detrás de `AutomationOpener`. User-Agent «AllThis», sin datos personales, solo https.
-- Sin Swift nuevo, sin claves nuevas en Info.plist y sin permisos nuevos.
+- El catálogo no añadió Swift; las acciones propias (apartado siguiente) añaden `iosApp/AllThis/AllThisActionsIntents.swift` y amplían `AllThisAtajos`. Ninguna de las dos partes añade claves en Info.plist, permisos, entitlements ni extensiones.
+
+## App Intents propias de AllThis (apartado 10 del encargo, 10-dic)
+
+Diez funciones del encargo, más «Guardar aparcamiento» y «Exportar copia», con una sola lógica para todas las vías.
+
+**Lógica (commonMain, `data/OwnActions.kt`)**. Una función por acción, validada, sobre el almacén de siempre de cada módulo (ninguna base nueva; importes en céntimos):
+
+| Acción (código) | Qué hace | Datos que toca |
+|---|---|---|
+| `movimiento` | Gasto o ingreso con importe, categoría (de Finanzas o propia; si no existe, «Otros» y se dice), nota y fecha | `AppData.movements` |
+| `saldo` | Gastos e ingresos del mes, en qué se gasta más y saldo estimado (`Forecast.balanceToday`) | solo lee `movements` (sin datos de ejemplo) |
+| `recordatorio` | Tarea con fecha y hora (solo hora: hoy o mañana) y aviso; dice si los avisos están apagados | `AppData.tasks` (`Store.saveTask`) |
+| `cuenta-atras` | Cuenta atrás y cuántos días faltan («24/12» ya pasado = el del año que viene) | `AppData.events` (`Store.saveCountdown`) |
+| `horas-extra` | Horas extra en el calendario laboral del empleo (cobradas o compensadas); «1,5», «1:30», «90 min» | `AppData.workShifts` (`Store.saveShift`, `overtime = true`) |
+| `aparcar` | Aparcamiento con la ubicación que pasa Atajos | registros `parking` (`Store.parkAt`) |
+| `compra` / `compras` | Añadir productos sin repetir («leche, pan y 2 kg de manzanas») / decir lo que falta | `AppData.shopping` (`Store.addShopText`) |
+| `nota` | Nota con título y texto | `AppData.notes` (`Store.saveNote`) |
+| `alarmas` | Próximas alarmas de AllThis (cuentas atrás con «Alarma» y temporizadores, 30 días) calculadas con `ReminderPlan` y `AlarmPlan`; si sonarán como alarma o como aviso urgente. No puede leer las de la app Reloj | solo lee |
+| `copia` | Abre AllThis con `allthis://copia?forzar=1[&destino=…]` (la copia de siempre, con Face ID si hay bloqueo) | la de Ajustes › Copia automática |
+
+- Todo lo que llega se trata como texto ajeno (`IncomingLinks.clean`), con límites de tamaño, fechas (como mucho un año para movimientos y horas, diez para recordatorios y cuentas atrás; nada en el pasado para recordatorios y cuentas atrás) e importes (1 céntimo a 100.000 €).
+- Lo hecho se puede deshacer desde la pantalla (`OwnActions.undo`): lo nuevo va a «Eliminados recientemente»; el aparcamiento vuelve a dejar sin recoger el anterior.
+- Las consultas no dicen nada si su sección está protegida con Face ID (bloqueo por nodo) ni, desde fuera de la app, si AllThis tiene el bloqueo general. Las escrituras sí se hacen, pero no enseñan nada guardado (las horas extra no dicen el empleo si Trabajo está protegido).
+- El registro técnico solo anota la acción y si salió bien (`TechLog.event("acciones", …)`), nunca importes, textos ni lugares.
+
+**Modo B, instalada directamente (`iosApp/AllThis/AllThisActionsIntents.swift`)**. Una App Intent por acción: «Apuntar gasto o ingreso en AllThis», «Consultar saldo y gastos en AllThis», «Añadir recordatorio en AllThis», «Crear cuenta atrás en AllThis», «Apuntar horas extra en AllThis», «Guardar aparcamiento en AllThis», «Añadir a la compra en AllThis», «Ver lista de la compra de AllThis», «Crear nota en AllThis», «Próximas alarmas de AllThis» y «Exportar copia de AllThis». Todas devuelven `IntentResult & ReturnsValue<String> & ProvidesDialog` (el diálogo es el texto de Kotlin y el valor sirve para el paso siguiente del atajo; la lista de la compra va un producto por línea).
+
+- Cómo se ejecutan: las App Intents del target principal corren dentro del proceso de la app; el sistema la lanza si no está abierta y llama a `perform()` (respuesta de un ingeniero de Apple: https://developer.apple.com/forums/thread/833681; documentación: https://developer.apple.com/documentation/appintents/app-intents). Por eso Kotlin usa el mismo almacén que la pantalla (`AppStore.shared`): si AllThis está abierta, el cambio sale en pantalla al momento y no hay dos copias de los datos que se pisen. Cada `perform()` va en el hilo principal (`@MainActor`).
+- iOS 26 y posteriores: `supportedModes` = `.background` (la copia, `.foreground`, porque necesita la app delante); en iOS 17–25 manda `openAppWhenRun`. Fuente: https://developer.apple.com/documentation/appintents/appintent/supportedmodes y https://developer.apple.com/documentation/appintents/intentmodes
+- iPhone bloqueado: los datos de AllThis se guardan con `NSFileProtectionComplete` y no se pueden leer bloqueado. Las acciones piden `authenticationPolicy = .requiresLocalDeviceAuthentication` («the system asks the person to unlock their device if it’s currently locked», https://developer.apple.com/documentation/appintents/intentauthenticationpolicy/requireslocaldeviceauthentication). Si aun así los datos no están disponibles (`BackupDisk.protectedDataAvailable`), Kotlin no toca el almacén (empezaría vacío) y contesta «Desbloquea el iPhone…». Si el almacén no se pudo abrir (`Store.loadProblem`), tampoco hace nada. Para automatizaciones con el iPhone bloqueado siguen las de gastos de Wallet y del coche, que escriben en su buzón de archivos.
+- Tras un recordatorio o una cuenta atrás se reprograman los avisos (`ReminderTick.run`), como hace el botón de un aviso con la app cerrada.
+- Atajos de app (frases): solo puede haber un `AppShortcutsProvider` en el target y como mucho 10 atajos. Se amplió `AllThisAtajos` (ExpenseIntent.swift): «Registrar gasto» (el de Wallet que ya estaba) y 9 nuevos con frases en español que llevan `\(.applicationName)`: «Apuntar un movimiento en AllThis», «Consultar mi saldo en AllThis», «Añadir un recordatorio en AllThis», «Crear una cuenta atrás en AllThis», «Apuntar horas extra en AllThis», «Añadir a la lista de la compra de AllThis», «Ver la lista de la compra de AllThis», «Crear una nota en AllThis» y «Próximas alarmas de AllThis». «Guardar aparcamiento» (necesita la ubicación de un paso anterior) y «Exportar copia» quedan como acciones dentro de Atajos. La prueba `elSwiftTieneLasAccionesYComoMuchoDiezAtajosDeApp` comprueba el límite, las frases y que cada acción del Centro esté en Swift con su nombre y su código.
+- Siri: con la instalación por SideStore no se cuenta con Siri; las acciones se usan desde la app Atajos, el botón de Acción o un atajo en la pantalla de inicio, y las frases sirven para encontrarlas en Atajos y Spotlight. Se dice en cada ficha.
+- La CI (macos-26) exige que `Metadata.appintents` nombre las 11 App Intents nuevas, además de las de gastos y coche. El Swift **se comprueba en la CI**: aquí no hay Mac.
+
+**Modo A, dentro de LiveContainer**. Las App Intents no se registran (LiveContainer #1567). Cada acción tiene su enlace `allthis://accion/<acción>?…` (también `allthis://accion?tipo=<acción>&…`; alias como `…/gasto`, `…/ingreso`, `…/notas`), que el Centro copia ya preparado para LiveContainer (`InstallModes.shortcutLink`, `livecontainer-launch` con `open-url` en Base64). AllThis se abre, enseña qué va a hacer y no guarda nada hasta pulsar «Hacerlo» (las consultas se enseñan sin más); con la sección protegida, pide Face ID antes. Donde encaja hay buzón de Recordatorios: «AllThis · Gastos» (gastos de Wallet), «AllThis · Coche» (aparcamiento) y «AllThis · Bandeja» (notas y recordatorios, que se convierten desde «Vaciar mi mente»). En LiveContainer, volver al atajo lo hace la persona.
+
+**Centro**. La sección «Atajos propios de AllThis» enseña las 11 acciones (`OwnAutomations.actions`) con qué hacen, cómo usarlas en cada modo, la frase del atajo si la tienen, la nota de Siri, el enlace para «Abrir URL», el botón «Probar en AllThis» (un formulario con los mismos datos que pide la acción de Atajos, vista previa, «Hacerlo» y «Deshacer») y la receta relacionada si la hay (gastos con Apple Pay, horario laboral, aparcamiento, alarma según el calendario y la copia desde Atajos).
+
+**Pruebas**: `AccionesPropiasTest` (23): cada acción contra el almacén de verdad, validación, deshacer, consultas protegidas, iPhone bloqueado y datos sin abrir, enlaces `allthis://accion/…` (también por `livecontainer-launch`), buscador del Centro, el Swift (un solo proveedor, como mucho 10 atajos, frases con el nombre de la app) y cuatro recorridos de pantalla (enlace con confirmación y deshacer, consulta, enlace no válido, «Probar en AllThis» desde la ficha).
+
+**Sin probar en el iPhone (13 Pro Max, iOS 27)**: que las 11 acciones salgan en Atajos con la instalación directa; que pidan desbloquear con el iPhone bloqueado; que el diálogo se lea en Atajos y que el valor llegue al paso siguiente; que «Exportar copia» abra AllThis y lance la copia; que con AllThis abierta el cambio salga al momento en pantalla; los enlaces `allthis://accion/…` desde un atajo dentro de LiveContainer.
 
 ## Pendiente o sin probar en el iPhone
 
@@ -264,7 +306,7 @@ No interrumpas el desarrollo de los demás módulos ni elimines funcionalidades 
 - Comportamiento de Atajos de iOS 27 al importar un atajo que ya existe: sin confirmar (ver arriba). Para comprobarlo en el iPhone: instalar dos veces el mismo atajo desde su ficha y anotar si Atajos lo añade aparte o pregunta.
 - El diálogo «¿Abrir un sitio desconocido?» no tiene hoy ningún flujo que lo abra (ver decisión 9): no hay nada que probar en el iPhone; lo cubre la prueba de `ShortcutLinks.check` (enlaces `Ask`).
 - Ayudante x-callback: no hecho.
-- App Intents nuevas del Centro: las añadirá el siguiente paso en `OwnAutomations.intents`.
+- App Intents propias: hechas (apartado «App Intents propias de AllThis»); lo que queda por probar en el iPhone está en su último párrafo.
 - Antes de vender AllThis: pedir permiso escrito a cada plataforma para enseñar cifras (si no, poner su `showFigures` a false) y para encender los RSS.
 
 ## Fuentes consultadas
@@ -276,3 +318,5 @@ No interrumpas el desarrollo de los demás módulos ni elimines funcionalidades 
 - Apple, duplicar atajos: https://support.apple.com/guide/shortcuts/duplicate-shortcuts-apd6b467942c/ios
 - Importar un atajo con el mismo nombre (macOS): https://www.macscripter.net/t/backup-and-restore-shortcuts/77137/12
 - LiveContainer no registra las App Intents de la app invitada: LiveContainer #1567 (ya citado en la documentación de la captura de gastos).
+- App Intents: https://developer.apple.com/documentation/appintents/app-intents ; `supportedModes`: https://developer.apple.com/documentation/appintents/appintent/supportedmodes ; `IntentModes`: https://developer.apple.com/documentation/appintents/intentmodes ; `IntentAuthenticationPolicy`: https://developer.apple.com/documentation/appintents/intentauthenticationpolicy ; `IntentDialog`: https://developer.apple.com/documentation/appintents/intentdialog
+- Dónde se ejecutan las App Intents del target principal (en el proceso de la app): https://developer.apple.com/forums/thread/833681

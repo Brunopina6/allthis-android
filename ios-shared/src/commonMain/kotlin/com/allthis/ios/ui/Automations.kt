@@ -182,7 +182,7 @@ fun AutomationsScreen(data: AppData, store: Store, back: () -> Unit, go: (Screen
         }
         ownItem != null -> {
             com.allthis.ios.OverrideBack { own = null }
-            OwnDetail(ownItem, host, data.lcLaunchUrl, onBack = { own = null }, go = go, openLink = ::openLink)
+            OwnDetail(ownItem, host, data.lcLaunchUrl, onBack = { own = null }, go = go, openLink = ::openLink, data = data, store = store, openOwn = { own = it })
         }
         topic != null -> {
             com.allthis.ios.OverrideBack { topic = null }
@@ -582,7 +582,7 @@ private fun AutoDetail(
 }
 
 @Composable
-private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onBack: () -> Unit, go: (Screen) -> Unit, openLink: (String) -> Unit) {
+private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onBack: () -> Unit, go: (Screen) -> Unit, openLink: (String) -> Unit, data: AppData, store: Store, openOwn: (String) -> Unit) {
     var copied by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().testTag("auto_ficha_propia")) {
         ScreenTopBar(a.title, onBack = onBack)
@@ -593,6 +593,13 @@ private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onB
                 Text(OwnAutomations.modeNote(a, host), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp).testTag("auto_modo"))
             }
             if (a.whatFor.isNotBlank()) DetailBlock("Para qué sirve") { Body(a.whatFor) }
+            // Acciones propias (10-dic): cómo se usa en cada modo, la frase del atajo de app y «Probar en AllThis».
+            if (a.action != null) DetailBlock("Cómo usarla", "auto_como_usarla") {
+                Body("Instalada directamente: acción «${a.intentName}» en la app Atajos" + if (a.phrase != null) ", y además sale sola como atajo de AllThis." else " (no sale sola: añádela a un atajo).")
+                Body("Dentro de LiveContainer: con el enlace allthis:// de abajo (AllThis se abre y lo confirmas)" + (a.inbox?.let { " o con el buzón «$it»" } ?: "") + ".")
+                a.phrase?.let { Body("Frase del atajo: «$it».", "auto_frase", AllThisColors.Ink) }
+                Body(OwnAutomations.SIRI_NOTE)
+            }
             if (a.triggers.isNotEmpty()) DetailBlock("Disparador") { a.triggers.forEach { Body("• $it") } }
             DetailBlock("Pasos", "auto_pasos") {
                 val steps = (if (a.kind == OwnKind.RECIPE) OwnAutomations.ios27Steps else emptyList()) + a.steps
@@ -616,6 +623,8 @@ private fun OwnDetail(a: OwnAutomation, host: HostInfo, lcLaunchUrl: String, onB
             if (a.permissions.isNotBlank()) DetailBlock("Permisos") { Body(a.permissions) }
             if (a.iosText.isNotBlank()) DetailBlock("Compatibilidad") { Body(a.iosText) }
             a.riskNote?.takeIf { it.isNotBlank() }?.let { DetailBlock("Aviso") { Body(it, color = AllThisColors.Ink) } }
+            a.action?.let { code -> OwnActionTester(code, data, store, go) }
+            OwnAutomations.recipeFor(a)?.let { r -> SubtleButton("Receta relacionada: ${r.title}", { openOwn(r.id) }, Modifier.testTag("auto_receta_relacionada"), icon = AllThisIcons.Bolt) }
             ownScreen(a.screen)?.let { s -> PrimaryButton("Abrir en AllThis", { go(s) }, Modifier.fillMaxWidth().testTag("auto_abrir_allthis"), icon = AllThisIcons.Arrow) }
             if (a.sourceUrl.isNotBlank()) SubtleButton("Ver la guía original", { openLink(a.sourceUrl) }, Modifier.testTag("auto_guia"), icon = AllThisIcons.OpenExternal)
             SubtleButton("Volver", onBack, Modifier.testTag("auto_volver"), icon = AllThisIcons.Back)

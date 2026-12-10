@@ -66,6 +66,13 @@ sealed interface Incoming {
      * Pasa por Face ID si hay bloqueo; sin `forzar=1` solo se hace si toca.
      */
     data class Backup(val target: BackupTarget, val force: Boolean, val receivedAt: Long = 0) : Incoming
+    /**
+     * `allthis://accion/<acción>?…` (también `allthis://accion?tipo=<acción>&…`, 10-dic): una acción propia de AllThis ([OwnActions]):
+     * gasto o ingreso, saldo, recordatorio, cuenta atrás, horas extra, aparcamiento, compra, lista de la compra, nota, alarmas o copia.
+     * Es lo que usa el modo LiveContainer en lugar de las App Intents. [params] van ya limpios; la pantalla los valida con los datos de
+     * ese momento y pide confirmación antes de guardar nada (las consultas se enseñan sin más).
+     */
+    data class Action(val code: String, val params: Map<String, String>, val receivedAt: Long = 0) : Incoming
     /** Enlace de AllThis que no se puede usar (se explica por qué; no se hace nada). */
     data class Invalid(val reason: String) : Incoming
 }
@@ -111,6 +118,7 @@ object IncomingLinks {
             is Incoming.Done -> r.copy(receivedAt = Store.now())
             is Incoming.Car -> r.copy(receivedAt = Store.now())
             is Incoming.Backup -> r.copy(receivedAt = Store.now())
+            is Incoming.Action -> r.copy(receivedAt = Store.now())
             else -> r
         }
         return true
@@ -239,13 +247,26 @@ object IncomingLinks {
                 if (target == null) Incoming.Invalid("«${clean(raw, 30, false)}» no es un destino de copia. Usa destino=carpeta o destino=drive (o nada, para los dos).")
                 else Incoming.Backup(target, force)
             }
+            // Acciones propias de AllThis (10-dic, Centro de automatizaciones): las mismas que las App Intents.
+            "accion", "acción", "action", "acciones" -> {
+                val path = rest.substringBefore('?').trim('/').substringAfter('/', "")
+                val raw = path.ifBlank { get("tipo", "accion", "acción", "action").orEmpty() }
+                val code = OwnActions.codeOf(raw)
+                if (code == null) Incoming.Invalid(if (raw.isBlank()) "Falta la acción. Ejemplo: allthis://accion/nota?texto=Hola" else "«${clean(raw, 30, false)}» no es una acción de AllThis. Las que hay: ${OwnActions.codes.joinToString(", ")}.")
+                else {
+                    // Se guarda también el nombre con el que llegó («ingreso» dice el tipo de movimiento si no viene tipo=).
+                    // Con la acción en «tipo=», ese parámetro es la acción y no el tipo de movimiento.
+                    val p = query.filterKeys { path.isNotBlank() || it !in setOf("tipo", "accion", "acción", "action") }.mapValues { (_, v) -> clean(v, MAX_TEXT, multiline = true) }.filterValues { it.isNotBlank() }
+                    Incoming.Action(code, if (Norm.text(raw) == "ingreso" && "tipo" !in p) p + ("tipo" to "ingreso") else p)
+                }
+            }
             "abrir", "open", "ir" -> {
                 val target = (get("seccion", "sección", "section", "nodo") ?: rest.substringBefore('?').trim('/').substringAfter('/', "")).trim().lowercase()
                 if (target.isEmpty()) Incoming.Invalid("Falta la sección. Ejemplo: allthis://abrir?seccion=garage.fuel")
                 else if (!openTarget.matches(target)) Incoming.Invalid("«${clean(target, 40, false)}» no es una sección de AllThis.")
                 else Incoming.Open(target)
             }
-            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo, allthis://copia, allthis://hoy o allthis://abrir?seccion=….")
+            else -> Incoming.Invalid("AllThis no sabe qué hacer con «${clean(host, 40, false)}». Usa allthis://capturar, allthis://gasto, allthis://aparcar, allthis://trayecto, allthis://fichar, allthis://hecho, allthis://buscar, allthis://qr, allthis://traducir, allthis://nuevo, allthis://copia, allthis://accion/…, allthis://hoy o allthis://abrir?seccion=….")
         }
     }
 

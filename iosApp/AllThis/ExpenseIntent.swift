@@ -115,7 +115,11 @@ struct RegistrarGastoIntent: AppIntent {
     }
 }
 
-/// Atajos de la app: salen solos en la app Atajos y en Spotlight, sin tener que crearlos.
+/// Atajos de la app: salen solos en la app Atajos y en Spotlight, sin tener que crearlos. Es el ÚNICO AppShortcutsProvider del target
+/// y iOS admite como mucho 10 atajos de app: el de gastos de Wallet y 9 de las acciones propias (AllThisActionsIntents.swift, 10-dic).
+/// «Guardar aparcamiento» y «Exportar copia» quedan como acciones dentro de Atajos. Cada frase lleva el nombre de la app.
+/// Con SideStore no se cuenta con Siri: las frases sirven para encontrarlos en Atajos y Spotlight. La lista la comprueba
+/// AccionesPropiasTest (que no pasen de 10 y que coincidan con OwnAutomations.appShortcutIds).
 struct AllThisAtajos: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
@@ -126,6 +130,66 @@ struct AllThisAtajos: AppShortcutsProvider {
             ],
             shortTitle: "Registrar gasto",
             systemImageName: "eurosign.circle"
+        )
+        AppShortcut(
+            intent: ApuntarMovimientoIntent(),
+            phrases: [
+                "Apuntar un movimiento en \(.applicationName)",
+                "Apuntar un ingreso en \(.applicationName)",
+            ],
+            shortTitle: "Gasto o ingreso",
+            systemImageName: "plusminus.circle"
+        )
+        AppShortcut(
+            intent: ConsultarSaldoIntent(),
+            phrases: [
+                "Consultar mi saldo en \(.applicationName)",
+                "Cuánto llevo gastado en \(.applicationName)",
+            ],
+            shortTitle: "Saldo y gastos",
+            systemImageName: "chart.bar"
+        )
+        AppShortcut(
+            intent: AnadirRecordatorioIntent(),
+            phrases: ["Añadir un recordatorio en \(.applicationName)"],
+            shortTitle: "Recordatorio",
+            systemImageName: "bell"
+        )
+        AppShortcut(
+            intent: CrearCuentaAtrasIntent(),
+            phrases: ["Crear una cuenta atrás en \(.applicationName)"],
+            shortTitle: "Cuenta atrás",
+            systemImageName: "hourglass"
+        )
+        AppShortcut(
+            intent: ApuntarHorasExtraIntent(),
+            phrases: ["Apuntar horas extra en \(.applicationName)"],
+            shortTitle: "Horas extra",
+            systemImageName: "clock.badge.checkmark"
+        )
+        AppShortcut(
+            intent: AnadirCompraIntent(),
+            phrases: ["Añadir a la lista de la compra de \(.applicationName)"],
+            shortTitle: "Añadir a la compra",
+            systemImageName: "cart.badge.plus"
+        )
+        AppShortcut(
+            intent: VerCompraIntent(),
+            phrases: ["Ver la lista de la compra de \(.applicationName)"],
+            shortTitle: "Lista de la compra",
+            systemImageName: "cart"
+        )
+        AppShortcut(
+            intent: CrearNotaIntent(),
+            phrases: ["Crear una nota en \(.applicationName)"],
+            shortTitle: "Nota",
+            systemImageName: "note.text"
+        )
+        AppShortcut(
+            intent: ProximasAlarmasIntent(),
+            phrases: ["Próximas alarmas de \(.applicationName)"],
+            shortTitle: "Próximas alarmas",
+            systemImageName: "alarm"
         )
     }
 }
