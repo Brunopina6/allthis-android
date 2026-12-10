@@ -61,6 +61,12 @@ jobs:
             echo "::error::Metadata.appintents no nombra RegistrarGastoIntent"
             exit 1
           fi
+          # Garaje (revisión del 10-dic): la acción «Evento del coche en AllThis» también tiene que estar. La app lo mira igual al
+          # ejecutarse (CarDrop.actionMetadata) y, si falta, no la da por disponible.
+          if ! grep -rq "EventoCocheIntent" "$META"; then
+            echo "::error::Metadata.appintents no nombra EventoCocheIntent: la acción «Evento del coche en AllThis» no saldría en Atajos"
+            exit 1
+          fi
       - name: Empaquetar el IPA
         run: |
           cd iosApp

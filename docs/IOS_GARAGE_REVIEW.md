@@ -325,7 +325,7 @@ de AllThis: escribe el archivo con protección «hasta el primer desbloqueo», c
 | Reanudar si vuelve a conectar en menos de 3 min (`Drives.RESUME_MINUTES`) | Igual (`CarLog.RESUME_MS`): reabre el mismo trayecto | ✅ |
 | Trayecto nuevo con el único vehículo del garaje | Igual (con dos o más vehículos, sin vehículo) | ✅ |
 | Desconectar: termina el trayecto con km en línea recta (`Drives.resolve`) | «fin»: `Geo.distanceMeters` entre salida y llegada, `src=line`, `auto=1`; la llegada nunca antes de la salida | ✅ |
-| Aparcar al desconectar, sin duplicar en 2 min (`DUPLICATE_PARKING_MS`) | Igual; el antiduplicado compara con **cualquier** aparcamiento y completa la ubicación si el primero no la tenía | ✅ |
+| Aparcar al desconectar, sin duplicar en 2 min (`DUPLICATE_PARKING_MS`) | Igual; el antiduplicado compara con cualquier aparcamiento y completa la ubicación si el primero no la tenía, **salvo si el coche arrancó entre los dos** (un «inicio» entre medias, p. ej. la reanudación de un corte): entonces es un aparcamiento nuevo (revisión del 10-dic) | ✅ |
 | Sin ubicación se guarda igual | Igual, y la tarjeta del aparcamiento lo dice en vez de inventar un sitio | ✅ / 🆕 aviso |
 | Todo con la hora del Bluetooth | Con la hora del evento: `creationDate` del recordatorio o «momento» de la acción; nunca la hora de lectura | ✅ |
 | — | Ubicación en un **segundo recordatorio** (para no perder el evento si falla el GPS): se une al «fin» o «inicio» a menos de 2 min; si llega antes que su evento, espera (`AppData.carPendingLoc`) | 🆕 |
@@ -335,7 +335,7 @@ de AllThis: escribe el archivo con protección «hasta el primer desbloqueo», c
 | Ajustes «Aparcar al desconectar» y «Trayectos automáticos» | `AppData.carAuto` (los dos encendidos por defecto; apagados, el evento solo se apunta en el historial) | ✅ |
 
 Nada se borra: los aparcamientos anteriores pasan a «Recogido» y los recordatorios del buzón se **completan** (no se borran); al
-completar uno que traía coordenadas se le **vacían las notas**, para que la ubicación no se quede en Recordatorios ni en iCloud.
+completar uno que traía coordenadas se le **vacían las notas** y, si las coordenadas iban en el título (`AT|coche|fin|lat|lon` o un enlace), el título pasa a `AT|<tipo>` (revisión del 10-dic), para que la ubicación no se quede en Recordatorios ni en iCloud.
 Los archivos de la acción se vacían al tratarlos.
 
 ### Pantalla «Aparcar y trayectos automáticos»
@@ -374,7 +374,7 @@ acción (disponible / por qué no), asistente con tres caminos y la receta segú
 1. Garaje › Aparcamiento › «Aparcar y trayectos automáticos (Atajos) ›» › «Preparar» › aceptar Recordatorios › «Probar».
 2. (A) LiveContainer: crear las dos automatizaciones CarPlay (o Bluetooth/«Conducción») con la receta del asistente
    (`AT|coche` + JSON en Notas y un segundo recordatorio con la ubicación). Ejecutarlas una vez a mano.
-3. (B) Instalada directamente: en Atajos, «Obtener ubicación actual» + «Evento del coche en AllThis».
+3. (B) Instalada directamente: en Atajos, «Evento del coche en AllThis» (Evento = inicio o fin) y **después** «Obtener ubicación actual» + otra «Evento del coche en AllThis» con «Solo la ubicación». Comprobar que la pantalla dice «Disponible» (la app busca `EventoCocheIntent` en `Metadata.appintents`).
 4. Conducir 5 minutos, aparcar y abrir AllThis: el trayecto (con km aproximados) y el aparcamiento salen en Trayectos,
    Aparcamiento y el historial de la pantalla. Probar también con el iPhone bloqueado, en un garaje sin cobertura y apagando y
    encendiendo el coche en menos de 3 minutos.
@@ -387,6 +387,37 @@ acción (disponible / por qué no), asistente con tres caminos y la receta segú
   «Detectar trayectos con Movimiento» y los botones de respaldo.
 - Sin probar en el iPhone real: todo lo de este apartado, en especial si «Obtener ubicación actual» devuelve coordenadas con el
   iPhone bloqueado y con coma decimal (se aceptan las dos), y la acción Swift (se comprueba en la CI).
+
+### Revisión del plan completo (dos revisores, 10-dic)
+
+Nueve observaciones comprobadas una a una. Las reales se han arreglado y cada arreglo tiene su prueba en
+`RevisionPlanGarajeTest.kt` (12 pruebas). Antes del arreglo fallaban 9 de las 12; ahora pasan todas. Las 3 que ya pasaban antes son
+el botón del resumen de trayectos (no había fallo, faltaba la prueba), `tituloNeutro` (la función es nueva) y la de un «inicio»
+repetido durante un trayecto largo (protege lo que ya funcionaba).
+
+| # | Observación | ¿Real? | Arreglo |
+|---|---|---|---|
+| 1 | La ubicación de un «fin» que llega cuando su trayecto ya se ha **reanudado** se escribía como llegada del trayecto reabierto (km hasta el punto del corte; la ubicación buena de después se ignoraba) | Sí | `carLocation` solo escribe la llegada si ese «fin» cerró el trayecto y sigue cerrado (`endOf == hora del fin`), y la salida si ese «inicio» lo empezó (`startOf == hora del inicio`). Así tampoco cambia la salida la ubicación de un «inicio» repetido. El aparcamiento del corte sí se queda con su ubicación. Pruebas: `ubicacionDeUnCorteNoSeQuedaEnElTrayectoReanudado` y `laUbicacionDeUnInicioQueNoAbrioElTrayectoNoCambiaLaSalida` |
+| 2 | Un trayecto abierto no caducaba: si se perdía un «fin», el siguiente «fin» cerraba un trayecto de muchas horas | Sí (en iOS perder un «fin» es esperable) | Un «inicio» que llega **más de 3 h** después de abrir o reanudar el trayecto en curso deja ese trayecto **sin llegada** (`sinLlegada=1`: sin hora ni sitio de llegada, sin km y sin minutos, porque no se inventan) y empieza otro (`trayecto-empezado-sin-fin-anterior`). Un «fin» que llega **más de 10 h** después tampoco lo cierra (`trayecto-sin-llegada`) y solo guarda el aparcamiento; el historial no lo enlaza, para que un «inicio» que llegue tarde pueda cerrar su propio trayecto con ese «fin». Un «inicio» repetido antes de 3 h (CarPlay y Bluetooth a la vez, o un corte sin «fin») sigue siendo el mismo trayecto. La pantalla avisa si el trayecto en curso lleva más de 3 h. El trayecto sin llegada no se borra y se puede completar a mano. Pruebas: `sinElFinElSiguienteInicioEmpiezaOtroTrayecto`, `unFinMuyPosteriorNoCierraUnTrayectoDeHaceMuchasHoras` y `unInicioRepetidoDuranteUnTrayectoLargoNoLoParte` |
+| 3 | El antiduplicado tomaba como «el mismo» un aparcamiento **ya recogido** por una reanudación, y no quedaba ningún coche aparcado | Sí | No cuenta como duplicado un aparcamiento si hay un «inicio» entre los dos (el coche se movió). Dos avisos seguidos sin arrancar entre medias siguen siendo uno. Prueba: `finDespuesDeReanudarGuardaOtroAparcamiento` |
+| 4 y 7 | Con `AT\|coche\|fin\|lat\|lon` o un enlace en el **título**, las coordenadas se quedaban en el recordatorio completado aunque la pantalla decía lo contrario | Sí | `AppleReminders.complete(id, clearNotes, title)` admite un título nuevo. `Inboxes.scrubbedTitle` lo cambia a `AT\|<tipo>` cuando hay que vaciar el recordatorio y el título lleva datos (formato `AT\|…\|…`, un enlace o texto suelto). También en el segundo intento, si la primera vez no se pudo completar. En iOS: `EKReminder.title`. Pruebas: `lasCoordenadasDelTituloNoSeQuedanEnRecordatorios` y `tituloNeutro` |
+| 5 | El botón «Trayectos automáticos con Atajos ›» del resumen de trayectos no tenía prueba, y `assertNotNull(textOf(…))` siempre pasaba | Sí (faltaba la prueba) | Prueba `desdeElResumenDeTrayectos`. En `PlanGarajeTest`, la comprobación ahora mira el texto |
+| 6 | La receta de la acción ponía «Obtener ubicación actual» **antes** del evento: si el GPS falla, Atajos se para y el evento no se guarda | Sí | Receta nueva: primero «Evento del coche en AllThis» (inicio o fin, sin ubicación) y después «Obtener ubicación actual» + otra «Evento del coche en AllThis» con «Solo la ubicación». AllThis las une si están a menos de 2 min, como ya hacía con el buzón. El diagnóstico lo explica. El Swift no cambia (la opción «Solo la ubicación» ya existía). Prueba: `recetaDeLaAccionGuardaElEventoAntesDeLaUbicacion` |
+| 8 | El asistente decía que las automatizaciones «no se pueden compartir» y, en otro paso, que «las compartidas llegan desactivadas» | Sí | En iOS 27 las automatizaciones van al principio de un atajo y se pueden compartir; al instalarlas llegan desactivadas ([MacStories](https://www.macstories.net/stories/ios-and-ipados-27-review/13/)). Ahora la tarjeta dice que lo normal es crearlas en el iPhone y que, si llegan dentro de un atajo compartido, hay que activarlas. Prueba: `asistenteSinContradiccionSobreCompartir` |
+| 9 | La CI y la pantalla solo comprobaban que existiera `Metadata.appintents`, que también genera la acción de gastos | Sí | La CI falla si `Metadata.appintents` no nombra `EventoCocheIntent` (`.github/workflows/ios.yml`). En la app, `CarDrop.actionMetadata()` busca `EventoCocheIntent` en los archivos de `Metadata.appintents` (iOS, leídos como Latin-1; en escritorio hay un doble), y la acción solo sale como «Disponible» si está. Prueba: `sinLosMetadatosDeLaAccionDelCocheNoSeDaPorDisponible`. **Se comprueba en la CI**: `CarDropIos.actionMetadata` y el paso nuevo de `ios.yml` |
+
+Sobre el 6: si una acción falla, Atajos detiene el atajo y no ejecuta las siguientes. Hay quejas de «Obtener ubicación actual» que
+falla en automatizaciones y al ejecutarse con Siri ([Apple Community](https://discussions.apple.com/thread/255381148),
+[MacRumors](https://forums.macrumors.com/threads/siri-shortcut-get-location-action-not-working-via-siri.2144921)). Poner la
+ubicación detrás no cuesta nada y evita perder el evento.
+
+Límites que quedan:
+- Los umbrales de 3 h y 10 h son criterio propio, no vienen de Android (allí el receptor de Bluetooth no pierde eventos). Si en un
+  trayecto real de más de 3 h hay un corte del Bluetooth que no lanza el «fin», ese trayecto se parte: la primera parte queda sin
+  llegada y la segunda empieza en el corte.
+- `Inboxes.scrubbedTitle` también cambia el título de los recordatorios sensibles que vacía el buzón de gastos. Así se cumple lo que
+  se promete y no cambia nada de lo que se guarda.
+- Sin probar en el iPhone real: la escritura del título con EventKit, `CarDropIos.actionMetadata` y el paso de la CI.
 
 ## Límites y lo que queda
 

@@ -65,7 +65,6 @@ import org.junit.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -486,7 +485,7 @@ class PlanGarajeTest {
         rule.onNodeWithTag("garaje-coche-automatico").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("coche-pantalla").assertExists()
-        assertNotNull(textOf("coche-ultimo"))
+        assertTrue(textOf("coche-ultimo").contains("Todavía no ha llegado ningún evento"), textOf("coche-ultimo"))
     }
 
     @Test fun desdeLaListaDeTrayectos() {

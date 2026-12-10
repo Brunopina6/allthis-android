@@ -2,6 +2,8 @@ package com.allthis.ios.data
 
 import kotlinx.cinterop.ExperimentalForeignApi
 import platform.Foundation.NSApplicationSupportDirectory
+import platform.Foundation.NSBundle
+import platform.Foundation.NSISOLatin1StringEncoding
 import platform.Foundation.NSDate
 import platform.Foundation.NSFileCreationDate
 import platform.Foundation.NSFileManager
@@ -78,4 +80,19 @@ actual object CarDrop {
         }
         return n
     }
+
+    /**
+     * Mira dentro de `AllThis.app/Metadata.appintents` (lo genera Xcode en «Extract App Intents Metadata»; la CI comprueba lo mismo
+     * con `grep -r EventoCocheIntent`). Se lee cada archivo como Latin-1, que acepta cualquier byte, y se busca el nombre del tipo.
+     * Se calcula una vez: el paquete de la app no cambia mientras corre.
+     */
+    private val hasCarIntent: Boolean by lazy {
+        val meta = NSBundle.mainBundle.bundlePath + "/Metadata.appintents"
+        val names = fm.contentsOfDirectoryAtPath(meta, error = null)?.mapNotNull { it as? String } ?: return@lazy false
+        names.take(20).any { n ->
+            NSString.stringWithContentsOfFile("$meta/$n", NSISOLatin1StringEncoding, null)?.contains("EventoCocheIntent") == true
+        }
+    }
+
+    actual fun actionMetadata(): Boolean = hasCarIntent
 }

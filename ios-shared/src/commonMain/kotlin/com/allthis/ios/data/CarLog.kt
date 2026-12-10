@@ -97,6 +97,8 @@ data class CarResult(
 /** Códigos de lo que se hizo (para el historial y el registro técnico: nunca datos). */
 object CarOutcome {
     internal const val STARTED = "trayecto-empezado"
+    internal const val STARTED_LOST_END = "trayecto-empezado-sin-fin-anterior"
+    internal const val LOST_END = "trayecto-sin-llegada"
     internal const val RESUMED = "trayecto-reanudado"
     internal const val ALREADY_OPEN = "trayecto-en-curso"
     internal const val LATE_START = "trayecto-tardio"
@@ -117,6 +119,8 @@ object CarOutcome {
 
     fun label(code: String): String = when (code) {
         STARTED -> "Trayecto empezado"
+        STARTED_LOST_END -> "Trayecto empezado; el anterior llevaba más de 3 h abierto (faltó su «fin») y queda sin llegada"
+        LOST_END -> "El trayecto en curso llevaba más de 10 h abierto (faltó un evento): queda sin llegada y no se cierra con este «fin»"
         RESUMED -> "Trayecto anterior reanudado (pasaron menos de 3 min)"
         ALREADY_OPEN -> "Ya había un trayecto en curso"
         LATE_START -> "Trayecto apuntado tarde (el «fin» llegó antes)"
@@ -149,6 +153,15 @@ object CarLog {
     internal const val PAIR_MS = 2 * 60_000L
     /** Un «inicio» que llega después de su «fin» solo se une a él si están a menos de esto. */
     internal const val LATE_MS = 12 * 3_600_000L
+    /**
+     * Revisión del 10-dic: en iOS perder un «fin» es normal (la desconexión por Bluetooth no está documentada y algunas automatizaciones
+     * no saltan con el iPhone bloqueado). Un «inicio» que llega más de esto después de abrir (o reanudar) el trayecto en curso es un
+     * trayecto nuevo: el anterior queda «sin llegada» (no se inventa la hora ni el sitio). Un «inicio» repetido antes (CarPlay y
+     * Bluetooth a la vez, un corte del Bluetooth sin «fin») sigue siendo el mismo trayecto.
+     */
+    internal const val MAX_OPEN_MS = 3 * 3_600_000L
+    /** Un «fin» que llega más de esto después de abrir (o reanudar) el trayecto en curso no lo cierra: también queda sin llegada. */
+    internal const val MAX_DRIVE_MS = 10 * 3_600_000L
     internal const val MAX_LOG = 100
     /** `extra["source"]` del aparcamiento guardado por el coche. */
     internal const val SOURCE = "coche"
@@ -159,6 +172,9 @@ object CarLog {
     internal const val KEY_FROM_LON = "fromLon"
     internal const val KEY_TO_LAT = "toLat"
     internal const val KEY_TO_LON = "toLon"
+    internal const val KEY_LOST_END = "sinLlegada"
+    /** Hora (ms) de la última reanudación del trayecto (corte del Bluetooth de menos de 3 min). */
+    internal const val KEY_RESUMED = "reanudado"
 
     /** Buzón de Recordatorios «AllThis · Coche» (lo engancha [Inboxes]). */
     val inbox = InboxSpec(INBOX_KEY, LIST_NAME, "Trayectos y aparcamiento automáticos (CarPlay, Bluetooth o «Conducción»)",
@@ -243,7 +259,8 @@ object CarLog {
             return InboxOutcome.Discarded(CarOutcome.UNKNOWN)
         }
         val r = store.applyCarEvent(ev)
-        // Las coordenadas no se quedan en Recordatorios ni en iCloud: ya están en el aparcamiento o el trayecto.
+        // Las coordenadas no se quedan en Recordatorios ni en iCloud: ya están en el aparcamiento o el trayecto. Se vacían las notas y,
+        // si van en el título (`AT|coche|fin|lat|lon` o un enlace), también se cambia el título (Inboxes.scrubbedTitle).
         val clear = ev.pos != null
         return when (r.code) {
             CarOutcome.OFF, CarOutcome.NO_LOC -> InboxOutcome.Discarded(r.code, clearNotes = clear)
@@ -292,6 +309,12 @@ object CarLog {
         return Rec(newKey(), "drive", "Trayecto de las ${Time.hhmm(start)}", person = v?.title.orEmpty(), status = "Personal",
             date = Format.dayOf(start), createdAt = start, extra = extra)
     }
+
+    /** Cuándo se abrió por última vez el trayecto: la salida o, si se reanudó, la reanudación. */
+    internal fun openedAt(r: Rec): Long = maxOf(startOf(r), r.extra[KEY_RESUMED]?.toLongOrNull() ?: 0L)
+
+    /** Trayecto «sin llegada»: faltó su «fin». Deja de estar en curso, sin hora ni sitio de llegada (no se inventan) y sin km. */
+    internal fun lose(r: Rec): Rec = r.copy(number = null, extra = r.extra - KEY_OPEN + mapOf(KEY_LOST_END to "1", "src" to "none"))
 
     /** Cierra [r] a la hora [end] (nunca antes de la salida), con la llegada [pos] y los km en línea recta. */
     internal fun close(r: Rec, end: Long, pos: LatLon?): Rec {
@@ -390,9 +413,12 @@ object CarLog {
             )
         }
         val common = listOf("Marca «Ejecutar inmediatamente» (si no, iOS pregunta cada vez) y pulsa «Siguiente» › «Nueva automatización en blanco».")
+        // Revisión del 10-dic: primero el evento y después la ubicación. Si «Obtener ubicación actual» falla (garaje sin cobertura),
+        // Atajos detiene el atajo y no ejecuta lo que viene detrás: así el evento ya está guardado.
         val recipe = if (action) listOf(
-            "Al conectar: añade «Obtener ubicación actual» y después «$ACTION_NAME» con Evento = «Empieza el trayecto» y Ubicación = «Ubicación actual».",
-            "Al desconectar: lo mismo con Evento = «Termina el trayecto». Si la ubicación falla (garaje sin cobertura), la acción guarda igual el evento.",
+            "Al conectar: añade «$ACTION_NAME» con Evento = «Empieza el trayecto» (deja Ubicación vacía).",
+            "Después, en la misma automatización: «Obtener ubicación actual» y otra «$ACTION_NAME» con Evento = «Solo la ubicación» y Ubicación = «Ubicación actual». Va detrás para no perder el evento: si el GPS falla, Atajos se para ahí y el evento ya está guardado. AllThis une la ubicación si llega a menos de 2 minutos.",
+            "Al desconectar: lo mismo con Evento = «Termina el trayecto y aparco».",
             "La acción no abre AllThis: el trayecto y el aparcamiento entran al abrirla.",
         ) else listOf(
             "Al conectar: «Añadir recordatorio nuevo» en la lista «$LIST_NAME» con título «AT|coche» y, en Notas, ${json(CarEventKind.START)}.",
@@ -401,7 +427,7 @@ object CarLog {
             "No uses «Abrir URLs»: el evento entra en AllThis la próxima vez que la abras, sin abrirla en el coche.",
         )
         val end = listOf(
-            "Comprueba que las dos automatizaciones están activadas (en iOS 27 las compartidas llegan desactivadas) y ejecútalas una vez a mano para aceptar los permisos de Atajos.",
+            "Comprueba que las dos automatizaciones están activadas (si te llegaron dentro de un atajo compartido, en iOS 27 llegan desactivadas) y ejecútalas una vez a mano para aceptar los permisos de Atajos.",
             "Haz un trayecto corto y abre AllThis: sale en «Historial» de esta pantalla, en Trayectos y en Aparcamiento.",
         )
         return trigger + common + recipe + end
@@ -451,17 +477,21 @@ private fun Store.carStart(ev: CarEvent, s: CarAutoSettings): CarResult {
     val at = ev.at
     val picked = if (s.parking || s.trips) pickUpParkingAt(at).orEmpty() else ""
     if (!s.trips) return CarResult(if (picked.isNotEmpty()) CarOutcome.PICKED_UP else CarOutcome.NOTHING_TO_PICK, pickedUpId = picked)
+    var lost = false
+    CarLog.openDrive(data.value.records)?.let { open ->
+        if (CarLog.startOf(open) > at) return CarResult(CarOutcome.STALE_START, driveId = open.id, pickedUpId = picked)
+        if (at - CarLog.openedAt(open) < CarLog.MAX_OPEN_MS) return CarResult(CarOutcome.ALREADY_OPEN, driveId = open.id, pickedUpId = picked)
+        // Revisión del 10-dic: lleva más de 3 h abierto, así que se perdió su «fin». Queda sin llegada y este «inicio» empieza otro.
+        saveRec(CarLog.lose(open)); lost = true
+    }
     val records = data.value.records
     val mine = records.filter(CarLog::mine)
-    CarLog.openDrive(records)?.let { open ->
-        return CarResult(if (CarLog.startOf(open) <= at) CarOutcome.ALREADY_OPEN else CarOutcome.STALE_START, driveId = open.id, pickedUpId = picked)
-    }
     val (pos, _) = carPosition(ev)
     // Reanudar: el coche se vuelve a conectar menos de 3 minutos después de terminar (cortes del Bluetooth).
     val last = mine.filter { CarLog.endOf(it) != null }.maxByOrNull { CarLog.endOf(it)!! }
     val lastEnd = last?.let(CarLog::endOf)
     if (last != null && lastEnd != null && at >= lastEnd && at - lastEnd < CarLog.RESUME_MS) {
-        val reopened = last.copy(number = null, extra = last.extra - MotionTrips.KEY_END - "end" - CarLog.KEY_TO_LAT - CarLog.KEY_TO_LON + mapOf(CarLog.KEY_OPEN to "1", "src" to "none"))
+        val reopened = last.copy(number = null, extra = last.extra - MotionTrips.KEY_END - "end" - CarLog.KEY_TO_LAT - CarLog.KEY_TO_LON + mapOf(CarLog.KEY_OPEN to "1", "src" to "none", CarLog.KEY_RESUMED to at.toString()))
         saveRec(reopened)
         return CarResult(CarOutcome.RESUMED, driveId = last.id, pickedUpId = picked, located = CarLog.from(last) != null)
     }
@@ -477,7 +507,7 @@ private fun Store.carStart(ev: CarEvent, s: CarAutoSettings): CarResult {
         return CarResult(CarOutcome.LATE_START, driveId = closed.id, pickedUpId = picked, located = pos != null)
     }
     saveRec(draft)
-    return CarResult(CarOutcome.STARTED, driveId = draft.id, pickedUpId = picked, located = pos != null)
+    return CarResult(if (lost) CarOutcome.STARTED_LOST_END else CarOutcome.STARTED, driveId = draft.id, pickedUpId = picked, located = pos != null)
 }
 
 private fun Store.carEnd(ev: CarEvent, s: CarAutoSettings): CarResult {
@@ -488,16 +518,27 @@ private fun Store.carEnd(ev: CarEvent, s: CarAutoSettings): CarResult {
     val records = data.value.records
     val open = CarLog.openDrive(records)
     if (s.trips && open != null) {
-        if (CarLog.startOf(open) <= at) {
-            val closed = CarLog.close(open, at, pos)
-            saveRec(closed); driveId = closed.id; code = CarOutcome.ENDED
-        } else code = CarOutcome.STALE_END
+        when {
+            CarLog.startOf(open) > at -> code = CarOutcome.STALE_END
+            // Revisión del 10-dic: abierto hace más de 10 h, faltó algún evento. No se cierra con este «fin» (los minutos y los km
+            // saldrían de todo el intervalo): queda sin llegada. El historial no lo enlaza, para que un «inicio» que llegue tarde
+            // pueda cerrar con este «fin» su propio trayecto.
+            at - CarLog.openedAt(open) >= CarLog.MAX_DRIVE_MS -> { saveRec(CarLog.lose(open)); code = CarOutcome.LOST_END }
+            else -> {
+                val closed = CarLog.close(open, at, pos)
+                saveRec(closed); driveId = closed.id; code = CarOutcome.ENDED
+            }
+        }
     }
     var parkingId = ""
     if (s.parking) {
         val all = data.value.records.filter { it.kind == "parking" }
-        // Dos desconexiones seguidas (dos aparatos del mismo coche, o el atajo y el enlace) no crean dos aparcamientos.
-        val dup = all.filter { kotlin.math.abs(it.createdAt - at) < CarLog.PAIR_MS }.minByOrNull { kotlin.math.abs(it.createdAt - at) }
+        // Dos desconexiones seguidas (dos aparatos del mismo coche, o el atajo y el enlace) no crean dos aparcamientos. Revisión del
+        // 10-dic: si el coche arrancó entre los dos (un «inicio» entre medias, p. ej. la reanudación de un corte), ya no es el mismo
+        // aparcamiento aunque estén a menos de 2 minutos: el primero está recogido y este es el bueno.
+        val starts = data.value.carLog.filter { it.evento == CarEventKind.START.code }.map { it.at }
+        fun movedBetween(a: Long, b: Long) = starts.any { it > minOf(a, b) && it < maxOf(a, b) }
+        val dup = all.filter { kotlin.math.abs(it.createdAt - at) < CarLog.PAIR_MS && !movedBetween(it.createdAt, at) }.minByOrNull { kotlin.math.abs(it.createdAt - at) }
         if (dup != null) {
             parkingId = dup.id
             if (dup.lat == null && pos != null) saveRec(dup.copy(lat = pos.lat, lon = pos.lon, extra = dup.extra + (acc?.let { mapOf("accuracy" to it.toString()) } ?: emptyMap())))
@@ -538,7 +579,11 @@ private fun Store.carLocation(ev: CarEvent): CarResult {
     recs.firstOrNull { it.id == target.driveId && CarLog.mine(it) }?.let { d ->
         val key = if (target.evento == CarEventKind.START.code) "from" else "to"
         val has = if (key == "from") CarLog.from(d) else CarLog.to(d)
-        if (has == null) {
+        // Revisión del 10-dic: solo si el trayecto sigue siendo el de ese evento. La salida, si ese «inicio» lo empezó (no uno repetido
+        // ni una reanudación); la llegada, si ese «fin» lo cerró y no se ha reanudado después (si no, el punto del corte se quedaría
+        // como llegada del trayecto reabierto y los km saldrían hasta ahí).
+        val belongs = if (key == "from") CarLog.startOf(d) == target.at else !CarLog.isOpen(d) && CarLog.endOf(d) == target.at
+        if (belongs && has == null) {
             val extra = d.extra + if (key == "from") mapOf(CarLog.KEY_FROM_LAT to pos.lat.toString(), CarLog.KEY_FROM_LON to pos.lon.toString())
                 else mapOf(CarLog.KEY_TO_LAT to pos.lat.toString(), CarLog.KEY_TO_LON to pos.lon.toString())
             saveRec(CarLog.withDistance(d.copy(extra = extra)))
@@ -569,4 +614,9 @@ expect object CarDrop {
     fun finish(name: String, ok: Boolean, scrub: Boolean): String?
     /** Quita los marcadores «.hecho» ya vaciados más antiguos, para dejar como mucho [keep]. Devuelve cuántos. */
     fun prune(keep: Int): Int
+    /**
+     * La app trae los datos de la acción del coche: `Metadata.appintents` nombra `EventoCocheIntent` (revisión del 10-dic: que exista
+     * la carpeta no basta, la genera también la acción de gastos). Sin ellos Atajos no enseña la acción.
+     */
+    fun actionMetadata(): Boolean
 }

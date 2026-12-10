@@ -47,8 +47,11 @@ expect object AppleReminders {
     fun ensureList(name: String, knownId: String?, create: Boolean): Pair<ReminderListInfo?, String?>
     /** Recordatorios sin completar de la lista [listId], con sus notas y su fecha de creación (los callbacks, en el hilo principal). */
     fun pending(listId: String, onResult: (List<InboxItem>, String?) -> Unit)
-    /** Marca como completado (nunca borra). Con [clearNotes] vacía antes sus notas (p. ej. si traían algo sensible). */
-    fun complete(id: String, clearNotes: Boolean): String?
+    /**
+     * Marca como completado (nunca borra). Con [clearNotes] vacía antes sus notas (p. ej. si traían algo sensible) y, si se da
+     * [title], cambia el título por ese (revisión del 10-dic: un título `AT|coche|fin|lat|lon` o un enlace también llevan datos).
+     */
+    fun complete(id: String, clearNotes: Boolean, title: String? = null): String?
     /** Avisa cuando cambia algo en Recordatorios o Calendario mientras AllThis está abierta; devuelve cómo dejar de escuchar. */
     fun onChanged(f: () -> Unit): () -> Unit
 }

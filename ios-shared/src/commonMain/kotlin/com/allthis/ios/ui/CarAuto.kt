@@ -36,6 +36,7 @@ import com.allthis.ios.Screen
 import com.allthis.ios.data.AppTrigger
 import com.allthis.ios.data.AppleReminders
 import com.allthis.ios.data.CalAccess
+import com.allthis.ios.data.CarDrop
 import com.allthis.ios.data.CarEvent
 import com.allthis.ios.data.CarEventKind
 import com.allthis.ios.data.CarLog
@@ -80,8 +81,9 @@ fun CarAutoScreen(store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
     val drop by CarLog.lastDrop.collectAsState()
     val info = remember { carHost() }
     val lc = info.mode == InstallMode.LIVECONTAINER
-    // La acción solo se da por disponible si la app trae Metadata.appintents (se mira al ejecutarse, no se da por hecho).
-    val metadata = remember { "acciones" in InstallModes.built }
+    // La acción solo se da por disponible si la app trae Metadata.appintents y este nombra EventoCocheIntent (se mira al ejecutarse,
+    // no se da por hecho: la carpeta la genera también la acción de gastos).
+    val metadata = remember { "acciones" in InstallModes.built && runCatching { CarDrop.actionMetadata() }.getOrDefault(false) }
     val action = info.mode == InstallMode.DIRECT && metadata
     var msg by remember { mutableStateOf<String?>(null) }
     var consent by remember { mutableStateOf(false) }
@@ -97,7 +99,7 @@ fun CarAutoScreen(store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
                 CarSoft(when {
                     lc -> "Dentro de LiveContainer, una automatización de Atajos deja cada evento del coche en la lista «${CarLog.LIST_NAME}» de Recordatorios y AllThis lo aplica al abrirla o al volver a ella, con la hora en que pasó."
                     action -> "Instalada directamente: la acción «${CarLog.ACTION_NAME}» guarda el evento sin abrir AllThis. El buzón de Recordatorios queda como respaldo."
-                    info.mode == InstallMode.DIRECT -> "Instalada directamente, pero esta AllThis no trae los datos de sus acciones para Atajos: usa el buzón de Recordatorios, que funciona igual."
+                    info.mode == InstallMode.DIRECT -> "Instalada directamente, pero esta AllThis no trae los datos de la acción del coche para Atajos: usa el buzón de Recordatorios, que funciona igual."
                     else -> "No se sabe cómo está instalada AllThis: usa el buzón de Recordatorios, que funciona en los dos modos."
                 }, Modifier.testTag("coche-via"))
                 CarSoft("iOS no deja a ninguna app saber sola cuándo se conecta o desconecta el coche: lo sabe Atajos y se lo pasa a AllThis. Nada sale del iPhone.")
@@ -106,7 +108,8 @@ fun CarAutoScreen(store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
                 SwitchRow("Trayectos automáticos", data.carAuto.trips, { store.setCarAutoTrips(it) }, Modifier.testTag("coche-trayectos"),
                     subtitle = "Empieza al conectar y termina al desconectar. Si vuelve a conectar en menos de 3 minutos, sigue el mismo trayecto. Los km son en línea recta entre las dos ubicaciones (corrígelos si hace falta).")
                 val open = CarLog.openDrive(data.records)
-                Text(if (open != null) "Trayecto en curso desde las ${Time.hhmm(CarLog.startOf(open))}." else "Ningún trayecto en curso.",
+                val stale = open != null && Store.now() - CarLog.openedAt(open) >= CarLog.MAX_OPEN_MS
+                Text(if (open != null) "Trayecto en curso desde las ${Time.hhmm(CarLog.startOf(open))}." + (if (stale) " Lleva más de 3 h: si ya has llegado, faltó el «fin»; el próximo «inicio» lo dejará sin llegada (no se inventa)." else "") else "Ningún trayecto en curso.",
                     color = AllThisColors.Ink, modifier = Modifier.testTag("coche-en-curso"))
                 val last = CarLog.last(data)
                 CarSoft(if (last == null) "Todavía no ha llegado ningún evento del coche." else "Último evento: " + CarLog.describe(data, last), Modifier.testTag("coche-ultimo"))
@@ -148,8 +151,8 @@ fun CarAutoScreen(store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
                 CarTitle("Acción «${CarLog.ACTION_NAME}»", Modifier.padding(top = 10.dp))
                 Text(when {
                     lc -> "No disponible dentro de LiveContainer: LiveContainer no puede registrar acciones de la app invitada (LiveContainer #1567). Usa el buzón de Recordatorios."
-                    action -> "Disponible: en Atajos, busca «AllThis» entre las acciones. Recibe el evento y la ubicación de «Obtener ubicación actual», lo guarda sin abrir AllThis y entra al abrirla."
-                    info.mode == InstallMode.DIRECT -> "No disponible en esta versión: a esta AllThis le faltan los datos de sus acciones (Metadata.appintents) y Atajos no la enseñaría. Usa el buzón de Recordatorios."
+                    action -> "Disponible: en Atajos, busca «AllThis» entre las acciones. Guarda el evento sin abrir AllThis (y, en otro paso, la ubicación de «Obtener ubicación actual») y entra al abrirla."
+                    info.mode == InstallMode.DIRECT -> "No disponible en esta versión: a esta AllThis le faltan los datos de la acción del coche (EventoCocheIntent en Metadata.appintents) y Atajos no la enseñaría. Usa el buzón de Recordatorios."
                     else -> "No se sabe si está disponible. Usa el buzón de Recordatorios."
                 }, color = if (action) AllThisColors.Ink else AllThisColors.InkSoft, modifier = Modifier.testTag("coche-accion"))
                 drop?.let { CarSoft(it, Modifier.testTag("coche-accion-leidos")) }
@@ -158,7 +161,7 @@ fun CarAutoScreen(store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
             // ── Asistente ──
             AllThisCard(Modifier.fillMaxWidth().testTag("coche-asistente")) {
                 CarTitle("Asistente para crear las automatizaciones")
-                CarSoft("Hacen falta dos: una al empezar (conectar) y otra al terminar (desconectar). Las automatizaciones no se pueden compartir: hay que crearlas en este iPhone.")
+                CarSoft("Hacen falta dos: una al empezar (conectar) y otra al terminar (desconectar). Lo normal es crearlas en este iPhone; si te llegan dentro de un atajo compartido, en iOS 27 llegan desactivadas y hay que activarlas.")
                 ChoiceChips(listOf(CarLog.GUIDE_CARPLAY, CarLog.GUIDE_BLUETOOTH, CarLog.GUIDE_FOCUS), guide, {
                     when (it) { CarLog.GUIDE_CARPLAY -> "CarPlay"; CarLog.GUIDE_BLUETOOTH -> "Bluetooth"; else -> "Concentración «Conducción»" }
                 }, { guide = it })
@@ -204,7 +207,7 @@ fun CarAutoScreen(store: Store, onBack: () -> Unit, go: (Screen) -> Unit) {
                     !data.carAuto.parking && !data.carAuto.trips -> "Lo automático del coche está apagado: los eventos se apuntan en el historial y no cambian nada."
                     !prepared && !action -> "Falta preparar el buzón: sin él no entra nada."
                     last == null -> "Si has conducido y no llega nada: comprueba que las dos automatizaciones están activadas, que tienen «Ejecutar inmediatamente» y que las ejecutaste una vez a mano."
-                    last.evento in setOf("fin", "inicio") && !last.located -> "El último evento llegó sin ubicación: revisa «Obtener ubicación actual» en la automatización (en un garaje sin cobertura puede fallar). El aparcamiento se guarda igual, con la hora."
+                    last.evento in setOf("fin", "inicio") && !last.located -> "El último evento llegó sin ubicación: revisa «Obtener ubicación actual» en la automatización (en un garaje sin cobertura puede fallar). Ponla después del evento, como dice el asistente: si falla, Atajos se para ahí y el aparcamiento ya se ha guardado, con la hora."
                     last.code == CarOutcome.UNKNOWN -> "El último mensaje no decía qué evento era: usa evento = inicio, fin o ubicacion."
                     else -> "Todo en orden. Solo se guardan la hora, el evento y qué se hizo; la ubicación va solo al aparcamiento y al trayecto."
                 }, color = AllThisColors.Ink, modifier = Modifier.testTag("coche-diagnostico-consejo"))

@@ -249,6 +249,21 @@ object Inboxes {
     /** ¿Esa huella pedía vaciar las notas? */
     internal fun wantsClear(entry: String): Boolean = entry.split(':').getOrNull(2) == CLEAR_MARK
 
+    /**
+     * Título sin datos para un recordatorio que se completa vaciándolo (revisión del 10-dic): `AT|coche|fin|43,26|-2,93`, un enlace
+     * `allthis://…?lat=…` o un texto suelto en el título llevan los datos ahí, no en las notas, y se quedarían en Recordatorios y en
+     * iCloud. Se cambian por `AT|<tipo>`. Null si el título no lleva nada (p. ej. `AT|coche` con el JSON en las notas).
+     */
+    internal fun scrubbedTitle(item: InboxItem): String? {
+        val t = item.title.trim()
+        if (t.isEmpty()) return null
+        val msg = (InboxParser.parse(item) as? InboxParse.Ok)?.msg
+        val tipo = msg?.tipo ?: t.split('|').getOrNull(1)?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it.length <= 30 } ?: "mensaje"
+        val carries = msg?.format == InboxFormat.TEXT || "://" in t || t.startsWith("allthis:", ignoreCase = true) ||
+            (t.startsWith("AT|", ignoreCase = true) && t.split('|').size > 2)
+        return "AT|$tipo".takeIf { carries && it != t }
+    }
+
     // ── Preparar, probar y leer ──
 
     /**
@@ -386,7 +401,8 @@ object Inboxes {
             if (already != null) {
                 // Ya se trató (quizá no se pudo completar, o iCloud le cambió el id): se completa sin volver a guardar y, si la
                 // primera vez se pidió vaciar las notas, se vacían ahora.
-                AppleReminders.complete(item.id, clearNotes = wantsClear(already))?.let { TechLog.event("buzon", "completar-error", spec.key) }
+                val again = wantsClear(already)
+                AppleReminders.complete(item.id, clearNotes = again, title = if (again) scrubbedTitle(item) else null)?.let { TechLog.event("buzon", "completar-error", spec.key) }
                 noteHandled(item.id, "-")
                 repeated++; log += InboxLogEntry(now, spec.key, "-", "repetido"); continue
             }
@@ -418,7 +434,7 @@ object Inboxes {
             val clear = (outcome as? InboxOutcome.Saved)?.clearNotes == true || (outcome as? InboxOutcome.Discarded)?.clearNotes == true
             val fp = fingerprint(item) + if (clear) ":$CLEAR_MARK" else ""
             store.update { d -> d.copy(inboxSeen = (d.inboxSeen + fp).takeLast(MAX_SEEN)) }
-            AppleReminders.complete(item.id, clearNotes = clear)?.let { TechLog.event("buzon", "completar-error", spec.key) }
+            AppleReminders.complete(item.id, clearNotes = clear, title = if (clear) scrubbedTitle(item) else null)?.let { TechLog.event("buzon", "completar-error", spec.key) }
         }
         return InboxListReport(saved, repeated, discarded, kept)
     }

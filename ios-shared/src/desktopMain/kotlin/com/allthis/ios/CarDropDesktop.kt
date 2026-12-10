@@ -18,7 +18,10 @@ actual object CarDrop {
     /** Pruebas: lo que hay ahora dentro del archivo. */
     fun textOf(name: String): String? = files[name]?.text
 
-    fun reset() { files.clear(); done.clear(); failed.clear(); readFails = false }
+    /** En las pruebas: la app trae los metadatos de la acción del coche (EventoCocheIntent en Metadata.appintents). */
+    var metadata = true
+
+    fun reset() { files.clear(); done.clear(); failed.clear(); readFails = false; metadata = true }
 
     actual fun pending(): List<CarDropFile> {
         if (readFails) throw IllegalStateException("sin acceso")
@@ -31,6 +34,8 @@ actual object CarDrop {
         if (ok) done += name else failed += name
         return null
     }
+
+    actual fun actionMetadata(): Boolean = metadata
 
     actual fun prune(keep: Int): Int {
         val old = done.filter { files[it]?.text == SCRUBBED }.sortedBy { files[it]?.createdAt ?: 0 }.dropLast(keep)
