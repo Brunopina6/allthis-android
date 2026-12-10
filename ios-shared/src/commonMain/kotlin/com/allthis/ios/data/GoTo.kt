@@ -61,12 +61,13 @@ object GoTo {
         "agenda.daily" to listOf("resumen", "resumen diario", "mi dia"),
         "auto.places" to listOf("lugares", "casa", "domicilio", "ubicacion"),
         "tools.cleandroid" to listOf("limpiar", "limpieza", "espacio", "duplicados"),
+        OwnNodes.SHORTCUTS to listOf("atajos", "atajos de apple", "automatizaciones", "automatizar", "shortcuts", "routinehub", "recetas"),
         "family.people" to listOf("familia", "cumpleanos", "hijos", "pareja", "aniversario", "santo"),
     )
 
     /** Secciones de AllThis que ya están en el iPhone ([ready]), sin las de módulos apagados. */
     fun catalog(ready: Set<String>, disabledModules: List<String>): List<Dest> {
-        val nodes = NodeTree.all.filter { n ->
+        val nodes = OwnNodes.everything.filter { n ->
             n.id in ready && n.kind == NodeKind.SUBNODE && (n.moduleId == null || n.moduleId !in disabledModules)
         }.map { n -> Dest("nodo:${n.id}", n.name, n.functions.take(3).joinToString(" · "), synonyms[n.id].orEmpty() + n.functions, n.id) }
         return nodes + settings

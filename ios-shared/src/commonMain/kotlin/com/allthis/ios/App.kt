@@ -219,6 +219,8 @@ sealed interface Screen {
     data object Permissions : Screen
     /** Ajustes › Widget en la pantalla de inicio con Scriptable (10-dic, plan 3.6). */
     data object Widget : Screen
+    /** Centro de automatizaciones (10-dic): catálogo de atajos, recetas y atajos propios de AllThis ([com.allthis.ios.data.OwnNodes.SHORTCUTS]). */
+    data object Automations : Screen
 }
 
 /**
@@ -279,7 +281,9 @@ object IosAvailability {
         // El diario abre su línea temporal («un día como hoy»); Documentos tiene archivo, OCR y bóveda.
         mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents(), "work.main" to Screen.Work, "garage.vehicles" to Screen.Garage,
             // Familia (10-dic): la vista con personas y próximos cumpleaños; la lista anterior sigue a un toque desde ella.
-            "family.people" to Screen.Family)
+            "family.people" to Screen.Family,
+            // Centro de automatizaciones (10-dic): nodo solo del iPhone ([com.allthis.ios.data.OwnNodes]).
+            com.allthis.ios.data.OwnNodes.SHORTCUTS to Screen.Automations)
 
     /**
      * Pantalla para un enlace `allthis://`: los accesos rápidos ([com.allthis.ios.data.Incoming.Open]) van directos a su sección
@@ -308,7 +312,7 @@ object IosAvailability {
         "finance.bank" to "iOS no deja a las apps leer las notificaciones de otras apps (los avisos del banco).",
     )
 
-    fun areaHasReady(areaId: String) = NodeTree.children(areaId).any { it.id in ready }
+    fun areaHasReady(areaId: String) = com.allthis.ios.data.OwnNodes.children(areaId).any { it.id in ready }
 }
 
 /** Nodo al que pertenece una pantalla (para el bloqueo por nodo); null = pantalla general. */
@@ -426,6 +430,11 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
     // Herramientas (10-dic, plan 3.7): descargas en segundo plano, capturas nuevas y versiones de File Finder al abrir y al volver.
     androidx.compose.runtime.DisposableEffect(store) {
         val stop = com.allthis.ios.data.ToolsHooks.install()
+        onDispose { stop() }
+    }
+    // Centro de automatizaciones (10-dic): versiones nuevas de los favoritos al abrir, al volver y en segundo plano (una vez al día).
+    androidx.compose.runtime.DisposableEffect(store) {
+        val stop = com.allthis.ios.data.AutomationHooks.install()
         onDispose { stop() }
     }
     // IA local (plan 3.7): modelo elegido y «Usar la IA local».
@@ -741,6 +750,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Received -> com.allthis.ios.ui.ReceivedListScreen(data, store, go, back)
                         Screen.Permissions -> com.allthis.ios.ui.PermissionsScreen(data, store, back)
                         Screen.Widget -> com.allthis.ios.ui.WidgetScreen(data, store, back)
+                        Screen.Automations -> com.allthis.ios.ui.AutomationsScreen(data, store, back, go)
                     }
                 }
             }
@@ -781,19 +791,21 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
 @Composable
 private fun AreaScreen(areaId: String, data: com.allthis.ios.data.AppData, store: Store, go: (Screen) -> Unit, back: () -> Unit) {
     val area = NodeTree.byId(areaId)
-    // Los apartados de módulos apagados en Ajustes › Módulos no se ven (sus datos siguen ahí).
-    val children = NodeTree.children(areaId).filter { it.moduleId == null || it.moduleId !in data.disabledModules }
+    // Los apartados de módulos apagados en Ajustes › Módulos no se ven (sus datos siguen ahí). Con los nodos solo del iPhone (10-dic).
+    val all = com.allthis.ios.data.OwnNodes.children(areaId)
+    val children = all.filter { it.moduleId == null || it.moduleId !in data.disabledModules }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(area?.name ?: "", onBack = back)
         LazyColumn(contentPadding = androidx.compose.foundation.layout.PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(children, key = { it.id }) { node ->
                 // Chincheta, como en Android: fija el apartado en el Inicio (solo los que ya están en el iPhone).
-                val canPin = node.id in IosAvailability.ready && node.usable && node.kind == com.allthis.core.common.modules.NodeKind.SUBNODE
+                // Los nodos solo del iPhone no se fijan en el Inicio (las tarjetas del Inicio son las del árbol de Android).
+                val canPin = node.id in IosAvailability.ready && node.usable && node.kind == com.allthis.core.common.modules.NodeKind.SUBNODE && NodeTree.byId(node.id) != null
                 NodeRow(node, pinned = if (canPin) node.id in data.pinnedNodes else null, onPin = { store.setPinnedNode(node.id, node.id !in data.pinnedNodes) }) {
                     go(IosAvailability.ready[node.id] ?: Screen.Node(node.id))
                 }
             }
-            if (children.size < NodeTree.children(areaId).size) item(key = "ocultos") {
+            if (children.size < all.size) item(key = "ocultos") {
                 Text("Algunos apartados están ocultos porque apagaste su módulo en Ajustes › Módulos. Sus datos no se han borrado.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
             }
@@ -803,7 +815,7 @@ private fun AreaScreen(areaId: String, data: com.allthis.ios.data.AppData, store
 
 @Composable
 private fun NodeRow(node: NodeEntry, pinned: Boolean? = null, onPin: () -> Unit = {}, onClick: () -> Unit) {
-    val st = nodeStyle(node.id)
+    val st = com.allthis.ios.ui.iosNodeStyle(node.id)
     val ready = node.id in IosAvailability.ready
     AllThisCard(Modifier.fillMaxWidth(), onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {

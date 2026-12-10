@@ -50,7 +50,7 @@ object Recent {
                 val node = NodeLock.nodeOfKind(rec.kind)
                 Shown(r, (RecordSpecs.kind(rec.kind)?.tab ?: "Ficha") + ": " + rec.title.ifBlank { "Sin título" }, node)
             }
-            SECTION -> NodeTree.byId(r.id)?.takeIf { n -> r.id !in privateNodes && (n.moduleId == null || n.moduleId !in d.disabledModules) }
+            SECTION -> OwnNodes.byId(r.id)?.takeIf { n -> r.id !in privateNodes && (n.moduleId == null || n.moduleId !in d.disabledModules) }
                 ?.let { Shown(r, sectionName(r.id, it.name), r.id) }
             else -> null
         }
