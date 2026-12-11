@@ -9,6 +9,13 @@ simulador (`compileKotlinIosArm64` y `compileKotlinIosSimulatorArm64`). El Swift
 solo se compilan en GitHub Actions (lista al final). **Nada se ha probado todavía en el iPhone real.** Qué probar y en qué
 orden: docs/IOS_PROBAR_EN_EL_IPHONE.md.
 
+**Guía del atajo de gastos dentro de la app (11-dic).** En Finanzas › Captura automática de gastos hay una tarjeta plegable
+«Guía paso a paso (con capturas)», cerrada al principio: los 17 pasos de docs/guia-atajo-gastos (atajo «AllThis · Gasto con
+Apple Pay» con la automatización «Cartera» y el buzón de Recordatorios) en seis partes que se pliegan, con la captura de cada
+paso (al tocarla se ve a pantalla completa y se amplía con dos dedos), los avisos «Ojo», el texto que hay que teclear con
+«Copiar» y «Si algo no va». «Abrir la guía en PDF» abre el PDF en la vista previa de iOS, desde la que se comparte. Las
+capturas y el PDF van dentro de la app (composeResources); no se descarga nada. `AtajoGuiaTest` (6 pruebas).
+
 **Arreglos tras la primera compilación en GitHub (10-dic).**
 - **La app se cerraba nada más abrirse** (lo detectó la prueba del iPhone simulado, con su informe de cierre): el registro
   técnico llamaba a `NSLog` desde Kotlin con un argumento variable (`"%@"`), y iOS leía el texto como una dirección de memoria.
