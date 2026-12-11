@@ -195,3 +195,19 @@ Parte B. Apunta ✅ o ❌ en cada paso.
    - «Crear nota en AllThis» con un título: la nota sale en AllThis.
 3. En Spotlight, «Apuntar un Ingreso en AllThis» apunta un ingreso (no un gasto).
 4. Con el iPhone bloqueado, ejecuta una acción: debe pedir desbloquearlo.
+
+## Datos a salvo (0.14, puntos 4, 5 y 6; 11-dic)
+
+Lo que solo se puede comprobar en el iPhone (la lógica tiene pruebas en `DatosSegurosTest` y `AvisosFallosTest`):
+
+1. **Fallos de avisos.** En LiveContainer, apaga «Fix Local Notification» (o quita el permiso de avisos) y cambia una tarea
+   con aviso. Ajustes › Avisos › «Que los avisos lleguen» debe enseñar el fallo en rojo (fecha, hora y tipo, sin el título
+   del aviso) y qué hacer. Vuelve a dar el permiso y pulsa «Reprogramar todos los avisos»: debe decir que ya se resolvió.
+2. **Protección de archivos.** Ajustes › Diagnóstico › Tus datos › «Protección de archivos» debe decir «Comprobada» después
+   de cambiar cualquier cosa. Apunta si sale en rojo (dentro de LiveContainer y instalada directamente).
+3. **Copia diaria.** Abre AllThis dos días distintos: «Copias diarias» pasa de 1 a 2. En «Recuperar datos» sale la copia
+   diaria; «Recuperar» enseña qué trae y «Sí, recuperar» no duplica nada (se puede deshacer en Copia de seguridad).
+4. **IPA más vieja encima.** Instala la 0.14, cambia algo, e instala encima una IPA con un número de compilación menor:
+   debe avisar de que los datos son de una versión más nueva y no guardar nada. Vuelve a instalar la 0.14: todo sigue.
+5. **«Exportar sin cifrar».** Debe decir que no cuenta como copia completa y la tarjeta de copias no debe cambiar la fecha
+   de la última copia. Al cerrar la hoja de compartir, en CleanThis › tmp no debe quedar ningún `AllThis-iPhone-….json`.

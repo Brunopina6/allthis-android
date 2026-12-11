@@ -356,7 +356,8 @@ class ToolsParityTest {
         val libre = put(docs, "Descargas/app.zip", ByteArray(60 * 1024 * 1024))
         val items = CleanThis.scan(inUse = setOf("Grabaciones/nota.m4a"), skip = emptySet())
         val prot = items.filter { !it.selectable }.map { it.rel }.toSet()
-        assertEquals(setOf("allthis.json", "allthis.json.ilegible-1", "google-drive.json", "Boveda/secreto.bin", "Copias/AllThis-2026.allthis", "suelto.allthis", "Grabaciones/nota.m4a"), prot)
+        // 11-dic: guardar ya hace la copia diaria (allthis.json.diaria-1 y su índice), que también está protegida.
+        assertEquals(setOf("allthis.json", "allthis.json.diaria-1", "allthis.json.diarias", "allthis.json.ilegible-1", "google-drive.json", "Boveda/secreto.bin", "Copias/AllThis-2026.allthis", "suelto.allthis", "Grabaciones/nota.m4a"), prot)
         assertEquals(0, CleanThis.total(items, items.map { it.path }.toSet() - libre), "lo protegido no suma aunque se pida")
         assertEquals(listOf("Descargas/app.zip"), CleanThis.large(items).map { it.rel })
         assertEquals(FileGroup.ARCHIVES, items.first { it.path == libre }.group)

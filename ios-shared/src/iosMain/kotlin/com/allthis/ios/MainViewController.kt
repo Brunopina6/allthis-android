@@ -11,6 +11,8 @@ import platform.UIKit.UIViewController
 fun MainViewController(): UIViewController {
     // Registro técnico (10-dic): un cierre por una excepción de Kotlin queda en Documents/ultimo-cierre.txt (sin datos personales).
     com.allthis.ios.data.installCrashHook()
+    // 11-dic: archivos de compartir y de la bóveda que quedaron en tmp si la app se cerró con la hoja abierta (no son datos tuyos).
+    com.allthis.ios.data.SharedTemp.sweep()
     return ComposeUIViewController(
         configure = {
             // La app ya deja sitio al teclado (márgenes de la ventana); que iOS no desplace además la pantalla.

@@ -129,16 +129,28 @@ actual object Notifier {
         dispatch_async(dispatch_get_main_queue()) { onResult(n) }
     }
 
+    /**
+     * Cada programación tiene su número. Si empieza otra antes de que acabe la anterior, el recuento de la anterior ya no vale (la
+     * nueva quita sus avisos) y no se apunta como fallo ([ScheduleFailures]).
+     */
+    private var generation = 0
+
     private fun scheduleAll(list: List<PlannedReminder>, onResult: ((Int, Int) -> Unit)?) {
         installNotificationActions()
+        val gen = ++generation
         center.getPendingNotificationRequestsWithCompletionHandler { pending ->
             // Solo los que gestiona el plan: el aviso de prueba sigue hasta que llegue (10-dic).
             val ours = pending.orEmpty().mapNotNull { (it as? UNNotificationRequest)?.identifier }.filter(NotifyCheck::managed)
             if (ours.isNotEmpty()) center.removePendingNotificationRequestsWithIdentifiers(ours)
-            if (list.isEmpty() && onResult != null) countPending { n -> onResult(n, 0) }
+            if (list.isEmpty()) {
+                if (onResult != null) countPending { n -> onResult(n, 0) }
+                dispatch_async(dispatch_get_main_queue()) { if (gen == generation) runCatching { ScheduleFailures.markOk() } }
+            }
             // El recuento solo se toca en el hilo principal.
             var left = list.size
             var failed = 0
+            // 11-dic (hoja de ruta 0.14, punto 4): antes, sin [onResult], los errores de iOS se perdían sin apuntarse en ningún sitio.
+            var firstError: String? = null
             list.forEach { r ->
                 val content = UNMutableNotificationContent().apply {
                     setTitle(r.title)
@@ -171,12 +183,17 @@ actual object Notifier {
                     }
                     UNCalendarNotificationTrigger.triggerWithDateMatchingComponents(when_, repeats = false)
                 }
-                val done: ((platform.Foundation.NSError?) -> Unit)? = if (onResult == null) null else { err ->
+                val done: (platform.Foundation.NSError?) -> Unit = { err ->
+                    // Solo dominio y código del error (nada del aviso).
+                    val e = err?.let { "${it.domain} ${it.code}" }
                     dispatch_async(dispatch_get_main_queue()) {
-                        if (err != null) failed++
+                        if (e != null) { failed++; if (firstError == null) firstError = e }
                         left--
                         // Lo que cuenta es lo que iOS tiene pendiente de verdad (sin permiso, iOS los rechaza).
-                        if (left == 0) countPending { n -> onResult(minOf(n, list.size), maxOf(failed, list.size - n)) }
+                        if (left == 0) countPending { n ->
+                            if (gen == generation) runCatching { ScheduleFailures.afterSchedule(list.size, failed, firstError, n) }
+                            onResult?.invoke(minOf(n, list.size), maxOf(failed, list.size - n))
+                        }
                     }
                 }
                 center.addNotificationRequest(UNNotificationRequest.requestWithIdentifier(r.id, content, trigger), withCompletionHandler = done)
@@ -199,13 +216,24 @@ actual object BackupFiles {
         return vc
     }
 
+    /**
+     * 11-dic (hoja de ruta 0.14, punto 6): el archivo va en una carpeta propia de tmp, con la protección «solo con el iPhone
+     * desbloqueado», y se borra al cerrar la hoja de compartir (antes se quedaba en tmp con todo lo exportado, también la copia sin
+     * cifrar). Si la app se cierra con la hoja abierta, [SharedTemp.sweep] lo quita al volver a abrirla.
+     */
     actual fun share(fileName: String, text: String) {
-        val url = NSURL.fileURLWithPath(NSTemporaryDirectory() + ShareNames.safe(fileName)) // 9-dic: una «/» en el nombre impedía escribirlo
-        @Suppress("CAST_NEVER_SUCCEEDS")
-        val ok = (text as NSString).writeToURL(url, atomically = true, encoding = NSUTF8StringEncoding, error = null)
-        if (!ok) throw IllegalStateException("No se pudo preparar la copia")
+        val fm = platform.Foundation.NSFileManager.defaultManager
+        val dir = NSTemporaryDirectory().trimEnd('/') + "/" + SharedTemp.folderPrefix + platform.Foundation.NSUUID().UUIDString
+        fm.createDirectoryAtPath(dir, withIntermediateDirectories = true, attributes = null, error = null)
+        val path = dir + "/" + ShareNames.safe(fileName) // 9-dic: una «/» en el nombre impedía escribirlo
+        val url = NSURL.fileURLWithPath(path)
+        val ok = text.encodeToByteArray().toNSData()
+            .writeToURL(url, options = platform.Foundation.NSDataWritingAtomic or platform.Foundation.NSDataWritingFileProtectionComplete, error = null)
+        if (!ok) { fm.removeItemAtPath(dir, error = null); throw IllegalStateException("No se pudo preparar la copia") }
         val sheet = UIActivityViewController(activityItems = listOf(url), applicationActivities = null)
-        top()?.presentViewController(sheet, animated = true, completion = null)
+        sheet.completionWithItemsHandler = { _, _, _, _ -> fm.removeItemAtPath(dir, error = null) }
+        val top = top()
+        if (top == null) fm.removeItemAtPath(dir, error = null) else top.presentViewController(sheet, animated = true, completion = null)
     }
 
     actual fun shareText(text: String) {

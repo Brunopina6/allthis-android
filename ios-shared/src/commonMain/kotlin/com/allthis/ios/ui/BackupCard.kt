@@ -32,6 +32,7 @@ import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.IPhoneBackup
 import com.allthis.ios.data.OpenedBackup
+import com.allthis.ios.data.PlainExport
 import com.allthis.ios.data.SecureStreamReader
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.markBackupVerified
@@ -109,15 +110,17 @@ fun BackupCard(data: AppData, store: Store, onMessage: (String) -> Unit) {
         else {
             Text(
                 "Sin cifrar, cualquiera que tenga el archivo puede leer tus notas, finanzas, salud, documentos y listas IPTV. " +
-                    "Además no lleva los archivos (notas de voz, escaneos, fotos). Úsalo solo si sabes dónde lo guardas.",
+                    "Además no lleva los archivos (notas de voz, escaneos, fotos), así que no cuenta como copia hecha. Úsalo solo si sabes dónde lo guardas.",
                 color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("aviso-json"),
             )
             SubtleButton("Sí, exportar sin cifrar", {
                 askPlain = false
                 guarded(data, "Exportar sin cifrar", onMessage) {
+                    // 11-dic (hoja de ruta 0.14, punto 6): no cuenta como copia hecha (no lleva archivos ni la bóveda), y su archivo
+                    // temporal se borra al cerrar la hoja de compartir.
                     try {
-                        BackupFiles.share("AllThis-iPhone-${Format.today()}.json", store.exportJson())
-                        store.markBackup()
+                        BackupFiles.share(PlainExport.fileName(Format.today().toString()), store.exportJson())
+                        onMessage(PlainExport.message)
                     } catch (e: Exception) { onMessage("No se pudo preparar la copia. Comprueba el espacio libre.") }
                 }
             }, modifier = Modifier.fillMaxWidth().testTag("exportar-json-si"), color = AllThisColors.Danger)

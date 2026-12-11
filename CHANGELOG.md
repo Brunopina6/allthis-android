@@ -1,5 +1,28 @@
 # Changelog
 
+## App de iPhone 0.14 (en preparación, rama ios)
+
+### Datos a salvo (hoja de ruta 0.14, puntos 4, 5 y 6; 11-dic)
+
+- **Fallos al programar los avisos.** Si iOS rechaza los avisos, no se queda con ninguno, se queda con menos de los previstos o
+  AlarmKit no contesta, AllThis lo apunta (cuándo y de qué tipo, con el código de iOS; nunca el título ni la hora de un aviso) y lo
+  enseña en Ajustes › Avisos › «Que los avisos lleguen» (también en Diagnóstico), con qué hacer y si después se resolvió. Antes,
+  sin el botón de Diagnóstico, esos errores se perdían. Se guardan los 10 últimos; los iguales seguidos se juntan.
+- **Versión de los datos.** Al guardar, el archivo lleva delante la compilación de la app. Al abrir, si lo guardó una versión más
+  nueva (instalar una IPA más vieja encima), AllThis lo enseña pero **no guarda nada encima** ni lo aparta como ilegible, y lo
+  explica. En Diagnóstico › Tus datos se puede «Usar los datos con esta versión»: antes se guarda aparte una copia del archivo tal cual.
+- **Copia diaria del último archivo bueno.** Al abrir AllThis cada día se copia el archivo que se acaba de leer bien (3 huecos que
+  se turnan; no se toca ningún otro archivo). Si los datos no se pueden leer, las copias se ponen en pausa para que la app vacía no
+  reemplace las buenas.
+- **«Recuperar datos»** (Diagnóstico › Tus datos): desde la copia `.ilegible`, una copia diaria o la de una versión más nueva. Enseña
+  qué trae, lee lo que se pueda (apartado por apartado y elemento por elemento), añade lo que falta sin borrar nada (también la
+  bóveda, solo si es la misma) y se puede deshacer con «Deshacer la última restauración». La copia se queda donde estaba.
+- **Protección de archivos.** Los datos se escriben ya protegidos («solo con el iPhone desbloqueado») y se comprueba en los atributos
+  del archivo que iOS la ha aplicado (Diagnóstico › Tus datos y registro técnico). También las copias apartadas.
+- **«Exportar sin cifrar»** ya no cuenta como copia hecha (no lleva archivos ni la bóveda) y lo dice. Lo que se comparte va en una
+  carpeta propia de tmp, protegida, que se borra al cerrar la hoja de compartir; al abrir la app se quitan los restos (y los
+  documentos descifrados de la bóveda que pudieran quedar si la app se cerró con la hoja abierta).
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total
