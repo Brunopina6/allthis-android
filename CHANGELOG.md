@@ -225,6 +225,19 @@ de verdad, Vision y el Llavero solo se pueden comprobar allí).
     es una foto y aviso si el archivo ya no está; el año no sale en rojo antes de escribirlo; volver desde la revisión avisa de que
     lo leído no se guardó; botones de «Leer como…» que no se cortan con texto grande.
 
+**Guía del atajo de gastos dentro de la app (11-dic).** En Finanzas › Captura automática de gastos hay una tarjeta plegable
+«Guía paso a paso (con capturas)», cerrada al principio: los 17 pasos de docs/guia-atajo-gastos (atajo «AllThis · Gasto con
+Apple Pay» con la automatización «Cartera» y el buzón de Recordatorios) en seis partes que se pliegan, con la captura de cada
+paso (al tocarla se ve a pantalla completa y se amplía con dos dedos), los avisos «Ojo», el texto que hay que teclear con
+«Copiar» y «Si algo no va». «Abrir la guía en PDF» abre el PDF en la vista previa de iOS, desde la que se comparte. Las
+capturas y el PDF van dentro de la app (composeResources); no se descarga nada. `AtajoGuiaTest` (6 pruebas).
+Tras la revisión: una sola parte abierta cada vez (con «Siguiente») y las capturas se cargan sin la caché global de
+`painterResource`, así que solo está en memoria la parte que se ve y no las 18 capturas (unos 53 MB); «Copiar» cambia a
+«Copiado»; la captura a pantalla completa tapa también la barra de estado; la guía avisa de que estos pagos entran como
+«Detectado» hasta que los confirma un aviso o la persona («Si algo no va», paso 16 y final), dice que es la automatización
+«Transacción» del Asistente y ya no promete saltar al paso 13 con «Añadir el atajo». El texto de docs/guia-atajo-gastos
+(HTML y PDF) todavía no lleva lo de «Detectado».
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total
