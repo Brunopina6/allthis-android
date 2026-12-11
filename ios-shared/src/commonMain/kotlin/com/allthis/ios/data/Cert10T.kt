@@ -68,14 +68,15 @@ object Cert10TParser {
         "diets" to "Dietas exentas", "exempt" to "Rentas exentas",
     )
 
-    private enum class Label { Integro, Retencion, Valoracion, IngresoCuenta, Repercutido, Ss, Reduccion, Atrasos, Aportacion, Dietas, Exentas }
+    private enum class Label { Integro, Retencion, Valoracion, IngresoCuenta, Repercutido, Ss, Reduccion, Atrasos, Aportacion, Dietas, Exentas, Tipo }
     private enum class Mode { Normal, Sick, Arrears }
 
     private val labels: List<Pair<Label, Regex>> = listOf(
         Label.Repercutido to "ingresos? a cuenta repercutidos?|repercutidos?",
         Label.IngresoCuenta to "ingresos? a cuenta(?: efectuados?)?",
         Label.Integro to "importe integro satisfecho|importes? integros?|integro dinerario|rendimientos? integros?|retribuciones? dinerarias?|retribuciones? integras?|percepciones? integras?|integros?",
-        Label.Retencion to "retenciones practicadas|retenciones|retencion|retenido",
+        // «Retenciones e ingresos a cuenta» es un rótulo de columna de las retenciones, no de la especie (gana por ser la más larga).
+        Label.Retencion to "retenciones e ingresos a cuenta(?: practicad[ao]s| efectuad[ao]s)?|retenciones practicadas|retenciones|retencion|retenido",
         Label.Valoracion to "valoracion",
         Label.Ss to "gastos fiscalmente deducibles|gastos deducibles|cotizaciones a la seguridad social|cotizaciones seguridad social|cuotas? a la seguridad social|seguridad social",
         Label.Reduccion to "importe no integrable|no integrable|reducciones|reduccion",
@@ -83,17 +84,25 @@ object Cert10TParser {
         Label.Aportacion to "aportaciones? a (?:planes? de pensiones|sistemas? de prevision social|epsv|entidades de prevision social voluntaria)|epsv|planes? de pensiones|sistemas? de prevision social|prevision social",
         Label.Dietas to "dietas(?: y asignaciones)?(?: para gastos de viaje)?(?: exentas| exceptuad[ao]s(?: de gravamen)?)?|asignaciones para gastos de viaje(?: exceptuad[ao]s(?: de gravamen)?)?",
         Label.Exentas to "rentas exentas|exentas|exento",
-    ).map { (l, p) -> l to Regex("\\b(?:$p)\\b") }
+    ).map { (l, p) -> l to Regex("\\b(?:$p)\\b") } +
+        // «Tipo de retención 14,00», «% IRPF 11,00»: un porcentaje sin «%» detrás. Se queda con su número para que no pase por importe.
+        (Label.Tipo to Regex("(?:\\b(?:tipo(?: de)? (?:retencion|irpf)|porcentaje(?: de retencion)?)|%\\s?(?:de )?(?:retencion|irpf))\\b"))
 
-    private val amount = Regex("(\\d{1,3}(?:\\.\\d{3})+,\\d{2}|\\d{1,3}(?:,\\d{3})+\\.\\d{2}|\\d+[.,]\\d{2})")
-    private val percentAfter = Regex("^\\s*%")
     private val cif = Regex("\\b([ABCDEFGHJNPQRSUVW])[- ]?(\\d{7})[- ]?([0-9A-J])\\b")
     private val dni = Regex("\\b(\\d{8})[- ]?([A-Z])\\b")
-    private val yearRx = Regex("\\b(?:ejercicio(?: fiscal)?|periodo impositivo|ano|urtea)\\s*:?\\s*((?:19|20)\\d{2})\\b")
+    private val yearRx = Regex("\\b(?:ejercicio(?: fiscal)?|periodo impositivo|ano|urtea)\\s*:?\\s*(?:de |del )?((?:19|20)\\d{2})\\b")
     private val companySuffix = Regex("\\b(?:S\\.?\\s?L\\.?\\s?U?\\.?|S\\.?\\s?A\\.?\\s?U?\\.?|S\\.?\\s?COOP\\.?|S\\.?\\s?L\\.?\\s?L\\.?)(?=\\s|$|,)", RegexOption.IGNORE_CASE)
+    /** Rótulos partidos en dos líneas («Gastos fiscalmente / deducibles 1.587,50»): se leen juntos. */
+    private val splitPrefixes = listOf("gastos fiscalmente", "aportaciones a planes de", "aportaciones a planes", "aportaciones a sistemas de",
+        "dietas y asignaciones para")
+    /** Apartados que abren los rendimientos de siempre (cierran el de la baja o el de atrasos). */
+    private val normalOpeners = listOf("rendimientos del trabajo", "retribuciones dinerarias", "percepciones dinerarias")
+    private val closers = setOf(Label.Ss, Label.Reduccion, Label.Aportacion, Label.Dietas, Label.Exentas)
 
     private data class Hit(val start: Int, val end: Int, val label: Label)
     private data class Num(val start: Int, val cents: Long)
+    /** Una etiqueta (o varias seguidas del mismo dato, ya juntas) y el dato que le toca; null = se lee, pero no se guarda. */
+    private data class Keyed(val start: Int, val end: Int, val key: String?)
 
     private fun hits(n: String): List<Hit> {
         val all = labels.flatMap { (l, rx) -> rx.findAll(n).map { Hit(it.range.first, it.range.last + 1, l) }.toList() }
@@ -105,9 +114,32 @@ object Cert10TParser {
         return kept.sortedBy { it.start }
     }
 
-    private fun nums(n: String): List<Num> = amount.findAll(n)
-        .filterNot { m -> percentAfter.containsMatchIn(n.substring(m.range.last + 1)) }
-        .mapNotNull { m -> BankCsv.amount(m.value)?.takeIf { it >= 0 }?.let { Num(m.range.first, it) } }.toList()
+    /**
+     * Etiquetas de la línea, sin las que van entre paréntesis si hay otra fuera: «Gastos fiscalmente deducibles (cotizaciones a la
+     * Seguridad Social)» o «Importe íntegro (incluidos atrasos)» son aclaraciones, no otra columna.
+     */
+    private fun visibleHits(n: String): List<Hit> {
+        val hs = hits(n)
+        val depth = IntArray(n.length + 1)
+        var d = 0
+        for ((i, ch) in n.withIndex()) { if (ch == '(') d++; depth[i] = d; if (ch == ')' && d > 0) d-- }
+        val outside = hs.filter { depth[it.start] == 0 }
+        return outside.ifEmpty { hs }
+    }
+
+    /** Importes de la línea con su signo: un negativo ocupa su sitio en la tabla, pero nunca se guarda en el 10-T. */
+    private fun nums(n: String): List<Num> = MoneyText.all(n).mapNotNull { m -> MoneyText.cents(m)?.let { Num(m.range.first, it) } }
+
+    /** Junta las etiquetas seguidas del mismo dato sin ningún importe entre ellas («Retribuciones dinerarias: Íntegro»). */
+    private fun merge(ks: List<Keyed>, own: List<Num>): List<Keyed> {
+        val out = mutableListOf<Keyed>()
+        for (k in ks) {
+            val last = out.lastOrNull()
+            if (last != null && k.key != null && last.key == k.key && own.none { it.start >= last.end && it.start < k.start }) out[out.lastIndex] = last.copy(end = k.end)
+            else out += k
+        }
+        return out
+    }
 
     /** ¿Parece un certificado de retenciones (10-T)? Para avisar si se ha elegido otro papel. */
     fun looksLikeCertificate(text: String): Boolean {
@@ -117,48 +149,84 @@ object Cert10TParser {
 
     fun territory(text: String): String {
         val n = TextNorm.normalize(text)
-        // «Gipuzkoako», «Bizkaiko», «Arabako» (euskera) también cuentan; «araba» solo como palabra («preparaba» no es Álava).
+        // Una provincia foral solo cuenta junto a su Hacienda foral («foral», «foru», «ogasuna», «aldundia»): una empresa de territorio
+        // común con domicilio en «Bilbao (Bizkaia)» no hace foral el certificado. «Araba» solo como palabra («preparaba» no es Álava).
+        val foral = Regex("\\b(?:foral|forales|foru|ogasun\\w*|aldundia)\\b").containsMatchIn(n)
         return when {
-            Regex("gipuzko|guipuzcoa").containsMatchIn(n) -> "Gipuzkoa"
-            Regex("\\b(?:araba|arabako|alava)\\b").containsMatchIn(n) -> "Álava"
-            Regex("bizkai|vizcaya").containsMatchIn(n) -> "Bizkaia"
+            foral && Regex("gipuzko|guipuzcoa").containsMatchIn(n) -> "Gipuzkoa"
+            foral && Regex("\\b(?:araba|arabako|alava)\\b").containsMatchIn(n) -> "Álava"
+            foral && Regex("bizkai|vizcaya").containsMatchIn(n) -> "Bizkaia"
             Regex("agencia tributaria|\\baeat\\b|administracion tributaria").containsMatchIn(n) -> "Común"
             else -> ""
         }
     }
 
+    /** Líneas limpias, con los rótulos partidos en dos líneas ya juntos: (originales, normalizadas). */
+    private fun splitLines(ocr: String): Pair<List<String>, List<String>> {
+        val src = ocr.take(80_000).lines().map { it.trim() }.filter { it.isNotEmpty() }.take(1_200)
+        val raw = mutableListOf<String>()
+        val norm = mutableListOf<String>()
+        var i = 0
+        while (i < src.size) {
+            val n = TextNorm.normalize(src[i])
+            if (i + 1 < src.size && hits(n).isEmpty() && nums(n).isEmpty() && splitPrefixes.any { n.endsWith(it) }) {
+                val joined = src[i] + " " + src[i + 1]
+                raw += joined; norm += TextNorm.normalize(joined); i += 2
+            } else { raw += src[i]; norm += n; i++ }
+        }
+        return raw to norm
+    }
+
     fun parse(ocr: String): Cert10T {
-        val raw = ocr.take(80_000).lines().map { it.trim() }.filter { it.isNotEmpty() }.take(1_200)
-        val norm = raw.map { TextNorm.normalize(it) }
-        val found = mutableMapOf<String, Long>()
+        val (raw, norm) = splitLines(ocr)
+        // Primera pasada: el apartado de cada línea (la misma etiqueta «importe íntegro» es dinero, baja o atrasos según dónde
+        // aparezca) y sus etiquetas con el dato que les toca.
         var mode = Mode.Normal
         var inKind = false
+        val keyed = arrayOfNulls<List<Keyed>>(norm.size)
+        val own = arrayOfNulls<List<Num>>(norm.size)
         for ((i, n) in norm.withIndex()) {
             // Títulos y datos de afiliación: llevan palabras de las etiquetas pero ningún importe del certificado.
             if ("certificado" in n || "afiliacion" in n) continue
-            val hs = hits(n)
-            // Apartado en el que se está (la misma etiqueta «importe íntegro» es dinero, baja o atrasos según dónde aparezca).
+            val hs = visibleHits(n)
             when {
                 "incapacidad" in n && "excepto" !in n -> { mode = Mode.Sick; inKind = false }
-                hs.any { it.label == Label.Atrasos } -> mode = Mode.Arrears
-                "excepto incapacidad" in n || hs.any { it.label in setOf(Label.Ss, Label.Reduccion, Label.Aportacion, Label.Dietas, Label.Exentas) } -> { mode = Mode.Normal; inKind = false }
+                // Solo si la línea empieza por «atrasos» (no «Importe íntegro (incluidos atrasos)»).
+                hs.firstOrNull()?.label == Label.Atrasos -> mode = Mode.Arrears
+                "excepto incapacidad" in n || normalOpeners.any { it in n } || hs.any { it.label in closers } -> { mode = Mode.Normal; inKind = false }
+                // La especie o los rendimientos dinerarios que vienen después de los atrasos ya no son atrasos.
+                mode == Mode.Arrears && ("especie" in n || "rendimientos dinerarios" in n) -> mode = Mode.Normal
             }
             if ("especie" in n) inKind = true
             if ("dinerari" in n) inKind = false
-            if (hs.isEmpty()) continue
-            val keys = hs.map { keyFor(it.label, mode, inKind) }
-            val own = nums(n)
-            val values: List<Long?> = if (own.isNotEmpty()) assignInLine(hs, own) else {
-                // Cabecera de tabla: los importes van en la línea siguiente, en el mismo orden (solo si esa línea no tiene etiquetas).
-                val next = norm.getOrNull(i + 1)?.takeIf { hits(it).isEmpty() && "certificado" !in it }?.let(::nums).orEmpty()
-                when {
-                    next.isEmpty() -> hs.map { null }
-                    hs.size == 1 -> listOf(next.last().cents)
-                    next.size == hs.size -> next.map { it.cents }
-                    else -> hs.map { null } // no cuadra el número de columnas: mejor vacío que adivinar
+            val ns = nums(n)
+            own[i] = ns
+            keyed[i] = merge(hs.map { Keyed(it.start, it.end, keyFor(it.label, mode, inKind)) }, ns)
+        }
+        val found = mutableMapOf<String, Long>()
+        fun put(k: String?, v: Long?) { if (k != null && v != null && v >= 0 && k !in found) found[k] = v }
+        fun labelOnly(j: Int) = keyed.getOrNull(j)?.isNotEmpty() == true && own[j].isNullOrEmpty()
+        var i = 0
+        while (i < norm.size) {
+            val ks = keyed[i].orEmpty()
+            val ns = own[i].orEmpty()
+            when {
+                ks.isEmpty() -> i++
+                ns.isNotEmpty() -> { ks.zip(assignInLine(ks, ns)).forEach { (k, v) -> put(k.key, v) }; i++ }
+                else -> {
+                    // Cabecera de tabla: una o varias líneas de etiquetas sin importe y, debajo, las líneas que solo llevan importes. Se
+                    // emparejan en orden solo si hay tantos importes como etiquetas: mejor vacío que adivinar.
+                    var b = i
+                    while (labelOnly(b + 1)) b++
+                    val block = mutableListOf<Keyed>()
+                    (i..b).flatMap { keyed[it].orEmpty() }.forEach { k -> if (block.isEmpty() || k.key == null || block.last().key != k.key) block += k }
+                    val values = mutableListOf<Long>()
+                    var k = b + 1
+                    while (k < norm.size && keyed[k]?.isEmpty() == true && MoneyText.numbersOnly(norm[k])) { values += own[k].orEmpty().map { it.cents }; k++ }
+                    if (values.size == block.size) block.zip(values).forEach { (key, v) -> put(key.key, v) }
+                    i = b + 1
                 }
             }
-            keys.zip(values).forEach { (k, v) -> if (k != null && v != null && k !in found) found[k] = v }
         }
         var c = Cert10T(year = yearRx.find(norm.joinToString("\n"))?.groupValues?.get(1)?.toInt(), territory = territory(ocr))
         found.forEach { (k, v) -> c = c.withAmount(k, v) }
@@ -171,7 +239,7 @@ object Cert10TParser {
         Label.Retencion -> when (mode) { Mode.Sick -> if (inKind) null else "sickWithholding"; Mode.Arrears -> null; Mode.Normal -> if (inKind) "inKindPrepaid" else "withholding" }
         Label.Valoracion -> if (mode == Mode.Normal) "inKind" else null
         Label.IngresoCuenta -> if (mode == Mode.Normal) "inKindPrepaid" else null
-        Label.Repercutido -> null
+        Label.Repercutido, Label.Tipo -> null
         Label.Ss -> "ss"
         Label.Reduccion -> "reductions"
         Label.Atrasos -> "arrears"
@@ -181,7 +249,7 @@ object Cert10TParser {
     }
 
     /** Importes de una línea con sus etiquetas: el de cada etiqueta es el último que va detrás de ella y antes de la siguiente. */
-    private fun assignInLine(hs: List<Hit>, own: List<Num>): List<Long?> {
+    private fun assignInLine(hs: List<Keyed>, own: List<Num>): List<Long?> {
         val between = hs.dropLast(1).indices.any { k -> own.any { it.start >= hs[k].end && it.start < hs[k + 1].start } }
         val trailing = own.filter { it.start >= hs.last().end }
         // «Importe íntegro  Retenciones  25.000,00  3.750,00»: todas las etiquetas primero y los importes detrás, en orden.
@@ -192,22 +260,43 @@ object Cert10TParser {
         }
     }
 
-    /** Empresa y NIF del pagador: el NIF de empresa (letra + 7 cifras + control) o, si es una persona, el que va en sus datos. */
+    private val payerLabel = Regex("\\b(?:raz[oóÓ]n social|denominaci[oóÓ]n(?: social)?|empresa|pagadora?|retenedora?)\\s*:", RegexOption.IGNORE_CASE)
+    private val nameLabel = Regex("\\bnombre\\s*:", RegexOption.IGNORE_CASE)
+    private val nextLabel = Regex("\\b(?:nombre|apellidos|n\\.?i\\.?f\\.?|c\\.?i\\.?f\\.?|domicilio|direcci[oóÓ]n)\\s*:", RegexOption.IGNORE_CASE)
+
+    /**
+     * Lo que va detrás del rótulo de la empresa en [s]: el último «Razón social:» o «Denominación:» (o, si no hay, el último
+     * «Nombre:») y hasta el siguiente rótulo. Con dos columnas («Nombre: PERSONA … Razón social: EMPRESA»), la persona no cuenta.
+     */
+    private fun afterPayerLabel(s: String): String? {
+        val m = payerLabel.findAll(s).lastOrNull() ?: nameLabel.findAll(s).lastOrNull() ?: return null
+        val rest = s.substring(m.range.last + 1)
+        return nextLabel.find(rest)?.let { rest.substring(0, it.range.first) } ?: rest
+    }
+
+    /**
+     * Empresa y NIF del pagador: el NIF de empresa (letra + 7 cifras + control) que va en los datos del pagador (no el de una
+     * Administración de la cabecera) o, si es una persona, el que va en sus datos; si no hay, el primero del certificado.
+     */
     private fun payer(raw: List<String>, norm: List<String>): Pair<String, String> {
         var section = ""
         var company = ""
-        var nif = ""
+        var firstCif = ""
+        var payerCif = ""
+        var payerDni = ""
         fun cleanName(s: String): String = s.replace(cif, "").replace(dni, "").replace(Regex("(?i)\\b(?:N\\.?I\\.?F\\.?|C\\.?I\\.?F\\.?)\\s*:?"), "")
             .trim().trim(':', '-', ',', ';').trim().take(80)
-        fun usable(s: String) = s.length >= 3 && s.any { it.isLetter() } && amount.find(s) == null
+        fun usable(s: String) = s.length >= 3 && s.any { it.isLetter() } && MoneyText.all(s).isEmpty()
         for ((i, n) in norm.withIndex()) {
             val up = raw[i].uppercase()
             if ("perceptor" in n || "trabajador" in n || "contribuyente" in n || "datos personales" in n) section = "persona"
             if ("retenedor" in n || "pagador" in n || "pagadora" in n || n.startsWith("empresa") || "entidad" in n) section = "pagador"
-            if (nif.isEmpty()) cif.find(up)?.let { m -> nif = m.groupValues.drop(1).joinToString("") }
-            if (nif.isEmpty() && section == "pagador") dni.find(up)?.let { m -> nif = m.groupValues.drop(1).joinToString("") }
+            val cifHere = cif.find(up)?.groupValues?.drop(1)?.joinToString("").orEmpty()
+            if (firstCif.isEmpty()) firstCif = cifHere
+            if (payerCif.isEmpty() && section == "pagador") payerCif = cifHere
+            if (payerDni.isEmpty() && section == "pagador") dni.find(up)?.let { m -> payerDni = m.groupValues.drop(1).joinToString("") }
             if (company.isEmpty() && section == "pagador" && Regex("\\b(?:razon social|denominacion|nombre|empresa|pagador|retenedor)\\b").containsMatchIn(n)) {
-                val after = raw[i].substringAfter(':', "").let(::cleanName)
+                val after = (afterPayerLabel(raw[i]) ?: raw[i].substringAfter(':', "")).let(::cleanName)
                 company = when {
                     usable(after) -> after
                     else -> raw.getOrNull(i + 1)?.let(::cleanName)?.takeIf { usable(it) && hits(TextNorm.normalize(it)).isEmpty() && ':' !in it }.orEmpty()
@@ -217,7 +306,7 @@ object Cert10TParser {
         // Sin rótulo: la primera línea con «S.L.», «S.A.»… (nunca la de la persona).
         if (company.isEmpty()) company = raw.firstOrNull { companySuffix.containsMatchIn(it) && "certificado" !in TextNorm.normalize(it) }
             ?.let { cleanName(it.substringAfter(':')) }?.takeIf(::usable).orEmpty()
-        return company to nif
+        return company to payerCif.ifEmpty { payerDni.ifEmpty { firstCif } }
     }
 }
 
@@ -245,7 +334,19 @@ object Cert10TLogic {
 
     /** Nombre comparable: sin acentos, signos ni la forma jurídica («Empresa Ficticia, S.L.» = «EMPRESA FICTICIA SL»). */
     fun nameKey(s: String): String = TextNorm.normalize(s).replace(Regex("[^a-z0-9 ]"), " ")
-        .split(' ').filter { it.isNotBlank() && it !in setOf("s", "l", "a", "u", "sl", "sa", "slu", "sau", "coop", "sll", "de", "y") }.joinToString(" ")
+        .split(' ').filter { it.isNotBlank() && it !in setOf("s", "l", "a", "u", "sl", "sa", "slu", "sau", "coop", "sll", "de", "del", "la", "el", "y") }.joinToString(" ")
+
+    /**
+     * ¿Dos nombres ya pasados por [nameKey] son la misma empresa? Iguales, o todas las palabras del más corto (al menos dos) están en el
+     * otro. Antes se comparaban trozos de texto: «NORTE SL» era «TRANSPORTES NORTE SUR SL» y «ALTA», «ALTAMIRA».
+     */
+    fun sameName(a: String, b: String): Boolean {
+        if (a == b) return true
+        val wa = a.split(' ').filter { it.isNotBlank() }.toSet()
+        val wb = b.split(' ').filter { it.isNotBlank() }.toSet()
+        val (short, long) = if (wa.size <= wb.size) wa to wb else wb to wa
+        return short.size >= 2 && long.containsAll(short)
+    }
 
     /** Otro 10-T del mismo año y empresa (para avisar antes de guardar uno repetido). */
     fun sameYearCompany(records: List<Rec>, c: Cert10T, exceptId: String?): Rec? = records.firstOrNull { r ->
@@ -256,8 +357,11 @@ object Cert10TLogic {
     }
 }
 
-/** Guarda el 10-T revisado (nuevo o cambiando [id]) con el PDF en Documentos, categoría «Nóminas». Devuelve el id del registro. */
-fun Store.saveCert10T(c: Cert10T, docId: String?, id: String? = null): String {
+/**
+ * Guarda el 10-T revisado (nuevo o cambiando [id]) con el PDF en Documentos, categoría «Nóminas». Devuelve el id del registro.
+ * [note] es la nota de la persona (null = se deja la que tuviera): los importes van en sus campos y nunca la pisan.
+ */
+fun Store.saveCert10T(c: Cert10T, docId: String?, id: String? = null, note: String? = null): String {
     val prev = id?.let { i -> data.value.records.firstOrNull { it.id == i } }
     val doc = docId ?: prev?.extra?.get("doc")
     val extra = buildMap {
@@ -271,9 +375,8 @@ fun Store.saveCert10T(c: Cert10T, docId: String?, id: String? = null): String {
         Cert10TParser.amountFields.forEach { (k, _) -> c.amount(k)?.let { put(k, it.toString()) } }
         doc?.let { put("doc", it) }
     }
-    val note = Cert10TParser.amountFields.mapNotNull { (k, label) -> c.amount(k)?.let { "$label: ${Format.money(it)}" } }.joinToString("\n")
     val rec = (prev ?: Rec(id = "", kind = Cert10TLogic.KIND, title = "")).copy(kind = Cert10TLogic.KIND, title = Cert10TLogic.title(c).take(80),
-        amountCents = c.grossCents, note = note, extra = extra)
+        amountCents = c.grossCents, note = note ?: prev?.note.orEmpty(), extra = extra)
     val saved = saveRec(rec)
     if (docId != null) update { d ->
         d.copy(docs = d.docs.map { item ->
@@ -324,10 +427,10 @@ object Cert10TBalancer {
         val pn = Cert10TLogic.nifKey(r.extra["nif"].orEmpty()); val cn = Cert10TLogic.nifKey(c.payerNif)
         if (pn.isNotEmpty() && cn.isNotEmpty()) return pn == cn
         val pName = Cert10TLogic.nameKey(r.extra["company"].orEmpty()); val cName = Cert10TLogic.nameKey(c.company)
-        if (pName.isNotEmpty() && cName.isNotEmpty()) return pName == cName || pName.contains(cName) || cName.contains(pName)
-        if (pn.isEmpty() && pName.isEmpty()) return null
-        // El certificado no dice la empresa (o solo el NIF y la nómina solo el nombre): no se puede saber.
-        return if (cn.isEmpty() && cName.isEmpty()) true else null
+        if (pName.isNotEmpty() && cName.isNotEmpty()) return Cert10TLogic.sameName(pName, cName)
+        // La nómina no dice la empresa, o el certificado tampoco (o uno trae solo el NIF y el otro solo el nombre): no se puede saber.
+        // Antes, un certificado sin empresa ni NIF sumaba las nóminas de todas las empresas de ese año.
+        return null
     }
 
     private fun state(cert: Long?, sum: Long, n: Int, missing: Int): BalanceState = when {

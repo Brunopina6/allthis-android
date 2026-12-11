@@ -34,13 +34,16 @@ import com.allthis.ios.data.Cert10T
 import com.allthis.ios.data.Cert10TBalancer
 import com.allthis.ios.data.Cert10TLogic
 import com.allthis.ios.data.Cert10TParser
+import com.allthis.ios.data.Docs
 import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.PdfPasswords
+import com.allthis.ios.data.Rec
 import com.allthis.ios.data.SharedHandoff
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.saveCert10T
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 
 // Certificado 10-T (11-dic): captura (cámara, foto o archivo, como el tique y la nómina), revisión editable antes de guardar y cuadre
@@ -62,6 +65,8 @@ private data class CertForm(
     val read: Boolean = false,
     /** El texto leído no parece un certificado de retenciones. */
     val notCert: Boolean = false,
+    /** Nota de la persona (los importes van en sus campos y nunca la pisan). */
+    val note: String = "",
 ) {
     fun toCert(): Cert10T = Cert10TParser.amountFields.fold(Cert10T(year = year.trim().toIntOrNull(), company = company.trim(), payerNif = nif.trim(), territory = territory)) { c, (k, _) ->
         c.withAmount(k, amounts[k]?.takeIf { it.isNotBlank() }?.let(::certMoney))
@@ -79,6 +84,10 @@ private data class CertUi(
     val balanceId: String? = null,
     val includeUnassigned: Boolean = false,
     val form: CertForm = CertForm(),
+    /** Antes de pedir la contraseña ya se probó la guardada en el Llavero. */
+    val lockedTriedSaved: Boolean = false,
+    /** Pide confirmación para llevar el certificado a la papelera. */
+    val confirmDelete: Boolean = false,
 )
 
 private fun moneyText(c: Long?) = c?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
@@ -87,16 +96,22 @@ private fun moneyText(c: Long?) = c?.let { Format.money(it).removeSuffix(" €")
 internal fun certMoney(s: String): Long? = Format.parseMoney(s)
     ?: s.trim().removeSuffix("€").trim().takeIf { t -> t.isNotEmpty() && t.any(Char::isDigit) && t.all { it == '0' || it == ',' || it == '.' } }?.let { 0L }
 
-private fun formOf(c: Cert10T, docId: String?, editId: String?, read: Boolean, notCert: Boolean = false) = CertForm(
+private fun formOf(c: Cert10T, docId: String?, editId: String?, read: Boolean, notCert: Boolean = false, note: String = "") = CertForm(
     year = c.year?.toString().orEmpty(), company = c.company, nif = c.payerNif,
     amounts = Cert10TParser.amountFields.associate { (k, _) -> k to moneyText(c.amount(k)) }, territory = c.territory,
-    docId = docId, editId = editId, read = read, notCert = notCert,
+    docId = docId, editId = editId, read = read, notCert = notCert, note = note,
 )
 
+private fun formOf(r: Rec) = formOf(Cert10TLogic.fromRec(r), null, r.id, read = false, note = r.note)
+
+/**
+ * [openId]: certificado que se abre directamente en su cuadre (desde la lista de Trabajo, el buscador o «Recientes»). Los 10-T no se
+ * editan en el editor genérico de fichas: sin el lector quedarían sin año ni importes y no se podrían cuadrar.
+ */
 @Composable
-fun Cert10TScreen(data: AppData, store: Store, onBack: () -> Unit) {
+fun Cert10TScreen(data: AppData, store: Store, onBack: () -> Unit, openId: String? = null) {
     val scope = rememberCoroutineScope()
-    val state = remember { MutableStateFlow(CertUi()) }
+    val state = remember { MutableStateFlow(if (openId != null) CertUi(step = CertStep.Balance, balanceId = openId) else CertUi()) }
     val ui by state.collectAsState()
     fun set(f: (CertUi) -> CertUi) = state.update(f)
 
@@ -105,7 +120,9 @@ fun Cert10TScreen(data: AppData, store: Store, onBack: () -> Unit) {
         when {
             id == null -> set { it.copy(busy = false, msg = problem ?: "No se pudo guardar el archivo.") }
             already != null -> set { it.copy(busy = false, msg = "Este certificado ya está guardado como «${already.title}».") }
-            PdfPasswords.isLockedProblem(problem) -> set { it.copy(busy = false, locked = id, msg = "El PDF tiene contraseña: escríbela para leer el certificado. El archivo ya está guardado en Documentos.") }
+            PdfPasswords.isLockedProblem(problem) -> set { it.copy(busy = false, locked = id, lockedTriedSaved = PdfPasswords.triedSaved(problem),
+                msg = "El PDF tiene contraseña: escríbela para leer el certificado. El archivo ya está guardado en Documentos.") }
+            problem == Docs.stillReading -> set { it.copy(busy = false, msg = "Ese documento todavía se está leyendo. Espera a que termine y vuelve a pulsar «Leer como… Certificado 10-T» en su ficha.") }
             else -> {
                 val c = Cert10TParser.parse(text)
                 val notCert = text.isNotBlank() && !Cert10TParser.looksLikeCertificate(text)
@@ -126,17 +143,30 @@ fun Cert10TScreen(data: AppData, store: Store, onBack: () -> Unit) {
 
     // «Leer como certificado 10-T» desde Recibido o desde la ficha de un documento.
     LaunchedEffect(Unit) {
-        SharedHandoff.takeCertDoc()?.let { docId -> set { it.copy(busy = true, msg = null) }; readDocText(store, docId) { id, text, problem -> handle(id, text, problem) } }
+        SharedHandoff.takeCertDoc()?.let { docId ->
+            set { it.copy(busy = true, msg = null) }
+            // Recién importado en Documentos, puede estar leyéndose todavía: se espera a que termine (antes se abría la revisión vacía).
+            Docs.reading.first { docId !in it }
+            readDocText(store, docId) { id, text, problem -> handle(id, text, problem) }
+        }
     }
 
     val title = when (ui.step) { CertStep.Start -> "Certificado 10-T"; CertStep.Review -> "Revisar certificado 10-T"; CertStep.Balance -> "Cuadre del 10-T" }
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar(title, { if (ui.step == CertStep.Start) onBack() else set { it.copy(step = CertStep.Start, msg = null) } }, icon = AllThisIcons.Payslip)
+        ScreenTopBar(title, {
+            when {
+                ui.step == CertStep.Start -> onBack()
+                // Volver desde la revisión de un papel leído descarta lo leído: se dice, y dónde sigue el archivo.
+                ui.step == CertStep.Review && ui.form.read && ui.form.docId != null -> set { it.copy(step = CertStep.Start,
+                    msg = "Lo leído no se ha guardado. El archivo sigue en Documentos: puedes volver a leerlo desde su ficha («Leer como… Certificado 10-T»).") }
+                else -> set { it.copy(step = CertStep.Start, msg = null) }
+            }
+        }, icon = AllThisIcons.Payslip)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (ui.step) {
                 CertStep.Start -> CertStart(data, store, ui, ::set, ::picked, ::handle)
                 CertStep.Review -> CertReview(data, store, ui, ::set)
-                CertStep.Balance -> ui.balanceId?.let { id -> data.records.firstOrNull { it.id == id } }?.let { r -> CertBalance(data, r, ui, ::set) }
+                CertStep.Balance -> ui.balanceId?.let { id -> data.records.firstOrNull { it.id == id } }?.let { r -> CertBalance(data, store, r, ui, ::set) }
                     ?: Text("Ese certificado ya no está.", color = AllThisColors.InkSoft)
             }
         }
@@ -155,7 +185,7 @@ private fun CertStart(data: AppData, store: Store, ui: CertUi, set: ((CertUi) ->
         Text("Certificado de retenciones (10-T)", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
         Hint("La empresa te lo da antes de la renta. Se lee en el propio iPhone por sus etiquetas (íntegro, retenciones, especie, baja, gastos deducibles, " +
             "reducciones, atrasos, EPSV o planes, dietas y exentas), sirve el modelo de la Agencia Tributaria y el 10-T de Álava, Gipuzkoa y Bizkaia, " +
-            "y antes de guardar ves y corriges todo. El PDF se guarda en Documentos (Nóminas).")
+            "y antes de guardar ves y corriges todo. El archivo (PDF o foto) se guarda en Documentos (Nóminas).")
         CaptureButtons("diez-t", ui.busy, picked) { e -> set { it.copy(msg = e) } }
         SubtleButton("Escribirlo a mano", { set { it.copy(step = CertStep.Review, msg = null, form = formOf(Cert10T(), null, null, read = false)) } },
             Modifier.testTag("diez-t-mano"), icon = AllThisIcons.Edit)
@@ -166,7 +196,8 @@ private fun CertStart(data: AppData, store: Store, ui: CertUi, set: ((CertUi) ->
         PdfPasswordCard(docId, store, "diez-t", onOpened = { notice ->
             set { it.copy(locked = null) }
             handle(docId, store.data.value.docs.firstOrNull { it.id == docId }?.ocr.orEmpty(), null, notice)
-        }, onCancel = { set { it.copy(locked = null, msg = "El PDF sigue guardado en Documentos. Puedes leerlo más tarde desde su ficha («Leer como… Certificado 10-T»).") } })
+        }, onCancel = { set { it.copy(locked = null, msg = "El PDF sigue guardado en Documentos. Puedes leerlo más tarde desde su ficha («Leer como… Certificado 10-T»).") } },
+            triedSaved = ui.lockedTriedSaved)
     }
     val certs = data.records.filter { it.kind == Cert10TLogic.KIND }.sortedByDescending { it.extra["year"].orEmpty() }
     if (certs.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth().testTag("diez-t-lista")) {
@@ -177,7 +208,7 @@ private fun CertStart(data: AppData, store: Store, ui: CertUi, set: ((CertUi) ->
             FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 SubtleButton("Cuadre con las nóminas", { set { it.copy(step = CertStep.Balance, balanceId = r.id, msg = null, includeUnassigned = false) } },
                     Modifier.testTag("diez-t-cuadre-${r.id}"), icon = AllThisIcons.Payslip)
-                SubtleButton("Editar", { set { it.copy(step = CertStep.Review, msg = null, form = formOf(Cert10TLogic.fromRec(r), null, r.id, read = false)) } },
+                SubtleButton("Editar", { set { it.copy(step = CertStep.Review, msg = null, form = formOf(r)) } },
                     Modifier.testTag("diez-t-editar-${r.id}"), icon = AllThisIcons.Edit)
             }
         }
@@ -199,7 +230,7 @@ private fun CertReview(data: AppData, store: Store, ui: CertUi, set: ((CertUi) -
     }
     AllThisCard(Modifier.fillMaxWidth()) {
         AllThisTextField(f.year, { v -> form { it.copy(year = v.filter(Char::isDigit).take(4)) } }, "Año (ejercicio)", Modifier.fillMaxWidth().testTag("diez-t-anio"), number = true,
-            isError = !f.yearOk, supporting = if (f.read && f.year.isBlank()) "No encontrado: escríbelo." else null)
+            isError = f.year.isNotEmpty() && !f.yearOk, supporting = if (f.read && f.year.isBlank()) "No encontrado: escríbelo." else null)
         AllThisTextField(f.company, { v -> form { it.copy(company = v.take(80)) } }, "Empresa (pagador)", Modifier.fillMaxWidth().padding(top = 8.dp).testTag("diez-t-empresa"),
             supporting = if (f.read && f.company.isBlank()) "No encontrada" else null)
         AllThisTextField(f.nif, { v -> form { it.copy(nif = v.take(12)) } }, "NIF de la empresa", Modifier.fillMaxWidth().padding(top = 8.dp).testTag("diez-t-nif"),
@@ -215,17 +246,20 @@ private fun CertReview(data: AppData, store: Store, ui: CertUi, set: ((CertUi) -
         }
         Hint("El neto no aparece en el 10-T: por eso no se compara.", Modifier.padding(top = 6.dp))
     }
+    AllThisCard(Modifier.fillMaxWidth()) {
+        AllThisTextField(f.note, { v -> form { it.copy(note = v.take(2_000)) } }, "Nota", Modifier.fillMaxWidth().testTag("diez-t-nota"), singleLine = false, minLines = 2)
+    }
     val canSave = f.yearOk && (f.company.isNotBlank() || f.nif.isNotBlank()) && !f.badAmount
     if (!canSave) Hint("Para guardar hacen falta el año y la empresa (o su NIF).")
     PrimaryButton("Guardar certificado", {
-        val id = store.saveCert10T(c, f.docId, f.editId)
+        val id = store.saveCert10T(c, f.docId, f.editId, note = f.note)
         set { it.copy(step = CertStep.Balance, balanceId = id, includeUnassigned = false,
             msg = "Certificado «${Cert10TLogic.title(c)}» guardado" + if (f.docId != null) " con el PDF en Documentos (Nóminas)." else ".") }
     }, Modifier.fillMaxWidth().testTag("diez-t-guardar"), enabled = canSave)
 }
 
 @Composable
-private fun CertBalance(data: AppData, r: com.allthis.ios.data.Rec, ui: CertUi, set: ((CertUi) -> CertUi) -> Unit) {
+private fun CertBalance(data: AppData, store: Store, r: Rec, ui: CertUi, set: ((CertUi) -> CertUi) -> Unit) {
     val c = Cert10TLogic.fromRec(r)
     val b = remember(r, data.records, ui.includeUnassigned) { Cert10TBalancer.balance(c, data.records, ui.includeUnassigned) }
     CertMessage(ui.msg)
@@ -267,8 +301,15 @@ private fun CertBalance(data: AppData, r: com.allthis.ios.data.Rec, ui: CertUi, 
     }
     Hint("Comprobación orientativa con lo que tienes guardado en AllThis: no sustituye a tu empresa ni a tu gestoría.")
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        SubtleButton("Editar el certificado", { set { it.copy(step = CertStep.Review, msg = null, form = formOf(c, null, r.id, read = false)) } }, Modifier.testTag("diez-t-editar"), icon = AllThisIcons.Edit)
+        SubtleButton("Editar el certificado", { set { it.copy(step = CertStep.Review, msg = null, form = formOf(r)) } }, Modifier.testTag("diez-t-editar"), icon = AllThisIcons.Edit)
         val doc = r.extra["doc"]?.let { d -> data.docs.firstOrNull { it.id == d } }
-        if (doc != null) SubtleButton("Ver el PDF", { FileIo.preview(doc.path) }, Modifier.testTag("diez-t-ver-pdf"), icon = AllThisIcons.Files)
+        // Puede ser un PDF o una foto; y si el archivo ya no está en el iPhone, se dice (como en la ficha de Documentos).
+        if (doc != null) SubtleButton(if (doc.mime == "application/pdf") "Ver el PDF" else "Ver el archivo", {
+            if (FileIo.exists(doc.path)) FileIo.preview(doc.path) else set { it.copy(msg = "No se encuentra el archivo en este iPhone.") }
+        }, Modifier.testTag("diez-t-ver-pdf"), icon = AllThisIcons.Files)
+        SubtleButton("Llevar a la papelera", { set { it.copy(confirmDelete = true) } }, Modifier.testTag("diez-t-borrar"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
     }
+    if (ui.confirmDelete) ConfirmDelete("¿Llevar «${r.title}» a la papelera? Se puede recuperar desde la papelera; el PDF sigue en Documentos.",
+        { store.deleteRec(r.id); set { it.copy(confirmDelete = false, step = CertStep.Start, balanceId = null, msg = "Certificado llevado a la papelera.") } },
+        { set { it.copy(confirmDelete = false) } })
 }

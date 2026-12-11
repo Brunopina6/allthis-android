@@ -29,6 +29,35 @@ de verdad, Vision y el Llavero solo se pueden comprobar allí).
   cuando un importe coincide con la diferencia: falta una nómina (dice cuáles), diciembre cobrada en enero (busca la de diciembre
   anterior y la de enero siguiente), atrasos, especie, dietas exentas, baja, EPSV, pagas extra y nóminas sin empresa (se pueden
   incluir a mano).
+- **Revisión del 11-dic** (tres revisiones: lector, seguridad e interfaz). 1447 pruebas en Windows (106 clases; 13 nuevas en
+  `NominasDiezTTest`), todas pasan (esta vez también `PlanHerramientasTest`, que falla a veces por tiempos). Compila para iPhone y
+  simulador. Sigue sin probarse en el iPhone real.
+  - Importes: el número entero y con su signo. «24.000» sin céntimos ya no es 24,00 €, «-150,00», «150,00-» y «(150,00)» son
+    negativos (en el 10-T nunca se guardan; en la nómina una regularización de IRPF negativa se resta), los miles con espacio duro
+    valen y un espacio normal ya no une números («PLUS TRANSPORTE 22 100,00» son 100 €).
+  - 10-T: «Retenciones e ingresos a cuenta» son retenciones (no especie); etiquetas del mismo dato juntas y las aclaraciones entre
+    paréntesis no cuentan como otra columna; etiquetas en un bloque y los importes en otro se emparejan solo si hay tantos como
+    etiquetas; la fila de debajo solo vale si son solo importes; «Tipo de retención 14,00» no es un importe; el apartado de la baja
+    o de atrasos se cierra al empezar los rendimientos del trabajo o la especie, y «(incluidos atrasos)» ya no los abre; rótulos
+    partidos en dos líneas; «ejercicio de 2026»; empresa con dos columnas («Nombre: … Razón social: …») y NIF del pagador antes que
+    el de una Administración de la cabecera; una provincia foral solo con su Hacienda foral.
+  - Nómina: bloques de conceptos con los importes debajo; abreviaturas (CONT.COMUNES, FORM.PROFESIONAL, I.R.P.F.); «base» solo
+    descarta si va delante del concepto; sin contingencias comunes no hay una suma parcial de Seguridad Social; horas extra con
+    recargo («75 %») son devengo; el cuadro de la empresa se corta también con «Aportaciones de la empresa» o «Cotización
+    empresarial»; IRPF: primero «IRPF» o «Impuesto sobre la renta» (modelo oficial), nunca una retención judicial o un embargo ni
+    un tipo sin «%». La revisión de la nómina acepta un IRPF negativo.
+  - Cuadre: un certificado sin empresa ni NIF ya no suma las nóminas de todas las empresas (quedan «sin asignar»); los nombres se
+    comparan por palabras («NORTE SL» no es «TRANSPORTES NORTE SUR SL»).
+  - Contraseñas: una contraseña vacía (PDF que al final no estaba bloqueado) nunca pisa la guardada; abrir con contraseña no borra
+    el texto que ya había; no se abre otra vez el PDF en el hilo principal; la ficha del documento prueba primero la contraseña
+    guardada y la tarjeta solo dice que «no ha servido» si se probó; un PDF bloqueado importado en Documentos pide la contraseña
+    directamente; un PDF que se abre sin texto ya no vuelve a pedir la contraseña; para saber si hay una guardada no se saca del
+    Llavero (`SecretStore.exists`).
+  - Pantallas: la nota del certificado ya no se pierde al guardar (y se escribe en la revisión); «Añadir certificado 10-T» y abrir
+    uno desde la lista, el buscador o Recientes llevan a su pantalla (el editor genérico creaba certificados sin año ni importes);
+    «Llevar a la papelera» en el cuadre; «Leer como…» mientras el documento aún se lee espera a que termine; «Ver el archivo» si
+    es una foto y aviso si el archivo ya no está; el año no sale en rojo antes de escribirlo; volver desde la revisión avisa de que
+    lo leído no se guardó; botones de «Leer como…» que no se cortan con texto grande.
 
 ## App de iPhone 0.13 (sin publicar, rama ios)
 

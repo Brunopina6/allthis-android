@@ -29,7 +29,7 @@ import com.allthis.ios.data.Store
  * apagado; la contraseña no se guarda en ningún otro sitio ni se escribe en los registros.
  */
 @Composable
-internal fun PdfPasswordCard(docId: String, store: Store, prefix: String, onOpened: (notice: String?) -> Unit, onCancel: (() -> Unit)? = null) {
+internal fun PdfPasswordCard(docId: String, store: Store, prefix: String, onOpened: (notice: String?) -> Unit, onCancel: (() -> Unit)? = null, triedSaved: Boolean = false) {
     var password by remember(docId) { mutableStateOf("") }
     var rememberIt by remember(docId) { mutableStateOf(false) }
     var busy by remember(docId) { mutableStateOf(false) }
@@ -39,7 +39,7 @@ internal fun PdfPasswordCard(docId: String, store: Store, prefix: String, onOpen
     AllThisCard(Modifier.fillMaxWidth().testTag("$prefix-pdf-clave")) {
         Text("Este PDF tiene contraseña", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
         Hint("Muchas nóminas llegan protegidas, a menudo con el DNI. Se abre en este iPhone y la contraseña no sale de él." +
-            if (saved) " La contraseña guardada en el Llavero no ha servido para este PDF." else "")
+            if (saved && triedSaved) " La contraseña guardada en el Llavero no ha servido para este PDF." else "")
         AllThisTextField(password, { password = it.take(128); error = null }, "Contraseña del PDF", Modifier.fillMaxWidth().padding(top = 6.dp).testTag("$prefix-clave"),
             password = true, isError = error != null, supporting = error)
         SwitchRow("Recordar en el Llavero", rememberIt, { rememberIt = it }, Modifier.testTag("$prefix-recordar"),

@@ -35,6 +35,7 @@ actual object SecretStore {
         return null
     }
     actual fun load(service: String, account: String): ByteArray? = items[service to account]?.first?.copyOf()
+    actual fun exists(service: String, account: String): Boolean = (service to account) in items
     actual fun delete(service: String, account: String): String? { items.remove(service to account); return null }
     fun accessOf(service: String, account: String): SecretAccess? = items[service to account]?.second
     fun reset() { items.clear(); refuse = false }

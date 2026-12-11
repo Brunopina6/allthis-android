@@ -452,4 +452,213 @@ class NominasDiezTTest {
         assertTrue(text("diez-t-resultado").startsWith("No se puede dar por bueno"))
         assertEquals("Nóminas", store.data.value.docs.single().category)
     }
+
+    // ───────────── Revisión del 11-dic: casos que el lector leía mal ─────────────
+
+    @Test fun importesSinCentimosConSignoYEspacioDuro() {
+        // Sin céntimos: 24.000 € y 1.600 €, no 24,00 € ni 1,60 €.
+        val c = Cert10TParser.parse("Ejercicio 2026\nImporte íntegro satisfecho 24.000\nRetenciones practicadas 3.360,00")
+        assertEquals(2_400_000L, c.grossCents); assertEquals(336_000L, c.withholdingCents)
+        assertEquals(160_000L, PayslipParser.parse("SALARIO BASE 1.600\nLÍQUIDO A PERCIBIR 1.400,00").baseCents)
+        // Miles con espacio duro.
+        assertEquals(2_400_000L, Cert10TParser.parse("Importe íntegro 24 000,00").grossCents)
+        assertEquals(2_400_000L, Cert10TParser.parse("Importe íntegro 24 000,00").grossCents)
+        // Un negativo nunca se guarda en el 10-T (antes salía en positivo).
+        assertNull(Cert10TParser.parse("Reducciones -150,00").reductionsCents)
+        assertNull(Cert10TParser.parse("Reducciones 150,00-").reductionsCents)
+        assertNull(Cert10TParser.parse("Reducciones (150,00)").reductionsCents)
+        // En la nómina, la regularización negativa se resta del IRPF del mes.
+        val reg = PayslipParser.parse("CONTINGENCIAS COMUNES 4,70% 84,60\nIRPF 11,00% 192,50\nREGULARIZACIÓN IRPF -150,00\nLÍQUIDO A PERCIBIR 1.000,00")
+        assertEquals(4_250L, reg.irpfCents)
+        // Un espacio normal no separa miles: «22 100,00» son 100 €.
+        assertEquals(10_000L, PayslipParser.parse("PLUS TRANSPORTE 22 100,00").complementsCents)
+    }
+
+    @Test fun diezTRetencionesEIngresosACuentaYTipo() {
+        val c = Cert10TParser.parse("Importe íntegro satisfecho 24.000,00 Retenciones e ingresos a cuenta 3.360,00")
+        assertEquals(2_400_000L, c.grossCents); assertEquals(336_000L, c.withholdingCents); assertNull(c.inKindPrepaidCents)
+        val t = Cert10TParser.parse("Importe íntegro satisfecho   Retenciones e ingresos a cuenta\n24.000,00   3.360,00")
+        assertEquals(2_400_000L, t.grossCents); assertEquals(336_000L, t.withholdingCents)
+        // Un tipo sin «%» no es un importe.
+        assertNull(Cert10TParser.parse("Tipo de retención 14,00").withholdingCents)
+        assertEquals(336_000L, Cert10TParser.parse("Retenciones 3.360,00 Tipo de retención 14,00").withholdingCents)
+        assertEquals(19_250L, PayslipParser.parse("% IRPF 11,00\nCONTINGENCIAS COMUNES 4,70% 84,60\nIRPF 192,50").irpfCents)
+        assertEquals(19_250L, PayslipParser.parse("Tipo IRPF 11,00\nCONTINGENCIAS COMUNES 4,70% 84,60\nIRPF 192,50").irpfCents)
+    }
+
+    @Test fun diezTTablasConRotulosRepetidosYBloques() {
+        assertEquals(158_750L, Cert10TParser.parse("Gastos fiscalmente deducibles (cotizaciones a la Seguridad Social)\n1.587,50").socialSecurityCents)
+        assertEquals(193_675L, Cert10TParser.parse("Cotizaciones a la Seguridad Social (gastos deducibles)\n1.936,75").socialSecurityCents)
+        val g = Cert10TParser.parse("Retribuciones dinerarias: Íntegro   Retención\n30.500,00   5.185,00")
+        assertEquals(3_050_000L, g.grossCents); assertEquals(518_500L, g.withholdingCents)
+        val a = Cert10TParser.parse("Atrasos (importe íntegro)   Retenciones\n300,00   42,00")
+        assertEquals(30_000L, a.arrearsCents); assertNull(a.grossCents); assertNull(a.withholdingCents)
+        // Etiquetas en un bloque y los importes en otro (PDFKit u OCR de un formulario): en orden, solo si hay tantos como etiquetas.
+        val b = Cert10TParser.parse("Importe íntegro satisfecho\nRetenciones practicadas\n24.000,00\n3.360,00")
+        assertEquals(2_400_000L, b.grossCents); assertEquals(336_000L, b.withholdingCents)
+        val faltan = Cert10TParser.parse("Importe íntegro satisfecho\nRetenciones practicadas\n24.000,00")
+        assertNull(faltan.grossCents); assertNull(faltan.withholdingCents)
+        // Rótulo partido en dos líneas.
+        assertEquals(158_750L, Cert10TParser.parse("Gastos fiscalmente\ndeducibles 1.587,50").socialSecurityCents)
+        // Año escrito de otra forma.
+        assertEquals(2026, Cert10TParser.parse("Certificado correspondiente al ejercicio de 2026").year)
+    }
+
+    @Test fun nominaBloquesAbreviaturasYClavesDelIrpf() {
+        assertEquals(8460L + 2790 + 180, PayslipParser.parse("CONTINGENCIAS COMUNES\nDESEMPLEO\nFORMACIÓN PROFESIONAL\n84,60\n27,90\n1,80").socialSecurityCents)
+        // Un rótulo sin importe seguido de una línea con palabras no toma el importe de esa línea.
+        assertNull(PayslipParser.parse("RETENCIONES Y APORTACIONES\nCONTINGENCIAS COMUNES 4,70% 84,60").irpfCents)
+        // Abreviaturas de programas de nóminas.
+        assertEquals(8460L + 2790 + 180, PayslipParser.parse("CONT.COMUNES 4,70% 84,60\nDESEMPLEO 1,55% 27,90\nFORM.PROFESIONAL 0,10% 1,80").socialSecurityCents)
+        assertEquals(8460L + 180, PayslipParser.parse("COTIZACION CONT.COMU 4,70% 84,60\nCOTIZACION FORMACION 0,10% 1,80").socialSecurityCents)
+        // «base» detrás del concepto no lo descarta; sin contingencias comunes no hay suma (sería parcial).
+        assertEquals(8460L + 2790, PayslipParser.parse("Contingencias comunes (base 1.800,00) 4,70% 84,60\nDesempleo 1,55% 27,90").socialSecurityCents)
+        assertNull(PayslipParser.parse("DESEMPLEO 1,55% 27,90\nMEI 0,13% 2,34").socialSecurityCents)
+        // Un «plus de formación» es un devengo, no la cotización de formación profesional.
+        assertEquals(8460L, PayslipParser.parse("PLUS FORMACIÓN 50,00\nCONTINGENCIAS COMUNES 4,70% 84,60").socialSecurityCents)
+        // Horas extra con recargo: es lo cobrado, no la cotización.
+        val h = PayslipParser.parse("HORAS EXTRA (RECARGO 75%) 150,00\nCONTINGENCIAS COMUNES 4,70% 84,60")
+        assertEquals(15_000L, h.overtimeCents); assertEquals(8460L, h.socialSecurityCents)
+        // El cuadro de la empresa también se corta con «Aportaciones de la empresa».
+        assertEquals(8460L, PayslipParser.parse("CONTINGENCIAS COMUNES 4,70% 84,60\nAPORTACIONES DE LA EMPRESA\nHORAS EXTRA FUERZA MAYOR 12,00% 18,00").socialSecurityCents)
+        // El «código de cuenta de cotización» de la cabecera no corta nada.
+        assertEquals(8460L, PayslipParser.parse("EMPRESA: X SL  CÓDIGO CUENTA COTIZACIÓN 48/1234567/89\nCONTINGENCIAS COMUNES 4,70% 84,60").socialSecurityCents)
+        // Modelo oficial: «Impuesto sobre la renta» sin decir IRPF; una retención judicial no es el IRPF.
+        assertEquals(19_250L, PayslipParser.parse("2. Impuesto sobre la renta de las personas físicas 11,00% 192,50").irpfCents)
+        assertEquals(19_250L, PayslipParser.parse("Retención judicial 100,00\nIRPF 11,00% 192,50").irpfCents)
+        assertEquals(15_000L, PayslipParser.parse("Retención judicial 100,00\nRetenciones 150,00").irpfCents)
+    }
+
+    @Test fun diezTApartadosDeBajaYAtrasosSeCierran() {
+        val c = Cert10TParser.parse("Rendimientos derivados de incapacidad laboral\nImporte íntegro 1.000,00\nRetenciones 140,00\n" +
+            "Rendimientos del trabajo\nImporte íntegro 24.000,00\nRetenciones 3.360,00")
+        assertEquals(100_000L, c.sickPayCents); assertEquals(14_000L, c.sickWithholdingCents)
+        assertEquals(2_400_000L, c.grossCents); assertEquals(336_000L, c.withholdingCents)
+        val inc = Cert10TParser.parse("Importe íntegro (incluidos atrasos) 24.000,00\nRetenciones 3.360,00")
+        assertEquals(2_400_000L, inc.grossCents); assertEquals(336_000L, inc.withholdingCents); assertNull(inc.arrearsCents)
+        val esp = Cert10TParser.parse("Atrasos\nImporte íntegro 300,00\nEn especie\nValoración 600,00")
+        assertEquals(30_000L, esp.arrearsCents); assertEquals(60_000L, esp.inKindCents)
+    }
+
+    @Test fun diezTEmpresaNifYTerritorio() {
+        val dos = Cert10TParser.parse("Perceptor   Retenedor\nNombre: PERSONA FICTICIA   Razón social: EMPRESA INVENTADA S.L.\nNIF: 00000000T   NIF: B44444444")
+        assertEquals("EMPRESA INVENTADA S.L.", dos.company); assertEquals("B44444444", dos.payerNif)
+        // El NIF de una Administración en la cabecera no es el del pagador.
+        val adm = Cert10TParser.parse("AGENCIA ESTATAL DE ADMINISTRACIÓN TRIBUTARIA Q2826000H\nDatos del retenedor\nNIF: B22222222\nRazón social: EMPRESA FICTICIA S.L.")
+        assertEquals("B22222222", adm.payerNif); assertEquals("Común", adm.territory)
+        // Domicilio en Bizkaia con el modelo de la Agencia Tributaria: territorio común.
+        assertEquals("Común", Cert10TParser.territory("Agencia Tributaria\nDomicilio: Bilbao (Bizkaia)"))
+    }
+
+    @Test fun cuadreNoMezclaEmpresas() {
+        val n = nomina("n1", 2026, 1, 200_000, 28_000, 12_700)
+        // Un certificado sin empresa ni NIF ya no suma las nóminas de todas las empresas: quedan «sin asignar».
+        assertNull(Cert10TBalancer.sameCompany(Cert10T(year = 2026), n))
+        assertEquals(0, Cert10TBalancer.balance(Cert10T(year = 2026, grossCents = 200_000), listOf(n)).payslips.size)
+        // Por palabras: «NORTE SL» no es «TRANSPORTES NORTE SUR SL», ni «ALTA» es «ALTAMIRA».
+        val sinNif = { company: String -> n.copy(extra = n.extra - "nif" + ("company" to company)) }
+        assertEquals(false, Cert10TBalancer.sameCompany(Cert10T(year = 2026, company = "NORTE SL"), sinNif("TRANSPORTES NORTE SUR SL")))
+        assertEquals(false, Cert10TBalancer.sameCompany(Cert10T(year = 2026, company = "ALTA SL"), sinNif("ALTAMIRA SL")))
+        assertEquals(true, Cert10TBalancer.sameCompany(Cert10T(year = 2026, company = "Servicios Ficticios del Norte, S.L."), sinNif("SERVICIOS FICTICIOS NORTE SL")))
+        assertEquals(true, Cert10TBalancer.sameCompany(Cert10T(year = 2026, company = "Talleres Inventados"), sinNif("TALLERES INVENTADOS DEL SUR S.L.")))
+    }
+
+    // ───────────── Revisión del 11-dic: contraseñas, nota y pantallas ─────────────
+
+    @Test fun contrasenaVaciaNoPisaLaGuardadaYNoSeBorraElTexto() {
+        val store = Store()
+        assertNull(PdfPasswords.remember("CLAVE-BUENA"))
+        assertTrue(PdfPasswords.hasRemembered())
+        // El PDF resulta no estar bloqueado: se «abre» con la contraseña vacía, que nunca se guarda.
+        val id = docGuardado(store, "sin-clave.pdf")
+        Ocr.answer = { Ficticios.nomina }
+        var r: Pair<Boolean, String?>? = null
+        PdfPasswords.read(store, id, "otra", rememberIt = true) { ok, m -> r = ok to m }
+        assertEquals(true to null, r)
+        assertEquals("CLAVE-BUENA", PdfPasswords.remembered())
+        // Volver a leer un PDF con contraseña sin texto nuevo: se conserva el que había.
+        val conTexto = docGuardado(store, "con-texto.pdf", "TEXTO ANTERIOR DE PRUEBA", OcrState.DONE)
+        PdfLock.passwordFor = { p -> if (p.endsWith("con-texto.pdf")) "CLAVE" else null }
+        Ocr.answer = { "" }
+        PdfPasswords.read(store, conTexto, "CLAVE", rememberIt = false) { ok, m -> r = ok to m }
+        assertTrue(r!!.first); assertTrue(r!!.second!!.contains("se conserva"))
+        assertEquals("TEXTO ANTERIOR DE PRUEBA", store.data.value.docs.single { it.id == conTexto }.ocr)
+        assertNull(PdfPasswords.forget()); assertFalse(PdfPasswords.hasRemembered())
+    }
+
+    @Test fun contrasenaGuardadaQueNoSirveOAbreSinTexto() {
+        val store = Store()
+        val id = docGuardado(store, "protegido.pdf")
+        PdfLock.passwordFor = { p -> if (p.endsWith("protegido.pdf")) "CLAVE" else null }
+        Ocr.answer = { Ficticios.nomina }
+        var read: Triple<String?, String, String?>? = null
+        // Sin contraseña guardada: se pide, sin decir que la guardada no sirve.
+        readDocText(store, id) { d, t, p -> read = Triple(d, t, p) }
+        assertTrue(PdfPasswords.isLockedProblem(read!!.third)); assertFalse(PdfPasswords.triedSaved(read!!.third))
+        // Con otra guardada: se probó y no sirvió.
+        PdfPasswords.remember("OTRA")
+        readDocText(store, id) { d, t, p -> read = Triple(d, t, p) }
+        assertTrue(PdfPasswords.isLockedProblem(read!!.third)); assertTrue(PdfPasswords.triedSaved(read!!.third))
+        // La buena, pero el PDF no tiene texto: se dice eso y no se vuelve a pedir la contraseña.
+        PdfPasswords.remember("CLAVE")
+        Ocr.answer = { "" }
+        readDocText(store, id) { d, t, p -> read = Triple(d, t, p) }
+        assertFalse(PdfPasswords.isLockedProblem(read!!.third)); assertTrue(read!!.third!!.contains("no tiene texto"))
+    }
+
+    @Test fun laNotaDelCertificadoNoSePierde() {
+        val store = Store()
+        val c = Cert10TParser.parse(FicticiosDiezT.aeat)
+        val id = store.saveCert10T(c, null, note = "Pedir el duplicado a la gestoría")
+        assertEquals("Pedir el duplicado a la gestoría", store.data.value.records.single().note)
+        // Corregir un importe sin tocar la nota: se conserva (antes se sustituía por la lista de importes).
+        store.saveCert10T(c.copy(grossCents = 2_400_050), null, id)
+        assertEquals("Pedir el duplicado a la gestoría", store.data.value.records.single().note)
+    }
+
+    @Test fun elEditorGenericoDeUnDiezTAbreSuPantalla() {
+        val store = Store()
+        doce.forEach { store.saveRec(it.copy(id = "")) }
+        val id = store.saveCert10T(cert, null)
+        val screen = androidx.compose.runtime.mutableStateOf<Screen>(Screen.RecordEdit(Cert10TLogic.KIND, id))
+        rule.setContent { androidx.compose.runtime.key(screen.value) { AllThisIosApp(store, screen.value) } }
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("diez-t-resultado").fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(text("diez-t-resultado").startsWith("Cuadra"))
+        // «Añadir certificado 10-T» lleva al lector, no a un formulario sin año ni importes.
+        screen.value = Screen.RecordEdit(Cert10TLogic.KIND, null)
+        rule.waitUntil(5000) { rule.onAllNodesWithTag("diez-t-mano").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun leerComoMientrasSeLeeEsperaALaLectura() {
+        val store = Store()
+        val id = docGuardado(store, "certificado-lento.pdf")
+        Ocr.answer = { FicticiosDiezT.aeat }
+        Ocr.hold = true
+        try {
+            Docs.runOcr(store, id)
+            SharedHandoff.putCertDoc(id)
+            rule.setContent { AllThisIosApp(store, Screen.Cert10T) }
+            rule.waitForIdle()
+            assertTrue(rule.onAllNodesWithTag("diez-t-anio").fetchSemanticsNodes().isEmpty())
+            Ocr.hold = false; Ocr.release()
+            rule.waitUntil(5000) { rule.onAllNodesWithTag("diez-t-anio").fetchSemanticsNodes().isNotEmpty() }
+            assertEquals("2026", editText("diez-t-anio"))
+            assertTrue(editText("diez-t-gross").startsWith("24.000,00"))
+        } finally { Ocr.hold = false; Ocr.release() }
+    }
+
+    @Test fun laFichaPruebaLaContrasenaGuardada() {
+        val store = Store()
+        val id = docGuardado(store, "nomina-ficha.pdf")
+        PdfLock.passwordFor = { p -> if (p.endsWith("nomina-ficha.pdf")) "CLAVE" else null }
+        PdfPasswords.remember("CLAVE")
+        Ocr.answer = { Ficticios.nomina }
+        rule.setContent { AllThisIosApp(store, Screen.Documents(id)) }
+        scrollTo("leer-texto")
+        rule.onNodeWithTag("leer-texto").performClick()
+        rule.waitUntil(5000) { store.data.value.docs.single().ocr.isNotBlank() }
+        rule.waitForIdle()
+        assertTrue(rule.onAllNodesWithTag("documento-clave").fetchSemanticsNodes().isEmpty())
+        assertEquals(OcrState.DONE, store.data.value.docs.single().ocrState)
+    }
 }

@@ -178,6 +178,10 @@ actual object SecretStore {
             }
         }
 
+    /** Sin `kSecReturnData`: se pregunta si está, sin descifrarlo ni traerlo a la memoria de la app. */
+    actual fun exists(service: String, account: String): Boolean =
+        withQuery(service, account, listOf<Pair<CFStringRef?, CFTypeRef?>>(kSecMatchLimit to kSecMatchLimitOne)) { q -> SecItemCopyMatching(q, null) == errSecSuccess }
+
     actual fun save(service: String, account: String, value: ByteArray, access: SecretAccess, overwrite: Boolean): String? {
         val data = CFBridgingRetain(value.toNSData())
         val acc = if (access == SecretAccess.WHEN_UNLOCKED) kSecAttrAccessibleWhenUnlockedThisDeviceOnly else kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly

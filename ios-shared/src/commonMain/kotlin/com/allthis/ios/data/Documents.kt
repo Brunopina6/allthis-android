@@ -217,12 +217,15 @@ object Docs {
         return Imported.Added(doc.copy(id = store.addDoc(doc)))
     }
 
+    /** Lo que responde [runOcr] si ese documento ya se está leyendo. */
+    val stillReading = "Ya se está leyendo el texto. Espera a que termine."
+
     /** Lee el texto del documento guardado y lo anota para la búsqueda. */
     fun runOcr(store: Store, id: String, onDone: (String?) -> Unit = {}) {
         val d = store.data.value.docs.firstOrNull { it.id == id } ?: return
         if (!canOcr(d.mime)) { onDone(null); return }
         // Dos toques seguidos en «Leer texto» no lanzan dos lecturas a la vez (y el segundo lo dice, en vez de no hacer nada).
-        if (id in readingNow.value) { onDone("Ya se está leyendo el texto. Espera a que termine."); return }
+        if (id in readingNow.value) { onDone(stillReading); return }
         readingNow.value = readingNow.value + id
         store.setDocOcr(id, d.ocr, OcrState.RUNNING)
         Ocr.recognize(d.path, ocrLanguages) { text, err ->

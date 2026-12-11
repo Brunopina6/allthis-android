@@ -266,7 +266,7 @@ object RecordSpecs {
             if (WorkMore.payslipMismatch(r) != null) "bruto − deducciones no cuadra con el neto" else "") },
         sortKey = { r, _ -> invert(r.date ?: "") },
     )
-    /** Certificados 10-T (11-dic): uno por año y empresa. Los importes se leen y corrigen en «Certificado 10-T» (Trabajo). */
+    /** Certificados 10-T (11-dic): uno por año y empresa. Se listan aquí (y se protegen con Trabajo), pero «Añadir» y abrir uno llevan a la pantalla «Certificado 10-T» (App.kt), no al editor genérico. */
     val certs10t = KindSpec(
         Cert10TLogic.KIND, "Certificados 10-T", "Añadir certificado 10-T",
         listOf(t("Año y empresa"), f(Field.NOTE, "Nota", multiline = true)),

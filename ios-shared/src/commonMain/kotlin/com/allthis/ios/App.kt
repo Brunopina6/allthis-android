@@ -739,6 +739,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.FamilyEventEdit -> com.allthis.ios.ui.FamilyEventEditScreen(data.events.firstOrNull { it.id == s.id }, s.memberId, data, store, go, back)
                         // Una persona de Familia (desde el buscador o la lista) se edita en su ficha, que pone al día su cumpleaños.
                         is Screen.RecordEdit -> if (s.kind == com.allthis.ios.data.Family.KIND) com.allthis.ios.ui.MemberEditScreen(data.records.firstOrNull { it.id == s.id }, data, store, go, back)
+                        // Un 10-T (desde su lista, el buscador o «Recientes») se abre en su pantalla: «Añadir» lleva al lector y uno guardado a su
+                        // cuadre. En el editor genérico se creaba sin año ni importes y la nota se perdía al guardar desde el 10-T.
+                        else if (s.kind == com.allthis.ios.data.Cert10TLogic.KIND) com.allthis.ios.ui.Cert10TScreen(data, store, back, openId = s.id)
                         else com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { base ->
                             // Presupuestos y suscripciones ofrecen también las categorías propias (como Android).
                             val spec = com.allthis.ios.data.FinanceSpecs.adapt(base, data, data.records.firstOrNull { it.id == s.id })

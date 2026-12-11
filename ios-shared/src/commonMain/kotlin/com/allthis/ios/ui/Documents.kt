@@ -282,6 +282,14 @@ private fun DocRow(d: DocItem, today: kotlinx.datetime.LocalDate, onOpen: () -> 
 private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit, go: (Screen) -> Unit = {}) {
     // PDF con contraseña (11-dic): «Leer texto» la pide en vez de decir solo que no se pudo leer.
     var askPassword by remember(d.id) { mutableStateOf(false) }
+    var passwordTriedSaved by remember(d.id) { mutableStateOf(false) }
+    // Un PDF con contraseña importado aquí: la lectura automática falla y la ficha decía solo «No se pudo leer el texto». Se mira
+    // en segundo plano si está bloqueado (sin abrir el PDF en el hilo principal) y, si lo está, se pide la contraseña directamente.
+    var lockedPdf by remember(d.id) { mutableStateOf(false) }
+    var lockedDismissed by remember(d.id) { mutableStateOf(false) }
+    LaunchedEffect(d.id, d.ocrState) {
+        lockedPdf = d.ocrState == OcrState.FAILED && d.mime == "application/pdf" && withContext(Dispatchers.Default) { com.allthis.ios.data.PdfLock.isLocked(d.path) }
+    }
     var title by remember(d.id) { mutableStateOf(d.title) }
     var category by remember(d.id) { mutableStateOf(d.category) }
     var tags by remember(d.id) { mutableStateOf(d.tags.joinToString(", ")) }
@@ -429,13 +437,23 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit, go: (S
                         OcrState.RUNNING -> if (reading) "Leyendo el texto…" else "La lectura anterior no terminó (se cerró la app). Pulsa «Leer texto» para intentarlo otra vez."
                         OcrState.DONE -> "${d.ocr.length} caracteres leídos. Se usan para encontrarlo en el buscador."
                         OcrState.EMPTY -> if (Docs.canOcr(d.mime)) "No se ha encontrado texto." else "Este tipo de archivo no se puede leer con OCR."
-                        OcrState.FAILED -> "No se pudo leer el texto."
+                        OcrState.FAILED -> if (lockedPdf) "Este PDF tiene contraseña: escríbela para leer su texto." else "No se pudo leer el texto."
                         else -> "Aún sin leer."
                     }
                     Text(state, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("estado-ocr"))
                     Row {
                         if (Docs.canOcr(d.mime) && !reading) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", {
-                            Docs.runOcr(store, d.id) { e -> if (PdfPasswords.isLockedProblem(e)) { askPassword = true; msg = e } else if (e != null) msg = e }
+                            Docs.runOcr(store, d.id) { e ->
+                                if (!PdfPasswords.isLockedProblem(e)) { if (e != null) msg = e; return@runOcr }
+                                // Primero la contraseña guardada en el Llavero (si la hay); solo si no sirve se pide.
+                                PdfPasswords.openWithRemembered(store, d.id) { ok, notice ->
+                                    when {
+                                        ok -> { askPassword = false; msg = notice ?: "PDF abierto con la contraseña guardada en el Llavero: texto leído." }
+                                        PdfPasswords.isLockedProblem(notice) -> { askPassword = true; passwordTriedSaved = PdfPasswords.triedSaved(notice); msg = notice }
+                                        else -> msg = notice
+                                    }
+                                }
+                            }
                         }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
                         if (d.ocr.isNotBlank()) SubtleButton(if (showText) "Ocultar" else "Ver texto", { showText = !showText }, Modifier.testTag("ver-texto"))
                         if (d.ocr.isNotBlank()) SubtleButton("Copiar texto", { msg = com.allthis.ios.data.SensitiveClip.copy(d.ocr, store.data.value.clipboardSeconds, "Texto copiado") + ". No pasa al Mac ni al iPad." }, Modifier.testTag("copiar-texto"), icon = AllThisIcons.Copy)
@@ -444,16 +462,20 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit, go: (S
                     if (d.ocrState == OcrState.DONE) Text("Lectura automática en el iPhone: puede contener errores.", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
                 }
             }
-            if (!isLink && askPassword) item {
-                PdfPasswordCard(d.id, store, "documento", onOpened = { notice -> askPassword = false; msg = notice ?: "PDF abierto: texto leído." },
-                    onCancel = { askPassword = false })
+            if (!isLink && (askPassword || lockedPdf && !lockedDismissed)) item {
+                PdfPasswordCard(d.id, store, "documento", onOpened = { notice -> askPassword = false; lockedDismissed = true; msg = notice ?: "PDF abierto: texto leído." },
+                    onCancel = { askPassword = false; lockedDismissed = true }, triedSaved = passwordTriedSaved)
             }
             // «Leer como nómina» y «Leer como certificado 10-T» (11-dic): abren el lector con este archivo; nada se guarda sin revisarlo.
             if (!isLink && Docs.canOcr(d.mime)) item {
                 AllThisCard(Modifier.fillMaxWidth().testTag("documento-leer-como")) {
                     Text("Leer como…", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                     Text("Pasa este archivo al lector y revisa los datos antes de guardar nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                    Row {
+                    // Si aún se está leyendo, el lector espera a que termine (antes abría la revisión vacía).
+                    val readingNow by Docs.reading.collectAsState()
+                    if (Docs.isReading(d, readingNow)) Text("Se está leyendo el texto: el lector esperará a que termine.", style = MaterialTheme.typography.bodySmall,
+                        color = AllThisColors.InkSoft, modifier = Modifier.testTag("documento-leer-como-espera"))
+                    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         SubtleButton("Nómina", { com.allthis.ios.data.SharedHandoff.putPayslipDoc(d.id); go(Screen.Payslip) }, Modifier.testTag("documento-leer-nomina"), icon = AllThisIcons.Payslip)
                         SubtleButton("Certificado 10-T", { com.allthis.ios.data.SharedHandoff.putCertDoc(d.id); go(Screen.Cert10T) }, Modifier.testTag("documento-leer-10t"), icon = AllThisIcons.Payslip)
                     }

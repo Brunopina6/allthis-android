@@ -33,7 +33,22 @@ object PdfPasswords {
     internal const val WRONG = "La contraseña no es correcta. Revisa las mayúsculas, la letra del DNI y que no sobre ningún espacio."
     private const val MAX_LEN = 128
 
-    fun isLockedProblem(problem: String?) = problem == LOCKED
+    /** Lo mismo cuando ya se ha probado la contraseña guardada en el Llavero y no ha servido. */
+    internal const val LOCKED_SAVED_FAILED = "El PDF está protegido con contraseña y la guardada en el Llavero no ha servido."
+
+    fun isLockedProblem(problem: String?) = problem == LOCKED || problem == LOCKED_SAVED_FAILED
+
+    /** ¿Se probó la contraseña guardada antes de pedirla? (La tarjeta solo dice que «no ha servido» si es verdad.) */
+    fun triedSaved(problem: String?) = problem == LOCKED_SAVED_FAILED
+
+    /**
+     * El PDF [docId] pide contraseña: prueba la guardada en el Llavero, si la hay. [onDone] recibe (abierto, aviso): sin abrir, el aviso
+     * es [LOCKED] (no hay guardada), [LOCKED_SAVED_FAILED] (no ha servido) o el motivo si el PDF no se pudo abrir.
+     */
+    fun openWithRemembered(store: Store, docId: String, onDone: (Boolean, String?) -> Unit) {
+        val saved = remembered() ?: return onDone(false, LOCKED)
+        read(store, docId, saved, rememberIt = false) { ok, notice -> if (ok) onDone(true, notice) else onDone(false, if (notice == WRONG) LOCKED_SAVED_FAILED else notice) }
+    }
 
     /**
      * Variantes que se prueban, en este orden: tal cual, sin espacios alrededor, en mayúsculas y en minúsculas (un DNI escrito con la
@@ -47,7 +62,8 @@ object PdfPasswords {
     /** La contraseña recordada (null si no hay). */
     fun remembered(): String? = SecretKeys.loadText(SERVICE, ACCOUNT)?.takeIf { it.isNotEmpty() }
 
-    fun hasRemembered(): Boolean = remembered() != null
+    /** Sin sacar la contraseña del Llavero (antes se descifraba en cada redibujado solo para saber si estaba). */
+    fun hasRemembered(): Boolean = SecretStore.exists(SERVICE, ACCOUNT)
 
     /** Recordarla en el Llavero (solo este iPhone y con el iPhone desbloqueado). Null = bien; si no, el motivo. */
     fun remember(password: String): String? = SecretKeys.saveText(SERVICE, ACCOUNT, password, SecretAccess.WHEN_UNLOCKED)
@@ -68,15 +84,24 @@ object PdfPasswords {
             when (r) {
                 is PdfUnlockResult.Text -> {
                     val clean = Docs.cleanOcr(r.text)
-                    store.setDocOcr(docId, clean, if (clean.isBlank()) OcrState.EMPTY else OcrState.DONE)
-                    val keyProblem = if (rememberIt) remember(r.password) else null
+                    // Como «Volver a leer» (Docs.runOcr): una lectura que no encuentra texto no borra el que ya se había leído.
+                    val before = store.data.value.docs.firstOrNull { it.id == docId }?.ocr.orEmpty()
+                    val kept = clean.isBlank() && before.isNotBlank()
+                    if (kept) store.setDocOcr(docId, before, OcrState.DONE)
+                    else store.setDocOcr(docId, clean, if (clean.isBlank()) OcrState.EMPTY else OcrState.DONE)
+                    // Un PDF que al final no pedía contraseña la «abre» con la vacía: esa nunca se guarda (pisaría la buena).
+                    val save = rememberIt && r.password.isNotEmpty()
+                    val keyProblem = if (save) remember(r.password) else null
                     // Sin la contraseña ni nada del documento: solo qué pasó.
-                    TechLog.event("pdf", "abierto con contraseña", if (rememberIt) "recordada" else "sin recordar")
-                    onDone(true, when {
-                        keyProblem != null -> "El PDF se ha abierto, pero el Llavero no ha dejado guardar la contraseña ($keyProblem)."
-                        rememberIt -> "Contraseña guardada en el Llavero de este iPhone para la próxima vez."
-                        else -> null
-                    })
+                    TechLog.event("pdf", "abierto con contraseña", if (save) "recordada" else "sin recordar")
+                    onDone(true, listOfNotNull(
+                        when {
+                            keyProblem != null -> "El PDF se ha abierto, pero el Llavero no ha dejado guardar la contraseña ($keyProblem)."
+                            save -> "Contraseña guardada en el Llavero de este iPhone para la próxima vez."
+                            else -> null
+                        },
+                        if (kept) "No se ha encontrado texto nuevo: se conserva el que ya estaba." else null,
+                    ).joinToString(" ").ifEmpty { null })
                 }
                 PdfUnlockResult.WrongPassword -> { TechLog.event("pdf", "contraseña incorrecta"); onDone(false, WRONG) }
                 is PdfUnlockResult.Failed -> onDone(false, r.reason)
