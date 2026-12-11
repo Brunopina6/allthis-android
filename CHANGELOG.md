@@ -260,8 +260,9 @@ Tras la revisión: una sola parte abierta cada vez (con «Siguiente») y las cap
   1 nueva en `FinanzasAvanzadasTest`) y compila para iPhone y simulador.
 - **Ciclo menstrual nuevo en la integración** (11-dic): la rama del ciclo (abajo, «Ciclo menstrual nuevo» y su revisión) se ha
   juntado con `integracion-014`. Sus 10 ajustes nuevos van al final de los datos, después de los de la Previsión y las finanzas
-  avanzadas, todos con valor por defecto (los datos guardados se leen igual). 1626 pruebas en Windows (118 clases; 48 nuevas en
-  `CicloNuevoTest` y `CicloPantallaTest`) y compila para iPhone y simulador. **Sin probar en el iPhone real.**
+  avanzadas, todos con valor por defecto (los datos guardados se leen igual). 1626 pruebas en Windows (118 clases, 0 fallos en
+  la última pasada completa; en la primera, `AtajoGuiaTest.capturaEnGrandeYCopiar` y `DeviceToolsTest.flujoDePantalla`
+  fallaron por tiempo y pasan solas; 48 nuevas en `CicloNuevoTest` y `CicloPantallaTest`) y compila para iPhone y simulador. **Sin probar en el iPhone real.**
 
 ### Ciclo menstrual nuevo (11-dic)
 
