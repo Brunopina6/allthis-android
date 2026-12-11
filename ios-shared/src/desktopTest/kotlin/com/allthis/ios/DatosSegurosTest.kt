@@ -26,6 +26,7 @@ import com.allthis.ios.data.SharedTemp
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.VaultItem
 import com.allthis.ios.data.dailyCopiesPaused
+import com.allthis.ios.data.previewRescue
 import com.allthis.ios.data.recoverFrom
 import com.allthis.ios.data.rescueSources
 import com.allthis.ios.data.resumeDailyCopies
@@ -248,6 +249,27 @@ class DatosSegurosTest {
         val same = AppData(vault = listOf(VaultItem("v0", "m")), vaultCheck = "comprobacion")
         assertEquals(listOf("v0", "v1"), DataRescue.vaultMerge(same, copy)!!.vault.map { it.id })
         assertNull(DataRescue.vaultMerge(same.copy(vault = same.vault + VaultItem("v1", "meta")), copy), "nada nuevo")
+    }
+
+    @Test fun recuperarUsaLoQueYaSeLeyoYNoSinPoderGuardar() {
+        File(dir, DataRescue.unreadableName(name, 7)).writeText(dataText("Vista"))
+        val s = Store(name)
+        val src = s.rescueSources().single()
+        val seen = s.previewRescue(src)!!
+        assertTrue(seen.whole)
+        // Lo que se enseñó es lo que se recupera, aunque la copia ya no se pueda abrir.
+        File(dir, src.name).delete()
+        assertTrue(s.recoverFrom(src, seen).startsWith("Recuperado"))
+        assertEquals(listOf("Vista"), s.data.value.notes.map { it.title })
+        // Datos de una versión más nueva (no se guarda nada): recuperar no cambia nada.
+        val newer = "otro-$name"
+        File(dir, newer).writeText(DataVersion.stamp(dataText("Nueva"), 99))
+        File(dir, DataRescue.unreadableName(newer, 8)).writeText(dataText("Vieja"))
+        val blocked = Store(newer, appBuild = 14)
+        assertFalse(blocked.canSave)
+        val msg = blocked.recoverFrom(blocked.rescueSources().first { it.kind == RescueKind.UNREADABLE })
+        assertTrue(msg.endsWith("No se ha cambiado nada."), msg)
+        assertEquals(listOf("Nueva"), blocked.data.value.notes.map { it.title })
     }
 
     @Test fun copiaSinDatosNoCambiaNada() {

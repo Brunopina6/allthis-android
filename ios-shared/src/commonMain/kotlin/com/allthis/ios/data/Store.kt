@@ -30,8 +30,13 @@ class Store(internal val fileName: String = FILE, private val appBuild: Int = ru
      * 11-dic (hoja de ruta 0.14, punto 5): los datos los guardó una versión más nueva de AllThis ([DataVersion]). Se enseñan, pero no
      * se guarda nada encima hasta que la persona lo decida ([keepNewerAndContinue]).
      */
-    private var newerData = false
-    val isNewerData: Boolean get() = newerData
+    private val _newerData = MutableStateFlow(false)
+    /** Para la pantalla (Diagnóstico › Tus datos): cambia al pulsar «Usar los datos con esta versión». */
+    val newerData: StateFlow<Boolean> = _newerData
+    val isNewerData: Boolean get() = _newerData.value
+
+    /** Ahora se guardan los cambios (no con datos que iOS no dejó leer, ilegibles sin copia aparte o de una versión más nueva). */
+    internal val canSave: Boolean get() = !savingBlocked
 
     /** Día (AAAA-MM-DD) de la última copia diaria hecha o comprobada en esta sesión ([DailyCopies]). */
     private var dailyDay: String? = null
@@ -64,7 +69,7 @@ class Store(internal val fileName: String = FILE, private val appBuild: Int = ru
         val header = DataVersion.header(text)
         if (DataVersion.newer(header, appBuild)) {
             savingBlocked = true
-            newerData = true
+            _newerData.value = true
             _problem.value = DataVersion.newerMessage(header, appBuild)
             runCatching { TechLog.event("datos", "version-nueva", "formato=${header.version} build=${header.build} app=$appBuild") }
             return runCatching { migrate(json.decodeFromString(AppData.serializer(), text)) }.getOrNull()
@@ -114,11 +119,11 @@ class Store(internal val fileName: String = FILE, private val appBuild: Int = ru
      * (se puede recuperar desde «Recuperar datos»). Si la copia no se puede guardar, no cambia nada.
      */
     fun keepNewerAndContinue(): String {
-        if (!newerData) return "Tus datos ya se guardan con normalidad."
+        if (!_newerData.value) return "Tus datos ya se guardan con normalidad."
         val copy = DataRescue.newerName(fileName, now())
         if (runCatching { LocalFiles.keepCopy(fileName, copy) }.isFailure)
             return "No se pudo guardar aparte la copia de los datos de la versión nueva. No se ha cambiado nada."
-        newerData = false
+        _newerData.value = false
         savingBlocked = false
         _problem.value = null
         runCatching { TechLog.event("datos", "version-nueva-aceptada") }

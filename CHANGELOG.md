@@ -17,6 +17,8 @@
 - **«Recuperar datos»** (Diagnóstico › Tus datos): desde la copia `.ilegible`, una copia diaria o la de una versión más nueva. Enseña
   qué trae, lee lo que se pueda (apartado por apartado y elemento por elemento), añade lo que falta sin borrar nada (también la
   bóveda, solo si es la misma) y se puede deshacer con «Deshacer la última restauración». La copia se queda donde estaba.
+  Revisión: recupera justo lo que se enseñó (sin volver a leer la copia en el hilo principal) y no hace nada mientras AllThis no
+  puede guardar (iPhone bloqueado o datos que no se pudieron copiar), porque lo recuperado se perdería al cerrar la app.
 - **Protección de archivos.** Los datos se escriben ya protegidos («solo con el iPhone desbloqueado») y se comprueba en los atributos
   del archivo que iOS la ha aplicado (Diagnóstico › Tus datos y registro técnico). También las copias apartadas.
 - **«Exportar sin cifrar»** ya no cuenta como copia hecha (no lleva archivos ni la bóveda) y lo dice. Lo que se comparte va en una

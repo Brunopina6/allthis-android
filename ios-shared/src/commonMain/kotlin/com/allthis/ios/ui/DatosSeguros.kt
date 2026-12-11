@@ -62,6 +62,7 @@ private fun Heading(text: String, modifier: Modifier = Modifier) {
 fun DatosSegurosCard(store: Store) {
     val scope = rememberCoroutineScope()
     val problem by store.problem.collectAsState()
+    val newerData by store.newerData.collectAsState()
     val protection by FileProtection.state.collectAsState()
     var refresh by remember { mutableStateOf(0) }
     val sources = remember(refresh) { runCatching { store.rescueSources() }.getOrDefault(emptyList()) }
@@ -75,7 +76,7 @@ fun DatosSegurosCard(store: Store) {
     AllThisCard(Modifier.fillMaxWidth().testTag("tus-datos")) {
         Heading("Tus datos")
         // Versión de los datos (punto 5).
-        if (store.isNewerData) {
+        if (newerData) {
             Small(problem ?: DataVersion.newerMessage(com.allthis.ios.data.DataHeader(), 0), Modifier.padding(top = 4.dp).testTag("datos-version-nueva"), AllThisColors.Danger)
             if (!askNewer) SubtleButton("Usar los datos con esta versión", { askNewer = true }, Modifier.testTag("datos-usar-version"))
             else {
@@ -135,7 +136,7 @@ fun DatosSegurosCard(store: Store) {
                         "estropeado${if (p.dropped == 1) "" else "s"} se quedaría${if (p.dropped == 1) "" else "n"} fuera."
                 }, Modifier.testTag("recuperar-resumen"))
                 PrimaryButton("Sí, recuperar", {
-                    message = store.recoverFrom(s); asking = null; preview = null; refresh++
+                    message = store.recoverFrom(s, p); asking = null; preview = null; refresh++
                 }, Modifier.fillMaxWidth().padding(top = 4.dp).testTag("recuperar-si"), enabled = !looking && p != null && DataRescue.hasContent(p.data))
                 SubtleButton("Cancelar", { asking = null; preview = null; looking = false }, Modifier.testTag("recuperar-cancelar"))
             }

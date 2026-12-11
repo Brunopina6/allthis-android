@@ -198,7 +198,8 @@ object DataRescue {
                 if (good.isNotEmpty()) kept[key] = JsonArray(good)
             } else dropped++
         }
-        return runCatching { Salvaged(json.decodeFromJsonElement(AppData.serializer(), JsonObject(kept)), dropped, false) }.getOrNull()
+        // Si al final no se ha dejado nada fuera, se ha leído entera (así no se dice «0 elementos estropeados»).
+        return runCatching { Salvaged(json.decodeFromJsonElement(AppData.serializer(), JsonObject(kept)), dropped, dropped == 0) }.getOrNull()
     }
 
     private fun fits(key: String, value: JsonElement): Boolean =
@@ -236,12 +237,19 @@ fun Store.previewRescue(s: RescueSource): Salvaged? = runCatching { LocalFiles.r
 /**
  * Recupera una copia sin borrar nada: añade lo que falta como al restaurar una copia ([Store.restoreIPhone], que se puede deshacer)
  * y los elementos de la bóveda que falten si es la misma bóveda. La copia se queda donde estaba. Reanuda las copias diarias.
+ * [ready]: lo que ya se leyó para enseñarlo ([previewRescue]); así no se vuelve a leer en el hilo principal y se recupera justo lo
+ * que la persona ha visto.
  */
-fun Store.recoverFrom(s: RescueSource): String {
+fun Store.recoverFrom(s: RescueSource, ready: Salvaged? = null): String {
     if (isNewerData) return "Primero decide qué hacer con los datos de la versión más nueva (aquí arriba). No se ha cambiado nada."
-    val text = runCatching { LocalFiles.read(s.name) }.getOrNull()
-        ?: return "No se pudo abrir esa copia (¿iPhone bloqueado?). No se ha cambiado nada."
-    val got = DataRescue.salvage(text) ?: return "Esa copia está demasiado estropeada para leerla. No se ha cambiado nada; la copia sigue guardada."
+    // Sin poder guardar (iPhone bloqueado o datos que no se pudieron leer ni copiar), lo recuperado se perdería al cerrar AllThis.
+    if (!canSave) return "Ahora AllThis no puede guardar cambios (mira el aviso de arriba), así que recuperar no serviría. " +
+        "Cierra AllThis y vuelve a abrirla con el iPhone desbloqueado. No se ha cambiado nada."
+    val got = ready ?: run {
+        val text = runCatching { LocalFiles.read(s.name) }.getOrNull()
+            ?: return "No se pudo abrir esa copia (¿iPhone bloqueado?). No se ha cambiado nada."
+        DataRescue.salvage(text) ?: return "Esa copia está demasiado estropeada para leerla. No se ha cambiado nada; la copia sigue guardada."
+    }
     if (!DataRescue.hasContent(got.data)) return "Esa copia no tiene datos que recuperar (solo ajustes). No se ha cambiado nada."
     val merged = restoreIPhone(DataRescue.encode(got.data))
     val before = data.value.vault.size
@@ -251,7 +259,7 @@ fun Store.recoverFrom(s: RescueSource): String {
     TechLog.event("datos", "recuperar", "tipo=${s.kind.name.lowercase()} fuera=${got.dropped}")
     return "Recuperado de «${DataRescue.label(s)}». " + merged +
         (if (vaultAdded > 0) " Además, $vaultAdded elemento${if (vaultAdded == 1) "" else "s"} de la bóveda." else "") +
-        (if (got.whole) "" else " ${got.dropped} elemento${if (got.dropped == 1) "" else "s"} estaba${if (got.dropped == 1) "" else "n"} estropeado${if (got.dropped == 1) "" else "s"} y se ha${if (got.dropped == 1) "" else "n"} dejado fuera; la copia sigue guardada.")
+        (if (got.dropped <= 0) "" else " ${got.dropped} elemento${if (got.dropped == 1) "" else "s"} estaba${if (got.dropped == 1) "" else "n"} estropeado${if (got.dropped == 1) "" else "s"} y se ha${if (got.dropped == 1) "" else "n"} dejado fuera; la copia sigue guardada.")
 }
 
 /** «No hace falta recuperar nada»: vuelven las copias diarias. No borra ninguna copia. */
