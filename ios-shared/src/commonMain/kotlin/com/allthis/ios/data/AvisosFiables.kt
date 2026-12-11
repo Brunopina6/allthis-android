@@ -257,6 +257,8 @@ object ReminderDelivery {
             if (clock() - runningSince < STUCK_MS) return
             running = null
             TechLog.event("alarmas", "sin-respuesta")
+            // 11-dic: también en Ajustes › Avisos ([ScheduleFailures]), solo si se habían pedido alarmas.
+            specs(r.list).size.takeIf { it > 0 }?.let { runCatching { ScheduleFailures.record(ScheduleFailureKind.ALARMS, it) } }
             r.then(plain(r.list))
         }
         next()
@@ -280,6 +282,7 @@ object ReminderDelivery {
         }.isSuccess
         if (!ok && running === op) {
             running = null
+            if (wanted.isNotEmpty()) runCatching { ScheduleFailures.record(ScheduleFailureKind.ALARMS, wanted.size) }
             op.then(plain(op.list))
             next()
         }

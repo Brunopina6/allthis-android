@@ -17,4 +17,12 @@ actual object LocalFiles {
     }
 
     actual fun keepCopy(name: String, copyName: String) { File(dir, name).copyTo(File(dir, copyName), overwrite = false) }
+
+    actual fun names(prefix: String): List<String> =
+        dir.listFiles().orEmpty().filter { it.isFile && it.name.startsWith(prefix) && !it.name.endsWith(".tmp") }.map { it.name }.sorted()
+}
+
+/** En el ordenador no hay número de compilación (propiedad «allthis.ios.build» para las pruebas; si no, 0 = no se sabe). */
+actual object AppBuild {
+    actual fun number(): Int = System.getProperty("allthis.ios.build")?.toIntOrNull() ?: 0
 }

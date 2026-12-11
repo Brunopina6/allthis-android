@@ -206,6 +206,8 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
             }
             // Base común (10-dic): cómo está instalada, buzones de Recordatorios y registro técnico.
             if (store != null) {
+                // Tus datos (11-dic): versión, protección de archivos, copias diarias y «Recuperar datos».
+                item { DatosSegurosCard(store) }
                 // Avisos fiables (10-dic): aviso de prueba («Fix Local Notification» en LiveContainer), cupo y aviso de seguridad.
                 item { AvisosFiablesCard(data, store) }
                 item { InstallModeCard(store) }

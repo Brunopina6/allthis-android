@@ -9,7 +9,7 @@ import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
 
 /** Datos de la app en el iPhone: un JSON en la carpeta de la app que se guarda tras cada cambio. */
-class Store(private val fileName: String = FILE) {
+class Store(internal val fileName: String = FILE, private val appBuild: Int = runCatching { AppBuild.number() }.getOrDefault(0)) {
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = true }
 
     /** Aviso para el usuario (datos ilegibles o que no se pudieron guardar). Nunca se borra nada. */
@@ -28,6 +28,21 @@ class Store(private val fileName: String = FILE) {
 
     /** false mientras iOS no deje leer el archivo de datos: entonces no se sabe si el bloqueo con Face ID está activado ([AppLockGate]). */
     val readable: Boolean get() = !unreadable
+
+    /**
+     * 11-dic (hoja de ruta 0.14, punto 5): los datos los guardó una versión más nueva de AllThis ([DataVersion]). Se enseñan, pero no
+     * se guarda nada encima hasta que la persona lo decida ([keepNewerAndContinue]).
+     */
+    private val _newerData = MutableStateFlow(false)
+    /** Para la pantalla (Diagnóstico › Tus datos): cambia al pulsar «Usar los datos con esta versión». */
+    val newerData: StateFlow<Boolean> = _newerData
+    val isNewerData: Boolean get() = _newerData.value
+
+    /** Ahora se guardan los cambios (no con datos que iOS no dejó leer, ilegibles sin copia aparte o de una versión más nueva). */
+    internal val canSave: Boolean get() = !savingBlocked
+
+    /** Día (AAAA-MM-DD) de la última copia diaria hecha o comprobada en esta sesión ([DailyCopies]). */
+    private var dailyDay: String? = null
 
     private val _data = MutableStateFlow(load())
     val data: StateFlow<AppData> = _data
@@ -52,26 +67,72 @@ class Store(private val fileName: String = FILE) {
             _problem.value = "No se pudieron abrir tus datos (¿iPhone bloqueado?). Cierra AllThis y vuelve a abrirla; no se ha borrado nada."
             return AppData()
         }
+        // 11-dic: antes de abrirlos, que no sean de una versión más nueva (una IPA más vieja instalada encima). Si lo son, se enseñan
+        // (lo que se pueda leer) pero no se guarda nada encima: la versión vieja perdería lo que no entiende. Ni copia «ilegible».
+        val header = DataVersion.header(text)
+        if (DataVersion.newer(header, appBuild)) {
+            savingBlocked = true
+            _newerData.value = true
+            _problem.value = DataVersion.newerMessage(header, appBuild)
+            runCatching { TechLog.event("datos", "version-nueva", "formato=${header.version} build=${header.build} app=$appBuild") }
+            return runCatching { migrate(json.decodeFromString(AppData.serializer(), text)) }.getOrNull()
+                ?: DataRescue.salvage(text)?.data?.let { migrate(it) } ?: AppData()
+        }
         return try {
-            json.decodeFromString(AppData.serializer(), text).let { d ->
-                // Pasa a su campo lo que estaba en la nota sin duda (n.º de serie, hora de la cita, equipaje…). No borra nada.
-                val fixed = d.records.map(RecordMigrations::apply)
-                val withRecs = if (fixed == d.records) d else d.copy(records = fixed)
-                // Notas traídas de Android antes de tener carpeta y etiquetas: «Carpeta: …» y «#…» al final pasan a su campo.
-                val notes = withRecs.notes.map(NotesLogic::fromImportedBody)
-                if (notes == withRecs.notes) withRecs else withRecs.copy(notes = notes)
-            }
+            migrate(json.decodeFromString(AppData.serializer(), text)).also { takeDailyCopy(text) }
         } catch (e: Exception) {
-            val copy = "$fileName.ilegible-${now()}"
+            val copy = DataRescue.unreadableName(fileName, now())
             val copied = runCatching { LocalFiles.keepCopy(fileName, copy) }.isSuccess
+            // Las copias diarias buenas de antes no se reemplazan por las de la app vacía hasta recuperar o decir que no hace falta.
+            DailyCopies.pause(fileName, now())
+            runCatching { TechLog.event("datos", "ilegible", if (copied) "copia=si" else "copia=no") }
             if (copied) {
-                _problem.value = "No se pudieron leer los datos guardados. Se ha guardado una copia ($copy) y se empieza de cero."
+                _problem.value = "No se pudieron leer los datos guardados. Se ha guardado una copia aparte y se empieza de cero. " +
+                    "Para intentar recuperarlos: Ajustes › Diagnóstico › Tus datos › Recuperar datos."
             } else {
                 savingBlocked = true
                 _problem.value = "No se pudieron leer los datos guardados. No se guardará nada nuevo para no tocarlos."
             }
             AppData()
         }
+    }
+
+    /** Arreglos de datos de versiones anteriores al abrir. No borran nada. */
+    private fun migrate(d: AppData): AppData {
+        // Pasa a su campo lo que estaba en la nota sin duda (n.º de serie, hora de la cita, equipaje…). No borra nada.
+        val fixed = d.records.map(RecordMigrations::apply)
+        val withRecs = if (fixed == d.records) d else d.copy(records = fixed)
+        // Notas traídas de Android antes de tener carpeta y etiquetas: «Carpeta: …» y «#…» al final pasan a su campo.
+        val notes = withRecs.notes.map(NotesLogic::fromImportedBody)
+        return if (notes == withRecs.notes) withRecs else withRecs.copy(notes = notes)
+    }
+
+    /** Copia diaria del archivo bueno que se acaba de leer o guardar ([DailyCopies]); una vez al día como mucho. Nunca falla. */
+    private fun takeDailyCopy(text: String) {
+        val today = runCatching { Format.today().toString() }.getOrNull() ?: return
+        if (dailyDay == today) return
+        DailyCopies.take(fileName, text, today, now())
+        // Aunque no se haya hecho (ya había una de hoy, en pausa o iPhone bloqueado), no se vuelve a mirar hasta mañana.
+        if (DailyCopies.readIndex(fileName) != null) dailyDay = today
+    }
+
+    /**
+     * «Usar los datos con esta versión» (Diagnóstico › Tus datos): guarda aparte una copia del archivo tal cual lo dejó la versión
+     * nueva y desde entonces guarda con normalidad. Lo que solo entiende la versión nueva no se ve aquí, pero sigue en esa copia
+     * (se puede recuperar desde «Recuperar datos»). Si la copia no se puede guardar, no cambia nada.
+     */
+    fun keepNewerAndContinue(): String {
+        if (!_newerData.value) return "Tus datos ya se guardan con normalidad."
+        val copy = DataRescue.newerName(fileName, now())
+        if (runCatching { LocalFiles.keepCopy(fileName, copy) }.isFailure)
+            return "No se pudo guardar aparte la copia de los datos de la versión nueva. No se ha cambiado nada."
+        _newerData.value = false
+        savingBlocked = false
+        _problem.value = null
+        runCatching { TechLog.event("datos", "version-nueva-aceptada") }
+        update { it }
+        return "Hecho. Se ha guardado aparte una copia de tus datos tal como los dejó la versión nueva, por si vuelves a ella " +
+            "(está en «Recuperar datos»). Desde ahora AllThis guarda tus cambios con normalidad."
     }
 
     /**
@@ -96,8 +157,11 @@ class Store(private val fileName: String = FILE) {
         _data.value = next
         if (savingBlocked) return
         try {
-            LocalFiles.write(fileName, json.encodeToString(AppData.serializer(), next))
+            // Con la compilación delante ([DataVersion]): así una versión más vieja sabe que no debe guardar encima.
+            val text = DataVersion.stamp(json.encodeToString(AppData.serializer(), next), appBuild)
+            LocalFiles.write(fileName, text)
             if (_problem.value?.startsWith(SAVE_ERROR) == true) _problem.value = null
+            takeDailyCopy(text)
         } catch (e: Exception) {
             // Sin cerrar la app: el cambio queda en pantalla y se reintenta en el próximo cambio.
             _problem.value = "$SAVE_ERROR Comprueba que el iPhone tiene espacio libre."

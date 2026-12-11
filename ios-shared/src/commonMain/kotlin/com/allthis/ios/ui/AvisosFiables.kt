@@ -40,6 +40,7 @@ import com.allthis.ios.data.Notifier
 import com.allthis.ios.data.NotifyCheck
 import com.allthis.ios.data.ReminderQuota
 import com.allthis.ios.data.ReminderTick
+import com.allthis.ios.data.ScheduleFailures
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.SystemAlarms
 import com.allthis.ios.data.setRealAlarms
@@ -98,6 +99,8 @@ fun AvisosFiablesCard(data: AppData, store: Store) {
             // Lo que no cabe aunque se abra AllThis (lugares o repetitivos): se dice aparte, en rojo, con qué hacer (revisión del 10-dic).
             ReminderTick.fixedCutText(tick, lc)?.let { Note(it, Modifier.padding(top = 4.dp).testTag("avisos-no-caben"), AllThisColors.Danger) }
         }
+        // 11-dic (hoja de ruta 0.14, punto 4): fallos al programar los avisos, cuándo y de qué tipo (sin datos de ningún aviso).
+        ScheduleFailuresNote(lc)
         Note(tick.watchdogAt?.let { at ->
             "Si no abres AllThis antes del ${Format.date(at.date.toString())} a las ${com.allthis.ios.data.HourMin.text(at.time)}, te llegará «Abre AllThis» para que no se pierdan los siguientes."
         } ?: "Las tomas sin fecha de fin y las rutinas se repiten solas: siguen llegando aunque no abras AllThis. Lo demás se pone al día cada vez que la abres.",
@@ -109,6 +112,30 @@ fun AvisosFiablesCard(data: AppData, store: Store) {
         Text(link, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.padding(top = 2.dp).testTag("avisos-enlace-reprogramar"))
         SubtleButton(if (copied) "Copiado" else "Copiar el enlace", { Clipboard.copy(link); copied = true }, Modifier.testTag("avisos-copiar-enlace"), icon = AllThisIcons.Copy)
     }
+}
+
+/**
+ * Fallos al programar los avisos ([ScheduleFailures]): el último arriba, si ya se resolvió y qué hacer; después los anteriores.
+ * Solo cuándo y de qué tipo: nunca el título, el texto ni la hora de ningún aviso.
+ */
+@Composable
+private fun ScheduleFailuresNote(liveContainer: Boolean) {
+    val flow = remember { ScheduleFailures.log }
+    val log by flow.collectAsState()
+    Spacer(Modifier.height(6.dp))
+    val head = ScheduleFailures.headline(log)
+    if (head == null) {
+        Note(ScheduleFailures.okLine(log), Modifier.testTag("avisos-fallos-ninguno"))
+        return
+    }
+    val solved = log.lastOkAt > (log.failures.firstOrNull()?.at ?: 0)
+    Note(head, Modifier.testTag("avisos-fallos-resumen"), if (solved) AllThisColors.Ink else AllThisColors.Danger)
+    ScheduleFailures.advice(log, liveContainer)?.let { Note(it, Modifier.padding(top = 2.dp).testTag("avisos-fallos-consejo")) }
+    log.failures.take(5).forEachIndexed { i, f ->
+        Note(ScheduleFailures.line(f), Modifier.padding(top = 2.dp).testTag("avisos-fallo-$i"), AllThisColors.Ink)
+    }
+    if (log.failures.size > 5) Note("Y ${log.failures.size - 5} más antiguos.")
+    SubtleButton("Ocultar estos fallos", { ScheduleFailures.clear() }, Modifier.testTag("avisos-fallos-ocultar"))
 }
 
 /** «Alarmas de verdad (AlarmKit)»: interruptor y explicación según el modo (en LiveContainer 3.8.0 no se puede, y se dice). */
