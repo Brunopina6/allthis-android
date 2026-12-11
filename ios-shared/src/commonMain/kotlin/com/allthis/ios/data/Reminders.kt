@@ -92,15 +92,18 @@ object ReminderPlan {
         }
         // Resumen de la mañana y de la noche: el texto corto de sus apartados, solo los días en que hay algo.
         if (d.dailyOn || d.eveningOn) {
+            // Recibos, Calendario del iPhone y «Posibles problemas» (0.16): se leen una vez para los 7 días. Con Finanzas protegida, el
+            // aviso (se ve en la pantalla bloqueada) va sin importes ni comercios.
+            val extras = runCatching { SummaryExtras.forReminders(d, summaryData, hidden, now.date) }.getOrDefault(SummaryExtras(financeHidden = true))
             for (i in 0..6) {
                 val day = now.date.plus(i, DateTimeUnit.DAY)
                 if (d.dailyOn) {
-                    val blocks = DailySummary.build(summaryData, SummaryKind.MORNING, day)
+                    val blocks = DailySummary.build(summaryData, SummaryKind.MORNING, day, extras)
                     val at = LocalDateTime(day, LocalTime(d.dailyHour.coerceIn(0, 23), d.dailyMinute.coerceIn(0, 59)))
                     if (blocks.isNotEmpty()) timed += "daily.$day" to PlannedReminder("${PREFIX}daily.$day", SummaryKind.MORNING.label, DailySummary.short(blocks), at)
                 }
                 if (d.eveningOn) {
-                    val blocks = DailySummary.build(summaryData, SummaryKind.EVENING, day)
+                    val blocks = DailySummary.build(summaryData, SummaryKind.EVENING, day, extras)
                     val at = LocalDateTime(day, LocalTime(d.eveningHour.coerceIn(0, 23), d.eveningMinute.coerceIn(0, 59)))
                     if (blocks.isNotEmpty()) timed += "daily.pm.$day" to PlannedReminder("${PREFIX}daily.pm.$day", SummaryKind.EVENING.label, DailySummary.short(blocks), at)
                 }

@@ -1,5 +1,29 @@
 # Changelog
 
+## App de iPhone: resumen diario más útil (hoja de ruta 0.16, puntos 5 y 6; sin publicar, rama ios)
+
+Todo se calcula con reglas en el iPhone, sin IA ni red, y nada paga ni mueve dinero: solo informa.
+- **Recibos.** Nuevo apartado con los recibos, cuotas y suscripciones previstos de hoy (por la mañana), de mañana y el
+  próximo de la semana, y los de este mes que aún no aparecen en el extracto. Sale de la previsión de Finanzas y de los
+  recibos habituales; un recibo a más de una semana no provoca aviso.
+- **Calendario del iPhone.** Por la mañana, los eventos de hoy (y los de varios días que siguen); por la noche, los de mañana.
+  Solo si ya está activado «Ver aquí los eventos del iPhone» y el permiso dado: el resumen nunca pide permiso, y no repite lo
+  que AllThis ya añadió como cita propia. Con el Calendario protegido con Face ID no sale en el aviso.
+- **ITV y seguros.** ITV y seguro de los vehículos de Garaje (sin los archivados) y fichas de Seguros: lo que vence en 30 días,
+  el plazo orientativo para no renovar (15 días antes) y lo vencido hace poco.
+- **Posibles problemas.** Recibos previstos que la previsión deja sin saldo (solo con saldo escrito; «estimación»), copia de
+  seguridad antigua, inexistente o copia automática fallida (no se dice nada si la persona eligió no recordar copias, ni si no
+  se puede leer el estado con el iPhone bloqueado), avisos que fallaron según el registro técnico y avisos por lugar o
+  repetitivos que no caben en el cupo de iOS. Aún no hay motor de autodiagnóstico (0.15): se usa lo que ya se apunta.
+- **Orden por importancia.** Lo urgente primero (tareas atrasadas, plazos vencidos, recibos de hoy, falta de saldo en 3 días,
+  ITV o seguro en una semana), luego lo de hoy y mañana, y al final compra, «Ya toca» y precio de la luz. El aviso empieza
+  por lo más urgente.
+- **Finanzas protegida.** Si Finanzas está protegida con Face ID, el aviso (se ve con el iPhone bloqueado) dice cuántos
+  recibos hay y su fecha, pero sin importes ni comercios. En la pantalla, como siempre, no sale nada de Finanzas hasta
+  desbloquearla, y se explica.
+- Los cuatro apartados nuevos se apagan como los demás en la pantalla del resumen (se guardan en `summaryOff` con su nombre).
+- Pruebas: `ResumenDiarioMejorasTest` (12).
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

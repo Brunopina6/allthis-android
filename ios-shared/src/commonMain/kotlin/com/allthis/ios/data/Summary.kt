@@ -21,9 +21,19 @@ enum class SummarySection(val label: String, val kinds: Set<SummaryKind>) {
     TOMORROW("Mañana", setOf(SummaryKind.EVENING)),
     /** Las horas más baratas del día (solo con «Precio de la luz» activado y los precios ya descargados). */
     LIGHT("Precio de la luz", setOf(SummaryKind.MORNING)),
+    // 0.16, puntos 5 y 6 (11-dic). Nombres nuevos sin mayúsculas; [AppData.summaryOff] guarda el nombre tal cual.
+    /** Recibos, cuotas y suscripciones previstos: hoy, mañana, el próximo de la semana y los que faltan ([SummaryCharges]). */
+    Charges("Recibos", setOf(SummaryKind.MORNING, SummaryKind.EVENING)),
+    /** Eventos del Calendario del iPhone: los de hoy por la mañana y los de mañana por la noche ([SummaryApple]). */
+    IPhoneCalendar("Calendario del iPhone", setOf(SummaryKind.MORNING, SummaryKind.EVENING)),
+    /** ITV y seguro de los vehículos y fichas de Seguros que vencen pronto ([SummaryCar]). */
+    CarInsurance("ITV y seguros", setOf(SummaryKind.MORNING)),
+    /** Recibos sin saldo según la previsión, copias antiguas o fallidas y avisos que fallaron ([SummaryProblems]). */
+    Problems("Posibles problemas", setOf(SummaryKind.MORNING)),
 }
 
-data class SummaryBlock(val section: SummarySection, val lines: List<String>)
+/** Un apartado del resumen con sus líneas. [level]: su importancia (los más importantes van antes). */
+data class SummaryBlock(val section: SummarySection, val lines: List<String>, val level: SummaryLevel = SummaryLevel.Normal)
 
 /**
  * Resumen diario hecho con reglas en el propio iPhone (sin IA ni red). Solo usa lo que ya está en AllThis.
@@ -33,17 +43,25 @@ object DailySummary {
     /** Tipos de registro con datos de salud: no salen nunca en el resumen ni en su aviso. */
     internal val sensitive = setOf("med", "appointment", "period", "cycleday", "emergency")
 
-    fun build(d: AppData, kind: SummaryKind, today: LocalDate): List<SummaryBlock> {
+    /**
+     * Apartados de [kind] para [today], ordenados por importancia ([SummaryLevel]; a igual importancia, el orden de
+     * [SummarySection]). [extras]: Calendario del iPhone, recibos ya calculados, Finanzas protegida y estado de copias y avisos.
+     */
+    fun build(d: AppData, kind: SummaryKind, today: LocalDate, extras: SummaryExtras = SummaryExtras()): List<SummaryBlock> {
         val off = d.summaryOff.toSet()
         val records = d.records.filterNot { it.kind in sensitive }
         val iso = today.toString()
         val tomorrow = today.plus(1, DateTimeUnit.DAY)
         val out = mutableListOf<SummaryBlock>()
+        // Recibos y previsión: una sola vez, y solo si algún apartado los usa.
+        val money by lazy { extras.money ?: SummaryMoney.of(d, today) }
         for (s in SummarySection.entries) {
             if (kind !in s.kinds || s.name in off) continue
+            var level = SummaryLevel.Normal
             val lines: List<String> = when (s) {
                 SummarySection.TASKS -> d.tasks.filter { !it.done && it.due != null && it.due <= iso }
-                    .sortedWith(compareBy({ it.due }, { it.time ?: "99" })).map { t ->
+                    .sortedWith(compareBy({ it.due }, { it.time ?: "99" }))
+                    .also { l -> level = if (l.take(8).any { it.due!! < iso || it.priority >= 2 }) SummaryLevel.Urgent else SummaryLevel.Soon }.map { t ->
                         when {
                             t.due!! < iso -> "Pendiente desde el ${Format.date(t.due)}: ${t.title}"
                             t.time != null -> "${t.time} · ${t.title}"
@@ -52,6 +70,7 @@ object DailySummary {
                     }.take(8)
                 SummarySection.EVENTS -> AgendaCalendar.items(d.copy(tasks = emptyList(), records = emptyList()), today, today.plus(7, DateTimeUnit.DAY))
                     .filter { it.kind == CalKind.EVENT || it.kind == CalKind.ENTRY }.distinctBy { it.kind to it.refId }
+                    .also { l -> if (l.take(6).any { it.date == today }) level = SummaryLevel.Soon }
                     .map { i -> dayWord(today, i.date) + (i.time?.let { " a las $it" } ?: "") + ": «${i.title}»" }.take(6)
                 SummarySection.ROUTINES -> records.filter { it.kind == "routine" && !it.done && RoutineDays.isDue(it, today) }.map { r ->
                     if (kind == SummaryKind.MORNING) r.title + r.note.lines().count { it.isNotBlank() }.let { n -> if (n > 0) " ($n paso${if (n == 1) "" else "s"})" else "" }
@@ -66,15 +85,15 @@ object DailySummary {
                         nr != null && nr <= iso -> "Sin respuesta: ${r.title}"
                         else -> null
                     }
-                }.take(6)
+                }.take(6).also { l -> if (l.any { it.startsWith("Plazo vencido") }) level = SummaryLevel.Urgent }
                 SummarySection.LASTTIME -> records.filter { it.kind == "lasttime" && !it.done }.mapNotNull { r ->
                     val due = LastTimeEvery.next(r)?.toString() ?: return@mapNotNull null
                     if (due <= iso) "${r.title} (última: ${Format.date(r.date!!)})" else null
-                }.take(6)
+                }.take(6).also { level = SummaryLevel.Info }
                 SummarySection.SHOPPING -> d.shopping.count { !it.done }.let { n ->
                     if (n == 0) emptyList() else listOf(if (n == 1) "1 cosa en la lista de la compra" else "$n cosas en la lista de la compra")
-                }
-                SummarySection.DOCS -> DocExpiry.lines(d, today)
+                }.also { level = SummaryLevel.Info }
+                SummarySection.DOCS -> DocExpiry.lines(d, today).also { if (DocExpiry.soon(d, today).any { it.second <= 0 }) level = SummaryLevel.Soon }
                 SummarySection.DONE -> d.tasks.filter { it.done && it.doneAt != null && Format.dayOf(it.doneAt) == iso }.let { done ->
                     if (done.isEmpty()) emptyList() else listOf("${done.size} completada${if (done.size == 1) "" else "s"}") + done.take(5).map { "✓ ${it.title}" }
                 }
@@ -88,13 +107,25 @@ object DailySummary {
                         .map { i -> if (i.kind == CalKind.EVENT) "Es «${i.title}»" else "Cita: ${i.title}" + (i.time?.let { " a las $it" } ?: "") }
                     val tasks = d.tasks.filter { !it.done && it.due == t }.sortedBy { it.time ?: "99" }
                         .map { if (it.time != null) "${it.time} · ${it.title}" else it.title }
+                    level = SummaryLevel.Soon
                     (agenda + tasks).take(8)
                 }
-                SummarySection.LIGHT -> if (!Electricity.active(d)) emptyList() else runCatching { Electricity.summaryLines(today) }.getOrDefault(emptyList())
+                SummarySection.LIGHT -> (if (!Electricity.active(d)) emptyList() else runCatching { Electricity.summaryLines(today) }.getOrDefault(emptyList()))
+                    .also { level = SummaryLevel.Info }
+                SummarySection.Charges -> SummaryCharges.lines(money, kind, today, extras.financeHidden).let { (l, lv) -> level = lv; l }
+                // Por la noche, los eventos de mañana (como el apartado «Mañana»).
+                SummarySection.IPhoneCalendar -> SummaryApple.lines(extras.apple, if (kind == SummaryKind.MORNING) today else tomorrow)
+                    .let { (l, lv) -> level = lv; l }
+                SummarySection.CarInsurance -> SummaryCar.lines(d, today).let { (l, lv) -> level = lv; l }
+                SummarySection.Problems -> SummaryProblems.list(d, today, money, extras.financeHidden, extras.health).let { p ->
+                    level = p.maxOfOrNull { it.level } ?: SummaryLevel.Normal
+                    p.map { it.text }
+                }
             }
-            if (lines.isNotEmpty()) out += SummaryBlock(s, lines)
+            if (lines.isNotEmpty()) out += SummaryBlock(s, lines, level)
         }
-        return out
+        // Orden estable: a igual importancia se mantiene el de siempre.
+        return out.sortedByDescending { it.level }
     }
 
     /** Texto corto para el aviso: lo primero de cada apartado. */
