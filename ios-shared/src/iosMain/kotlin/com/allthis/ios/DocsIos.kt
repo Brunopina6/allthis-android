@@ -158,9 +158,25 @@ actual object Ocr {
             val r = runCatching { read(abs, languages) }
             dispatch_async(dispatch_get_main_queue()) {
                 val text = r.getOrNull()
-                if (text == null) onResult(null, "No se pudo leer el texto de este archivo.") else onResult(text, null)
+                // PDF con contraseña: se dice tal cual para que la pantalla pueda pedirla (11-dic).
+                if (r.exceptionOrNull() is LockedPdf) onResult(null, PdfPasswords.LOCKED)
+                else if (text == null) onResult(null, "No se pudo leer el texto de este archivo.") else onResult(text, null)
             }
         }
+    }
+
+    /** El PDF pide contraseña (se avisa con [PdfPasswords.LOCKED]). */
+    private class LockedPdf : Exception()
+
+    /**
+     * PDF con contraseña: prueba las variantes con `PDFDocument.unlockWithPassword` (PDFKit) y, con la que lo abra, lo lee como
+     * [read]. La contraseña no sale de esta función salvo en el resultado (para recordarla si la persona lo pide).
+     */
+    internal fun readWithPasswords(abs: String, candidates: List<String>, languages: List<String>): PdfUnlockResult {
+        val doc = PDFDocument(uRL = NSURL.fileURLWithPath(abs)) ?: return PdfUnlockResult.Failed("No se pudo abrir el PDF.")
+        if (!doc.isLocked) return PdfUnlockResult.Text(readPdf(doc, languages, true), "")
+        val ok = candidates.firstOrNull { doc.unlockWithPassword(it) } ?: return PdfUnlockResult.WrongPassword
+        return PdfUnlockResult.Text(readPdf(doc, languages, true), ok)
     }
 
     actual fun recognizeExact(path: String, onResult: (String?, String?) -> Unit) {
@@ -178,7 +194,11 @@ actual object Ocr {
         val url = NSURL.fileURLWithPath(abs)
         if (!abs.lowercase().endsWith(".pdf")) return vision(VNImageRequestHandler(uRL = url, options = emptyMap<Any?, Any?>()), languages, correct)
         val doc = PDFDocument(uRL = url) ?: return null
-        if (doc.isLocked) return null
+        if (doc.isLocked) throw LockedPdf()
+        return readPdf(doc, languages, correct)
+    }
+
+    private fun readPdf(doc: PDFDocument, languages: List<String>, correct: Boolean): String {
         val pages = mutableListOf<String>()
         for (i in 0 until doc.pageCount.toInt().coerceAtMost(MAX_PAGES)) autoreleasepool {
             val page = doc.pageAtIndex(i.toULong()) ?: return@autoreleasepool

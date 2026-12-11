@@ -193,6 +193,8 @@ sealed interface Screen {
     // Captura: tiques, nóminas, Atajos y enlaces allthis://
     data object Receipt : Screen
     data object Payslip : Screen
+    /** Trabajo › «Certificado 10-T» (11-dic): lectura, revisión y cuadre con las nóminas del año. */
+    data object Cert10T : Screen
     data object Shortcuts : Screen
     /** Capturas inteligentes: capturas de Fotos → tarea, nota, enlace, gasto o documento. */
     data object Screenshots : Screen
@@ -330,7 +332,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
     Screen.GarageTrips -> "garage.trips"
     Screen.CarAuto -> "garage.parking"
     Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport, Screen.BankCapture, Screen.SpendCuts -> "finance.main"
-    Screen.Payslip -> "work.main"
+    Screen.Payslip, Screen.Cert10T -> "work.main"
     // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
     is Screen.Incoming -> when (s.item) {
         is com.allthis.ios.data.Incoming.Clock -> "work.clock"
@@ -697,6 +699,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
                         Screen.Receipt -> com.allthis.ios.ui.ReceiptScreen(data, store, back)
                         Screen.Payslip -> com.allthis.ios.ui.PayslipScreen(data, store, back)
+                        Screen.Cert10T -> com.allthis.ios.ui.Cert10TScreen(data, store, back)
                         Screen.Shortcuts -> com.allthis.ios.ui.ShortcutsScreen(back, store)
                         is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
@@ -722,6 +725,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
                                     if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
                                     if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))
+                                    if (k == "payslip" || k == com.allthis.ios.data.Cert10TLogic.KIND) com.allthis.core.designsystem.component.SubtleButton("Certificado 10-T y cuadre con las nóminas ›", { go(Screen.Cert10T) }, Modifier.testTag("ir-10t"))
                                     if (k == "inbox") com.allthis.ios.ui.InboxCaptureCard(store, go)
                                     if (k == "subscription") com.allthis.ios.ui.SubSuggestionsCard(data, store)
                                     if (k == "vehicle" || k == "refuel" || k == com.allthis.ios.data.Fines.KIND) com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })

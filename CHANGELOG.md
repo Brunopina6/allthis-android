@@ -1,5 +1,35 @@
 # Changelog
 
+## App de iPhone: nóminas desde el correo (sin contraseñas) y certificado 10-T (11-dic, sin publicar, rama ios)
+
+Primera parte de docs/IOS_NOMINAS_CORREO_10T.md: la que no necesita contraseñas de correo. 1434 pruebas en Windows
+(`:ios-shared:desktopTest`, 106 clases; 15 nuevas en `NominasDiezTTest`, todas pasan): 1433 pasan y falla
+`PlanHerramientasTest.modeloDeIaEnSegundoPlanoSeCompruebaYSeGuarda` (descarga de la IA en segundo plano, ajena a este cambio;
+espera DOWNLOADING y ve VERIFYING por tiempos). Compila para iPhone y simulador. **Nada probado todavía en el iPhone real** (PDFKit con PDF cifrados
+de verdad, Vision y el Llavero solo se pueden comprobar allí).
+- **«Leer como nómina»** en Recibido (PDF o foto compartidos) y en la ficha de un PDF o foto de Documentos: pasa el archivo al
+  lector de nóminas y abre la revisión. La nómina no se guarda hasta pulsar «Guardar nómina». También «Leer como certificado 10-T».
+- **PDF con contraseña**: antes la lectura fallaba sin más. Ahora se pide la contraseña, se abre con PDFKit
+  (`PDFDocument.unlockWithPassword`) en el propio iPhone y se sigue leyendo; se prueba también en mayúsculas y minúsculas (la letra
+  del DNI). «Recordar en el Llavero» viene apagado; si se activa, la contraseña se guarda solo en el Llavero de este iPhone y la
+  próxima nómina se abre sola. «Olvidar la contraseña guardada» la quita. Mensaje claro si es incorrecta. También en la ficha del
+  documento («Leer texto»). La contraseña nunca va a los registros técnicos.
+- **Lector de nóminas**: «Base IRPF», «Base sujeta a retención» y «Base de cotización» ya no se confunden con la retención ni con
+  la Seguridad Social; un porcentaje suelto («IRPF 12,00 %») no se lee como importe; la Seguridad Social suma también la
+  cotización de horas extra (fuerza mayor y resto) y el MEI cuando vienen desglosados, y no suma el cuadro de la empresa.
+- **Certificado 10-T** (Trabajo, junto a Nóminas; también desde el buscador «10-T»): cámara, foto o archivo; lector por etiquetas
+  (no por posición) para el modelo de la Agencia Tributaria y los 10-T forales de Álava, Gipuzkoa y Bizkaia, con tablas (importes
+  debajo de los rótulos) o en línea; íntegro y retenciones dinerarias, especie (valoración e ingresos a cuenta), baja, gastos
+  deducibles, reducciones o importe no integrable, atrasos, EPSV o planes, dietas y rentas exentas, año, empresa y NIF del
+  pagador. Revisión editable antes de guardar, aviso si ya hay uno del mismo año y empresa (no se borra ninguno) y el PDF va a
+  Documentos › Nóminas. Es un tipo nuevo de Trabajo («Certificados 10-T»): si se protege la sección, también queda protegido.
+- **Cuadre** con las nóminas de ese año y empresa (por NIF o, si falta, por nombre): bruto frente a íntegro (+ baja), IRPF frente a
+  retenciones (+ las de la baja) y Seguridad Social frente a gastos deducibles, con la diferencia en euros. Solo dice «Cuadra» si
+  las tres coinciden con 1 € de diferencia como mucho y todas las nóminas traen el dato. Posibles causas, con «lo más probable»
+  cuando un importe coincide con la diferencia: falta una nómina (dice cuáles), diciembre cobrada en enero (busca la de diciembre
+  anterior y la de enero siguiente), atrasos, especie, dietas exentas, baja, EPSV, pagas extra y nóminas sin empresa (se pueden
+  incluir a mano).
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

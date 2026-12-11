@@ -31,6 +31,7 @@ object GoTo {
         Dest("pantalla:luz", "Precio de la luz", "PVPC de hoy y de mañana con las horas más baratas", listOf("luz", "precio de la luz", "pvpc", "electricidad", "tarifa", "hora barata", "lavadora", "kwh")),
         Dest("pantalla:boveda", "Bóveda", "Documentos y notas cifrados", listOf("boveda", "cifrado", "secreto", "privado")),
         Dest("pantalla:nomina", "Leer una nómina", "Foto o PDF de la nómina a Trabajo", listOf("nomina", "nominas", "leer nomina", "salario", "sueldo")),
+        Dest("pantalla:10t", "Certificado 10-T", "Retenciones del año y cuadre con las nóminas", listOf("10-t", "10t", "certificado de retenciones", "retenciones", "renta", "ingresos a cuenta", "cuadre")),
     )
 
     /** Palabras de más para algunas secciones (lo que se escribe de verdad), además de su nombre y funciones. */

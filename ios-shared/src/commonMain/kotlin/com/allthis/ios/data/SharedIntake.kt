@@ -131,4 +131,12 @@ object SharedHandoff {
     /** Un enlace de GitHub para File Finder (abre el proyecto). */
     fun putGithub(url: String) { github = url }
     fun takeGithub(): String? = github.also { github = null }
+    private var payslipDoc: String? = null
+    private var certDoc: String? = null
+    /** «Leer como nómina» (11-dic): el documento ya guardado que abre el lector de nóminas. */
+    fun putPayslipDoc(docId: String) { payslipDoc = docId }
+    fun takePayslipDoc(): String? = payslipDoc.also { payslipDoc = null }
+    /** «Leer como certificado 10-T»: el documento ya guardado que abre el lector del 10-T. */
+    fun putCertDoc(docId: String) { certDoc = docId }
+    fun takeCertDoc(): String? = certDoc.also { certDoc = null }
 }

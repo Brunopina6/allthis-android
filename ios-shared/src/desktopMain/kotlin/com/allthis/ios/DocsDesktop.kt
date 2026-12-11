@@ -36,8 +36,12 @@ actual object Ocr {
     actual fun recognize(path: String, languages: List<String>, onResult: (String?, String?) -> Unit) {
         calls += path
         val answerNow = {
-            val r = answer?.invoke(path)
-            onResult(r, if (r == null) error else null)
+            // Como el iPhone: un PDF que pide contraseña no se lee sin ella.
+            if (PdfLock.passwordFor?.invoke(path) != null) onResult(null, PdfPasswords.LOCKED)
+            else {
+                val r = answer?.invoke(path)
+                onResult(r, if (r == null) error else null)
+            }
         }
         if (hold) held += answerNow else answerNow()
     }

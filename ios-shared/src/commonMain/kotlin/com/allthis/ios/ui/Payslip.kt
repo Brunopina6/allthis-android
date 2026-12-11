@@ -32,6 +32,7 @@ import com.allthis.ios.data.Format
 import com.allthis.ios.data.ParsedPayslip
 import com.allthis.ios.data.PayslipDraft
 import com.allthis.ios.data.PayslipParser
+import com.allthis.ios.data.PdfPasswords
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.savePayslip
 
@@ -77,25 +78,36 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
         review = true
     }
 
-    fun picked(path: String, name: String, source: String) {
-        busy = true; msg = null
-        importAndRead(store, scope, path, name, source) { id, text, problem ->
-            busy = false
-            val already = id?.let { d -> store.data.value.records.firstOrNull { it.kind == "payslip" && it.extra["doc"] == d } }
-            when {
-                id == null -> msg = problem ?: "No se pudo guardar el archivo."
-                already != null -> msg = "Esta nómina ya está guardada como «${already.title}»."
-                else -> {
-                    val p = PayslipParser.parse(text)
-                    start(p, id)
-                    msg = when {
-                        text.isBlank() -> "No se ha podido leer texto${problem?.let { " ($it)" }.orEmpty()}. El archivo está guardado: escribe los datos a mano."
-                        !p.foundAnything -> "No se reconoce la nómina: los campos están vacíos para que los escribas."
-                        else -> "Revisa los datos: los que no se encontraron están vacíos."
-                    }
-                }
+    // PDF con contraseña (11-dic): el documento ya guardado espera a que se escriba la contraseña.
+    var locked by remember { mutableStateOf<String?>(null) }
+
+    fun handle(id: String?, text: String, problem: String?, notice: String? = null) {
+        busy = false
+        val already = id?.let { d -> store.data.value.records.firstOrNull { it.kind == "payslip" && it.extra["doc"] == d } }
+        when {
+            id == null -> msg = problem ?: "No se pudo guardar el archivo."
+            already != null -> msg = "Esta nómina ya está guardada como «${already.title}»."
+            PdfPasswords.isLockedProblem(problem) -> { locked = id; msg = "El PDF tiene contraseña: escríbela para leer la nómina. El archivo ya está guardado en Documentos." }
+            else -> {
+                val p = PayslipParser.parse(text)
+                start(p, id)
+                msg = listOfNotNull(notice, when {
+                    text.isBlank() -> "No se ha podido leer texto${problem?.let { " ($it)" }.orEmpty()}. El archivo está guardado: escribe los datos a mano."
+                    !p.foundAnything -> "No se reconoce la nómina: los campos están vacíos para que los escribas."
+                    else -> "Revisa los datos: los que no se encontraron están vacíos. No se guarda nada hasta que pulses «Guardar nómina»."
+                }).joinToString(" ")
             }
         }
+    }
+
+    fun picked(path: String, name: String, source: String) {
+        busy = true; msg = null; locked = null
+        importAndRead(store, scope, path, name, source) { id, text, problem -> handle(id, text, problem) }
+    }
+
+    // «Leer como nómina» desde Recibido o desde la ficha de un documento: el archivo ya está en Documentos.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.allthis.ios.data.SharedHandoff.takePayslipDoc()?.let { docId -> busy = true; msg = null; readDocText(store, docId) { id, text, problem -> handle(id, text, problem) } }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -110,6 +122,12 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     if (busy) Text("Leyendo la nómina…", color = AllThisColors.InkSoft)
                 }
                 msg?.let { AllThisCard(Modifier.fillMaxWidth().testTag("nomina-mensaje")) { Text(it, color = AllThisColors.Ink) } }
+                locked?.let { docId ->
+                    PdfPasswordCard(docId, store, "nomina", onOpened = { notice ->
+                        locked = null
+                        handle(docId, store.data.value.docs.firstOrNull { it.id == docId }?.ocr.orEmpty(), null, notice)
+                    }, onCancel = { locked = null; msg = "El PDF sigue guardado en Documentos. Puedes leerlo más tarde desde su ficha («Leer como nómina»)." })
+                }
                 val n = data.records.count { it.kind == "payslip" }
                 if (n > 0) Hint("Tienes $n nómina${if (n == 1) "" else "s"} guardada${if (n == 1) "" else "s"} en Trabajo › Nóminas.")
             } else {

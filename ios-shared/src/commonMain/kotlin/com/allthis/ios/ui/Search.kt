@@ -89,6 +89,7 @@ internal fun goToScreen(key: String): Screen? {
             "luz" -> Screen.Electricity
             "boveda" -> Screen.Vault
             "nomina" -> Screen.Payslip
+            "10t" -> Screen.Cert10T
             else -> null
         }
         else -> null

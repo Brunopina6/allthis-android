@@ -52,6 +52,7 @@ import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.FileKind
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.OcrState
+import com.allthis.ios.data.PdfPasswords
 import com.allthis.ios.data.RecordSpecs
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.TextNorm
@@ -95,7 +96,7 @@ fun DocumentsScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBack: (
     LaunchedEffect(importDone) { importDone?.let { r -> busy = false; msg = r.msg; if (r.open != null) open = r.open } }
 
     // Abierto desde el buscador: «Volver» regresa al buscador.
-    data.docs.firstOrNull { it.id == open }?.let { d -> DocDetailScreen(d, store, onBack = { if (d.id == openId) onBack() else open = null }); return }
+    data.docs.firstOrNull { it.id == open }?.let { d -> DocDetailScreen(d, store, onBack = { if (d.id == openId) onBack() else open = null }, go = go); return }
 
     /** Importa uno o varios archivos; [cleanup] borra las copias temporales (nunca el original). */
     fun importAll(paths: List<Pair<String, String>>, source: String, recId: String? = null, cleanup: Boolean = true) {
@@ -278,7 +279,9 @@ private fun DocRow(d: DocItem, today: kotlinx.datetime.LocalDate, onOpen: () -> 
 }
 
 @Composable
-private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
+private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit, go: (Screen) -> Unit = {}) {
+    // PDF con contraseña (11-dic): «Leer texto» la pide en vez de decir solo que no se pudo leer.
+    var askPassword by remember(d.id) { mutableStateOf(false) }
     var title by remember(d.id) { mutableStateOf(d.title) }
     var category by remember(d.id) { mutableStateOf(d.category) }
     var tags by remember(d.id) { mutableStateOf(d.tags.joinToString(", ")) }
@@ -431,12 +434,29 @@ private fun DocDetailScreen(d: DocItem, store: Store, onBack: () -> Unit) {
                     }
                     Text(state, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("estado-ocr"))
                     Row {
-                        if (Docs.canOcr(d.mime) && !reading) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", { Docs.runOcr(store, d.id) { e -> if (e != null) msg = e } }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
+                        if (Docs.canOcr(d.mime) && !reading) SubtleButton(if (d.ocrState == OcrState.DONE) "Volver a leer" else "Leer texto", {
+                            Docs.runOcr(store, d.id) { e -> if (PdfPasswords.isLockedProblem(e)) { askPassword = true; msg = e } else if (e != null) msg = e }
+                        }, Modifier.testTag("leer-texto"), icon = AllThisIcons.Text)
                         if (d.ocr.isNotBlank()) SubtleButton(if (showText) "Ocultar" else "Ver texto", { showText = !showText }, Modifier.testTag("ver-texto"))
                         if (d.ocr.isNotBlank()) SubtleButton("Copiar texto", { msg = com.allthis.ios.data.SensitiveClip.copy(d.ocr, store.data.value.clipboardSeconds, "Texto copiado") + ". No pasa al Mac ni al iPad." }, Modifier.testTag("copiar-texto"), icon = AllThisIcons.Copy)
                     }
                     if (showText) SelectionContainer { Text(d.ocr, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, modifier = Modifier.testTag("texto-ocr")) }
                     if (d.ocrState == OcrState.DONE) Text("Lectura automática en el iPhone: puede contener errores.", style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
+                }
+            }
+            if (!isLink && askPassword) item {
+                PdfPasswordCard(d.id, store, "documento", onOpened = { notice -> askPassword = false; msg = notice ?: "PDF abierto: texto leído." },
+                    onCancel = { askPassword = false })
+            }
+            // «Leer como nómina» y «Leer como certificado 10-T» (11-dic): abren el lector con este archivo; nada se guarda sin revisarlo.
+            if (!isLink && Docs.canOcr(d.mime)) item {
+                AllThisCard(Modifier.fillMaxWidth().testTag("documento-leer-como")) {
+                    Text("Leer como…", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
+                    Text("Pasa este archivo al lector y revisa los datos antes de guardar nada.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
+                    Row {
+                        SubtleButton("Nómina", { com.allthis.ios.data.SharedHandoff.putPayslipDoc(d.id); go(Screen.Payslip) }, Modifier.testTag("documento-leer-nomina"), icon = AllThisIcons.Payslip)
+                        SubtleButton("Certificado 10-T", { com.allthis.ios.data.SharedHandoff.putCertDoc(d.id); go(Screen.Cert10T) }, Modifier.testTag("documento-leer-10t"), icon = AllThisIcons.Payslip)
+                    }
                 }
             }
             item {

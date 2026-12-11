@@ -30,17 +30,76 @@ object PayslipParser {
     private val monthYear = Regex("\\b(\\d{1,2})[/.-](\\d{4})\\b")
     private val nif = Regex("\\b(?:N\\.?I\\.?F\\.?|C\\.?I\\.?F\\.?)\\s*[:.]?\\s*([A-HJNPQRSUVW]-?\\d{7}[0-9A-J])\\b", RegexOption.IGNORE_CASE)
 
-    private fun lastAmountIn(line: String): Long? = amount.findAll(line).lastOrNull()?.value?.let { BankCsv.amount(it) }?.takeIf { it >= 0 }
+    private val percentAfter = Regex("^\\s*%")
+    private val percent = Regex("\\d+(?:[.,]\\d+)?\\s*%")
 
-    private fun valueFor(lines: List<String>, vararg keys: String): Long? {
+    /** Último importe de la línea. Los porcentajes («4,70 %», «12,00%») no son importes: antes «IRPF 12,00%» sin más leía 12 €. */
+    internal fun lastAmountIn(line: String): Long? = amount.findAll(line).filterNot { m -> percentAfter.containsMatchIn(line.substring(m.range.last + 1)) }
+        .lastOrNull()?.value?.let { BankCsv.amount(it) }?.takeIf { it >= 0 }
+
+    private fun valueFor(lines: List<String>, vararg keys: String): Long? = valueWhere(lines, { n -> keys.any { k -> n.contains(k) } })
+
+    /** Como [valueFor], con la clave como palabra entera («mei» no vale dentro de otra palabra) y sin las líneas que [skip] descarta. */
+    private fun wordValue(lines: List<String>, keys: List<String>, skip: (String) -> Boolean = ::isBaseOrEmployer): Long? =
+        valueWhere(lines, { n -> keys.any { k -> hasWord(n, k) } }, skip)
+
+    private fun valueWhere(lines: List<String>, hit: (String) -> Boolean, skip: (String) -> Boolean = { false }): Long? {
         for ((i, l) in lines.withIndex()) {
             val n = TextNorm.normalize(l)
-            if (keys.any { k -> n.contains(k) }) {
+            if (hit(n) && !skip(n)) {
                 lastAmountIn(l)?.let { return it }
                 lines.getOrNull(i + 1)?.let { next -> lastAmountIn(next)?.let { return it } }
             }
         }
         return null
+    }
+
+    /** ¿[k] aparece como palabra (o frase) entera en el texto ya normalizado [n]? */
+    internal fun hasWord(n: String, k: String) = Regex("(^|[^a-z0-9])" + Regex.escape(k) + "($|[^a-z0-9])").containsMatchIn(n)
+
+    /**
+     * «Base IRPF», «Base de cotización», «Base contingencias comunes», «Base sujeta a retención»… son bases, no lo que se descuenta;
+     * y lo que paga la empresa («aportación de la empresa») tampoco sale de la nómina de la persona.
+     */
+    private fun isBaseOrEmployer(n: String) = hasWord(n, "base") || hasWord(n, "bases") || n.contains("empresa")
+
+    /**
+     * Líneas de los descuentos: todo lo anterior al cuadro de abajo («Determinación de las bases de cotización… y aportación de la
+     * empresa»), donde las mismas palabras (contingencias comunes, desempleo…) llevan lo que paga la empresa.
+     */
+    private fun deductionLines(lines: List<String>): List<String> {
+        val cut = lines.indexOfFirst { l -> TextNorm.normalize(l).let { n -> "determinacion de las bases" in n || "aportacion de la empresa" in n || "aportacion empresa" in n } }
+        return if (cut > 0) lines.take(cut) else lines
+    }
+
+    /** Palabras de cada concepto de Seguridad Social que paga la persona (se suma uno de cada). */
+    private val ssConcepts = listOf(
+        listOf("contingencias comunes", "cont. comunes", "cont comunes", "c. comunes"),
+        listOf("desempleo"),
+        listOf("formacion profesional", "formacion prof", "form. profesional", "form. prof"),
+        listOf("mei", "m.e.i", "mecanismo de equidad", "equidad intergeneracional"),
+    )
+    private val overtimeWords = listOf("horas extraordinarias", "horas extra", "horas extras", "h. extra", "h. extras", "hh.ee", "fuerza mayor", "horas estructurales")
+
+    /**
+     * Cotización de la persona: contingencias comunes, desempleo, formación profesional y MEI (una línea de cada) y, si van aparte,
+     * las de horas extra (fuerza mayor y resto). Sin las horas extra no cuadraba con los gastos deducibles del certificado 10-T.
+     */
+    internal fun socialSecurity(all: List<String>): Long? {
+        val lines = deductionLines(all)
+        // Una línea con «horas extra» va a su apartado, aunque diga también «desempleo» o «contingencias comunes».
+        val parts = ssConcepts.mapNotNull { keys -> wordValue(lines, keys) { n -> isBaseOrEmployer(n) || overtimeWords.any { w -> hasWord(n, w) } } }
+        // Horas extra: solo las líneas de cotización (llevan un tipo en % o dicen «cotización»); la del devengo no se suma.
+        val overtime = lines.filter { l -> TextNorm.normalize(l).let { n ->
+            overtimeWords.any { hasWord(n, it) } && (percent.containsMatchIn(n) || "cotiz" in n || hasWord(n, "cot")) && !isBaseOrEmployer(n)
+        } }.mapNotNull { lastAmountIn(it) }
+        return (parts + overtime).takeIf { it.isNotEmpty() }?.sum()
+    }
+
+    /** Retención de IRPF: nunca la «Base IRPF» ni la «Base sujeta a retención», ni un porcentaje suelto. */
+    internal fun irpf(all: List<String>): Long? {
+        val keys = listOf("irpf", "i.r.p.f", "retencion", "retenciones")
+        return wordValue(deductionLines(all), keys) ?: wordValue(all, keys)
     }
 
     fun parse(ocr: String): ParsedPayslip {
@@ -71,9 +130,10 @@ object PayslipParser {
         val deductions = valueFor(lines, "total a deducir", "total deducciones", "total deducido")
         val net = valueFor(lines, "liquido total a percibir", "liquido a percibir", "total liquido", "neto a percibir", "liquido", "importe neto", "total neto")
         val base = valueFor(lines, "salario base", "sueldo base")
-        val overtime = valueFor(lines, "horas extraordinarias", "horas extra")
-        val irpf = valueFor(lines, "irpf", "retencion")
-        val ss = listOf("contingencias comunes", "desempleo", "formacion profesional", "mei").mapNotNull { valueFor(lines, it) }.takeIf { it.isNotEmpty() }?.sum()
+        // Horas extra cobradas (devengo): no la línea de su cotización, que lleva un tipo en % o dice «cotización».
+        val overtime = valueWhere(lines, { n -> "horas extraordinarias" in n || "horas extra" in n }) { n -> percent.containsMatchIn(n) || "cotiz" in n || isBaseOrEmployer(n) }
+        val irpf = irpf(lines)
+        val ss = socialSecurity(lines)
         // Como `PayslipParser` de Android: con bruto y base, complementos = bruto − base − horas extra (solo si sale positivo);
         // sin ellos, la línea «Complementos» o «Plus» si aparece.
         val complements = if (gross != null && base != null) (gross - base - (overtime ?: 0)).takeIf { it > 0 } else valueFor(lines, "complementos", "plus")

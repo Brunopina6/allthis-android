@@ -44,6 +44,8 @@ import com.allthis.ios.data.Docs
 import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.ParsedReceipt
+import com.allthis.ios.data.PdfLock
+import com.allthis.ios.data.PdfPasswords
 import com.allthis.ios.data.PriceHistory
 import com.allthis.ios.data.QtyUnit
 import com.allthis.ios.data.ReceiptDraft
@@ -69,12 +71,23 @@ internal fun importAndRead(
             is Docs.Imported.Failed -> { onDone(null, "", r.reason); return@launch }
         }
         if (source != DocSource.FILE && source != DocSource.APP) runCatching { Device.delete(path) }
-        val current = store.data.value.docs.firstOrNull { it.id == doc.id } ?: doc
-        if (current.ocr.isNotBlank()) { onDone(doc.id, current.ocr, null); return@launch }
-        Docs.runOcr(store, doc.id) { err ->
-            val text = store.data.value.docs.firstOrNull { it.id == doc.id }?.ocr.orEmpty()
-            onDone(doc.id, text, err?.takeIf { text.isBlank() })
-        }
+        readDocText(store, doc.id, onDone)
+    }
+}
+
+/**
+ * Texto de un documento ya guardado (el leído antes o una lectura nueva). Si es un PDF con contraseña, prueba la recordada en el
+ * Llavero (si la hay) y, si no vale, responde con [PdfPasswords.LOCKED] para que la pantalla pida la contraseña.
+ */
+internal fun readDocText(store: Store, docId: String, onDone: (docId: String?, text: String, problem: String?) -> Unit) {
+    val current = store.data.value.docs.firstOrNull { it.id == docId } ?: return onDone(null, "", "Ese documento ya no está.")
+    if (current.ocr.isNotBlank()) return onDone(docId, current.ocr, null)
+    fun text() = store.data.value.docs.firstOrNull { it.id == docId }?.ocr.orEmpty()
+    Docs.runOcr(store, docId) { err ->
+        val locked = text().isBlank() && (PdfPasswords.isLockedProblem(err) || current.mime == "application/pdf" && PdfLock.isLocked(current.path))
+        if (!locked) return@runOcr onDone(docId, text(), err?.takeIf { text().isBlank() })
+        val saved = PdfPasswords.remembered() ?: return@runOcr onDone(docId, "", PdfPasswords.LOCKED)
+        PdfPasswords.read(store, docId, saved, rememberIt = false) { ok, _ -> if (ok && text().isNotBlank()) onDone(docId, text(), null) else onDone(docId, "", PdfPasswords.LOCKED) }
     }
 }
 
