@@ -326,8 +326,10 @@ object CycleDays {
     /** Manchado: no inicia una regla ni se pinta como tal fuera de una (hueco 27). */
     internal const val SPOTTING = "Manchado"
     val flows = listOf("Sin sangrado", SPOTTING, "Ligero", "Medio", "Abundante")
-    val symptoms = listOf("Dolor abdominal", "Dolor de cabeza", "Hinchazón", "Pecho sensible", "Acné", "Dolor de espalda", "Náuseas", "Cansancio", "Antojos")
-    val moods = listOf("Sin anotar", "Bien", "Tranquila", "Sensible", "Irritable", "Triste", "Ansiosa")
+    // Las listas solo crecen por el final (11-dic): lo guardado antes sigue valiendo y ninguna opción lleva comas (se guardan separadas por comas).
+    val symptoms = listOf("Dolor abdominal", "Dolor de cabeza", "Hinchazón", "Pecho sensible", "Acné", "Dolor de espalda", "Náuseas", "Cansancio", "Antojos",
+        "Cólicos", "Insomnio", "Mareo", "Diarrea", "Estreñimiento")
+    val moods = listOf("Sin anotar", "Bien", "Tranquila", "Sensible", "Irritable", "Triste", "Ansiosa", "Con energía", "Cambiante")
 
     fun symptomsOf(r: Rec): List<String> = r.x(SYMPTOMS).split(',').map { it.trim() }.filter { it.isNotEmpty() }
 

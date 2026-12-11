@@ -362,6 +362,8 @@ object CycleCalendar {
         val notes: Boolean,
         /** Registro de «Días» de ese día, si lo hay. */
         val dayId: String?,
+        /** Ovulación estimada (14 días antes de cada regla prevista; solo sin retraso y nunca en un día de regla). 11-dic. */
+        val ovulation: Boolean = false,
     )
 
     /** Ciclos previstos que se pintan (como Android: 3). */
@@ -387,18 +389,20 @@ object CycleCalendar {
     }
 
     /** Las celdas del mes, de lunes a domingo; null en los huecos antes del día 1. */
-    fun month(records: List<Rec>, year: Int, month: Int, today: LocalDate): List<Day?> {
+    fun month(records: List<Rec>, year: Int, month: Int, today: LocalDate, typicalCycle: Int = 0, typicalPeriod: Int = 0): List<Day?> {
         val first = LocalDate(year, month, 1)
         val length = first.daysUntil(first.plus(1, DateTimeUnit.MONTH))
         val bleeding = bleeding(records)
-        val f = Cycle.forecast(records.filter { it.kind == "period" || it.kind == "cycleday" }, today)
+        val f = Cycle.forecast(records.filter { it.kind == "period" || it.kind == "cycleday" }, today, typicalCycle, typicalPeriod)
         val periods = mutableListOf<ClosedRange<LocalDate>>()
         val fertile = mutableListOf<ClosedRange<LocalDate>>()
+        val ovulations = mutableSetOf<LocalDate>()
         if (f != null) for (k in 0 until PREDICTED_CYCLES) {
             val s = f.nextStart.plus(k * f.cycleLength, DateTimeUnit.DAY)
             periods += s..s.plus(f.periodLength - 1, DateTimeUnit.DAY)
             val ov = s.plus(-Cycle.LUTEAL_DAYS, DateTimeUnit.DAY)
             fertile += ov.plus(-5, DateTimeUnit.DAY)..ov.plus(1, DateTimeUnit.DAY)
+            ovulations += ov
         }
         val days = records.filter { it.kind == "cycleday" }.groupBy { it.date }
         val cells = MutableList<Day?>(first.dayOfWeek.ordinal) { null }
@@ -410,7 +414,7 @@ object CycleCalendar {
             val fert = f != null && f.lateDays == 0 && !bleed && !predicted && fertile.any { d in it }
             cells += Day(d, bleed, predicted, fert, rec?.let { CycleDays.sex(it) } == true,
                 rec != null && (CycleDays.symptomsOf(rec).isNotEmpty() || rec.x(CycleDays.MOOD).let { it.isNotBlank() && it != CycleDays.moods.first() } || rec.note.isNotBlank()),
-                rec?.id)
+                rec?.id, ovulation = fert && d in ovulations)
         }
         return cells
     }
@@ -420,7 +424,7 @@ object CycleCalendar {
         Format.longDate(d.date),
         if (d.period) "regla" else null,
         if (d.predicted) "regla prevista" else null,
-        if (d.fertile) "día fértil estimado" else null,
+        if (d.ovulation) "ovulación estimada" else if (d.fertile) "día fértil estimado" else null,
         if (d.sex) "relaciones" else null,
         if (d.notes) "con anotaciones" else null,
     ).joinToString(", ")

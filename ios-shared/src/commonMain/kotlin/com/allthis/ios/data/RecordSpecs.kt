@@ -588,7 +588,10 @@ object RecordSpecs {
             ex(CycleDays.SEX, "Relaciones sexuales este día", ExtraType.CHOICE, CycleDays.sexOptions),
             ex(CycleDays.PROTECTION, "Protección (si hubo relaciones)", ExtraType.CHOICE, CycleDays.protections,
                 hint = "Solo se guarda en este iPhone y en tus copias cifradas; no sale en el buscador, el Asistente ni los resúmenes."),
-            f(Field.NOTE, "Nota", multiline = true)),
+            f(Field.NOTE, "Nota", multiline = true),
+            // 11-dic: lo que anota la pantalla nueva del ciclo también se ve aquí (al final, para no mover nada de lo anterior).
+            ex(CycleDiary.mucusKey, "Flujo cervical", ExtraType.CHOICE, CycleDiary.mucusOptions),
+            ex(CycleDiary.tempKey, "Temperatura basal (°C)", hint = "Por ejemplo 36,45. Solo se guarda y se muestra: no se usa para predecir.")),
         subtitle = { r -> join(r.date?.let(Format::date).orEmpty(), r.status.takeIf { it != CycleDays.flows.first() }.orEmpty(),
             CycleDays.symptomsOf(r).joinToString(", ").lowercase(), r.x(CycleDays.MOOD).takeIf { it.isNotBlank() && it != CycleDays.moods.first() }?.lowercase().orEmpty(),
             CycleDays.sexText(r)) },
@@ -663,7 +666,7 @@ object RecordSpecs {
         NodeSpec("family.contacts", "Contactos", listOf(contacts), "Teléfonos y correos importantes."),
         NodeSpec("health.main", "Medicación, citas e historial", listOf(meds, appointments), "Medicación con marca diaria y citas médicas con aviso."),
         NodeSpec("health.emergency", "Ficha de emergencia", listOf(emergency), "Contactos, grupo sanguíneo, alergias y medicación."),
-        NodeSpec("health.cycle", "Ciclo menstrual", listOf(cycle, cycleDays), "Apunta el primer día y AllThis calcula el siguiente. En «Días», un calendario para anotar el sangrado, los síntomas, el ánimo y las relaciones de cada día."),
+        NodeSpec("health.cycle", "Ciclo menstrual", listOf(cycle, cycleDays), "Registros de la sección Ciclo: inicios de regla y días anotados (sangrado, síntomas, ánimo, flujo cervical, temperatura y relaciones). En «Días», un calendario para anotar cada día. La vista principal, con el anillo del ciclo, la predicción y el historial, está en «Ciclo»."),
         NodeSpec("travel.trips", "Viajes", listOf(trips), "Viajes con fechas, presupuesto por día, alojamiento, equipaje con casillas e itinerario por día y hora."),
     )
 
@@ -722,15 +725,28 @@ object Cycle {
         return out
     }
 
-    fun forecast(l: List<Rec>, today: LocalDate): CycleForecast? {
+    /** Huecos entre reglas que cuentan en la media: los últimos 6 entre 15 y 60 días (un hueco de 10 o de 90 días no es un ciclo normal). */
+    fun gaps(ps: List<Span>): List<Int> = ps.zipWithNext { a, b -> a.start.daysUntil(b.start) }.filter { it in 15..60 }.takeLast(6)
+
+    /** Reglas ya terminadas (antes de ayer y con duración conocida): las que cuentan en la duración media de la regla. */
+    fun finished(ps: List<Span>, today: LocalDate): List<Span> =
+        ps.filter { it.knownLength && it.end < today.plus(-1, kotlinx.datetime.DateTimeUnit.DAY) }.takeLast(6)
+
+    /**
+     * [typicalCycle] y [typicalPeriod] (11-dic): lo que la persona dijo en el asistente de la pantalla del ciclo. Solo se usan
+     * mientras no hay historial propio (menos de 2 ciclos o ninguna regla terminada) y si son razonables (15–60 y 1–10 días);
+     * si no, 28 y 5 como siempre. Con los valores por defecto (0) el resultado es el de antes.
+     */
+    fun forecast(l: List<Rec>, today: LocalDate, typicalCycle: Int = 0, typicalPeriod: Int = 0): CycleForecast? {
         val ps = spans(l).filter { it.start <= today }
         if (ps.isEmpty()) return null
-        val gaps = ps.zipWithNext { a, b -> a.start.daysUntil(b.start) }.filter { it in 15..60 }.takeLast(6)
+        val gaps = gaps(ps)
         val fromHistory = gaps.size >= MIN_CYCLES
-        val avg = if (fromHistory) gaps.average().roundToInt() else DEFAULT_CYCLE
+        val avg = if (fromHistory) gaps.average().roundToInt() else typicalCycle.takeIf { it in 15..60 } ?: DEFAULT_CYCLE
         // La regla en curso aún no ha terminado: su duración no cuenta en la media (como Android).
-        val finished = ps.filter { it.knownLength && it.end < today.plus(-1, kotlinx.datetime.DateTimeUnit.DAY) }.takeLast(6)
-        val periodLen = if (finished.isEmpty()) DEFAULT_PERIOD else finished.map { it.days }.average().roundToInt().coerceIn(1, 10)
+        val finished = finished(ps, today)
+        val periodLen = if (finished.isEmpty()) typicalPeriod.takeIf { it in 1..10 } ?: DEFAULT_PERIOD
+            else finished.map { it.days }.average().roundToInt().coerceIn(1, 10)
         val last = ps.last().start
         val expected = last.plus(avg, kotlinx.datetime.DateTimeUnit.DAY)
         val late = if (expected < today) expected.daysUntil(today) else 0

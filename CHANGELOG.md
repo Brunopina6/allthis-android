@@ -25,6 +25,32 @@ detecta dónde está al abrirse y enciende lo que funciona en cada caso; lo que 
 Diagnóstico › «Cómo está instalada AllThis»). Lo marcado con **[solo instalada directamente]** no funciona dentro de
 LiveContainer. AllThis nunca pide un permiso que LiveContainer no declare (iOS cerraría la app).
 
+### Ciclo menstrual nuevo (11-dic)
+
+Diseño propio (sin nombre, iconos, ilustraciones ni textos de otras apps). «Ciclo menstrual» abre ahora una pantalla nueva; la
+lista de siempre sigue en «Registros antiguos ›». Lee y guarda los mismos registros («period» y «cycleday»): no se migra ni se
+borra nada, y lo importado de Android se ve igual. Todo es local (sin red ni HealthKit) y se dice siempre que es una estimación,
+no un método anticonceptivo ni consejo médico.
+- **Hoy:** anillo del ciclo dibujado con Canvas (regla, ventana fértil, ovulación, retraso punteado y hoy; crece al abrir si las
+  animaciones están activas; VoiceOver lo lee entero), próximas fechas con su margen, botón grande «Ha empezado / Ha terminado
+  el periodo» con «Deshacer» (a la papelera), «Empezó otro día…», flujo de hoy con gotas, casilla de la pastilla, predicción
+  con su confianza (baja, media, alta) y aviso de ciclos irregulares (varían más de 7 días).
+- **Asistente de primer uso** (última regla, duración típica del ciclo y de la regla; «Ahora no»). La duración típica solo se
+  usa hasta tener 2 ciclos propios.
+- **Calendario** con regla, prevista (contorno punteado), fértil, ovulación y hoy, con forma además de color; toca un día para
+  anotarlo.
+- **Anotar un día:** flujo, síntomas (5 nuevos), ánimo (2 nuevos), nota, temperatura basal y flujo cervical (plegados; solo se
+  guardan y se muestran), lo íntimo plegado y la pastilla. Flechas para pasar de día; pregunta antes de perder cambios.
+- **Historial:** medias (las mismas que la predicción), más corto, más largo, variación, gráfico de barras, lista de ciclos
+  (los que no cuentan, atenuados) y síntomas más frecuentes.
+- **Avisos y ajustes:** 2 días antes, el día antes (el de siempre), el día previsto, inicio de la ventana fértil y pastilla
+  diaria; sin «Decir de qué es» solo dicen «Recordatorio de AllThis». Duración típica, protección con Face ID o código
+  (quitarla lo pide), modo embarazo (semana, trimestre y fecha probable; pausa la predicción y sus avisos).
+- **Resumen para la consulta** en PDF o texto, compartido con la hoja de iOS; relaciones y notas apagadas por defecto.
+- Colores de datos propios del ciclo (como `EventPalettes`, sin temas nuevos), con contraste comprobado en los 7 temas.
+- Pruebas: CicloNuevoTest (18) y CicloPantallaTest (17). En total 1454 pruebas en Windows (107 clases, 0 fallos, 11-dic);
+  compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
 ### Plan de paridad total (10-dic)
 
 Detalle, fuentes y límites en los docs/IOS_*_REVIEW.md (apartado «🆕 Plan completo (10-dic)») y en

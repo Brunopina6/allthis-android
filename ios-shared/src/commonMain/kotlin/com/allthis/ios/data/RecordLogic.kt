@@ -351,15 +351,8 @@ internal object RecordReminders {
         }
         // Itinerario (si se pide), citas médicas con su hora y citas de las mascotas.
         out += ListReminders.plan(d, now, body)
-        // Ciclo: solo si se activa; el texto dice de qué es solo si se pide (como en Android).
-        if (d.cycleReminder) {
-            val f = Cycle.forecast(d.records.filter { it.kind == "period" || it.kind == "cycleday" }, now.date)
-            if (f != null && f.lateDays == 0) {
-                val day = f.nextStart.plus(-1, DateTimeUnit.DAY)
-                val text = if (d.cycleReminderSay) "Tu periodo podría empezar mañana" else "Recordatorio de AllThis"
-                out += "cycle" to PlannedReminder("${p}cycle.${f.nextStart}", "AllThis", if (d.cycleReminderSay) body("health.cycle", text) else text, LocalDateTime(day, time))
-            }
-        }
+        // Ciclo: solo lo que se activa; el texto dice de qué es solo si se pide (como en Android). 11-dic: más avisos y la pastilla.
+        out += CycleReminders.plan(d, now, body)
         return out
     }
 }

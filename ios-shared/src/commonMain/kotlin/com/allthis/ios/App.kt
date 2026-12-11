@@ -221,6 +221,14 @@ sealed interface Screen {
     data object Widget : Screen
     /** Centro de automatizaciones (10-dic): catálogo de atajos, recetas y atajos propios de AllThis ([com.allthis.ios.data.OwnNodes.SHORTCUTS]). */
     data object Automations : Screen
+    /** Ciclo menstrual (11-dic): anillo del ciclo, registro de hoy, calendario e historial. Los registros siguen en [Records] («Registros antiguos»). */
+    data object Cycle : Screen
+    /** Anotar un día del ciclo (AAAA-MM-DD). */
+    data class CycleDay(val date: String) : Screen
+    /** Ciclo › Avisos y ajustes. */
+    data object CycleSettings : Screen
+    /** Ciclo › Resumen para la consulta (PDF o texto). */
+    data object CycleExport : Screen
 }
 
 /**
@@ -282,6 +290,8 @@ object IosAvailability {
         mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents(), "work.main" to Screen.Work, "garage.vehicles" to Screen.Garage,
             // Familia (10-dic): la vista con personas y próximos cumpleaños; la lista anterior sigue a un toque desde ella.
             "family.people" to Screen.Family,
+            // Ciclo menstrual (11-dic): la pantalla nueva; sus registros de siempre siguen a un toque desde ella.
+            "health.cycle" to Screen.Cycle,
             // Centro de automatizaciones (10-dic): nodo solo del iPhone ([com.allthis.ios.data.OwnNodes]).
             com.allthis.ios.data.OwnNodes.SHORTCUTS to Screen.Automations)
 
@@ -325,6 +335,8 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.Records -> s.nodeId
     is Screen.RecordEdit -> com.allthis.ios.data.NodeLock.nodeOfKind(s.kind)
     is Screen.MemberEdit, is Screen.FamilyEventEdit -> "family.people"
+    // Ciclo (11-dic): con la sección protegida, Face ID también al anotar un día, en sus ajustes y al exportar.
+    is Screen.CycleDay, Screen.CycleSettings, Screen.CycleExport -> "health.cycle"
     is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
@@ -755,6 +767,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Permissions -> com.allthis.ios.ui.PermissionsScreen(data, store, back)
                         Screen.Widget -> com.allthis.ios.ui.WidgetScreen(data, store, back)
                         Screen.Automations -> com.allthis.ios.ui.AutomationsScreen(data, store, back, go)
+                        Screen.Cycle -> com.allthis.ios.ui.CycleScreen(data, store, go, back)
+                        is Screen.CycleDay -> com.allthis.ios.ui.CycleDayScreen(s.date, data, store, go, back)
+                        Screen.CycleSettings -> com.allthis.ios.ui.CycleSettingsScreen(data, store, go, back)
+                        Screen.CycleExport -> com.allthis.ios.ui.CycleExportScreen(data, back)
                     }
                 }
             }

@@ -184,7 +184,8 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
                     Text("Próximos avisos programados (${planned.size} de ${ReminderPlan.MAX} como mucho)", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
                     if (planned.isEmpty()) Text("Ninguno", style = mono, color = AllThisColors.InkSoft)
                     planned.take(20).forEach { r ->
-                        val kind = r.id.removePrefix(ReminderPlan.PREFIX).substringBefore('.')
+                        val key = r.id.removePrefix(ReminderPlan.PREFIX)
+                        val kind = if (key.startsWith("cycle.pill.")) "cycle.pill" else key.substringBefore('.')
                         Text("${r.at.date} ${com.allthis.ios.data.HourMin.text(r.at.time)}  ${kindLabel(kind)}${if (r.place != null) " (lugar)" else ""}", style = mono, color = AllThisColors.Ink)
                     }
                     Text("iOS guarda como mucho 64 avisos por app; AllThis deja los más próximos y los vuelve a programar al abrirse.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
@@ -236,5 +237,6 @@ internal fun kindLabel(kind: String): String = when (kind) {
     "garage" -> "garaje"
     "parking" -> "aparcamiento"
     "cycle" -> "ciclo"
+    "cycle.pill" -> "pastilla"
     else -> "otro"
 }
