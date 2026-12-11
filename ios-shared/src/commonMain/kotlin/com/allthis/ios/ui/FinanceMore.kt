@@ -145,7 +145,8 @@ fun BudgetCards(data: AppData, year: Int, month: Int, onManage: () -> Unit) {
 fun BankInfoCard(onCsv: () -> Unit, onCapture: () -> Unit) {
     AllThisCard(Modifier.fillMaxWidth()) {
         Text("Gastos que entran solos", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
-        Text("Con la captura automática, cada pago con Apple Pay llega a AllThis por una automatización de Atajos y se apunta sin duplicados. " +
+        Text("Si configuras la captura automática, los pagos con Apple Pay en tienda (acercando el iPhone) llegan a AllThis por un atajo y se apuntan sin duplicados. " +
+            "Los pagos online y los avisos del banco también pueden llegar, pero con menos fiabilidad. " +
             "Para recibos, transferencias o tarjetas que no están en Wallet, importa el extracto en CSV de tu banco (sin duplicar lo ya importado) o apunta el gasto arriba.",
             style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp))
         SubtleButton("Captura automática de gastos ›", onCapture, Modifier.testTag("ir-captura"))

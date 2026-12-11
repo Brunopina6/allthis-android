@@ -418,7 +418,7 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
             }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-accesos")) {
                 Text("Accesos rápidos en la pantalla de inicio", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                Hint("Los mismos que en el icono de Android. Si AllThis está instalada como app, mantén pulsado su icono. Si no (por ejemplo, en LiveContainer), crea un atajo con «Abrir URLs» y uno de estos enlaces, y añádelo a la pantalla de inicio desde «Compartir» › «Añadir a la pantalla de inicio».")
+                Hint("Si AllThis está instalada como app, mantén pulsado su icono. Si no (por ejemplo, en LiveContainer), crea un atajo con «Abrir URLs» y uno de estos enlaces, y añádelo a la pantalla de inicio desde «Compartir» › «Añadir a la pantalla de inicio».")
                 listOf("allthis://nuevo" to "Añadir («¿Qué quieres añadir?»)", "allthis://hoy" to "Inicio (Hoy)", "allthis://buscar" to "Buscar en AllThis", "allthis://qr" to "Leer un código QR",
                     "allthis://traducir" to "Traductor", "allthis://abrir?seccion=garage.fuel" to "Cualquier sección por su id (aquí, Gasolineras)").forEach { (url, what) ->
                     Text(what, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)

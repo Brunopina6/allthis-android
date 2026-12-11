@@ -28,7 +28,6 @@ import platform.UIKit.UIActivityViewController
 actual object ExpenseDrop {
     private const val FOLDER = "BuzonGastos"
     private const val NOTIFY_FLAG = "avisar-gasto"
-    private const val SHORTCUT = "Registrar gasto en AllThis"
     private const val SCRUBBED = """{"v":1,"tratado":"1"}"""
     private val fm get() = NSFileManager.defaultManager
 
@@ -104,7 +103,7 @@ actual object ExpenseDrop {
 
     actual fun actionMetadata(): Boolean = fm.fileExistsAtPath(NSBundle.mainBundle.bundlePath + "/Metadata.appintents")
 
-    actual fun bundledShortcut(): String? = NSBundle.mainBundle.pathForResource(SHORTCUT, ofType = "shortcut")
+    actual fun bundledShortcut(): String? = NSBundle.mainBundle.pathForResource(ExpenseCapture.bundledShortcutName, ofType = "shortcut")
 
     actual fun shareBundledShortcut(): Boolean {
         val p = bundledShortcut() ?: return false

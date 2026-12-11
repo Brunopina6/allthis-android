@@ -396,23 +396,27 @@ object CarLog {
 
     /** Pasos para crear las dos automatizaciones (al empezar y al terminar). [action]: la acción de AllThis existe (modo directo). */
     fun steps(guide: String, action: Boolean): List<String> {
+        // Revisión de la 0.14: en iOS 27 la automatización va dentro de un atajo y las acciones son del atajo, así que el inicio y el
+        // fin (con acciones distintas) van en dos atajos. Entre paréntesis, la ruta de iOS 26 o anterior (pestaña «Automatización» › «+»).
+        val older = "(en iOS 26 o anterior: pestaña «Automatización» › «+»)"
+        val two = "En iOS 27, cada una va en su propio atajo (por ejemplo, «AllThis · Coche: inicio» y «AllThis · Coche: fin»), porque llevan acciones distintas."
         val trigger = when (guide) {
             GUIDE_BLUETOOTH -> listOf(
-                "Abre Atajos › «Automatización» › «+» › «Bluetooth» › elige el dispositivo del coche (no «Cualquier dispositivo»).",
-                "Marca «Se conecta» para la automatización de inicio. Para la de fin, crea otra igual con «Se desconecta» si tu iOS lo ofrece.",
+                "En Atajos, crea un atajo › Automatización › «Bluetooth» $older › elige el dispositivo del coche (no «Cualquier dispositivo»).",
+                "Marca «Se conecta» para la automatización de inicio. Para la de fin, crea otra igual con «Se desconecta» si tu iOS lo ofrece. $two",
                 "Aviso: Apple solo documenta «Se conecta». La desconexión por Bluetooth hay que probarla en tu coche (aparca, apaga el coche y mira «Historial» aquí). Si no salta con el iPhone bloqueado, usa CarPlay o la Concentración «Conducción».",
             )
             GUIDE_FOCUS -> listOf(
                 "En Ajustes › Concentración › Conducción › «Activar automáticamente», elige «Al conectarse al Bluetooth del coche» (o «Al conectarse a CarPlay»).",
-                "En Atajos › «Automatización» › «+» › «Concentración» › «Conducción» › «Al activarse» para el inicio; crea otra con «Al desactivarse» para el fin.",
+                "En Atajos, crea un atajo › Automatización › «Concentración» $older › «Conducción» › «Al activarse» para el inicio; crea otra con «Al desactivarse» para el fin. $two",
                 "Si eliges «Automáticamente» (por el movimiento), la Concentración puede activarse también en un autobús o un taxi: AllThis apuntaría esos trayectos.",
             )
             else -> listOf(
-                "Abre Atajos › «Automatización» › «+» › «CarPlay».",
-                "Marca «Se conecta» para la automatización de inicio. Para la de fin, crea otra con «Se desconecta» (Apple lo documenta para CarPlay).",
+                "En Atajos, crea un atajo › Automatización › «CarPlay» $older.",
+                "Marca «Se conecta» para la automatización de inicio. Para la de fin, crea otra con «Se desconecta» (Apple lo documenta para CarPlay). $two",
             )
         }
-        val common = listOf("Marca «Ejecutar inmediatamente» (si no, iOS pregunta cada vez) y pulsa «Siguiente» › «Nueva automatización en blanco».")
+        val common = listOf("Marca «Ejecutar inmediatamente» (si no, iOS pregunta cada vez). En iOS 26 o anterior, pulsa después «Siguiente» › «Nueva automatización en blanco».")
         // Revisión del 10-dic: primero el evento y después la ubicación. Si «Obtener ubicación actual» falla (garaje sin cobertura),
         // Atajos detiene el atajo y no ejecuta lo que viene detrás: así el evento ya está guardado.
         val recipe = if (action) listOf(

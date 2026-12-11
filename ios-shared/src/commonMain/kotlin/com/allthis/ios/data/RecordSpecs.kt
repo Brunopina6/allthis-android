@@ -70,7 +70,7 @@ object RecordSpecs {
         "errand", "Gestiones", "Añadir gestión",
         listOf(t("Gestión"), FieldSpec(Field.STATUS, "Estado", ErrandCalc.statuses), ex(ErrandCalc.PRIORITY, "Prioridad", ExtraType.CHOICE, ErrandCalc.priorities), f(Field.DATE, "Plazo"),
             f(Field.PERSON, "Contacto"), f(Field.PLACE, "Expediente o referencia"),
-            ex(ErrandCalc.SENT, "Presentada o esperando desde", ExtraType.DATE, hint = "Se pone sola al pasar a «Presentada», «En trámite» o «Esperando respuesta» (como en Android). Puedes cambiarla."), ex(ErrandCalc.RESPONSE_DAYS, "Días para recibir respuesta", ExtraType.NUMBER, hint = "Pasados esos días te aviso de que no hay respuesta."),
+            ex(ErrandCalc.SENT, "Presentada o esperando desde", ExtraType.DATE, hint = "Se pone sola al pasar a «Presentada», «En trámite» o «Esperando respuesta». Puedes cambiarla."), ex(ErrandCalc.RESPONSE_DAYS, "Días para recibir respuesta", ExtraType.NUMBER, hint = "Pasados esos días te aviso de que no hay respuesta."),
             f(Field.NOTE, "Próxima acción", multiline = true)),
         doneLabel = "Resuelta",
         badge = { r, today -> ErrandCalc.badge(r, today) },

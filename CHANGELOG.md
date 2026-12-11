@@ -26,6 +26,27 @@
 - 1436 pruebas en Windows (`:ios-shared:desktopTest`, 106 clases, 0 fallos; 17 nuevas en `Arreglos014Test`) y compila para
   iPhone y simulador. **Sin probar en el iPhone real.**
 
+**Correcciones de la revisión de la 0.14 (11-dic).**
+- **Avisos de Wallet y Kutxabank en un atajo aparte.** La receta a mano mandaba meter la automatización «Notificación» dentro
+  del atajo compartido «AllThis · Gasto con Apple Pay». En iOS 27 las acciones son del atajo, así que cada pago habría creado
+  recordatorios rotos o repetidos. Ahora se pide crear otro atajo («AllThis · Aviso de Wallet» o «AllThis · Aviso de
+  Kutxabank»). Con «Transacción», si ya se añadió el compartido, se dice que solo se corrija su automatización, sin añadir acciones.
+- **Atajo de respaldo con su nombre real.** Si la app trae un `.shortcut` firmado, se anuncia como «Registrar gasto en AllThis»,
+  que es el archivo que se busca (`ExpenseCapture.bundledShortcutName`, el mismo en `ExpenseDropIos`). Ya no promete los pasos de
+  iOS 27: avisa de que quizá no traiga la automatización y deja abierta la receta a mano.
+- **Historial de notificaciones:** sigue «Previsto», pero ya no promete guardar los avisos de otras apps (iOS no lo deja). Su
+  ficha dice qué no se podrá hacer y lo previsto en el iPhone: los avisos de la propia AllThis.
+- **Sin comparaciones con Android** en Accesos rápidos, mantenimientos, trámites, trayectos y avisos urgentes. Escanear a PDF y
+  CleanThis enseñan lo que hacen en el iPhone, sin «Escáner de documentos de Google» ni «APK antiguas».
+- **Finanzas:** la tarjeta dice que los pagos con Apple Pay llegan solos *si* se configura la captura, y solo en tienda. Los pagos
+  online y los avisos del banco son menos fiables.
+- **Recetas de iOS 27** también en el coche (Bluetooth, CarPlay, Conducción; inicio y fin en dos atajos) y en las pegatinas NFC.
+  La ruta de iOS 26 o anterior va entre paréntesis.
+- En «Añadir el atajo», «Otra forma de abrirlo» y «Copiar el enlace» van uno debajo del otro para que quepan en pantallas
+  estrechas.
+- 1442 pruebas en Windows (`:ios-shared:desktopTest`, 107 clases, 0 fallos; 6 nuevas en `Revision014Test`) y compila para iPhone y
+  simulador. **Sin probar en el iPhone real.**
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

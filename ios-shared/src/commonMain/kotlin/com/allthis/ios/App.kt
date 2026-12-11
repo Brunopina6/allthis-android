@@ -883,9 +883,13 @@ private fun NodeInfoScreen(id: String, back: () -> Unit) {
                 Text(if (reason != null) "No disponible en iPhone" else "Previsto", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink,
                     modifier = Modifier.testTag("nodo-estado"))
                 Text(reason ?: NodeInfoTexts.planned, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                // Lo que iOS no deja hacer en este apartado (revisión de la 0.14): no se promete.
+                if (reason == null) com.allthis.ios.data.OwnNodes.iosLimits[id]?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp).testTag("nodo-limite"))
+                }
             }
-            // Lo que hace el apartado o, si aún no existía en ninguna parte, lo que se tiene previsto.
-            val functions = node?.let { n -> com.allthis.ios.data.OwnNodes.functionsOf(n).ifEmpty { n.planned } }.orEmpty()
+            // Lo que hace el apartado o, si aún no existía en ninguna parte, lo que se tiene previsto (en el iPhone, si es distinto).
+            val functions = node?.let { n -> com.allthis.ios.data.OwnNodes.functionsOf(n).ifEmpty { com.allthis.ios.data.OwnNodes.plannedOf(n) } }.orEmpty()
             if (functions.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth()) {
                 Text(NodeInfoTexts.functionsTitle, style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                 functions.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }

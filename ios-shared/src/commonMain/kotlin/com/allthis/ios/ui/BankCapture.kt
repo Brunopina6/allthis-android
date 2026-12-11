@@ -100,28 +100,39 @@ private fun hostInfo(): HostInfo = runCatching { HostEnv.info() }.getOrNull() ?:
  * dentro del atajo y viaja con él al compartirlo (docs/IOS_ATAJO_GASTOS_LISTO.md); antes de iOS 27 cada persona crea la suya.
  */
 internal object CaptureGuide {
-    /** Dónde se crea la automatización: dentro del atajo en iOS 27; en la pestaña de automatizaciones en iOS 26 o anterior. */
-    private const val where = "En Atajos, crea un atajo llamado «${ExpenseCapture.sharedShortcutName}» (o abre el que añadiste) › Automatización"
+    /**
+     * Atajos aparte para los avisos (revisión de la 0.14): en iOS 27 las acciones son del atajo, no de cada disparador, así que la
+     * automatización «Notificación» no puede ir dentro del atajo compartido de Apple Pay (que ya trae «Transacción» y su acción).
+     */
+    internal const val walletShortcutName = "AllThis · Aviso de Wallet"
+    internal const val kutxabankShortcutName = "AllThis · Aviso de Kutxabank"
+
+    /** Dónde se crea la automatización: dentro de un atajo en iOS 27; en la pestaña de automatizaciones en iOS 26 o anterior. */
+    private fun otherShortcut(name: String) =
+        "En Atajos, crea otro atajo, aparte del de Apple Pay (por ejemplo, «$name») › Automatización"
     private const val older = "En iOS 26 o anterior, la automatización se crea aparte: pestaña «Automatización» › «+»."
     private const val blank = "Marca «Ejecutar inmediatamente» (si no, iOS pregunta en cada pago). En iOS 26 o anterior, pulsa después «Siguiente» › «Nueva automatización en blanco»."
+    private const val added = "Si ya añadiste el atajo «${ExpenseCapture.sharedShortcutName}», no sigas esta receta ni le añadas acciones (ya trae la suya): " +
+        "ábrelo › Automatización, comprueba que están tus tarjetas y que está marcado «Ejecutar inmediatamente», y activa el interruptor."
 
     /** [action]: la acción «Registrar gasto en AllThis» está de verdad (instalada directamente y con Metadata.appintents). */
     fun steps(source: String, lc: Boolean, action: Boolean = !lc): List<String> {
         val start = when (source) {
             CaptureSource.TRANSACTION -> listOf(
-                "$where › «Transacción». $older",
+                added,
+                "Si no lo tienes, en Atajos crea un atajo llamado «${ExpenseCapture.sharedShortcutName}» › Automatización › «Transacción». $older",
                 "Elige tus tarjetas de Wallet (y, si sale, las categorías de comercio). Solo salta al pagar acercando el iPhone, no en webs ni apps, y no avisa de devoluciones.",
                 blank,
             )
             CaptureSource.KUTXABANK -> listOf(
                 "En la app de Kutxabank: Buzón › Configurar notificaciones › Tarjetas › activa «Cargos en tarjeta» con el importe mínimo. Es el único aviso que recoge también los pagos con el Apple Watch.",
                 "En Ajustes del iPhone › Notificaciones › Kutxabank: «Permitir notificaciones» y «Entrega inmediata» (fuera del resumen programado).",
-                "$where › «Notificación» › elige la app Kutxabank. No pongas filtros de título ni subtítulo (fallan): AllThis filtra solo. $older",
+                "${otherShortcut(kutxabankShortcutName)} › «Notificación» › elige la app Kutxabank. No pongas filtros de título ni subtítulo (fallan): AllThis filtra solo. $older",
                 blank,
             )
             else -> listOf(
                 "En Ajustes del iPhone › Notificaciones › Cartera: «Permitir notificaciones» y «Entrega inmediata». Recoge también los pagos online con Apple Pay, pero no los del Apple Watch.",
-                "$where › «Notificación» › elige la app Cartera. No pongas filtros de título ni subtítulo (fallan): AllThis filtra solo. $older",
+                "${otherShortcut(walletShortcutName)} › «Notificación» › elige la app Cartera. No pongas filtros de título ni subtítulo (fallan): AllThis filtra solo. $older",
                 blank,
             )
         }
@@ -158,7 +169,7 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
     var guide by remember { mutableStateOf(CaptureSource.WALLET) }
     var link by remember { mutableStateOf(data.capture.shortcutLink) }
     var editing by remember { mutableStateOf<String?>(null) }
-    // «Hacerlo a mano»: null = según haya atajo para añadir (plegado) o no (abierto); si no, lo que eligió la persona.
+    // «Hacerlo a mano»: null = según haya enlace del atajo (plegado) o no (abierto); si no, lo que eligió la persona.
     var manualOpen by remember { mutableStateOf<Boolean?>(null) }
     val prepared = ExpenseCapture.INBOX_KEY in data.reminderListIds
     Column(Modifier.fillMaxSize()) {
@@ -259,14 +270,18 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                         if (!prepared) Soft("Antes se prepara el buzón: " + Inboxes.consentText(ExpenseCapture.inbox), Modifier.padding(top = 4.dp).testTag("captura-atajo-buzon"))
                         PrimaryButton(if (prepared) "Añadir el atajo" else "Preparar el buzón y añadir el atajo", { addShortcut { Links.open(choice.url) } },
                             Modifier.padding(top = 6.dp).testTag("captura-atajo-anadir"))
-                        Row {
+                        // Uno debajo de otro: en un iPhone estrecho (o con el texto grande) no caben los dos en una fila.
+                        Column {
                             SubtleButton("Otra forma de abrirlo", { addShortcut { Links.open(choice.alternative) } }, Modifier.testTag("captura-atajo-alternativa"), icon = AllThisIcons.Link)
                             SubtleButton("Copiar el enlace", { Clipboard.copy(choice.url); msg = "Enlace copiado: ábrelo en Safari si Atajos no se abre." },
                                 Modifier.testTag("captura-atajo-copiar"), icon = AllThisIcons.Copy)
                         }
                     }
                     ShortcutChoice.Bundled -> {
-                        Soft("Esta AllThis trae el atajo «${ExpenseCapture.sharedShortcutName}» firmado. Ábrelo con Atajos desde la hoja de compartir.")
+                        Soft("Esta AllThis trae, firmado, el atajo «${ExpenseCapture.bundledShortcutName}». Ábrelo con Atajos desde la hoja de compartir.", Modifier.testTag("captura-atajo-origen"))
+                        // Es un respaldo: no consta que lleve la automatización de iOS 27, así que no se enseñan los pasos para activarla.
+                        Soft("Es un respaldo y puede que no traiga la automatización que lo pone en marcha al pagar. Después de añadirlo, abre «${ExpenseCapture.bundledShortcutName}» en Atajos: " +
+                            "si no tiene Automatización, créala con «Hacerlo a mano» (abajo).", Modifier.padding(top = 4.dp).testTag("captura-atajo-respaldo"))
                         if (!prepared) Soft("Antes se prepara el buzón: " + Inboxes.consentText(ExpenseCapture.inbox), Modifier.padding(top = 4.dp).testTag("captura-atajo-buzon"))
                         PrimaryButton(if (prepared) "Añadir el atajo" else "Preparar el buzón y añadir el atajo",
                             { addShortcut { msg = if (ExpenseDrop.shareBundledShortcut()) null else "No se pudo abrir el atajo." } }, Modifier.padding(top = 6.dp).testTag("captura-atajo-anadir"))
@@ -274,7 +289,8 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                     ShortcutChoice.Manual -> Soft("Todavía no hay un atajo compartido de AllThis ni has pegado un enlace de iCloud, e iOS no deja que una app cree atajos. " +
                         "Hazlo a mano (abajo) o pega aquí el enlace de iCloud si alguien te lo comparte.", Modifier.testTag("captura-atajo-sin"))
                 }
-                if (choice != ShortcutChoice.Manual) {
+                // Los pasos de iOS 27 son los del atajo compartido (lleva dentro la automatización); el de respaldo no consta que la traiga.
+                if (choice is ShortcutChoice.Link) {
                     Text("Después, en iOS 27:", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 8.dp))
                     Steps(ExpenseCapture.importSteps, Modifier.testTag("captura-atajo-pasos"))
                     Soft("Si al añadirlo se perdieron las tarjetas o los permisos, o tu iPhone tiene iOS 26 o anterior, hazlo a mano (abajo).", Modifier.padding(top = 4.dp))
@@ -286,9 +302,10 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                     if (ExpenseCapture.validShortcutLink(link) || link.isBlank()) link = store.data.value.capture.shortcutLink
                 }, Modifier.testTag("captura-atajo-guardar"), icon = AllThisIcons.Check)
             }
-            // ── Hacerlo a mano (plegado si hay atajo para añadir) ──
+            // ── Hacerlo a mano (plegado si hay enlace del atajo compartido) ──
             AllThisCard(Modifier.fillMaxWidth().testTag("captura-asistente")) {
-                val open = manualOpen ?: (choice == ShortcutChoice.Manual)
+                // Abierta si no hay atajo o si solo está el de respaldo (que puede no traer la automatización).
+                val open = manualOpen ?: (choice !is ShortcutChoice.Link)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Title("Hacerlo a mano (iOS 26 o anterior, o si se perdieron las tarjetas)", Modifier.weight(1f))
                     SubtleButton(if (open) "Ocultar" else "Ver", { manualOpen = !open }, Modifier.testTag("captura-a-mano"))

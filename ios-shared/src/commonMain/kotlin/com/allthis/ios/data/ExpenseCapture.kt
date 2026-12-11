@@ -822,6 +822,12 @@ object ExpenseCapture {
     internal const val sharedShortcutName = "AllThis · Gasto con Apple Pay"
 
     /**
+     * Nombre del atajo firmado de respaldo que puede viajar dentro de la app (`<nombre>.shortcut` en Resources,
+     * docs/IOS_FINANCE_REVIEW.md). Es otro atajo, no el compartido: no consta que lleve la automatización de iOS 27.
+     */
+    internal const val bundledShortcutName = "Registrar gasto en AllThis"
+
+    /**
      * Enlace que se usa para «Añadir el atajo»: el que pegó la persona (si es válido) o, si no, el del dueño ([sharedShortcutUrl]).
      * Normalizado; null si no hay ninguno válido.
      */
