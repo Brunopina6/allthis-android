@@ -74,6 +74,10 @@ Dos formas de tener AllThis:
 4. Lugares: con «Casa» al salir y la compra pendiente, cierra AllThis y sal de casa. ¿Llega el aviso?
 5. Familia › Añadir persona con cumpleaños mañana: llega un solo aviso a las 09:00 «Cumpleaños de X (cumple N)». Prueba
    también «Desde Contactos»: ¿se abre el selector?
+6. Resumen diario (11-dic, sin publicar): con «Ver aquí los eventos del iPhone» activado, Ajustes › Resumen diario debe
+   enseñar en la vista previa los eventos de hoy del Calendario del iPhone, los recibos previstos y, si los hay, «Posibles
+   problemas». Protege Finanzas con Face ID y bloquea el iPhone: el aviso de la mañana dice cuántos recibos hay, sin
+   importes ni comercios.
 
 ### 6. Copias
 
