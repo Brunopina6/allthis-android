@@ -238,6 +238,23 @@ Tras la revisión: una sola parte abierta cada vez (con «Siguiente») y las cap
 «Transacción» del Asistente y ya no promete saltar al paso 13 con «Añadir el atajo». El texto de docs/guia-atajo-gastos
 (HTML y PDF) todavía no lleva lo de «Detectado».
 
+**Lámpara de lava en los cumpleaños (10-dic) y enlaces de la integración (11-dic).**
+- **Cápsulas de cumpleaños con lámpara de lava.** Las cuentas atrás de cumpleaños (de Familia, con el icono de la tarta, con la
+  categoría «Cumpleaños» o cuyo título empieza por «Cumpleaños», «Cumple» o «Feliz cumple»; `Birthdays.isBirthday`) mantienen
+  la forma, el borde, el cristal, los colores y el nivel de su cápsula, pero por dentro llevan gotas de cera que suben, se
+  juntan y se separan (`ui/LavaCapsules.kt`, `ui/LavaLamp.kt`). Con las animaciones apagadas, las gotas se quedan quietas.
+  Ahora sale en Cuentas atrás (`LavaOrLiquidPill`), en la tarjeta y la fila de «Próximos eventos» del Inicio
+  (`HorizontalLavaCapsule` con el mismo progreso, paleta y grosor que `HomeCapsule`, 28 y 24 dp) y en la cápsula grande del
+  Inicio cuando «Lo más importante» es un cumpleaños. Las demás cuentas atrás y las tareas no cambian. Pruebas en
+  `LavaCumpleTest`. Límite: la cápsula fina de lava es la copia de `HorizontalCapsule`, así que su relleno tiene como mínimo su
+  altura y su pista es clara también en Amatista y Neón (la de `HomeCapsule` sigue al tema).
+- **La guía del atajo ya se ve en la app:** la tarjeta plegable «Guía paso a paso (con capturas)» va en Captura automática de
+  gastos, justo debajo de «Añadir el atajo» y antes de «Hacerlo a mano» y «Probar».
+- Las nueve tandas de la 0.14 (arreglos, cápsulas, lava, datos a salvo, Previsión, finanzas avanzadas, resumen diario, nóminas y
+  guía del atajo) se han juntado en la rama `integracion-014`. 1577 pruebas en Windows (`:ios-shared:desktopTest`, 116 clases,
+  0 fallos en la última pasada completa; en las anteriores `DeviceToolsTest.flujoDePantalla` y
+  `AtajoGuiaTest.capturaEnGrandeYCopiar` fallaron una vez cada una por tiempo con el equipo cargado y pasan solas) y compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

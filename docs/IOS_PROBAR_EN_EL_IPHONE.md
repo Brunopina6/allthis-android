@@ -219,3 +219,13 @@ Lo que solo se puede comprobar en el iPhone (la lógica tiene pruebas en `DatosS
    debe avisar de que los datos son de una versión más nueva y no guardar nada. Vuelve a instalar la 0.14: todo sigue.
 5. **«Exportar sin cifrar».** Debe decir que no cuenta como copia completa y la tarjeta de copias no debe cambiar la fecha
    de la última copia. Al cerrar la hoja de compartir, en CleanThis › tmp no debe quedar ningún `AllThis-iPhone-….json`.
+
+## Cápsulas de cumpleaños con lava (0.14)
+
+1. Crea una cuenta atrás «Cumpleaños de prueba» (o usa un cumpleaños de Familia). En Cuentas atrás su cápsula debe moverse
+   por dentro como una lámpara de lava; las demás cuentas atrás siguen con la ola de siempre.
+2. En el Inicio, en «Próximos eventos», la tarjeta y la fila de ese cumpleaños llevan la cápsula de lava con el mismo grosor
+   que las otras (28 y 24 dp). Márcala como «Lo más importante»: la cápsula grande del Inicio también va con lava.
+3. Ajustes › apaga las animaciones: las gotas se quedan quietas. Prueba en Amatista y Neón y apunta si la pista de la cápsula
+   de lava se ve demasiado clara sobre la tarjeta oscura.
+4. Mira que el Inicio y Cuentas atrás no van a tirones con varias cápsulas de lava a la vez.

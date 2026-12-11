@@ -43,7 +43,6 @@ import com.allthis.core.common.modules.HomeTiles
 import com.allthis.ios.data.HomeSections
 import org.jetbrains.compose.resources.decodeToImageBitmap
 import com.allthis.core.designsystem.capsule.HorizontalCapsule
-import com.allthis.core.designsystem.capsule.LiquidPill
 import com.allthis.core.designsystem.capsule.PillLook
 import com.allthis.core.designsystem.component.AllThisBrand
 import com.allthis.core.designsystem.component.AllThisCard
@@ -62,6 +61,7 @@ import com.allthis.feature.dashboard.themeDecor
 import com.allthis.ios.IosAvailability
 import com.allthis.ios.Screen
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Birthdays
 import com.allthis.ios.data.Countdowns
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.HomeLogic
@@ -138,7 +138,8 @@ fun HomeScreen(
         HomeSections.HERO -> item(key = "hero") {
             when {
                 empty -> WelcomeCard(go, onDemo)
-                important != null -> ImportantPill(important) { go(important.taskId?.let { Screen.TaskEdit(it) } ?: Screen.CountdownEdit(important.eventId)) }
+                // Lava solo si lo más importante es la cuenta atrás de un cumpleaños (0.14).
+                important != null -> ImportantPill(important, lava = heroEventId?.let { id -> data.events.firstOrNull { it.id == id } }?.let(Birthdays::isBirthday) == true) { go(important.taskId?.let { Screen.TaskEdit(it) } ?: Screen.CountdownEdit(important.eventId)) }
                 else -> TodayPill(dueToday.size, doneToday) { go(Screen.Tasks) }
             }
         }
@@ -434,11 +435,15 @@ private fun heroLook(): HeroLook {
     )
 }
 
-/** Cápsula grande del Inicio (150 dp, con los colores líquidos del tema); [content] va arriba, sobre el cristal. */
+/**
+ * Cápsula grande del Inicio (150 dp, con los colores líquidos del tema); [content] va arriba, sobre el cristal. [lava]: por dentro
+ * como una lámpara de lava (cumpleaños, [LavaOrLiquidPill]).
+ */
 @Composable
-private fun HeroPill(progress: Float, h: HeroLook, modifier: Modifier, onClick: () -> Unit, content: @Composable () -> Unit) {
+private fun HeroPill(progress: Float, h: HeroLook, modifier: Modifier, onClick: () -> Unit, lava: Boolean = false, content: @Composable () -> Unit) {
     val theme = ThemeState.current
-    LiquidPill(
+    LavaOrLiquidPill(
+        lava = lava,
         progress = progress, liquidTop = theme.liquidTop, liquidBottom = theme.liquidBottom, look = h.look,
         rim = if (h.look == PillLook.NEON) AllThisColors.Sage else Color.White,
         glow = if (h.look == PillLook.GLASS) Color.White else theme.liquidGlow,
@@ -471,10 +476,10 @@ private fun TodayPill(left: Int, done: Int, onClick: () -> Unit) {
  * fecha y el número grande de días. El líquido sube conforme se acerca. Tocarla abre su editor.
  */
 @Composable
-private fun ImportantPill(i: HomeLogic.Important, onClick: () -> Unit) {
+private fun ImportantPill(i: HomeLogic.Important, lava: Boolean = false, onClick: () -> Unit) {
     val h = heroLook()
     val (big, caption) = HomeLogic.importantDays(i)
-    HeroPill(i.progress, h, Modifier.testTag("inicio-importante").semantics(mergeDescendants = true) { role = Role.Button }, onClick) {
+    HeroPill(i.progress, h, Modifier.testTag("inicio-importante").semantics(mergeDescendants = true) { role = Role.Button }, onClick, lava) {
         Row(Modifier.fillMaxWidth().padding(start = 28.dp, end = 28.dp, top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(if (i.isTask) AllThisIcons.Reminders else EventIcons.byKey(i.icon), null, tint = h.iconTint, modifier = Modifier.size(36.dp))
             Spacer(Modifier.width(14.dp))
@@ -515,7 +520,9 @@ private fun EventCard(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.datet
         // 10-dic: cápsula el doble de gorda (28 dp, antes 14) con la misma longitud (mismo peso y el mismo % al lado, centrado a su altura).
         // [HomeCapsule]: relleno proporcional al % y pista acorde al tema (también en Amatista y Neón).
         Row(Modifier.fillMaxWidth().padding(top = 12.dp).height(28.dp), verticalAlignment = Alignment.CenterVertically) {
-            HomeCapsule(progress, pal, Modifier.weight(1f).height(28.dp))
+            // 0.14: los cumpleaños, con la lámpara de lava por dentro (mismo progreso, paleta y grosor).
+            if (Birthdays.isBirthday(e)) HorizontalLavaCapsule(progress, pal, Modifier.weight(1f).height(28.dp))
+            else HomeCapsule(progress, pal, Modifier.weight(1f).height(28.dp))
             Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelMedium, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.padding(start = 8.dp))
         }
     }
@@ -541,7 +548,8 @@ private fun UpcomingRow(e: com.allthis.ios.data.CountdownEvent, now: kotlinx.dat
             // 10-dic: cápsula el doble de gorda (24 dp, antes 12) con el mismo ancho; el % centrado a su altura. Con [HomeCapsule] el
             // relleno no tiene mínimo: en esta columna estrecha un 5 % se ve como un 5 %, no como un tercio.
             Row(Modifier.fillMaxWidth().padding(top = 4.dp).height(24.dp), verticalAlignment = Alignment.CenterVertically) {
-                HomeCapsule(progress, pal, Modifier.weight(1f).height(24.dp))
+                if (Birthdays.isBirthday(e)) HorizontalLavaCapsule(progress, pal, Modifier.weight(1f).height(24.dp))
+                else HomeCapsule(progress, pal, Modifier.weight(1f).height(24.dp))
                 Text("${Countdowns.percent(progress)} %", style = MaterialTheme.typography.labelSmall, color = AllThisColors.Ink, maxLines = 1, modifier = Modifier.padding(start = 4.dp))
             }
         }

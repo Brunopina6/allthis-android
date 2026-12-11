@@ -54,6 +54,7 @@ import com.allthis.core.designsystem.theme.AllThisColors
 import com.allthis.core.designsystem.theme.EventPalettes
 import com.allthis.ios.data.Alerts
 import com.allthis.ios.data.AppData
+import com.allthis.ios.data.Birthdays
 import com.allthis.ios.data.CountdownEvent
 import com.allthis.ios.data.Countdowns
 import com.allthis.ios.data.Format
@@ -176,7 +177,9 @@ private fun TaskCapsuleCard(t: TaskItem, now: kotlinx.datetime.LocalDateTime, on
 private fun CountdownCard(e: CountdownEvent, now: kotlinx.datetime.LocalDateTime, seconds: Boolean, family: String?, onOpen: () -> Unit, onPin: () -> Unit) {
     val pal = EventPalettes.byKey(e.color)
     AllThisCard(Modifier.fillMaxWidth(), onClick = onOpen) {
-        LiquidPill(
+        // 0.14: los cumpleaños llevan la lámpara de lava por dentro; las demás, la cápsula de siempre.
+        LavaOrLiquidPill(
+            lava = Birthdays.isBirthday(e),
             progress = Countdowns.progress(e, now), liquidTop = pal.liquidTop, liquidBottom = pal.liquidBottom,
             look = PillLook.GLASS, rim = pal.accent, glow = pal.liquidTop,
             modifier = Modifier.fillMaxWidth().height(118.dp), contentAlignment = Alignment.Center,

@@ -302,6 +302,8 @@ fun BankCaptureScreen(store: Store, onBack: () -> Unit, onCuts: () -> Unit) {
                     if (ExpenseCapture.validShortcutLink(link) || link.isBlank()) link = store.data.value.capture.shortcutLink
                 }, Modifier.testTag("captura-atajo-guardar"), icon = AllThisIcons.Check)
             }
+            // ── Guía paso a paso con capturas (0.14, plegada al principio; AtajoGuia.kt) ──
+            AtajoGuiaDesplegable()
             // ── Hacerlo a mano (plegado si hay enlace del atajo compartido) ──
             AllThisCard(Modifier.fillMaxWidth().testTag("captura-asistente")) {
                 // Abierta si no hay atajo o si solo está el de respaldo (que puede no traer la automatización).
