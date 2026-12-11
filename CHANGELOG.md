@@ -15,6 +15,12 @@ Apple Pay» con la automatización «Cartera» y el buzón de Recordatorios) en 
 paso (al tocarla se ve a pantalla completa y se amplía con dos dedos), los avisos «Ojo», el texto que hay que teclear con
 «Copiar» y «Si algo no va». «Abrir la guía en PDF» abre el PDF en la vista previa de iOS, desde la que se comparte. Las
 capturas y el PDF van dentro de la app (composeResources); no se descarga nada. `AtajoGuiaTest` (6 pruebas).
+Tras la revisión: una sola parte abierta cada vez (con «Siguiente») y las capturas se cargan sin la caché global de
+`painterResource`, así que solo está en memoria la parte que se ve y no las 18 capturas (unos 53 MB); «Copiar» cambia a
+«Copiado»; la captura a pantalla completa tapa también la barra de estado; la guía avisa de que estos pagos entran como
+«Detectado» hasta que los confirma un aviso o la persona («Si algo no va», paso 16 y final), dice que es la automatización
+«Transacción» del Asistente y ya no promete saltar al paso 13 con «Añadir el atajo». El texto de docs/guia-atajo-gastos
+(HTML y PDF) todavía no lleva lo de «Detectado».
 
 **Arreglos tras la primera compilación en GitHub (10-dic).**
 - **La app se cerraba nada más abrirse** (lo detectó la prueba del iPhone simulado, con su informe de cierre): el registro

@@ -47,8 +47,10 @@ Dos formas de tener AllThis:
 
 1. Finanzas › «Captura automática de gastos» › «Preparar»: acepta el permiso. Pulsa «Probar».
 2. Sigue el asistente y crea en Atajos la automatización de Wallet «Transacción» y la del aviso de Wallet. Abre también
-   «Guía paso a paso (con capturas)»: se despliega, cada captura se ve en grande al tocarla y «Abrir la guía en PDF» abre
-   la vista previa de iOS con el botón de compartir.
+   «Guía paso a paso (con capturas)»: se despliega, se abre una parte cada vez («Siguiente» pasa a la otra), cada captura
+   se ve en grande al tocarla (el fondo negro tapa también la barra de estado), «Copiar» cambia a «Copiado» y «Abrir la
+   guía en PDF» abre la vista previa de iOS con el botón de compartir. Ve a Atajos y vuelve varias veces con la guía
+   abierta: AllThis no debe cerrarse.
 3. Paga **1 €** con Apple Pay (una máquina, un café). Vuelve a AllThis: debe haber **un solo** gasto de 1,00 € con el
    comercio, y en el historial «Mismo pago por otra vía: juntado» si saltaron las dos automatizaciones.
 4. **Haz una captura de pantalla del aviso de Wallet y otra del aviso de Kutxabank** de ese pago (en el Centro de

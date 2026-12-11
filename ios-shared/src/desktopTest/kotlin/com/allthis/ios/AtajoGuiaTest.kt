@@ -5,6 +5,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -18,6 +19,9 @@ import com.allthis.ios.ui.AtajoGuia
 import com.allthis.ios.ui.AtajoGuiaDesplegable
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.ExperimentalResourceApi
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.jetbrains.compose.resources.getDrawableResourceBytes
+import org.jetbrains.compose.resources.getSystemResourceEnvironment
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -49,14 +53,24 @@ class AtajoGuiaTest {
     @Test fun alPulsarSeVenLos17Pasos() {
         mostrar()
         rule.onNodeWithTag("guia-atajo-abrir").performClick()
-        for (n in 0..16) rule.onNodeWithTag("guia-paso-$n").performScrollTo().assertIsDisplayed()
+        // Una parte abierta cada vez (al principio, el paso 0): se recorren todas.
+        AtajoGuia.partes.forEachIndexed { i, parte ->
+            if (i > 0) rule.onNodeWithTag("guia-parte-${parte.clave}-abrir").performScrollTo().performClick()
+            for (p in parte.pasos) {
+                rule.onNodeWithTag("guia-paso-${p.num}").performScrollTo().assertIsDisplayed()
+                if (p.ojo != null) rule.onNodeWithTag("guia-ojo-${p.num}").assertExists()
+                p.capturas.indices.forEach { k -> rule.onNodeWithTag("guia-paso-${p.num}-captura-$k").assertExists() }
+            }
+            if (parte.formato != null) rule.onNodeWithTag("guia-formato").assertExists()
+            AtajoGuia.partes.filter { it !== parte }.flatMap { it.pasos }.forEach { rule.onNodeWithTag("guia-paso-${it.num}").assertDoesNotExist() }
+        }
+        assertEquals(listOf(2, 7, 9, 11), AtajoGuia.pasos.filter { it.ojo != null }.map { it.num })
         rule.onNodeWithTag("guia-paso-17").assertDoesNotExist()
-        // Avisos «Ojo», capturas y «Si algo no va».
-        for (n in listOf(2, 7, 9, 11)) rule.onNodeWithTag("guia-ojo-$n").assertExists()
-        rule.onNodeWithTag("guia-paso-7-captura-1").assertExists()
-        rule.onNodeWithTag("guia-formato").assertExists()
+        rule.onNodeWithTag("guia-cierre-parte5").assertExists()
+        // «Si algo no va», con el aviso de «Detectado».
         rule.onNodeWithTag("guia-problemas-lista").performScrollTo().assertIsDisplayed()
         rule.onNodeWithText("He pagado y no aparece").assertExists()
+        rule.onNodeWithText("El gasto sale como «Detectado»").assertExists()
         // Se vuelve a plegar.
         rule.onNodeWithTag("guia-atajo-plegar").performScrollTo().performClick()
         rule.onNodeWithTag("guia-paso-0").assertDoesNotExist()
@@ -65,12 +79,18 @@ class AtajoGuiaTest {
     @Test fun cadaParteSePliega() {
         mostrar()
         rule.onNodeWithTag("guia-atajo-abrir").performClick()
-        rule.onNodeWithTag("guia-parte-parte3-abrir").performScrollTo().performClick()
-        for (n in 8..12) rule.onNodeWithTag("guia-paso-$n").assertDoesNotExist()
-        rule.onNodeWithTag("guia-paso-7").assertExists()
-        rule.onNodeWithTag("guia-paso-13").assertExists()
+        rule.onNodeWithTag("guia-paso-0").assertExists()
+        // «Siguiente» abre la parte siguiente y cierra la actual.
+        rule.onNodeWithTag("guia-parte-preparar-siguiente").performScrollTo().performClick()
+        rule.onNodeWithTag("guia-paso-0").assertDoesNotExist()
+        for (n in 1..5) rule.onNodeWithTag("guia-paso-$n").assertExists()
+        // Abrir otra parte cierra la que estaba abierta; pulsarla otra vez la pliega.
         rule.onNodeWithTag("guia-parte-parte3-abrir").performScrollTo().performClick()
         for (n in 8..12) rule.onNodeWithTag("guia-paso-$n").assertExists()
+        for (n in listOf(1, 5, 7, 13)) rule.onNodeWithTag("guia-paso-$n").assertDoesNotExist()
+        rule.onNodeWithTag("guia-parte-parte3-abrir").performScrollTo().performClick()
+        for (n in 0..16) rule.onNodeWithTag("guia-paso-$n").assertDoesNotExist()
+        rule.onNodeWithTag("guia-parte-parte5-siguiente").assertDoesNotExist()
         rule.onNodeWithTag("guia-problemas-abrir").performScrollTo().performClick()
         rule.onNodeWithTag("guia-problemas-lista").assertDoesNotExist()
     }
@@ -78,8 +98,11 @@ class AtajoGuiaTest {
     @Test fun capturaEnGrandeYCopiar() {
         mostrar()
         rule.onNodeWithTag("guia-atajo-abrir").performClick()
-        rule.onNodeWithTag("guia-paso-8-copiar").performScrollTo().performClick()
+        rule.onNodeWithTag("guia-parte-parte3-abrir").performScrollTo().performClick()
+        rule.onNodeWithTag("guia-paso-8-copiar").performScrollTo().assertTextContains("Copiar").performClick()
         assertEquals("AT|gasto|", Clipboard.text)
+        rule.onNodeWithTag("guia-paso-8-copiar").assertTextContains("Copiado")
+        rule.onNodeWithTag("guia-parte-parte1-abrir").performScrollTo().performClick()
         rule.onNodeWithTag("guia-paso-1-captura-0").performScrollTo().performClick()
         rule.onNodeWithTag("guia-captura-grande").assertExists()
         rule.onNodeWithTag("guia-captura-cerrar").performClick()
@@ -112,6 +135,11 @@ class AtajoGuiaTest {
         assertEquals(usadas.size, usadas.toSet().size)
         assertEquals(nombres.map { todos.getValue(it) }.toSet(), usadas.toSet())
         assertEquals(6, AtajoGuia.partes.size)
-        assertTrue(AtajoGuia.problemas.size >= 6)
+        assertTrue(AtajoGuia.problemas.size >= 7)
+        assertTrue(AtajoGuia.problemas.any { "Detectado" in it.first })
+        // Las capturas se cargan como en la app (bytes del recurso → imagen), sin la caché global de painterResource.
+        val img = getDrawableResourceBytes(getSystemResourceEnvironment(), todos.getValue(nombres.first())).decodeToImageBitmap()
+        assertEquals(600, img.width)
+        assertEquals(1233, img.height)
     }
 }

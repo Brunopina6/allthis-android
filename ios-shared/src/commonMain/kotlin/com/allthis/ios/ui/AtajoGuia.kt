@@ -33,18 +33,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -79,10 +83,14 @@ import com.allthis.ios.res.guia_atajo_14
 import com.allthis.ios.res.guia_atajo_15
 import com.allthis.ios.res.guia_atajo_16
 import com.allthis.ios.res.guia_atajo_17
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.ExperimentalResourceApi
-import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.decodeToImageBitmap
+import org.jetbrains.compose.resources.getDrawableResourceBytes
+import org.jetbrains.compose.resources.rememberResourceEnvironment
 
 // Finanzas › Captura automática de gastos › «Guía paso a paso (con capturas)» (11-dic, petición del propietario).
 // Es la guía de docs/guia-atajo-gastos (guia.html y su PDF) dentro de la app: el atajo «AllThis · Gasto con Apple Pay»
@@ -122,7 +130,8 @@ internal object AtajoGuia {
         "Se hace una sola vez y se tarda unos 10 minutos. Necesitas un iPhone con iOS 27."
     val antes = listOf(
         "En cada captura, el recuadro rojo marca dónde tienes que tocar. Toca una captura para verla en grande.",
-        "Si arriba te sale el botón «Añadir el atajo», úsalo: añade el atajo ya hecho y puedes saltar directamente al paso 13.",
+        "Es la automatización «Cartera» (en el Asistente de arriba se llama «Transacción») con el buzón de Recordatorios. " +
+            "La receta corta de arriba («Copiar la receta») es otra forma de montarla: elige una, no hace falta hacer las dos.",
     )
 
     val partes: List<GuiaParte> by lazy {
@@ -223,11 +232,11 @@ internal object AtajoGuia {
                 GuiaPaso(16, "Prueba con un gasto inventado (opcional)", listOf(
                     "Abre Recordatorios › lista «$lista».",
                     "Crea un recordatorio con el título exacto que ves aquí debajo.",
-                    "Abre AllThis › Finanzas: aparece un gasto de 1,50 € en «Prueba».",
+                    "Abre AllThis › Finanzas: aparece un gasto de 1,50 € en «Prueba», marcado como «Detectado» (es normal, mira «Si algo no va»).",
                     "Bórralo después en Finanzas.",
                 ), listOf(Res.drawable.guia_atajo_17), escribir = "AT|gasto|1,50|Prueba"),
             ), cierre = "La prueba de verdad: paga algo con Apple Pay acercando el iPhone. Si el iPhone te pregunta algo sobre el atajo o Recordatorios, pulsa «Permitir siempre». " +
-                "Abre AllThis: el gasto estará en Finanzas, y en Finanzas › Estadísticas verás los gráficos (por categoría, dónde más gastas, por día y mes a mes)."),
+                "Abre AllThis: el gasto estará en Finanzas como «Detectado» hasta que se confirme (mira «Si algo no va»), y en Finanzas › Estadísticas verás los gráficos (por categoría, dónde más gastas, por día y mes a mes)."),
         )
     }
 
@@ -236,6 +245,9 @@ internal object AtajoGuia {
 
     /** «Si algo no va»: problema y qué hacer. */
     val problemas = listOf(
+        "El gasto sale como «Detectado»" to "Es normal con esta automatización: el iPhone también la lanza con pagos rechazados. Se confirma solo si además tienes " +
+            "el aviso de Wallet o del banco (el Asistente, más arriba). Si no, pulsa «Confirmar» en «Detectados sin confirmar», en esta misma pantalla. " +
+            "Aunque esté sin confirmar, ya cuenta en Estadísticas.",
         "No sale la lista «$lista»" to "Haz el paso 0 («Preparar» en AllThis) y vuelve al atajo.",
         "El importe se ha cambiado por el comercio" to "Pulsa esa pastilla, elige «Importe» y repite el paso 11 pulsando la pastilla nueva.",
         "En el historial de AllThis pone «Vacío»" to "Pasa si el atajo se ejecuta sin un pago real (por ejemplo, al pulsar ▶). Es normal: AllThis lo descarta.",
@@ -254,15 +266,16 @@ internal object AtajoGuia {
 @Composable
 internal fun AtajoGuiaDesplegable(modifier: Modifier = Modifier) {
     var abierta by remember { mutableStateOf(false) }
-    // Partes plegadas por la persona (al abrir la guía se ven todas).
-    var plegadas by remember { mutableStateOf(emptySet<String>()) }
+    // Una parte abierta cada vez (al principio, el paso 0): así solo están en memoria las capturas de esa parte
+    // y no las 18 a la vez (unos 3 MB cada una ya decodificada) mientras la persona va y viene de la app Atajos.
+    var parteAbierta by remember { mutableStateOf<String?>(AtajoGuia.partes.first().clave) }
     var problemasAbiertos by remember { mutableStateOf(true) }
     var grande by remember { mutableStateOf<Pair<DrawableResource, String>?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     AllThisCard(modifier.fillMaxWidth().testTag("guia-atajo")) {
         Cabecera("Guía paso a paso (con capturas)", abierta, { abierta = !abierta }, "guia-atajo-abrir",
-            subtitulo = "Los 17 pasos para crear la automatización que apunta tus pagos, con capturas de un iPhone.")
+            subtitulo = "La automatización «Cartera» («Transacción») que apunta tus pagos en el buzón de Recordatorios: 17 pasos con capturas de un iPhone.")
         if (abierta) Column(Modifier.padding(top = 8.dp).testTag("guia-atajo-contenido"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Caja(AtajoGuia.intro, AllThisColors.SageContainer)
             Caja(AtajoGuia.antes.joinToString("\n") { "• $it" }, AllThisColors.BlueContainer)
@@ -277,9 +290,9 @@ internal fun AtajoGuiaDesplegable(modifier: Modifier = Modifier) {
             Suave("Se abre en la vista previa del iPhone: desde ahí puedes compartirla, imprimirla o guardarla en Archivos.")
             msg?.let { Text(it, color = AllThisColors.Danger, style = MaterialTheme.typography.bodySmall, modifier = Modifier.testTag("guia-atajo-pdf-error")) }
             AtajoGuia.partes.forEach { parte ->
-                val open = parte.clave !in plegadas
+                val open = parte.clave == parteAbierta
                 Column(Modifier.fillMaxWidth().padding(top = 6.dp).testTag("guia-parte-${parte.clave}")) {
-                    Cabecera(parte.titulo, open, { plegadas = if (open) plegadas + parte.clave else plegadas - parte.clave }, "guia-parte-${parte.clave}-abrir")
+                    Cabecera(parte.titulo, open, { parteAbierta = if (open) null else parte.clave }, "guia-parte-${parte.clave}-abrir")
                     if (open) Column(Modifier.padding(top = 6.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                         if (parte.nota != null) Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(AllThisColors.BlueContainer).padding(12.dp)) {
                             Text(parte.nota, color = AllThisColors.Ink, style = MaterialTheme.typography.bodyMedium)
@@ -291,6 +304,10 @@ internal fun AtajoGuiaDesplegable(modifier: Modifier = Modifier) {
                         }
                         parte.pasos.forEach { p -> Paso(p) { res, desc -> grande = res to desc } }
                         parte.cierre?.let { Caja(it, AllThisColors.SageContainer, Modifier.testTag("guia-cierre-${parte.clave}")) }
+                        AtajoGuia.partes.getOrNull(AtajoGuia.partes.indexOf(parte) + 1)?.let { sig ->
+                            SubtleButton("Siguiente: ${sig.titulo.substringBefore(" · ")}", { parteAbierta = sig.clave },
+                                Modifier.align(Alignment.End).testTag("guia-parte-${parte.clave}-siguiente"), icon = Icons.Outlined.KeyboardArrowDown)
+                        }
                     }
                 }
             }
@@ -357,7 +374,10 @@ private fun Paso(p: GuiaPaso, onAmpliar: (DrawableResource, String) -> Unit) {
                 .padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(texto, color = AllThisColors.Ink, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold,
                     style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).testTag("guia-paso-${p.num}-escribir"))
-                SubtleButton("Copiar", { Clipboard.copy(texto) }, Modifier.testTag("guia-paso-${p.num}-copiar"), icon = AllThisIcons.Copy)
+                // iOS no avisa al copiar: la etiqueta cambia a «Copiado» para que se sepa que ha funcionado.
+                var copiado by remember(texto) { mutableStateOf(false) }
+                SubtleButton(if (copiado) "Copiado" else "Copiar", { Clipboard.copy(texto); copiado = true },
+                    Modifier.testTag("guia-paso-${p.num}-copiar"), icon = if (copiado) AllThisIcons.Check else AllThisIcons.Copy)
             }
         }
         p.ojo?.let {
@@ -373,20 +393,39 @@ private fun Paso(p: GuiaPaso, onAmpliar: (DrawableResource, String) -> Unit) {
             p.capturas.forEachIndexed { i, res ->
                 val desc = "Captura del paso ${p.num}" + if (p.capturas.size > 1) " (${i + 1} de ${p.capturas.size})" else ""
                 val forma = RoundedCornerShape(14.dp)
-                Image(painterResource(res), desc,
-                    Modifier.width(ancho).aspectRatio(600f / 1233f).clip(forma).border(1.dp, AllThisColors.Outline, forma)
+                Captura(res, desc,
+                    Modifier.width(ancho).aspectRatio(600f / 1233f).clip(forma).background(AllThisColors.SurfaceSubtle).border(1.dp, AllThisColors.Outline, forma)
                         .clickable(role = Role.Image, onClickLabel = "Ver en grande") { onAmpliar(res, desc) }
-                        .testTag("guia-paso-${p.num}-captura-$i"),
-                    contentScale = ContentScale.Fit)
+                        .testTag("guia-paso-${p.num}-captura-$i"))
             }
         }
     }
 }
 
+/**
+ * Una captura de la guía. No usa painterResource: ese guarda la imagen decodificada en la caché global de Compose Resources
+ * y no la suelta mientras la app siga abierta. Aquí la imagen vive solo mientras el paso se ve (al plegar la parte se libera).
+ * Mientras carga queda el hueco del mismo tamaño (lo da el [modifier]).
+ */
+@OptIn(ExperimentalResourceApi::class)
+@Composable
+private fun Captura(res: DrawableResource, desc: String, modifier: Modifier) {
+    val entorno = rememberResourceEnvironment()
+    val imagen by produceState<ImageBitmap?>(null, res) {
+        value = runCatching { withContext(Dispatchers.Default) { getDrawableResourceBytes(entorno, res).decodeToImageBitmap() } }.getOrNull()
+    }
+    val img = imagen
+    if (img != null) Image(img, desc, modifier, contentScale = ContentScale.Fit)
+    else Box(modifier.semantics { contentDescription = desc })
+}
+
 /** Captura a pantalla completa (se puede ampliar con dos dedos) con botón de cerrar. */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun CapturaGrande(res: DrawableResource, desc: String, onClose: () -> Unit) {
-    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false)) {
+    // usePlatformInsets = false: el fondo negro cubre también la barra de estado y la zona inferior del iPhone;
+    // la imagen y el botón ya se apartan con safeDrawing.
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, usePlatformInsets = false)) {
         var escala by remember { mutableFloatStateOf(1f) }
         var desplazamiento by remember { mutableStateOf(Offset.Zero) }
         val gesto = rememberTransformableState { zoom, pan, _ ->
@@ -394,10 +433,9 @@ private fun CapturaGrande(res: DrawableResource, desc: String, onClose: () -> Un
             desplazamiento = if (escala == 1f) Offset.Zero else desplazamiento + pan
         }
         Box(Modifier.fillMaxSize().background(Color.Black).testTag("guia-captura-grande")) {
-            Image(painterResource(res), desc,
+            Captura(res, desc,
                 Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp).transformable(gesto)
-                    .graphicsLayer { scaleX = escala; scaleY = escala; translationX = desplazamiento.x; translationY = desplazamiento.y },
-                contentScale = ContentScale.Fit)
+                    .graphicsLayer { scaleX = escala; scaleY = escala; translationX = desplazamiento.x; translationY = desplazamiento.y })
             IconButton(onClose, Modifier.align(Alignment.TopEnd).windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)
                 .clip(CircleShape).background(Color.Black.copy(alpha = 0.55f)).testTag("guia-captura-cerrar")) {
                 Icon(AllThisIcons.Close, "Cerrar", tint = Color.White)
