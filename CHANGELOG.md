@@ -47,6 +47,31 @@
 - 1442 pruebas en Windows (`:ios-shared:desktopTest`, 107 clases, 0 fallos; 6 nuevas en `Revision014Test`) y compila para iPhone y
   simulador. **Sin probar en el iPhone real.**
 
+**Cápsulas (encargo del 10-dic por la noche).** «La cápsula grande verde solo para lo más importante», las de los cumpleaños
+del Inicio el doble de gordas y «Ver todos» con todo lo que lleva tiempo.
+- **Cápsula grande del Inicio = lo más importante.** Tiene el mismo tamaño y los mismos colores líquidos del tema, y enseña la
+  cuenta atrás o la tarea destacada de fecha más próxima: icono, título, lo que falta, la fecha y, en grande, los días que
+  faltan. El líquido sube conforme se acerca. A igual fecha va primero la de hora más temprana (lo que no lleva hora, al
+  final del día); después, la cuenta atrás antes que la tarea y, por último, el título. Una
+  tarea destacada vencida va primero («2 días tarde»). Tocarla abre su editor. Sin nada destacado sigue siendo la cápsula de
+  las tareas de hoy, como antes. Con la cápsula oculta en Personalizar inicio, la destacada sigue en «Próximos eventos».
+- **«Próximos eventos» no repite la de la cápsula grande.** Las demás destacadas siguen como tarjeta y el resto va a la
+  lista. Si la de la cápsula era la única destacada, no se pone otra en su lugar.
+- **Cápsulas el doble de gordas con la misma longitud** en las tarjetas (14 → 28 dp) y en la lista (12 → 24 dp) de «Próximos
+  eventos». La franja de color de cada fila acompaña a su nueva altura. La barra del presupuesto no cambia. Estas cápsulas
+  gruesas tienen un dibujo propio del iPhone (`HomeCapsule`): el relleno es proporcional al % (con la cápsula compartida con
+  Android, un 5 % se veía lleno a un tercio en la columna estrecha de la lista) y, en Amatista y Neón, la pista es oscura, de
+  la superficie del tema, en lugar del beis y blanco fijos.
+- **Tareas destacadas.** En el editor de tareas hay un interruptor nuevo, «Lo más importante (cápsula grande del Inicio)».
+  Si la tarea no tiene fecha, explica que la necesita para tener cápsula. El interruptor del editor de cuentas atrás se llama
+  igual. Campo nuevo `TaskItem.pinned` (al final y con `false` por defecto): las copias y el JSON viejos cargan sin él, y las
+  tareas traídas de Android llegan sin destacar.
+- **«Ver todos» › «Tareas con fecha».** Las tareas pendientes de hoy en adelante, ordenadas por fecha. Cada una tiene su
+  cápsula, que se llena desde el día en que se creó hasta su fecha (y su hora, si la tiene); en las que se repiten, desde la
+  ocurrencia anterior, para que mida el ciclo actual y no salga siempre casi llena. El color depende de la
+  prioridad. Tocar una abre la tarea. Con Tareas protegida y cerrada no salen.
+- Pruebas nuevas en `CapsulaImportanteTest`.
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

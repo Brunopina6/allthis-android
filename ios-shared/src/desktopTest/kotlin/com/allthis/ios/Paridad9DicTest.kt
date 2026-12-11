@@ -110,8 +110,9 @@ class Paridad9DicTest {
         val store = Store()
         store.saveCountdown(CountdownEvent("", "Viaje a Roma", "", Format.today().plus(20, DateTimeUnit.DAY).toString(), pinned = true))
         abrir(store, Screen.Home)
-        rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasTestTag("inicio-evento"))
-        rule.onNode(hasText("Viaje a Roma") and hasAnyAncestor(hasTestTag("inicio-evento"))).performClick()
+        // Desde el 10-dic la destacada más próxima sale en la cápsula grande del Inicio («Lo más importante») y no se repite abajo.
+        rule.onNode(hasText("Viaje a Roma") and hasAnyAncestor(hasTestTag("inicio-evento"))).assertDoesNotExist()
+        rule.onNodeWithTag("inicio-importante").performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Editar cuenta atrás").assertExists()
     }

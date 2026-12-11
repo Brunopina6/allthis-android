@@ -6,8 +6,14 @@ import com.allthis.core.designsystem.theme.HomeLayout
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.LocalTime
+import kotlinx.datetime.TimeZone
 import kotlinx.datetime.daysUntil
 import kotlinx.datetime.plus
+import kotlinx.datetime.toInstant
+import kotlinx.datetime.toLocalDateTime
+import kotlin.time.ExperimentalTime
+import kotlin.time.Instant
 
 /**
  * Lógica del Inicio portada de Android (`feature-dashboard`: `DashboardScreen`, `ThemedHome`, `HomeParts`, `HubScreens` y la
@@ -37,19 +43,138 @@ object HomeLogic {
     /**
      * Cuentas atrás de la tarjeta «Próximos eventos»: las destacadas (como mucho 2, igual que las cuentas destacadas de Android)
      * o, si no hay ninguna, la más próxima.
+     *
+     * [heroEventId] (10-dic): la cuenta atrás que ya sale en la cápsula grande del Inicio ([important]); no se repite aquí. Si era
+     * la única destacada, no se pone otra en su lugar: las demás van en la lista de abajo ([upcomingRows]) y en «Ver todos».
      */
-    fun featured(events: List<CountdownEvent>, now: LocalDateTime): List<CountdownEvent> {
+    fun featured(events: List<CountdownEvent>, now: LocalDateTime, heroEventId: String? = null): List<CountdownEvent> {
         val up = upcoming(events, now)
-        return up.filter { it.pinned }.take(2).ifEmpty { up.take(1) }
+        val pinned = up.filter { it.pinned }
+        if (heroEventId != null && pinned.any { it.id == heroEventId }) return pinned.filter { it.id != heroEventId }.take(2)
+        return pinned.take(2).ifEmpty { up.filter { it.id != heroEventId }.take(1) }
     }
 
     /**
      * Lista «Próximos eventos» de Android (`UpcomingCard`): las 4 cuentas atrás más próximas. En el iPhone no se repiten las
-     * que ya salen arriba como tarjeta grande ([featured]).
+     * que ya salen arriba como tarjeta grande ([featured]) ni la de la cápsula grande ([heroEventId]).
      */
-    fun upcomingRows(events: List<CountdownEvent>, now: LocalDateTime, limit: Int = 4): List<CountdownEvent> {
-        val shown = featured(events, now).map { it.id }.toSet()
+    fun upcomingRows(events: List<CountdownEvent>, now: LocalDateTime, limit: Int = 4, heroEventId: String? = null): List<CountdownEvent> {
+        val shown = featured(events, now, heroEventId).map { it.id }.toSet() + listOfNotNull(heroEventId)
         return upcoming(events, now).filter { it.id !in shown }.take(limit)
+    }
+
+    // ── Lo más importante: la cápsula grande del Inicio (10-dic) ──
+
+    /**
+     * Lo que sale en la cápsula grande del Inicio: una cuenta atrás o una tarea destacadas («Lo más importante»). [date] es la fecha
+     * que cuenta (la siguiente de una cuenta atrás que se repite; la de la tarea, que al completarse ya pasa a su siguiente fecha),
+     * [days] los días de calendario que faltan (negativo si la tarea está vencida), [remaining] lo que falta en palabras y [whenText]
+     * la fecha. Solo uno de [eventId] y [taskId] tiene valor.
+     */
+    data class Important(
+        val title: String,
+        val date: LocalDate,
+        val time: String?,
+        val days: Int,
+        val progress: Float,
+        val remaining: String,
+        val whenText: String,
+        val eventId: String? = null,
+        val taskId: String? = null,
+        /** Claves de icono y color de la cuenta atrás (las tareas usan el icono de tareas y los colores del tema). */
+        val icon: String = "event",
+        val color: String = "sage",
+    ) {
+        val isTask: Boolean get() = taskId != null
+    }
+
+    /**
+     * Cápsula de una tarea: se llena desde el inicio de su ciclo hasta su fecha. El inicio es el día en que se creó
+     * ([TaskItem.createdAt], en hora local); en una tarea que se repite y ya ha dado alguna vuelta, la ocurrencia anterior de la
+     * serie (como [Countdowns.cycleStart]), para que la cápsula mida el ciclo actual y no salga siempre casi llena. Sin hora
+     * cuenta por días, como las cuentas atrás (el mismo día, llena); con hora, por minutos hasta esa hora. Vacía si no tiene fecha.
+     */
+    @OptIn(ExperimentalTime::class)
+    fun taskProgress(t: TaskItem, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): Float {
+        val due = isoDate(t.due) ?: return 0f
+        val time = HourMin.parse(t.time)
+        val created = if (t.createdAt > 0) Instant.fromEpochMilliseconds(t.createdAt).toLocalDateTime(tz) else null
+        val previous = previousOccurrence(t, due)
+        // El ciclo empieza en lo más tardío entre la creación y la ocurrencia anterior.
+        val start = listOfNotNull(created, previous?.let { LocalDateTime(it, time ?: LocalTime(0, 0)) }).maxOrNull()
+        if (time == null) {
+            val left = now.date.daysUntil(due)
+            if (left <= 0) return 1f
+            val total = start?.date?.daysUntil(due) ?: return 0f
+            return if (total <= 0) 0f else (1f - left.toFloat() / total).coerceIn(0f, 0.999f)
+        }
+        val end = LocalDateTime(due, time).toInstant(tz)
+        val left = (end - now.toInstant(tz)).inWholeMinutes
+        if (left <= 0) return 1f
+        val total = (end - (start ?: return 0f).toInstant(tz)).inWholeMinutes
+        return if (total <= 0) 0f else (1f - left.toFloat() / total).coerceIn(0f, 0.999f)
+    }
+
+    /**
+     * Ocurrencia de la serie anterior a [due] en una tarea que se repite (contada desde su ancla, sin deriva, como en
+     * [Tasks.toggle]); null si no se repite o si [due] es la primera (entonces el ciclo empieza al crearla).
+     */
+    private fun previousOccurrence(t: TaskItem, due: LocalDate): LocalDate? {
+        if (!Repeat.isOn(t.repeat)) return null
+        val anchor = isoDate(t.anchor) ?: return null
+        if (anchor >= due) return null
+        val n = Repeat.firstOnOrAfter(anchor, t.repeat, t.every, due)
+        return if (n > 0) Repeat.nth(anchor, t.repeat, t.every, n - 1).takeIf { it < due } else null
+    }
+
+    /** Lo que falta para una tarea: «Vencida», «Hoy», «Mañana» o «En N días». */
+    fun taskRemaining(t: TaskItem, today: LocalDate): String {
+        val due = isoDate(t.due) ?: return ""
+        val d = today.daysUntil(due)
+        return when { d < 0 -> "Vencida"; d == 0 -> "Hoy"; d == 1 -> "Mañana"; else -> "En $d días" }
+    }
+
+    /** Fecha de una tarea para la cápsula: «12 dic 2026 · 09:30 · Cada semana». */
+    fun taskWhen(t: TaskItem): String =
+        listOfNotNull(t.due?.let(Format::date), t.time, if (Repeat.isOn(t.repeat)) Repeat.label(t.repeat, t.every) else null).joinToString(" · ")
+
+    /**
+     * Tareas pendientes con fecha de hoy en adelante, de la más próxima a la más lejana (sección «Tareas con fecha» de «Ver todos»:
+     * todo lo que lleva tiempo tiene su cápsula). Las vencidas están en Tareas › Vencidas. Con [withinDays], solo las que llegan en
+     * esos días (pestaña «Próximos 30 días»).
+     */
+    fun datedTasks(tasks: List<TaskItem>, today: LocalDate, withinDays: Int? = null): List<TaskItem> =
+        tasks.filter { t ->
+            val d = if (t.done) null else isoDate(t.due)
+            d != null && today.daysUntil(d).let { it >= 0 && (withinDays == null || it <= withinDays) }
+        }.sortedWith(compareBy<TaskItem>({ it.due }, { it.time ?: "99" }, { -it.priority }, { it.title }))
+
+    /**
+     * Lo más importante para la cápsula grande del Inicio: entre las cuentas atrás destacadas que no han pasado y las tareas
+     * destacadas sin hacer y con fecha, la de fecha más próxima (a igual fecha, la de hora más temprana, y lo que no lleva
+     * hora al final del día; después, la cuenta atrás antes que la tarea y, por último, por título). Una tarea destacada vencida también cuenta (y gana: es lo primero que hay que hacer). Null si no hay ninguna
+     * destacada: entonces la cápsula grande sigue siendo la de las tareas de hoy.
+     */
+    fun important(events: List<CountdownEvent>, tasks: List<TaskItem>, now: LocalDateTime, tz: TimeZone = TimeZone.currentSystemDefault()): Important? {
+        val fromEvents = upcoming(events, now).filter { it.pinned }.mapNotNull { e ->
+            val d = Countdowns.next(e, now) ?: return@mapNotNull null
+            Important(e.title, d, e.time, now.date.daysUntil(d), Countdowns.progress(e, now), Countdowns.remainingText(e, now, tz), Countdowns.whenText(e, now),
+                eventId = e.id, icon = e.icon, color = e.color)
+        }
+        val fromTasks = tasks.filter { it.pinned && !it.done }.mapNotNull { t ->
+            val d = isoDate(t.due) ?: return@mapNotNull null
+            Important(t.title, d, t.time, now.date.daysUntil(d), taskProgress(t, now, tz), taskRemaining(t, now.date), taskWhen(t), taskId = t.id)
+        }
+        return (fromEvents + fromTasks).minWithOrNull(
+            compareBy<Important>({ it.date }, { HourMin.parse(it.time)?.let(HourMin::text) ?: "99" }, { if (it.isTask) 1 else 0 }, { it.title.lowercase() }, { it.title }),
+        )
+    }
+
+    /** Número grande de la cápsula y lo que va debajo: «Hoy», «1 día», «5 días» o, en una tarea vencida, «2 días tarde». */
+    fun importantDays(i: Important): Pair<String, String> = when {
+        i.days == 0 -> "Hoy" to ""
+        i.days < 0 -> (-i.days).toString() to if (i.days == -1) "día tarde" else "días tarde"
+        else -> i.days.toString() to if (i.days == 1) "día" else "días"
     }
 
     /** Días de calendario hasta la ocurrencia actual (negativo si ya pasó); null si la fecha no se entiende. */

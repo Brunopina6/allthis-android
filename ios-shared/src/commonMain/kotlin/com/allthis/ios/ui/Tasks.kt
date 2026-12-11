@@ -199,6 +199,7 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
     var reminder by remember { mutableStateOf(task?.reminder ?: false) }
     var placeId by remember { mutableStateOf(task?.placeId) }
     var placeLeave by remember { mutableStateOf(task?.placeLeave ?: false) }
+    var pinned by remember { mutableStateOf(task?.pinned ?: false) }
     val today = Format.today().toString()
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar(if (task == null) "Nueva tarea" else "Editar tarea", onBack) {
@@ -225,6 +226,12 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
                 Text("Prioridad", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
                 Spacer(Modifier.height(6.dp))
                 ChoiceChips(Tasks.priorities.map { it.first }, priority, { p -> Tasks.priorities.first { it.first == p }.second }, { priority = it })
+            }
+            // 10-dic: la tarea destacada más próxima (o la cuenta atrás destacada, si llega antes) sale en la cápsula grande del Inicio.
+            AllThisCard(Modifier.fillMaxWidth()) {
+                SwitchRow("Lo más importante (cápsula grande del Inicio)", pinned, { pinned = it }, Modifier.testTag("tarea-importante"),
+                    subtitle = if (due != null) "Si es lo destacado más próximo, sale en la cápsula grande del Inicio con los días que faltan."
+                        else "Necesita fecha para tener cápsula: ponle una fecha arriba.")
             }
             AllThisCard(Modifier.fillMaxWidth()) {
                 SwitchRow("Avisar", remind, { remind = it }, subtitle = if (time != null) "A las $time del día" else "A la hora general de los avisos (${data.reminderHour}:00)")
@@ -271,7 +278,7 @@ internal fun TaskEditScreen(task: TaskItem?, data: AppData, store: Store, onBack
                         time = if (due == null) null else time, priority = priority, notes = notes, repeat = if (due == null) Repeat.NONE else repeat, every = every,
                         anchor = task?.anchor, remind = remind, snoozeUntil = task?.snoozeUntil, nagMinutes = nag, nagMax = nagMax,
                         isDemo = task?.isDemo ?: false, reminder = reminder, placeId = placeId, placeLeave = placeId != null && placeLeave,
-                        nagPaused = nag != null && nagPaused,
+                        nagPaused = nag != null && nagPaused, pinned = pinned,
                     ),
                 )
                 onBack()

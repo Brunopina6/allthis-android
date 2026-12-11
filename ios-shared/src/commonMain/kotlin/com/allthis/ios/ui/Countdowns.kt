@@ -57,13 +57,21 @@ import com.allthis.ios.data.AppData
 import com.allthis.ios.data.CountdownEvent
 import com.allthis.ios.data.Countdowns
 import com.allthis.ios.data.Format
+import com.allthis.ios.data.HomeLogic
 import com.allthis.ios.data.Repeat
+import com.allthis.ios.data.TaskItem
 import com.allthis.ios.data.Store
 
 // ---------- Cuentas atrás: lista con cápsula, pasadas y editor completo ----------
 
 @Composable
-internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> Unit, back: () -> Unit, familyLocked: Boolean = false) {
+internal fun CountdownsScreen(
+    data: AppData, store: Store, onEdit: (String?) -> Unit, back: () -> Unit, familyLocked: Boolean = false,
+    /** Abre una tarea de «Tareas con fecha» (10-dic). */
+    onOpenTask: (String) -> Unit = {},
+    /** Tareas protegida y sin desbloquear: sus tareas no se enseñan aquí. */
+    tasksLocked: Boolean = false,
+) {
     // Familia protegida y sin desbloquear (revisión del 10-dic): sus cumpleaños y acontecimientos no se enseñan aquí (ni el parentesco ni
     // la edad, que salen de la ficha protegida); se ven al abrir Familia con Face ID.
     val events = if (familyLocked) data.events.filter { it.familyKind.isBlank() } else data.events
@@ -78,6 +86,12 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
         .sortedWith(compareByDescending<CountdownEvent> { it.pinned }.thenBy { Countdowns.next(it, now)?.toString() ?: "" }.thenBy { it.time ?: "" })
     val upcoming = if (tab == 1) active.filter { Countdowns.within(it, now) }.sortedBy { Countdowns.next(it, now)?.toString() + (it.time ?: "") } else if (tab == 2) emptyList() else active
     val past = if (tab == 1) emptyList() else events.filter { Countdowns.isPast(it, now) }.sortedByDescending { it.date }
+    // «Tareas con fecha» (10-dic): todo lo que lleva tiempo tiene cápsula, también las tareas pendientes de hoy en adelante.
+    val datedTasks = when {
+        tasksLocked || tab == 2 -> emptyList()
+        tab == 1 -> HomeLogic.datedTasks(data.tasks, now.date, withinDays = 30)
+        else -> HomeLogic.datedTasks(data.tasks, now.date)
+    }
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Cuentas atrás", back, icon = AllThisIcons.Countdown) {
             IconButton({ onEdit(null) }) { Icon(AllThisIcons.Add, "Nueva cuenta atrás", tint = AllThisColors.SageDark) }
@@ -94,10 +108,17 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
                 Text("$hiddenFamily ${if (hiddenFamily == 1) "fecha" else "fechas"} de Familia no se ${if (hiddenFamily == 1) "ve" else "ven"} aquí porque Familia está protegida. Ábrela con Face ID para verlas; sus avisos siguen llegando, sin decir de quién son.",
                     style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.testTag("cuentas-familia-protegida"))
             }
-            if (events.isNotEmpty() && upcoming.isEmpty() && past.isEmpty()) item(key = "vacio-pestana") {
+            if (events.isNotEmpty() && upcoming.isEmpty() && past.isEmpty() && datedTasks.isEmpty()) item(key = "vacio-pestana") {
                 EmptyState(AllThisIcons.Countdown, if (tab == 1) "Nada en los próximos 30 días" else "Sin cuentas atrás pasadas", "Aquí aparecerán cuando corresponda.")
             }
             items(upcoming, key = { it.id }) { e -> CountdownCard(e, now, data.showSeconds, com.allthis.ios.data.Family.cardLine(data, e, now), { onEdit(e.id) }) { store.togglePinEvent(e.id) } }
+            if (datedTasks.isNotEmpty()) {
+                item(key = "tareas-con-fecha") {
+                    Text("Tareas con fecha (${datedTasks.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft,
+                        modifier = Modifier.padding(top = 8.dp).testTag("cuentas-tareas-con-fecha"))
+                }
+                items(datedTasks, key = { "tarea-" + it.id }) { t -> TaskCapsuleCard(t, now) { onOpenTask(t.id) } }
+            }
             if (past.isNotEmpty()) {
                 item(key = "pasados") { Text("Pasados (${past.size})", style = MaterialTheme.typography.titleSmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp)) }
                 items(past, key = { it.id }) { e ->
@@ -115,6 +136,39 @@ internal fun CountdownsScreen(data: AppData, store: Store, onEdit: (String?) -> 
                 }
             }
         }
+    }
+}
+
+/**
+ * Tarea con fecha en «Ver todos» (10-dic): su cápsula se llena desde el día en que se creó (o, si se repite, desde la ocurrencia
+ * anterior) hasta su fecha, como una cuenta atrás ([HomeLogic.taskProgress]).
+ * El color sale de la prioridad (normal, salvia; alta, amarillo; urgente, melocotón). Tocarla abre la tarea.
+ */
+@Composable
+private fun TaskCapsuleCard(t: TaskItem, now: kotlinx.datetime.LocalDateTime, onOpen: () -> Unit) {
+    val pal = when (t.priority) { 2 -> EventPalettes.Peach; 1 -> EventPalettes.Yellow; else -> EventPalettes.Sage }
+    AllThisCard(Modifier.fillMaxWidth().testTag("cuenta-tarea-${t.id}"), onClick = onOpen) {
+        LiquidPill(
+            progress = HomeLogic.taskProgress(t, now), liquidTop = pal.liquidTop, liquidBottom = pal.liquidBottom,
+            look = PillLook.GLASS, rim = pal.accent, glow = pal.liquidTop,
+            modifier = Modifier.fillMaxWidth().height(118.dp), contentAlignment = Alignment.Center,
+        ) {
+            // Mismo velo que las cuentas atrás en los temas oscuros (Amatista, Neón) para que el texto se lea con la cápsula llena.
+            val veil = if (AllThisColors.isDark) Modifier.clip(RoundedCornerShape(14.dp)).background(AllThisColors.Surface.copy(alpha = 0.78f)).padding(horizontal = 10.dp, vertical = 4.dp) else Modifier
+            Column(Modifier.then(veil), horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (t.reminder) AllThisIcons.Bell else AllThisIcons.Reminders, null, tint = AllThisColors.Ink, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(t.title, color = AllThisColors.Ink, style = MaterialTheme.typography.titleMedium, maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                }
+                Text(HomeLogic.taskRemaining(t, now.date), color = AllThisColors.Ink, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold))
+                Text(HomeLogic.taskWhen(t), color = AllThisColors.Ink, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        val priority = com.allthis.ios.data.Tasks.priorities.firstOrNull { it.first == t.priority && it.first > 0 }?.second
+        Text(listOfNotNull(if (t.reminder) "Recordatorio" else "Tarea", priority?.let { "Prioridad ${it.lowercase()}" }, if (t.pinned) "Lo más importante" else null).joinToString(" · "),
+            style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 8.dp))
     }
 }
 
