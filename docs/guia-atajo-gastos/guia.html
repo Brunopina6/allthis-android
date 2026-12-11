@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>AllThis · Guía: apuntar solos los pagos con Apple Pay</title>
+<style>
+  @page { size: A4; margin: 14mm 14mm 16mm 14mm; }
+  * { box-sizing: border-box; }
+  body { font-family: -apple-system, "Segoe UI", Roboto, Arial, sans-serif; color: #1f2a24; font-size: 12.5pt; line-height: 1.45; margin: 0; }
+  h1 { font-size: 25pt; margin: 0 0 4mm; color: #2f5d46; line-height: 1.15; }
+  h2 { font-size: 16pt; color: #2f5d46; margin: 6mm 0 3mm; break-after: avoid; page-break-after: avoid; }
+  .sub { font-size: 13pt; color: #55645b; margin-bottom: 6mm; }
+  .box { border-radius: 4mm; padding: 4mm 5mm; margin: 4mm 0; }
+  .ok { background: #e8f2ec; border: 1px solid #b9d6c4; }
+  .ojo { background: #fff4e5; border: 1px solid #f3cf9a; }
+  .info { background: #eef3fb; border: 1px solid #c7d6ef; }
+  .step { display: flex; gap: 7mm; align-items: flex-start; page-break-inside: avoid; break-inside: avoid; margin: 0 0 5mm; }
+  .step .txt { flex: 1; }
+  .step img { width: 50mm; border-radius: 4mm; border: 1px solid #d5ddd8; }
+  .step img.two { width: 42mm; }
+  .imgs { display: flex; gap: 3mm; }
+  .num { display: inline-block; width: 10mm; height: 10mm; border-radius: 50%; background: #2f5d46; color: #fff; text-align: center; line-height: 10mm; font-weight: 700; font-size: 13pt; margin-right: 2mm; }
+  .st { font-size: 15pt; font-weight: 700; margin: 0 0 2mm; display: flex; align-items: center; }
+  code, .k { font-family: Menlo, Consolas, monospace; background: #f0f3f1; border: 1px solid #d5ddd8; border-radius: 2mm; padding: 0 1.5mm; font-size: 12.5pt; }
+  .big { font-size: 17pt; font-weight: 700; letter-spacing: .5px; }
+  .red { color: #d93025; font-weight: 700; }
+  ul, ol { margin: 1mm 0 0 5mm; padding: 0; }
+  li { margin: 1mm 0; }
+  .pb { page-break-before: always; break-before: page; }
+  .foot { font-size: 9.5pt; color: #7a867f; margin-top: 8mm; }
+  table { border-collapse: collapse; width: 100%; font-size: 11.5pt; }
+  td { border-top: 1px solid #d5ddd8; padding: 2.2mm 2mm; vertical-align: top; }
+  td:first-child { font-weight: 600; width: 42%; }
+</style>
+</head>
+<body>
+
+<h1>Apuntar solos los pagos con Apple Pay</h1>
+<div class="sub">Guía paso a paso para que AllThis registre cada pago que hagas con el iPhone, sin tocar nada.</div>
+
+<div class="box ok">
+  <b>Qué vas a conseguir:</b> cada vez que pagues acercando el iPhone (Apple Pay), el gasto aparece solo en
+  <b>AllThis › Finanzas</b> con su <b>importe</b> y el <b>comercio</b>, y entra en los gráficos de <b>Estadísticas</b>.
+  <br><b>Tiempo:</b> unos 10 minutos, una sola vez. <b>Necesitas:</b> iPhone con iOS 27 y AllThis instalada.
+</div>
+
+<div class="box info">
+  <b>Antes de empezar, dos cosas que conviene saber:</b>
+  <ul>
+    <li>En cada captura, <span class="red">el recuadro rojo</span> marca dónde tienes que tocar.</li>
+    <li>Si tu AllThis trae el botón <b>«Añadir el atajo»</b> (en Captura automática de gastos), úsalo: añade el atajo ya hecho y te puedes saltar esta guía hasta el paso 13.</li>
+  </ul>
+</div>
+
+<h2>Paso 0 · Preparar AllThis</h2>
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">0</span>Crear la lista de gastos</div>
+    <ol>
+      <li>Abre <b>AllThis</b>.</li>
+      <li>Entra en <b>Finanzas</b> y luego en <b>«Gastos, ingresos y presupuestos»</b>.</li>
+      <li>Arriba hay una fila de enlaces azules. Pulsa <b>«Captura automática de gastos ›»</b>.</li>
+      <li>Pulsa <b>«Preparar»</b> y acepta el permiso de Recordatorios.</li>
+    </ol>
+    <div class="box ok">Esto crea en Recordatorios una lista llamada <b>«AllThis · Gastos»</b>. Ahí dejará el atajo cada pago, y AllThis lo recogerá.</div>
+  </div>
+  <img src="img/15-finanzas.jpg" alt="Finanzas, enlace Captura automática de gastos">
+</div>
+
+<h2>Parte 1 · Crear el atajo y decirle «cuando pague»</h2>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">1</span>Atajo nuevo con su nombre</div>
+    <ol>
+      <li>Abre la app <b>Atajos</b> (icono de cuadrados de colores).</li>
+      <li>Pulsa <b>«+»</b> arriba a la derecha.</li>
+      <li>Arriba, toca el nombre y cámbialo por: <br><span class="k">AllThis · Gasto con Apple Pay</span></li>
+      <li>Abajo sale una lista. Pulsa el botón <b>«Automatización»</b>.</li>
+    </ol>
+  </div>
+  <img src="img/00-nombre.jpg" alt="Nombre del atajo y Automatización">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">2</span>Buscar «Cartera»</div>
+    <ol>
+      <li>En el buscador escribe <b>Cartera</b>.</li>
+      <li>En el apartado <b>«Automatización»</b> pulsa <b>«Cartera»</b> — la que dice <i>«Cuando toque una tarjeta o un pase…»</i>.</li>
+    </ol>
+    <div class="box ojo">Pulsa la fila, <b>no la «i»</b> de la derecha.</div>
+  </div>
+  <img src="img/01-automatizacion.jpg" alt="Buscar Cartera">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">3</span>Añadir</div>
+    <p>Sale una ventanita que dice <i>«Ejecuta este atajo automáticamente al usar la tarjeta indicada»</i>. Pulsa el botón azul <b>«+ Añadir»</b>.</p>
+  </div>
+  <img src="img/02-anadir.jpg" alt="Botón Añadir">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">4</span>Abrir las opciones</div>
+    <p>Arriba queda <b>«Al usar Cualquier tarjeta»</b> (vale para todas tus tarjetas, déjalo así).</p>
+    <p>Pulsa la <b>flechita azul en círculo</b> que hay a su derecha.</p>
+  </div>
+  <img src="img/03-flecha.jpg" alt="Flecha de opciones">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">5</span>Comprobar que está así</div>
+    <ul>
+      <li><b>Categorías:</b> Cualquier categoría</li>
+      <li><b>Comercios:</b> Cualquier comercio</li>
+      <li><b>Automatización:</b> <b>encendido</b> (verde)</li>
+      <li><b>Notificaciones:</b> apagado (gris)</li>
+    </ul>
+    <div class="box ok">Normalmente ya viene así. Si no, toca los interruptores hasta que quede igual que en la imagen.</div>
+  </div>
+  <img src="img/04-opciones.jpg" alt="Opciones de la automatización">
+</div>
+
+<h2>Parte 2 · Qué hace el atajo: apuntar el pago</h2>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">6</span>Añadir «Nuevo recordatorio»</div>
+    <ol>
+      <li>Abajo, en <b>«Buscar»</b>, escribe <b>recordatorio</b>.</li>
+      <li>Pulsa <b>«Nuevo recordatorio»</b> (el de la app Recordatorios).</li>
+    </ol>
+  </div>
+  <img src="img/05-nuevo-record.jpg" alt="Nuevo recordatorio">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">7</span>Elegir la lista «AllThis · Gastos»</div>
+    <ol>
+      <li>Ahora pone <i>«Añadir Recordatorio a Recordatorios con Ningún aviso»</i>.</li>
+      <li>Pulsa la palabra azul <b>«Recordatorios»</b> (la de la segunda línea).</li>
+      <li>Elige la lista <b>«AllThis · Gastos»</b>.</li>
+    </ol>
+    <div class="box ojo">¿No sale esa lista? Te falta el <b>paso 0</b> («Preparar» en AllThis). Hazlo y vuelve: el atajo se queda guardado.</div>
+  </div>
+  <div class="imgs"><img class="two" src="img/06-lista.jpg" alt="Pulsar Recordatorios"><img class="two" src="img/07-lista-ok.jpg" alt="Lista elegida"></div>
+</div>
+
+<h2>Parte 3 · El título: importe y comercio</h2>
+<div class="box info">
+  Esta es la parte más delicada. Al final, el título del recordatorio tiene que quedar así:
+  <div class="big" style="margin-top:2mm">AT|gasto| <span style="color:#1a73e8">[Importe]</span> | <span style="color:#1a73e8">[Comercio]</span></div>
+  Lo de <span style="color:#1a73e8">azul</span> no se escribe: son «pastillas» que pone el iPhone con los datos de cada pago.
+  <br>La raya vertical <span class="k">|</span> está en el teclado en <b>123</b> › <b>#+=</b>.
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">8</span>Escribir el principio</div>
+    <ol>
+      <li>Pulsa la palabra clarita <b>«Recordatorio»</b> (justo después de «Añadir»).</li>
+      <li>Escribe exactamente: <span class="k">AT|gasto|</span><br><small>(acaba en raya)</small></li>
+      <li>Sin cerrar el teclado, pulsa <b>«Seleccionar variable»</b> (encima del teclado, a la izquierda).</li>
+    </ol>
+  </div>
+  <img src="img/08-titulo.jpg" alt="Escribir AT|gasto| y Seleccionar variable">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">9</span>Elegir la pastilla «Transacción»</div>
+    <p>La pantalla cambia y salen pastillas azules entre los bloques.</p>
+    <p>Pulsa la pastilla <b>«Transacción»</b>, la que está <b>debajo del bloque «Al usar»</b>.</p>
+    <div class="box ojo">No pulses las palabras azules de dentro de los bloques (como «Cualquier tarjeta»): esas abren otras opciones. Si te pasa, pulsa ✓ sin cambiar nada y vuelve a intentarlo.</div>
+  </div>
+  <img src="img/10-transaccion.jpg" alt="Pastilla Transacción">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">10</span>Convertirla en «Importe»</div>
+    <ol>
+      <li>Se ha metido una pastilla en el título. <b>Púlsala.</b></li>
+      <li>Si arriba pone <b>«Tipo»</b>, elige <b>Transacción</b>.</li>
+      <li>En la lista de abajo elige <b>«Importe»</b>.</li>
+      <li>Pulsa <b>«Volver»</b>.</li>
+    </ol>
+  </div>
+  <img src="img/09-importe.jpg" alt="Tipo Transacción e Importe">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">11</span>Añadir el comercio</div>
+    <ol>
+      <li>Con el cursor al final del título, escribe otra raya: <span class="k">|</span></li>
+      <li>Pulsa otra vez <b>«Seleccionar variable»</b> y la pastilla <b>«Transacción»</b> de debajo de «Al usar» (como en el paso 9).</li>
+      <li>Pulsa la <b>pastilla nueva</b> que aparece en el título y elige <b>«Comercio»</b>. Pulsa <b>«Volver»</b>.</li>
+    </ol>
+    <div class="box ojo"><b>Ojo:</b> pulsa la pastilla <b>nueva</b>, no la del importe. Si sin querer el importe se convierte en comercio, pulsa esa pastilla y vuelve a elegir «Importe».</div>
+  </div>
+  <img src="img/11-pastilla.jpg" alt="Pastilla nueva en el título">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">12</span>Comprobar el resultado</div>
+    <p>El bloque tiene que quedar así:</p>
+    <p class="big">Añadir AT|gasto| <span style="color:#1a73e8">Importe</span> | <span style="color:#1a73e8">Comercio</span> a <span style="color:#1a73e8">AllThis · Gastos</span></p>
+    <div class="box ok">Arriba habrá aparecido un bloque <i>«Recibir Apps y 18 más…»</i>. Lo pone el iPhone solo: <b>no lo toques</b>.</div>
+  </div>
+  <img src="img/12-final.jpg" alt="Resultado final">
+</div>
+
+<h2>Parte 4 · Que funcione con el iPhone bloqueado</h2>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">13</span>Abrir Privacidad</div>
+    <ol>
+      <li>Abajo del todo, pulsa el botón <b>ⓘ</b> (el del centro).</li>
+      <li>Pulsa <b>«Privacidad»</b>.</li>
+    </ol>
+  </div>
+  <img src="img/13-privacidad.jpg" alt="Detalles, Privacidad">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">14</span>Dos interruptores en verde</div>
+    <ul>
+      <li><b>Permitir ejecución con el dispositivo bloqueado:</b> encendido</li>
+      <li><b>Recordatorios:</b> encendido</li>
+    </ul>
+    <p>Después pulsa <b>‹</b> (arriba a la izquierda), el <b>✓ azul</b> y otra vez <b>‹</b> para salir.</p>
+    <div class="box ok"><b>¡Ya está el atajo!</b> Desde ahora trabaja solo.</div>
+  </div>
+  <img src="img/14-permisos.jpg" alt="Permisos">
+</div>
+
+<h2>Parte 5 · Comprobar que funciona</h2>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">15</span>Prueba rápida en AllThis</div>
+    <p>En AllThis › Finanzas › «Gastos, ingresos y presupuestos» › «Captura automática de gastos ›», baja hasta <b>«Probar»</b> y pulsa el botón.</p>
+    <p>Debajo te dirá que la prueba ha ido por Recordatorios y se ha guardado. Es un gasto de 0,01 € que se quita solo: <b>no queda nada</b> en Finanzas.</p>
+  </div>
+  <img src="img/16-probar.jpg" alt="Botón Probar">
+</div>
+
+<div class="step">
+  <div class="txt">
+    <div class="st"><span class="num">16</span>Prueba con un gasto inventado (opcional)</div>
+    <ol>
+      <li>Abre <b>Recordatorios</b> › lista <b>«AllThis · Gastos»</b>.</li>
+      <li>Crea un recordatorio con este título exacto: <span class="k">AT|gasto|1,50|Prueba</span></li>
+      <li>Abre AllThis › Finanzas: aparece un gasto de <b>1,50 €</b> en «Prueba».</li>
+      <li><b>Bórralo</b> después en Finanzas.</li>
+    </ol>
+  </div>
+  <img src="img/17-recordatorio.jpg" alt="Recordatorio de prueba">
+</div>
+
+<div class="box ok">
+  <b>La prueba de verdad:</b> paga algo con Apple Pay acercando el iPhone. Si el iPhone te pregunta algo sobre el atajo o Recordatorios,
+  pulsa <b>«Permitir siempre»</b>. Abre AllThis: el gasto estará en Finanzas, y en <b>Finanzas › Estadísticas</b> verás los gráficos
+  (por categoría, dónde más gastas, por día y mes a mes).
+</div>
+
+<h2>Si algo no va</h2>
+<table>
+  <tr><td>No sale la lista «AllThis · Gastos»</td><td>Haz el paso 0 («Preparar» en AllThis) y vuelve al atajo.</td></tr>
+  <tr><td>El importe se ha cambiado por el comercio</td><td>Pulsa esa pastilla, elige «Importe» y repite el paso 11 pulsando la pastilla nueva.</td></tr>
+  <tr><td>En el historial de AllThis pone «Vacío»</td><td>Pasa si el atajo se ejecuta sin un pago real (por ejemplo, al pulsar ▶). Es normal: AllThis lo descarta.</td></tr>
+  <tr><td>He pagado y no aparece</td><td>Abre AllThis (lee la lista al abrirse). Comprueba los pasos 5 y 14. Solo salta con pagos acercando el iPhone, no con compras por internet.</td></tr>
+  <tr><td>La categoría no es la buena</td><td>Cámbiala a mano en el gasto: AllThis se acuerda de ese comercio para las próximas veces.</td></tr>
+  <tr><td>Quiero que me avise de cada gasto</td><td>Activa los avisos en AllThis › Ajustes › Avisos y el interruptor «Gasto anotado» en Captura automática de gastos.</td></tr>
+</table>
+
+<div class="box info" style="margin-top:6mm">
+  <b>Privacidad:</b> todo se queda en tu iPhone. El atajo solo escribe el importe y el comercio en tu lista de Recordatorios, y AllThis los lee de ahí.
+  Nada se envía a ningún servidor.
+</div>
+
+<div class="foot">AllThis · Guía del atajo «AllThis · Gasto con Apple Pay» · iOS 27 · diciembre de 2026</div>
+</body>
+</html>
