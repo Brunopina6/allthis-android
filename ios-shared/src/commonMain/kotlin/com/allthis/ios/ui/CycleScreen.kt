@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.allthis.core.designsystem.component.AllThisCard
@@ -123,11 +125,14 @@ internal fun CycleScreen(data: AppData, store: Store, go: (Screen) -> Unit, onBa
     val today = Format.today()
     val recs = CycleInsights.records(data.records)
     var tab by CycleTab.state
+    val setup = recs.isEmpty() && !data.cycleSetupSkipped
+    // Paso del asistente aquí arriba: la flecha de la barra y el gesto de volver retroceden igual (revisión del 11-dic).
+    var setupStep by remember { mutableStateOf(0) }
     Column(Modifier.fillMaxSize()) {
-        ScreenTopBar("Ciclo", onBack, icon = AllThisIcons.Cycle) {
+        ScreenTopBar("Ciclo", { if (setup && setupStep > 0) setupStep-- else onBack() }, icon = AllThisIcons.Cycle) {
             IconButton({ go(Screen.CycleSettings) }, Modifier.testTag("ciclo-ajustes")) { Icon(AllThisIcons.Bell, "Avisos y ajustes", tint = AllThisColors.SageDark) }
         }
-        if (recs.isEmpty() && !data.cycleSetupSkipped) CycleSetup(store, today)
+        if (setup) CycleSetup(store, today, setupStep) { setupStep = it }
         else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             CycleTabs(tab) { tab = it }
@@ -165,16 +170,20 @@ private fun CycleTabs(selected: Int, onSelect: (Int) -> Unit) {
 
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-private fun CycleSetup(store: Store, today: LocalDate) {
-    var step by remember { mutableStateOf(0) }
-    var last by remember { mutableStateOf<String?>(today.toString()) }
+private fun CycleSetup(store: Store, today: LocalDate, step: Int, setStep: (Int) -> Unit) {
+    // Sin día elegido de entrada: pulsar «Siguiente» sin leer no apunta una regla que no se ha dado (revisión del 11-dic).
+    var last by remember { mutableStateOf<String?>(null) }
     var cycle by remember { mutableStateOf<Int?>(28) }
     var period by remember { mutableStateOf<Int?>(5) }
-    OverrideBack(enabled = step > 0) { step-- }
+    OverrideBack(enabled = step > 0) { setStep(step - 1) }
     val pal = CycleColors.current
     fun finish() {
         store.setCycleTypical(cycle ?: 0, period ?: 0)
-        Days.parse(last)?.takeIf { it <= today }?.let { store.startPeriod(it) }
+        Days.parse(last)?.takeIf { it <= today }?.let { d ->
+            // Si con la duración que ha dicho la regla ya habría terminado, se guarda con ella (si no, seguiría «en curso»).
+            val p = period
+            store.startPeriod(d, if (p != null && d.plus(p - 1, DateTimeUnit.DAY) < today) p else null)
+        }
         store.skipCycleSetup()
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp).testTag("ciclo-asistente"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -208,15 +217,15 @@ private fun CycleSetup(store: Store, today: LocalDate) {
                 val bad = Days.parse(last)?.let { it > today } == true
                 if (bad) Text("Elige un día de hoy hacia atrás.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
                 Spacer(Modifier.height(8.dp))
-                PrimaryButton("Siguiente", { step = 1 }, Modifier.fillMaxWidth().testTag("ciclo-asistente-siguiente"), enabled = last != null && !bad)
-                SubtleButton("No lo recuerdo", { last = null; step = 1 }, Modifier.testTag("ciclo-asistente-no-recuerdo"))
+                PrimaryButton("Siguiente", { setStep(1) }, Modifier.fillMaxWidth().testTag("ciclo-asistente-siguiente"), enabled = last != null && !bad)
+                SubtleButton("No lo recuerdo", { last = null; setStep(1) }, Modifier.testTag("ciclo-asistente-no-recuerdo"))
             }
             1 -> AllThisCard(Modifier.fillMaxWidth()) {
                 Text("¿Cuánto suele durar tu ciclo?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
                 Hint("Del primer día de una regla al primer día de la siguiente. Suele estar entre 21 y 35 días.")
                 Stepper(cycle ?: 28, 21..45, "ciclo-asistente-ciclo") { cycle = it }
-                PrimaryButton("Siguiente", { step = 2 }, Modifier.fillMaxWidth().testTag("ciclo-asistente-siguiente-2"))
-                SubtleButton("No lo sé (28 días hasta tener tus datos)", { cycle = null; step = 2 }, Modifier.testTag("ciclo-asistente-no-se-ciclo"))
+                PrimaryButton("Siguiente", { setStep(2) }, Modifier.fillMaxWidth().testTag("ciclo-asistente-siguiente-2"))
+                SubtleButton("No lo sé (28 días hasta tener tus datos)", { cycle = null; setStep(2) }, Modifier.testTag("ciclo-asistente-no-se-ciclo"))
             }
             else -> AllThisCard(Modifier.fillMaxWidth()) {
                 Text("¿Cuántos días suele durar la regla?", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
@@ -303,7 +312,7 @@ private fun TodayTab(data: AppData, store: Store, recs: List<Rec>, today: LocalD
             Text("Aún no hay ninguna regla apuntada", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink)
             Hint("Pulsa «Ha empezado el periodo» el primer día de tu próxima regla (o «Empezó otro día…» si ya pasó) y aquí verás tu ciclo.")
         }
-        PeriodButtons(store, recs, today, pal)
+        PeriodButtons(store, recs, today, pal, data.cyclePeriodTypical)
     }
     TodayCard(data, store, recs, today, go, pal)
     if (pregnancy == null && insight != null) PredictionCard(insight, data, pal)
@@ -351,7 +360,12 @@ private fun RingCard(i: CycleInsight, recs: List<Rec>, pal: CyclePalette, animat
                     MiniStat("Se esperaba", cycleShort(f.expected), null, AllThisColors.Danger, Modifier.weight(1f))
                     MiniStat("Retraso", "${f.lateDays} día${CycleInsights.plural(f.lateDays)}", null, AllThisColors.Danger, Modifier.weight(1f))
                 } else {
-                    val range = if (i.rangeStart != i.rangeEnd) "${i.rangeStart.day}–${i.rangeEnd.day}" else null
+                    // Con el mes si el margen cruza de mes («29 nov–3 dic»), si no solo los días («20–22»).
+                    val range = when {
+                        i.rangeStart == i.rangeEnd -> null
+                        i.rangeStart.month != i.rangeEnd.month -> "${cycleShort(i.rangeStart)}–${cycleShort(i.rangeEnd)}"
+                        else -> "${i.rangeStart.day}–${i.rangeEnd.day}"
+                    }
                     MiniStat("Próximo periodo", cycleShort(f.nextStart), range?.let { "($it)" }, pal.period, Modifier.weight(1f))
                     MiniStat("Ventana fértil", "${cycleShort(f.fertileStart)} – ${cycleShort(f.fertileEnd)}", "estimada", pal.fertile, Modifier.weight(1.25f))
                     MiniStat("Ovulación", cycleShort(i.ovulation), "estimada", pal.ovulation, Modifier.weight(1f))
@@ -367,7 +381,7 @@ private fun MiniStat(label: String, value: String, sub: String?, dot: Color, mod
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dot))
             Spacer(Modifier.width(5.dp))
-            Text(label, style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkSoft, maxLines = 1)
+            Text(label, style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkSoft, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         Text(value, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp))
         if (sub != null) Text(sub, style = MaterialTheme.typography.labelSmall, color = AllThisColors.InkMuted)
@@ -375,8 +389,8 @@ private fun MiniStat(label: String, value: String, sub: String?, dot: Color, mod
 }
 
 @Composable
-private fun PeriodButtons(store: Store, recs: List<Rec>, today: LocalDate, pal: CyclePalette) {
-    val state = CycleActions.state(recs, today)
+private fun PeriodButtons(store: Store, recs: List<Rec>, today: LocalDate, pal: CyclePalette, typicalPeriod: Int) {
+    val state = CycleActions.state(recs, today, typicalPeriod)
     var undo by remember { mutableStateOf<Pair<String, Rec?>?>(null) }
     var other by remember { mutableStateOf(false) }
     var otherDate by remember { mutableStateOf<String?>(today.plus(-1, DateTimeUnit.DAY).toString()) }
@@ -387,24 +401,26 @@ private fun PeriodButtons(store: Store, recs: List<Rec>, today: LocalDate, pal: 
         is PeriodButton.Finish -> "Ha terminado el periodo · día ${state.day}"
     }
     Box(
-        Modifier.fillMaxWidth().height(56.dp).softShadow(8.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp))
+        Modifier.fillMaxWidth().heightIn(min = 56.dp).softShadow(8.dp, RoundedCornerShape(28.dp)).clip(RoundedCornerShape(28.dp))
             .background(Brush.horizontalGradient(listOf(pal.period, pal.period.copy(alpha = 0.86f))))
             .pressable {
                 msg = null
-                if (state == PeriodButton.Start) store.startPeriod(today)?.let { undo = it to null }
+                // Si ya había un inicio hoy (p. ej. «Ha empezado» y «Ha terminado» el mismo día), se dice en vez de no hacer nada.
+                if (state == PeriodButton.Start) store.startPeriod(today)?.let { undo = it to null } ?: run { msg = "Ya había un inicio de regla hoy." }
                 else {
-                    val before = CycleActions.finish(recs, today)?.takeIf { it.id.isNotBlank() }?.let { f -> recs.firstOrNull { it.id == f.id } }
+                    val before = CycleActions.finish(recs, today, typicalPeriod)?.takeIf { it.id.isNotBlank() }?.let { f -> recs.firstOrNull { it.id == f.id } }
                     store.finishPeriod(today)?.let { undo = it to before }
                 }
             }
             .testTag(if (state == PeriodButton.Start) "ciclo-empezo" else "ciclo-termino")
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label }
+            .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center,
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             FlowDrops(if (state == PeriodButton.Start) 2 else 0, pal.onPeriod, iconSize = 24.dp)
             Spacer(Modifier.width(8.dp))
-            Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = pal.onPeriod)
+            Text(label, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = pal.onPeriod, textAlign = TextAlign.Center)
         }
     }
     undo?.let { (id, before) ->
@@ -509,17 +525,20 @@ private fun PredictionCard(i: CycleInsight, data: AppData, pal: CyclePalette) {
 
 @Composable
 private fun CalendarTab(data: AppData, recs: List<Rec>, go: (Screen) -> Unit) {
-    CycleMonth(recs, data.cycleTypical, data.cyclePeriodTypical, onDay = { go(Screen.CycleDay(it)) }) { y, m ->
+    // En el modo embarazo, sin previsión: la pestaña «Hoy» y Ajustes dicen que está en pausa (revisión del 11-dic).
+    val paused = CyclePregnancy.active(data.cyclePregnancyLmp, Format.today())
+    CycleMonth(recs, data.cycleTypical, data.cyclePeriodTypical, onDay = { go(Screen.CycleDay(it)) }, paused = paused) { y, m ->
         val prefix = "$y-${m.toString().padStart(2, '0')}-"
-        val days = recs.filter { it.kind == "cycleday" && (it.date ?: "").startsWith(prefix) }.sortedBy { it.date }
+        // Solo las fechas válidas (un «cycleday» importado con «2026-12-05T10:00» no puede cerrar la app).
+        val days = recs.filter { it.kind == "cycleday" && (it.date ?: "").startsWith(prefix) }.mapNotNull { r -> Days.parse(r.date)?.let { r to it } }.sortedBy { it.second }
         AllThisCard(Modifier.fillMaxWidth().testTag("ciclo-cal-lista")) {
             Text("Días anotados en ${Format.month(y, m).substringBefore(' ').lowercase()}", style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
             if (days.isEmpty()) Hint("Ninguno todavía.")
-            days.forEach { r ->
+            days.forEach { (r, date) ->
                 val text = CycleDiary.summary(r).ifBlank { if (r.note.isNotBlank() || CycleDays.sex(r)) "Con anotaciones" else "Sin datos" }
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).pressable { go(Screen.CycleDay(r.date!!)) }.padding(vertical = 8.dp),
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).pressable { go(Screen.CycleDay(date.toString())) }.padding(vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    Text(cycleShort(Days.parse(r.date)!!), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink, modifier = Modifier.width(64.dp))
+                    Text(cycleShort(date), style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink, modifier = Modifier.width(64.dp))
                     Text(text, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
                     Icon(AllThisIcons.ChevronRight, null, tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp))
                 }
@@ -577,7 +596,8 @@ private fun HistoryTab(recs: List<Rec>, today: LocalDate, go: (Screen) -> Unit) 
             }
         }
     }
-    PrimaryButton("Exportar para el ginecólogo", { go(Screen.CycleExport) }, Modifier.fillMaxWidth().testTag("ciclo-exportar"), icon = AllThisIcons.Share)
+    // Sin nada anotado no hay resumen que compartir.
+    PrimaryButton("Exportar para el ginecólogo", { go(Screen.CycleExport) }, Modifier.fillMaxWidth().testTag("ciclo-exportar"), enabled = recs.isNotEmpty(), icon = AllThisIcons.Share)
     SubtleButton("Registros antiguos ›", { go(Screen.Records(cycleNode, 0)) }, Modifier.testTag("ciclo-registros-antiguos"))
 }
 

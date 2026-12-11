@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.allthis.core.designsystem.component.AllThisCard
+import com.allthis.core.designsystem.component.SubtleButton
 import com.allthis.core.designsystem.component.pressable
 import com.allthis.core.designsystem.icon.AllThisIcons
 import com.allthis.core.designsystem.theme.AllThisColors
@@ -52,15 +53,18 @@ private object CycleMonthState {
 
 private val weekLetters = listOf("L", "M", "X", "J", "V", "S", "D")
 
+/** [paused]: modo embarazo (sin reglas previstas, ventana fértil ni ovulación). */
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
-internal fun CycleMonth(records: List<Rec>, typicalCycle: Int, typicalPeriod: Int, onDay: (String) -> Unit, below: @Composable (year: Int, month: Int) -> Unit = { _, _ -> }) {
+internal fun CycleMonth(records: List<Rec>, typicalCycle: Int, typicalPeriod: Int, onDay: (String) -> Unit, paused: Boolean = false,
+                        below: @Composable (year: Int, month: Int) -> Unit = { _, _ -> }) {
     val today = Format.today()
     var stored by CycleMonthState.ym
-    val ym = stored ?: (today.year * 12 + today.month.ordinal)
+    val current = today.year * 12 + today.month.ordinal
+    val ym = stored ?: current
     val year = ym / 12
     val month = ym % 12 + 1
-    val cells = CycleCalendar.month(records, year, month, today, typicalCycle, typicalPeriod)
+    val cells = CycleCalendar.month(records, year, month, today, typicalCycle, typicalPeriod, forecast = !paused)
     val pal = CycleColors.current
     AllThisCard(Modifier.fillMaxWidth().testTag("ciclo-cal")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -68,6 +72,10 @@ internal fun CycleMonth(records: List<Rec>, typicalCycle: Int, typicalPeriod: In
             Text(Format.month(year, month), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink,
                 textAlign = TextAlign.Center, modifier = Modifier.weight(1f).testTag("ciclo-cal-mes"))
             IconButton({ stored = ym + 1 }, Modifier.testTag("ciclo-cal-siguiente")) { Icon(AllThisIcons.ChevronRight, "Mes siguiente", tint = AllThisColors.Ink) }
+        }
+        // El mes elegido se recuerda al volver de un día; si es otro, un toque vuelve al de hoy (revisión del 11-dic).
+        if (ym != current) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+            SubtleButton("Volver a hoy", { stored = null }, Modifier.testTag("ciclo-cal-hoy"))
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             weekLetters.forEach { Text(it, Modifier.weight(1f), color = AllThisColors.InkMuted, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center) }
@@ -84,16 +92,17 @@ internal fun CycleMonth(records: List<Rec>, typicalCycle: Int, typicalPeriod: In
         }
         FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             LegendRow("Regla") { Box(Modifier.size(14.dp).clip(CircleShape).background(pal.period)) }
-            LegendRow("Prevista") { Box(Modifier.size(14.dp).clip(CircleShape).background(pal.predictedFill).dashedCircle(pal.period)) }
-            LegendRow("Fértil") { Box(Modifier.size(14.dp).clip(CircleShape).background(pal.fertileFill)) }
-            LegendRow("Ovulación") {
+            if (!paused) LegendRow("Prevista") { Box(Modifier.size(14.dp).clip(CircleShape).background(pal.predictedFill).dashedCircle(pal.period)) }
+            if (!paused) LegendRow("Fértil") { Box(Modifier.size(14.dp).clip(CircleShape).background(pal.fertileFill)) }
+            if (!paused) LegendRow("Ovulación") {
                 Box(Modifier.size(14.dp).clip(CircleShape).border(2.dp, pal.ovulation, CircleShape), contentAlignment = Alignment.Center) {
                     Box(Modifier.size(4.dp).clip(CircleShape).background(pal.ovulation))
                 }
             }
             LegendRow("Hoy") { Box(Modifier.size(14.dp).clip(CircleShape).border(2.dp, AllThisColors.SageDark, CircleShape)) }
         }
-        Hint("Toca un día para anotarlo. Lo previsto, la ventana fértil y la ovulación son ESTIMACIONES: pueden fallar y no sirven como método anticonceptivo.",
+        Hint(if (paused) "Toca un día para anotarlo. Predicción en pausa (modo embarazo)."
+            else "Toca un día para anotarlo. Lo previsto, la ventana fértil y la ovulación son ESTIMACIONES: pueden fallar y no sirven como método anticonceptivo.",
             Modifier.padding(top = 8.dp))
     }
     below(year, month)

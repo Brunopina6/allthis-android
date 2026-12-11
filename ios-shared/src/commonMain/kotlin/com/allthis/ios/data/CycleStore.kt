@@ -5,11 +5,11 @@ import kotlinx.datetime.LocalDate
 // Ciclo menstrual (11-dic): cambios desde la pantalla nueva. Todo pasa por saveRec, update o deleteRec (a la papelera): nunca se
 // borra nada del todo, y los registros antiguos se leen igual que antes.
 
-/** Apunta un inicio de regla el [day]. Devuelve su id, o null si ya había uno ese día. */
-fun Store.startPeriod(day: LocalDate): String? = CycleActions.start(data.value.records, day)?.let { saveRec(it) }
+/** Apunta un inicio de regla el [day] (con su duración [days] solo si ya se sabe). Devuelve su id, o null si ya había uno ese día. */
+fun Store.startPeriod(day: LocalDate, days: Int? = null): String? = CycleActions.start(data.value.records, day, days)?.let { saveRec(it) }
 
 /** Cierra la regla en curso con su duración. Devuelve el id del registro guardado, o null si no había ninguna en curso. */
-fun Store.finishPeriod(today: LocalDate): String? = CycleActions.finish(data.value.records, today)?.let { saveRec(it) }
+fun Store.finishPeriod(today: LocalDate): String? = CycleActions.finish(data.value.records, today, data.value.cyclePeriodTypical)?.let { saveRec(it) }
 
 /** El «cycleday» de [date], si lo hay. */
 fun Store.cycleDayOf(date: String): Rec? = data.value.records.firstOrNull { it.kind == "cycleday" && it.date == date }

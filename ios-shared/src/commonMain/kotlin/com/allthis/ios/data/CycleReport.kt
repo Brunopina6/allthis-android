@@ -22,7 +22,8 @@ data class CycleExportOptions(
 object CycleReport {
     internal const val footer = "Hecho con AllThis en el propio teléfono. Las fechas previstas son estimaciones; no es un diagnóstico."
 
-    fun doc(l: List<Rec>, today: LocalDate, o: CycleExportOptions, typicalCycle: Int = 0, typicalPeriod: Int = 0): PdfDoc {
+    /** [pregnancyLmp]: con el modo embarazo activo no se pone la próxima regla ni el retraso (la predicción está en pausa). */
+    fun doc(l: List<Rec>, today: LocalDate, o: CycleExportOptions, typicalCycle: Int = 0, typicalPeriod: Int = 0, pregnancyLmp: String = ""): PdfDoc {
         val recs = CycleInsights.records(l)
         val earliest = recs.mapNotNull { Days.parse(it.date) }.filter { it <= today }.minOrNull() ?: today
         val from = if (o.months <= 0) earliest else maxOf(earliest, today.minus(o.months, DateTimeUnit.MONTH))
@@ -31,7 +32,9 @@ object CycleReport {
         lines += PdfLine("Del ${Format.date(from.toString())} al ${Format.date(today.toString())}", style = PdfStyle.NOTE)
 
         val allRows = CycleStats.rows(recs, today)
-        val t = CycleStats.totals(allRows)
+        // Solo los ciclos del periodo elegido (revisión del 11-dic: antes el más corto y el más largo salían de todo el historial).
+        val rows = allRows.filter { it.start >= from }
+        val t = CycleStats.totals(rows)
         lines += PdfLine("Resumen", style = PdfStyle.HEADING)
         lines += PdfLine("Ciclos completos que cuentan", t.cycles.toString())
         t.avgCycle?.let { lines += PdfLine("Ciclo medio", "$it días") }
@@ -40,12 +43,11 @@ object CycleReport {
         t.longest?.let { lines += PdfLine("Ciclo más largo", "$it días") }
         if (t.cycles >= 2) lines += PdfLine("Variación entre ciclos (últimos 6)", "${t.spread} días")
         if (t.irregular) lines += PdfLine("Los ciclos varían más de ${CycleInsights.irregularSpread} días: las fechas previstas son menos fiables.", style = PdfStyle.NOTE)
-        Cycle.forecast(recs, today, typicalCycle, typicalPeriod)?.let { f ->
+        if (!CyclePregnancy.active(pregnancyLmp, today)) Cycle.forecast(recs, today, typicalCycle, typicalPeriod)?.let { f ->
             if (f.lateDays > 0) lines += PdfLine("Retraso", "${f.lateDays} día${CycleInsights.plural(f.lateDays)} (se esperaba el ${Format.date(f.expected.toString())})")
             else lines += PdfLine("Próxima regla estimada", Format.date(f.nextStart.toString()))
         }
 
-        val rows = allRows.filter { it.start >= from }
         if (rows.isNotEmpty()) {
             lines += PdfLine("Ciclos", style = PdfStyle.HEADING)
             rows.forEach { r ->

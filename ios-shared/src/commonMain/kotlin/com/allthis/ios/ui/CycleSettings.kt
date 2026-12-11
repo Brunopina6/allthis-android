@@ -72,14 +72,14 @@ internal fun CycleSettingsScreen(data: AppData, store: Store, go: (Screen) -> Un
                 CycleSwitch("El día previsto", data.cycleRemindDay, { reminders(onDay = it) }, "ciclo-aviso-dia")
                 CycleSwitch("Inicio de la ventana fértil", data.cycleRemindFertile, { reminders(fertile = it) }, "ciclo-aviso-fertil", subtitle = "Estimada; no sirve como método anticonceptivo.")
                 CycleSwitch("Decir de qué es el aviso", data.cycleReminderSay, { reminders(say = it) }, "ciclo-aviso-decir",
-                    subtitle = if (data.cycleReminderSay) "Dirá, por ejemplo, «Tu periodo podría empezar mañana». Con la sección protegida, el texto se oculta." else "Solo dirá «Recordatorio de AllThis».")
+                    subtitle = if (data.cycleReminderSay) "Dirá, por ejemplo, «Tu periodo podría empezar mañana». Con la sección protegida, solo dirán «Recordatorio de AllThis»." else "Solo dirá «Recordatorio de AllThis».")
                 Hint("A las ${data.reminderHour.toString().padStart(2, '0')}:00 (la hora de los avisos de Ajustes). Con retraso o en modo embarazo no hay avisos de la regla.")
                 if (!data.remindersOn) Text("Los avisos están apagados en Ajustes: actívalos para recibirlos.", style = MaterialTheme.typography.bodySmall,
                     color = AllThisColors.Danger, modifier = Modifier.testTag("ciclo-avisos-apagados"))
             }
             FormSection("Pastilla diaria") {
                 CycleSwitch("Recordar la pastilla cada día", data.cyclePill, { store.setCyclePill(it, data.cyclePillTime) }, "ciclo-pastilla-on",
-                    subtitle = "Con la de hoy marcada en «Hoy», el aviso de hoy ya no suena.")
+                    subtitle = "Con la de hoy marcada en «Hoy», el aviso de hoy ya no suena. Dirá «Hora de la pastilla» solo con «Decir de qué es el aviso» y la sección sin proteger.")
                 if (data.cyclePill) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("08:00", "09:00", "21:00", "22:00").forEach { t ->
@@ -116,7 +116,8 @@ internal fun CycleSettingsScreen(data: AppData, store: Store, go: (Screen) -> Un
                 val on = data.cyclePregnancyLmp.isNotBlank()
                 CycleSwitch("Modo embarazo", on, { v ->
                     if (v) {
-                        val last = Cycle.forecast(CycleInsights.records(data.records), today)?.lastStart ?: today
+                        // La última regla, si sirve como fecha (de hace 43 semanas como mucho); si no, hoy y se corrige debajo.
+                        val last = Cycle.forecast(CycleInsights.records(data.records), today)?.lastStart?.takeIf { CyclePregnancy.active(it.toString(), today) } ?: today
                         store.setPregnancy(last.toString())
                     } else confirmExit = true
                 }, "ciclo-embarazo", subtitle = "Cuenta las semanas desde la última regla y pausa la predicción y los avisos de la regla.")
@@ -157,7 +158,9 @@ internal fun CycleExportScreen(data: AppData, onBack: () -> Unit) {
     val from = if (o.months <= 0) null else today.minus(o.months, DateTimeUnit.MONTH)
     val cycles = CycleStats.rows(recs, today).count { from == null || it.start >= from }
     val days = recs.count { it.kind == "cycleday" && Days.parse(it.date)?.let { d -> d <= today && (from == null || d >= from) } == true }
-    fun doc() = CycleReport.doc(recs, today, o, data.cycleTypical, data.cyclePeriodTypical)
+    fun doc() = CycleReport.doc(recs, today, o, data.cycleTypical, data.cyclePeriodTypical, data.cyclePregnancyLmp)
+    // Sin ciclos ni días en el periodo elegido, no hay informe que compartir (revisión del 11-dic).
+    val any = cycles > 0 || days > 0
     Column(Modifier.fillMaxSize()) {
         ScreenTopBar("Resumen para la consulta", onBack, icon = AllThisIcons.Share)
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 8.dp).testTag("ciclo-exportar-lista"),
@@ -183,8 +186,8 @@ internal fun CycleExportScreen(data: AppData, onBack: () -> Unit) {
                 val bytes = PdfRender.render(doc())
                 if (bytes == null) msg = "No se pudo crear el PDF. Prueba con «Compartir texto»."
                 else { msg = null; FileIo.shareBytes(bytes, CycleReport.fileName(today, "pdf")) }
-            }, Modifier.fillMaxWidth().testTag("ciclo-exportar-pdf"), icon = AllThisIcons.Share)
-            SubtleButton("Compartir texto", { msg = null; FileIo.shareBytes(CycleReport.text(doc()).encodeToByteArray(), CycleReport.fileName(today, "txt")) },
+            }, Modifier.fillMaxWidth().testTag("ciclo-exportar-pdf"), enabled = any, icon = AllThisIcons.Share)
+            if (any) SubtleButton("Compartir texto", { msg = null; FileIo.shareBytes(CycleReport.text(doc()).encodeToByteArray(), CycleReport.fileName(today, "txt")) },
                 Modifier.testTag("ciclo-exportar-texto"))
             msg?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.testTag("ciclo-exportar-error")) }
             Hint("El archivo se crea en el propio iPhone y solo va a donde tú elijas en la hoja de compartir. No se guarda en Documentos. " + CycleReport.footer)

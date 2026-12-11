@@ -9,13 +9,13 @@ import kotlinx.datetime.plus
 // geometría del anillo. Lógica pura sobre los mismos registros de siempre («period» y «cycleday»): no cambia ni borra nada.
 // Todo son ESTIMACIONES con los ciclos anteriores: nunca un método anticonceptivo ni consejo médico.
 
-/** Fase del ciclo de hoy (estimada). */
-enum class CyclePhase(val label: String) {
+/** Fase del ciclo de hoy (estimada). [short]: la etiqueta corta de la píldora del anillo (11-dic; «estimada» ya lo dicen las tarjetas de debajo y VoiceOver). */
+enum class CyclePhase(val label: String, val short: String = label) {
     Period("Regla"),
-    Follicular("Fase folicular"),
-    Fertile("Ventana fértil (estimada)"),
-    Ovulation("Ovulación (estimada)"),
-    Luteal("Fase lútea"),
+    Follicular("Fase folicular", "Folicular"),
+    Fertile("Ventana fértil (estimada)", "Fértil"),
+    Ovulation("Ovulación (estimada)", "Ovulación"),
+    Luteal("Fase lútea", "Lútea"),
     Late("Retraso"),
 }
 
@@ -61,7 +61,7 @@ object CycleInsights {
         val g = gaps(recs, today)
         val spread = if (g.size >= 2) g.max() - g.min() else 0
         val irregular = spread > irregularSpread
-        val periodDay = CycleActions.open(recs, today)?.let { it.start.daysUntil(today) + 1 }
+        val periodDay = CycleActions.open(recs, today, typicalPeriod)?.let { it.start.daysUntil(today) + 1 }
         val ovulation = f.nextStart.plus(-Cycle.LUTEAL_DAYS, DateTimeUnit.DAY)
         val half = minOf(spread / 2, maxRange)
         return CycleInsight(
@@ -140,27 +140,34 @@ sealed interface PeriodButton {
 
 /** «Ha empezado el periodo» y «Ha terminado el periodo»: los registros que hay que guardar (sin duplicar ni borrar nada). */
 object CycleActions {
-    /** Una regla sin duración apuntada se da por terminada pasados 10 días (no se queda «en curso» para siempre). */
+    /** Tope: una regla sin duración apuntada nunca sigue «en curso» más de 10 días. */
     internal const val maxOpenDays = 10
 
     /**
-     * Regla en curso: el inicio («period») más reciente sin duración de los últimos [maxOpenDays] días o, si no, la última regla
-     * (con los días de «Días» o un inicio con duración) que sigue hoy o tuvo sangrado ayer. Una regla con su duración apuntada que
-     * acabó ayer ya está terminada.
+     * Regla en curso: el inicio («period») más reciente sin duración de los últimos [maxOpenDays] días mientras dure lo que se espera
+     * de una regla ([Cycle.periodLength]: la media, [typicalPeriod] o 5 días) o mientras haya sangrado anotado en «Días» hasta ayer
+     * o hoy; si no, la última regla (con los días de «Días» o un inicio con duración) que sigue hoy o tuvo sangrado ayer. Una regla
+     * con su duración apuntada que acabó ayer ya está terminada.
+     * Revisión del 11-dic: antes un inicio sin duración seguía «en curso» 10 días (el asistente o un inicio de la lista de siempre
+     * decían «El periodo lleva 8 días» y «Ha terminado» guardaba esa duración falsa).
      */
-    fun open(l: List<Rec>, today: LocalDate): Cycle.Span? {
+    fun open(l: List<Rec>, today: LocalDate, typicalPeriod: Int = 0): Cycle.Span? {
         val recs = CycleInsights.records(l)
         val windowStart = today.plus(-(maxOpenDays - 1), DateTimeUnit.DAY)
+        val yesterday = today.plus(-1, DateTimeUnit.DAY)
         val periods = recs.filter { it.kind == "period" }
+        val spans = Cycle.spans(recs).filter { it.start <= today }
+        val span = spans.lastOrNull()
         val openRec = periods.filter { it.number == null }.mapNotNull { Days.parse(it.date) }.filter { it in windowStart..today }.maxOrNull()
-        val span = Cycle.spans(recs).filter { it.start <= today }.lastOrNull()
-        if (openRec != null) {
-            // Si los días con sangrado empiezan antes (la misma regla), manda su primer día.
-            val start = if (span != null && openRec >= span.start && openRec <= span.end) span.start else openRec
-            return Cycle.Span(start, maxOf(today, span?.end ?: today), false)
+        // La regla que contiene ese inicio (la misma que usa la predicción); solo si es la última.
+        val own = openRec?.let { o -> spans.lastOrNull { o >= it.start && o <= it.end } }
+        if (openRec != null && own != null && own == span) {
+            if (own.start < windowStart) return null
+            val expectedEnd = own.start.plus(Cycle.periodLength(spans, today, typicalPeriod) - 1, DateTimeUnit.DAY)
+            val bleeding = own.knownLength && own.end >= yesterday
+            return if (today <= expectedEnd || bleeding) Cycle.Span(own.start, maxOf(today, own.end), false) else null
         }
         if (span == null || span.start < windowStart) return null
-        val yesterday = today.plus(-1, DateTimeUnit.DAY)
         if (span.end < yesterday) return null
         if (span.end <= today) {
             // Acaba hoy o acabó ayer justo donde dice su duración apuntada (p. ej. tras «Ha terminado»): terminada. Si después se anota
@@ -172,20 +179,24 @@ object CycleActions {
         return span
     }
 
-    fun state(l: List<Rec>, today: LocalDate): PeriodButton = open(l, today)?.let { PeriodButton.Finish(it.start.daysUntil(today) + 1) } ?: PeriodButton.Start
+    fun state(l: List<Rec>, today: LocalDate, typicalPeriod: Int = 0): PeriodButton =
+        open(l, today, typicalPeriod)?.let { PeriodButton.Finish(it.start.daysUntil(today) + 1) } ?: PeriodButton.Start
 
-    /** Nuevo inicio de regla el [day] (sin inventar la duración); null si ya hay uno ese día. */
-    fun start(l: List<Rec>, day: LocalDate): Rec? {
+    /**
+     * Nuevo inicio de regla el [day]; null si ya hay uno ese día. [days]: su duración, solo si ya se sabe (el asistente la pone
+     * cuando la regla ya habría terminado); si no, sin inventarla.
+     */
+    fun start(l: List<Rec>, day: LocalDate, days: Int? = null): Rec? {
         if (l.any { it.kind == "period" && Days.parse(it.date) == day }) return null
-        return Rec(id = "", kind = "period", title = "", date = day.toString())
+        return Rec(id = "", kind = "period", title = "", date = day.toString(), number = days?.takeIf { it in 1..maxOpenDays }?.toDouble())
     }
 
     /**
      * El registro que cierra la regla en curso con su duración (del primer día a hoy, de 1 a 10 días): el mismo inicio con la
      * duración puesta o, si la regla solo está en «Días», un inicio nuevo con su primer día. Null si no hay regla en curso.
      */
-    fun finish(l: List<Rec>, today: LocalDate): Rec? {
-        val span = open(l, today) ?: return null
+    fun finish(l: List<Rec>, today: LocalDate, typicalPeriod: Int = 0): Rec? {
+        val span = open(l, today, typicalPeriod) ?: return null
         val days = (span.start.daysUntil(today) + 1).coerceIn(1, maxOpenDays).toDouble()
         val recs = CycleInsights.records(l).filter { it.kind == "period" }
         val existing = recs.filter { r -> Days.parse(r.date)?.let { it >= span.start && it <= today } == true }.maxByOrNull { it.date ?: "" }

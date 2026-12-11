@@ -8,8 +8,8 @@ import kotlinx.datetime.plus
 
 /**
  * Avisos del ciclo (11-dic): 2 días antes, el día antes (el de siempre, con su mismo identificador), el día previsto, el inicio de la
- * ventana fértil estimada y la pastilla diaria. Todos van apagados hasta que la persona los activa. Sin «Decir de qué es el aviso»
- * solo dicen «Recordatorio de AllThis»; con él, y la sección protegida con Face ID, el texto también se oculta ([body]).
+ * ventana fértil estimada y la pastilla diaria. Todos van apagados hasta que la persona los activa. Sin «Decir de qué es el aviso»,
+ * o con la sección protegida con Face ID, solo dicen «Recordatorio de AllThis» (ni siquiera el nombre de la sección).
  * Con retraso o en modo embarazo no hay avisos de la regla. Son estimaciones: nunca un método anticonceptivo.
  */
 internal object CycleReminders {
@@ -18,12 +18,15 @@ internal object CycleReminders {
     /** Días con avisos sueltos de la pastilla cuando la de hoy ya está tomada (como la ventana de las rutinas). */
     internal const val pillLooseDays = 2
 
-    fun plan(d: AppData, now: LocalDateTime, body: (String, String) -> String): List<Pair<String, PlannedReminder>> {
+    /** [dry] recibe el último aviso suelto de la pastilla (para el aviso de seguridad, como las rutinas). */
+    fun plan(d: AppData, now: LocalDateTime, body: (String, String) -> String, dry: (LocalDateTime) -> Unit = {}): List<Pair<String, PlannedReminder>> {
         val out = mutableListOf<Pair<String, PlannedReminder>>()
         val p = ReminderPlan.PREFIX
         val time = LocalTime(d.reminderHour.coerceIn(0, 23), 0)
-        fun text(t: String) = if (d.cycleReminderSay) body("health.cycle", t) else neutral
-        val pregnant = d.cyclePregnancyLmp.isNotBlank()
+        // Revisión del 11-dic: con la sección protegida, el texto neutro (el de [body] decía «Tienes un aviso en «Ciclo menstrual»…»).
+        val locked = "health.cycle" in d.lockedNodes
+        fun text(t: String) = if (!d.cycleReminderSay || locked) neutral else body("health.cycle", t)
+        val pregnant = CyclePregnancy.active(d.cyclePregnancyLmp, now.date)
         if (!pregnant && (d.cycleReminder || d.cycleRemind2 || d.cycleRemindDay || d.cycleRemindFertile)) {
             val f = Cycle.forecast(CycleInsights.records(d.records), now.date, d.cycleTypical, d.cyclePeriodTypical)
             if (f != null && f.lateDays == 0) {
@@ -45,14 +48,22 @@ internal object CycleReminders {
             val t = HourMin.parse(d.cyclePillTime) ?: LocalTime(21, 0)
             val today = now.date.toString()
             val taken = d.records.any { it.kind == "cycleday" && it.date == today && CycleDiary.pill(it) }
-            if (!taken) {
-                // Repetido cada día por iOS: sigue llegando aunque no se abra AllThis.
+            fun at(day: LocalDate) = if (d.quietOn) Quiet.shift(LocalDateTime(day, t), d.quietFrom, d.quietTo) else LocalDateTime(day, t)
+            // Repetido cada día por iOS (sigue llegando aunque no se abra AllThis) salvo que la de hoy ya esté tomada y su hora aún no
+            // haya llegado: el repetido sonaría también hoy. Si ya pasó, el repetido vale (como las rutinas, revisión del 11-dic).
+            if (!taken || at(now.date) <= now) {
                 val rule = RepeatRule(t.hour, t.minute).outsideQuiet(d)
                 out += "cycle.pill" to PlannedReminder("${p}cycle.pill.cada.${rule.key}", "AllThis", text(pillText), rule.next(now), repeat = rule)
-            } else for (i in 1..pillLooseDays) {
-                // La de hoy ya está tomada: avisos sueltos desde mañana (el repetido sonaría también hoy).
-                val day = now.date.plus(i, DateTimeUnit.DAY)
-                out += "cycle.pill" to PlannedReminder("${p}cycle.pill.$day", "AllThis", text(pillText), LocalDateTime(day, t))
+            } else {
+                var last: LocalDateTime? = null
+                for (i in 1..pillLooseDays) {
+                    val day = now.date.plus(i, DateTimeUnit.DAY)
+                    val a = at(day)
+                    out += "cycle.pill" to PlannedReminder("${p}cycle.pill.$day", "AllThis", text(pillText), a)
+                    last = a
+                }
+                // Si no se abre AllThis en esos días, el aviso de seguridad llega tras el último (la pastilla sigue).
+                last?.let(dry)
             }
         }
         return out

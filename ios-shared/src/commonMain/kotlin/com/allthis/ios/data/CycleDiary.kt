@@ -83,7 +83,10 @@ object CycleDiary {
             extra[CycleDays.SEX] = "Sí"
             if (e.protection.isNotBlank() && e.protection != CycleDays.protections.first()) extra[CycleDays.PROTECTION] = e.protection
         } else if (base.extra[CycleDays.SEX] == "No") extra[CycleDays.SEX] = "No"
-        parseTemp(e.temp)?.let { extra[tempKey] = it.toString() }
+        // Lo que no se entiende como temperatura (p. ej. «36,5º» escrito en la lista de siempre) se conserva tal cual: tocar la
+        // pastilla o el flujo de hoy no puede borrarlo (revisión del 11-dic).
+        val pt = parseTemp(e.temp)
+        if (pt != null) extra[tempKey] = pt.toString() else if (e.temp.isNotBlank()) extra[tempKey] = e.temp.trim()
         if (e.mucus.isNotBlank() && e.mucus != mucusOptions.first()) extra[mucusKey] = e.mucus
         if (e.pill) extra[pillKey] = "Sí"
         return base.copy(kind = "cycleday", date = date, status = e.flow.ifBlank { CycleDays.flows.first() }, note = e.note.trim(), extra = extra)

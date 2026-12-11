@@ -71,12 +71,13 @@ private fun CardTitle(t: String) = Text(t, style = MaterialTheme.typography.titl
  * relaciones o con anotaciones (como el calendario de Android). Al tocar un día se abre su anotación (o una nueva).
  */
 @Composable
-internal fun CycleCalendarCard(records: List<Rec>, onDay: (date: String, id: String?) -> Unit) {
+internal fun CycleCalendarCard(records: List<Rec>, typicalCycle: Int = 0, typicalPeriod: Int = 0, forecast: Boolean = true, onDay: (date: String, id: String?) -> Unit) {
     val today = Format.today()
     var ym by remember { mutableStateOf(today.year * 12 + today.month.ordinal) }
     val year = ym / 12
     val month = ym % 12 + 1
-    val cells = CycleCalendar.month(records, year, month, today)
+    // 11-dic: con la duración típica y sin previsión en el modo embarazo, igual que el calendario de la pantalla nueva.
+    val cells = CycleCalendar.month(records, year, month, today, typicalCycle, typicalPeriod, forecast)
     AllThisCard(Modifier.fillMaxWidth().testTag("ciclo-calendario")) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton({ ym-- }, Modifier.testTag("ciclo-mes-anterior")) { Icon(AllThisIcons.ChevronLeft, "Mes anterior", tint = AllThisColors.Ink) }

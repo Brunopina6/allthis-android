@@ -158,12 +158,20 @@ class CicloNuevoTest {
         assertNull(CycleActions.start(l, d("2026-12-01")))
         val nuevo = CycleActions.start(l, d("2026-12-02"))!!
         assertEquals(Rec("", "period", "", date = "2026-12-02"), nuevo)
-        // Inicio sin duración hace 5 días: «Ha terminado · día 7» y se pone la duración.
-        assertEquals(PeriodButton.Finish(7), CycleActions.state(l, lunes))
-        assertEquals(7.0, CycleActions.finish(l, lunes)!!.number)
-        assertEquals("2026-12-01", CycleActions.finish(l, lunes)!!.id)
-        // Como mucho 10 días (el décimo día aún está en curso).
-        val diez = listOf(regla("2026-11-28", null))
+        // Inicio sin duración hace 2 días: «Ha terminado · día 3» y se pone la duración.
+        assertEquals(PeriodButton.Finish(3), CycleActions.state(l, d("2026-12-03")))
+        assertEquals(3.0, CycleActions.finish(l, d("2026-12-03"))!!.number)
+        assertEquals("2026-12-01", CycleActions.finish(l, d("2026-12-03"))!!.id)
+        // Revisión del 11-dic: sin sangrado anotado, solo sigue en curso lo que suele durar (5 días, la media o lo que se dijo).
+        assertEquals(PeriodButton.Finish(5), CycleActions.state(l, d("2026-12-05")))
+        assertEquals(PeriodButton.Start, CycleActions.state(l, lunes))
+        assertNull(CycleActions.finish(l, lunes))
+        assertEquals(PeriodButton.Finish(7), CycleActions.state(l, lunes, typicalPeriod = 7))
+        // Con sangrado anotado hasta hoy (o ayer), sigue en curso aunque pase de lo habitual.
+        assertEquals(PeriodButton.Finish(7), CycleActions.state(l + dia("2026-12-06", "Ligero"), lunes))
+        assertEquals(7.0, CycleActions.finish(l + dia("2026-12-06", "Ligero"), lunes)!!.number)
+        // Como mucho 10 días (el décimo día aún está en curso), aunque siga el sangrado.
+        val diez = listOf(regla("2026-11-28", null)) + (0..9).map { dia(d("2026-11-28").plus(it, DateTimeUnit.DAY).toString(), "Ligero") }
         assertEquals(10.0, CycleActions.finish(diez, lunes)!!.number)
         // Más de 10 días: ya no está en curso.
         val vieja = listOf(regla("2026-11-20", null))
@@ -208,7 +216,7 @@ class CicloNuevoTest {
         assertEquals(RingArc(29, 43, RingKind.Late), ta.single { it.kind == RingKind.Late })
         assertTrue(ta.none { it.kind == RingKind.Fertile || it.kind == RingKind.Ovulation })
         // Regla en curso más larga que la media: el tramo llega hasta hoy.
-        val enCurso = listOf(regla("2026-11-30", null)) + reglas
+        val enCurso = listOf(regla("2026-11-30", null), dia("2026-12-06", "Ligero"), dia("2026-12-07", "Ligero")) + reglas
         val ic = CycleInsights.of(enCurso, lunes)!!
         assertEquals(8, ic.periodDay)
         assertEquals(RingArc(1, 8, RingKind.Period), CycleRing.arcs(ic, enCurso).first())
@@ -388,9 +396,9 @@ class CicloNuevoTest {
         assertEquals("Tu periodo podría empezar mañana", say["allthis.cycle.2026-12-22"])
         assertEquals("Hoy podría empezar tu periodo", say["allthis.cycle.day.2026-12-22"])
         assertEquals("Empieza tu ventana fértil estimada", say["allthis.cycle.fertile.2026-12-31"])
-        // Con la sección protegida, el texto se oculta.
+        // Con la sección protegida, el texto neutro (ni siquiera el nombre de la sección; revisión del 11-dic).
         val locked = cycleIds(all.copy(cycleReminderSay = true, lockedNodes = listOf("health.cycle")), at(7))
-        assertTrue(locked.all { it.body == NodeLock.hiddenBody("health.cycle") })
+        assertTrue(locked.isNotEmpty() && locked.all { it.body == "Recordatorio de AllThis" })
         // Con retraso o en modo embarazo, nada de la regla.
         assertTrue(cycleIds(all, at(7, day = d("2027-01-05"))).isEmpty())
         assertTrue(cycleIds(all.copy(cyclePregnancyLmp = "2026-11-24"), at(7)).isEmpty())
@@ -482,5 +490,103 @@ class CicloNuevoTest {
             assertTrue(contrast(p.fertileText, p.fertileFill.compositeOver(s)) >= 4.5, "${t.key} fértil texto")
         }
         assertNotNull(CycleColors.of(true))
+    }
+
+    // ---------------- Revisión del 11-dic ----------------
+
+    @Test fun inicioSinDuracionUneLosDiasDespues() {
+        // «Ha empezado» el 1 y «Ligero» solo el 4 y el 5: una sola regla del 1 al 5, no dos.
+        val l = listOf(regla("2026-12-01", null), dia("2026-12-04", "Ligero"), dia("2026-12-05", "Ligero"))
+        assertEquals(listOf(Cycle.Span(d("2026-12-01"), d("2026-12-05"), true)), Cycle.spans(l))
+        val i = CycleInsights.of(l, d("2026-12-05"))!!
+        assertEquals(d("2026-12-01"), i.forecast.lastStart)
+        assertEquals(5, i.forecast.cycleDay)
+        assertEquals(5, i.periodDay)
+        // Sin inicio apuntado, los días sueltos siguen la regla de siempre (un hueco de 3 días corta).
+        assertEquals(2, Cycle.spans(listOf(dia("2026-12-01", "Ligero"), dia("2026-12-05", "Ligero"))).size)
+        // Un inicio con duración no se alarga.
+        assertEquals(2, Cycle.spans(listOf(regla("2026-12-01", 2), dia("2026-12-06", "Ligero"))).size)
+    }
+
+    @Test fun asistenteGuardaLaDuracionSiYaTermino() {
+        assertEquals(5.0, CycleActions.start(emptyList(), d("2026-11-30"), 5)!!.number)
+        assertNull(CycleActions.start(emptyList(), d("2026-11-30"), 0)!!.number)
+        assertNull(CycleActions.start(emptyList(), d("2026-11-30"))!!.number)
+        // Con la duración puesta ya no está «en curso» ni cambia la regla media con un dato falso.
+        val l = listOf(CycleActions.start(emptyList(), d("2026-11-30"), 5)!!)
+        assertEquals(PeriodButton.Start, CycleActions.state(l, lunes))
+        assertEquals(CyclePhase.Follicular, CycleInsights.of(l, lunes)!!.phase)
+    }
+
+    @Test fun pastillaRepetidaSiYaPasoLaHoraYAvisoDeSeguridad() {
+        val tomada = AppData(remindersOn = true, cyclePill = true, cyclePillTime = "08:30",
+            records = listOf(dia("2026-12-07", extra = mapOf(CycleDiary.pillKey to "Sí"))))
+        // Ya tomada y su hora ya pasó: el repetido (no sonará hoy otra vez).
+        val r = cycleIds(tomada, at(9)).single()
+        assertEquals(RepeatRule(8, 30), r.repeat)
+        assertEquals(at(8, 30, d("2026-12-08")), r.at)
+        // Antes de su hora: sueltos y el último va al aviso de seguridad.
+        val dries = mutableListOf<LocalDateTime>()
+        val sueltos = com.allthis.ios.data.CycleReminders.plan(tomada, at(7), { _, t -> t }) { dries += it }
+        assertEquals(2, sueltos.size)
+        assertEquals(listOf(at(8, 30, d("2026-12-09"))), dries)
+        // Con el repetido no hace falta.
+        dries.clear()
+        com.allthis.ios.data.CycleReminders.plan(tomada, at(9), { _, t -> t }) { dries += it }
+        assertTrue(dries.isEmpty())
+        // Con la sección protegida, ni «Hora de la pastilla».
+        assertEquals("Recordatorio de AllThis", cycleIds(tomada.copy(cycleReminderSay = true, lockedNodes = listOf("health.cycle")), at(9)).single().body)
+    }
+
+    @Test fun embarazoConElMismoCriterioEnTodo() {
+        val base = AppData(remindersOn = true, records = reglas, cycleReminder = true)
+        // Fecha de hace más de 43 semanas: no cuenta en ningún sitio (la pantalla vuelve al ciclo y los avisos también).
+        assertFalse(CyclePregnancy.active("2025-01-01", lunes))
+        assertEquals(1, cycleIds(base.copy(cyclePregnancyLmp = "2025-01-01"), at(7)).size)
+        assertTrue(cycleIds(base.copy(cyclePregnancyLmp = "2026-11-24"), at(7)).isEmpty())
+        // El calendario sin previsión.
+        val dic = CycleCalendar.month(reglas, 2026, 12, lunes, forecast = false).filterNotNull()
+        assertTrue(dic.none { it.predicted || it.fertile || it.ovulation })
+        assertTrue(dic.single { it.date.day == 1 }.let { !it.period })
+        assertTrue(CycleCalendar.month(reglas, 2026, 11, lunes, forecast = false).filterNotNull().single { it.date.day == 24 }.period)
+        // El resumen para la consulta tampoco pone la próxima regla.
+        val txt = CycleReport.text(CycleReport.doc(reglas, lunes, CycleExportOptions(), pregnancyLmp = "2026-11-24"))
+        assertFalse(txt.contains("Próxima regla"))
+        assertTrue(CycleReport.text(CycleReport.doc(reglas, lunes, CycleExportOptions(), pregnancyLmp = "2025-01-01")).contains("Próxima regla"))
+    }
+
+    @Test fun temperaturaQueNoSeEntiendeSeConserva() {
+        val r = dia("2026-12-07", "Ligero", mapOf(CycleDiary.tempKey to "36,5º"))
+        val e = CycleDiary.entryOf(r)
+        assertEquals("36,5º", e.temp)
+        // Marcar la pastilla o cambiar el flujo de hoy no la borra.
+        assertEquals("36,5º", CycleDiary.apply(r, "2026-12-07", e.copy(pill = true))!!.extra[CycleDiary.tempKey])
+        assertEquals("36,5º", CycleDiary.apply(r, "2026-12-07", e.copy(flow = "Medio"))!!.extra[CycleDiary.tempKey])
+        // Vaciarla a propósito sí la quita.
+        assertNull(CycleDiary.apply(r, "2026-12-07", e.copy(temp = ""))!!.extra[CycleDiary.tempKey])
+    }
+
+    @Test fun resumenSoloConLosCiclosDelPeriodo() {
+        // Un ciclo de 19 días en 2025 y luego ciclos de 28: con 6 meses, el más corto es de 28.
+        val l = starts("2025-01-01", "2025-01-20") + reglas
+        val seis = CycleReport.text(CycleReport.doc(l, lunes, CycleExportOptions(months = 6)))
+        assertTrue(seis.contains("Ciclo más corto: 28 días"), seis)
+        assertTrue(seis.contains("Ciclos completos que cuentan: 3"), seis)
+        val todo = CycleReport.text(CycleReport.doc(l, lunes, CycleExportOptions(months = 0)))
+        assertTrue(todo.contains("Ciclo más corto: 19 días"), todo)
+    }
+
+    @Test fun vistaAntiguaConLaDuracionTipica() {
+        val una = listOf(regla("2026-12-01", null))
+        val s = Cycle.summary(una, lunes, typicalCycle = 32)!!
+        assertTrue(s.lines().first().contains(Format.date("2027-01-02")), s)
+        assertTrue(s.contains("con la duración que nos dijiste"))
+        assertTrue(Cycle.summary(una, lunes)!!.contains("28 días hasta tener 2 ciclos completos"))
+        assertEquals(Cycle.forecast(una, lunes, 32, 0)!!.nextStart, CycleInsights.of(una, lunes, 32, 0)!!.forecast.nextStart)
+    }
+
+    @Test fun etiquetasCortasDeLaFase() {
+        assertEquals(listOf("Regla", "Folicular", "Fértil", "Ovulación", "Lútea", "Retraso"), CyclePhase.entries.map { it.short })
+        assertTrue(CyclePhase.entries.all { it.short.length <= 10 })
     }
 }

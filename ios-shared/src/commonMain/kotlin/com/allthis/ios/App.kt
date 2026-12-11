@@ -728,9 +728,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 onOpen = { k, id -> go(Screen.RecordEdit(k, id)) },
                                 onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) },
                                 cardExtra = { r -> if (r.kind == com.allthis.ios.data.HabitWeek.KIND) com.allthis.ios.ui.HabitWeekStrip(r, com.allthis.ios.data.Format.today()) { day -> store.toggleHabitDay(r.id, day) } },
+                                // 11-dic: el resumen del ciclo con la duración típica (el mismo que la pantalla nueva).
+                                summaryOf = { spec, l, t -> if (spec.kind == "period") com.allthis.ios.data.Cycle.summary(l, t, data.cycleTypical, data.cyclePeriodTypical) else spec.summary(l, t) },
                                 header = { k ->
                                     com.allthis.ios.ui.RecHeader(k, data, store)
-                                    if (k == "cycleday") com.allthis.ios.ui.CycleCalendarCard(data.records) { day, id -> go(Screen.RecordEdit("cycleday", id, day)) }
+                                    if (k == "cycleday") com.allthis.ios.ui.CycleCalendarCard(data.records, data.cycleTypical, data.cyclePeriodTypical,
+                                        !com.allthis.ios.data.CyclePregnancy.active(data.cyclePregnancyLmp, com.allthis.ios.data.Format.today())) { day, id -> go(Screen.RecordEdit("cycleday", id, day)) }
                                     if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
                                     if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
                                     if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))

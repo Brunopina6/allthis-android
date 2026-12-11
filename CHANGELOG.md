@@ -51,6 +51,27 @@ no un método anticonceptivo ni consejo médico.
 - Pruebas: CicloNuevoTest (18) y CicloPantallaTest (17). En total 1454 pruebas en Windows (107 clases, 0 fallos, 11-dic);
   compila para iPhone y simulador. **Sin probar en el iPhone real.**
 
+### Ciclo menstrual: revisión (11-dic)
+
+Tres revisiones del ciclo nuevo (cálculos, privacidad e interfaz); arreglado lo confirmado:
+- Un inicio sin duración ya no sigue «en curso» 10 días: solo lo que suele durar la regla (la media, lo que se dijo o 5 días)
+  o mientras haya sangrado anotado hasta ayer (tope de 10). El asistente guarda la duración si la regla ya habría terminado.
+  Un inicio sin duración une los días con sangrado que se anotan después (ya no se parte una regla en dos).
+- Con la sección protegida, todos los avisos del ciclo (también la pastilla) dicen solo «Recordatorio de AllThis», y
+  Diagnóstico pone «sección protegida» en vez de «ciclo» o «pastilla».
+- La pastilla: repetido diario si ya pasó su hora aunque esté tomada; si van sueltos, el aviso de seguridad llega tras el último.
+- Modo embarazo con el mismo criterio en todo (fecha válida): sin reglas previstas, fértil ni ovulación en el calendario, sin
+  «Retraso» al anotar un día ni próxima regla en el resumen para la consulta.
+- Una temperatura basal que no se entiende (p. ej. «36,5º» de la lista de siempre) ya no se borra al tocar «Hoy».
+- La lista de siempre y su calendario usan la duración típica, como la pantalla nueva. El resumen para la consulta calcula
+  el más corto, el más largo y las medias solo con el periodo elegido.
+- Interfaz: el anillo usa etiquetas cortas y el texto no se sale; las etiquetas de las fechas no se cortan y el margen dice el
+  mes si cambia; el botón grande crece con el texto; el asistente empieza sin día elegido y la flecha de arriba retrocede un
+  paso; «Volver a hoy» en el calendario; la flecha «Día anterior» funciona en un día futuro; «Ha empezado» avisa si ya había
+  un inicio hoy; sin datos no se puede exportar; una fecha mal escrita de un día importado ya no cierra la app.
+- Pruebas: 8 nuevas en CicloNuevoTest (26) y 5 en CicloPantallaTest (22); 1467 pruebas en Windows (107 clases, 0 fallos, 11-dic)
+  y compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
 ### Plan de paridad total (10-dic)
 
 Detalle, fuentes y límites en los docs/IOS_*_REVIEW.md (apartado «🆕 Plan completo (10-dic)») y en

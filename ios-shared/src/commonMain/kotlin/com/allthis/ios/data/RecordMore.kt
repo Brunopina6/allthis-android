@@ -389,11 +389,12 @@ object CycleCalendar {
     }
 
     /** Las celdas del mes, de lunes a domingo; null en los huecos antes del día 1. */
-    fun month(records: List<Rec>, year: Int, month: Int, today: LocalDate, typicalCycle: Int = 0, typicalPeriod: Int = 0): List<Day?> {
+    /** [forecast] (11-dic): false en el modo embarazo (sin reglas previstas, ventana fértil ni ovulación). */
+    fun month(records: List<Rec>, year: Int, month: Int, today: LocalDate, typicalCycle: Int = 0, typicalPeriod: Int = 0, forecast: Boolean = true): List<Day?> {
         val first = LocalDate(year, month, 1)
         val length = first.daysUntil(first.plus(1, DateTimeUnit.MONTH))
         val bleeding = bleeding(records)
-        val f = Cycle.forecast(records.filter { it.kind == "period" || it.kind == "cycleday" }, today, typicalCycle, typicalPeriod)
+        val f = if (!forecast) null else Cycle.forecast(records.filter { it.kind == "period" || it.kind == "cycleday" }, today, typicalCycle, typicalPeriod)
         val periods = mutableListOf<ClosedRange<LocalDate>>()
         val fertile = mutableListOf<ClosedRange<LocalDate>>()
         val ovulations = mutableSetOf<LocalDate>()

@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -50,6 +50,7 @@ import com.allthis.ios.data.AppData
 import com.allthis.ios.data.CycleDays
 import com.allthis.ios.data.CycleDiary
 import com.allthis.ios.data.CycleInsights
+import com.allthis.ios.data.CyclePregnancy
 import com.allthis.ios.data.Days
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.Store
@@ -92,13 +93,16 @@ internal fun CycleDayScreen(date: String, data: AppData, store: Store, go: (Scre
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             AllThisCard(Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton({ if (save()) day = day.plus(-1, DateTimeUnit.DAY) }, Modifier.testTag("ciclo-dia-anterior")) {
+                    // En un día futuro no hay nada que guardar: la flecha vuelve atrás igual (revisión del 11-dic).
+                    IconButton({ if (future || save()) day = day.plus(-1, DateTimeUnit.DAY) }, Modifier.testTag("ciclo-dia-anterior")) {
                         Icon(AllThisIcons.ChevronLeft, "Día anterior", tint = AllThisColors.Ink)
                     }
                     Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(Format.longDate(day), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink,
                             textAlign = TextAlign.Center, modifier = Modifier.testTag("ciclo-registro-dia"))
-                        val ins = if (future) null else CycleInsights.of(data.records, day, data.cycleTypical, data.cyclePeriodTypical)
+                        // En el modo embarazo no hay fase ni «Retraso»: la predicción está en pausa.
+                        val ins = if (future || CyclePregnancy.active(data.cyclePregnancyLmp, today)) null
+                            else CycleInsights.of(data.records, day, data.cycleTypical, data.cyclePeriodTypical)
                         if (ins != null) Text("Día ${ins.forecast.cycleDay} del ciclo · ${ins.phase.label}", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                     }
                     IconButton({ if (day < today && save()) day = day.plus(1, DateTimeUnit.DAY) }, Modifier.testTag("ciclo-dia-siguiente"), enabled = day < today) {
@@ -154,8 +158,11 @@ internal fun CycleDayScreen(date: String, data: AppData, store: Store, go: (Scre
                     CycleSwitch("Pastilla tomada", e.pill, { e = e.copy(pill = it) }, "ciclo-pastilla")
                 }
                 PrimaryButton("Guardar", { if (save()) onBack() }, Modifier.fillMaxWidth().testTag("ciclo-guardar"), enabled = !tempBad)
-                if (existing != null) SubtleButton("Borrar este día", { confirmDelete = true }, Modifier.testTag("ciclo-borrar"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
-                Hint("Va a la papelera de Ajustes (se puede recuperar). Todo es una estimación con tus datos: no es consejo médico.")
+                if (existing != null) {
+                    SubtleButton("Borrar este día", { confirmDelete = true }, Modifier.testTag("ciclo-borrar"), color = AllThisColors.Danger, icon = AllThisIcons.Delete)
+                    Hint("Lo borrado va a la papelera de Ajustes (se puede recuperar).")
+                }
+                Hint("Todo es una estimación con tus datos: no es consejo médico.")
                 Spacer(Modifier.height(12.dp))
             }
         }
@@ -193,6 +200,7 @@ private fun Fold(title: String, open: Boolean, tag: String, onToggle: () -> Unit
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(title, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.InkSoft, modifier = Modifier.weight(1f))
-        Icon(if (open) AllThisIcons.ChevronLeft else AllThisIcons.ChevronRight, null, tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp).width(18.dp))
+        // Flecha hacia abajo al abrir (la de la izquierda parecía «volver»).
+        Icon(AllThisIcons.ChevronRight, null, tint = AllThisColors.InkMuted, modifier = Modifier.size(18.dp).rotate(if (open) 90f else 0f))
     }
 }

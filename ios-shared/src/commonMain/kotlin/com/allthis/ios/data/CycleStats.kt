@@ -91,6 +91,12 @@ object CyclePregnancy {
 
     fun due(lmp: LocalDate): LocalDate = lmp.plus(totalDays, DateTimeUnit.DAY)
 
+    /**
+     * El modo embarazo cuenta (revisión del 11-dic): hay fecha y es válida ([of]). Es el mismo criterio en la pantalla, el calendario,
+     * los avisos y el resumen; con una fecha que no vale, todo vuelve al ciclo normal (y Ajustes dice por qué).
+     */
+    fun active(lmp: String, today: LocalDate): Boolean = of(lmp, today) != null
+
     /** Null si la fecha no vale, es futura o tiene más de [maxDays] días. */
     fun of(lmp: String, today: LocalDate): Pregnancy? {
         val d = Days.parse(lmp) ?: return null

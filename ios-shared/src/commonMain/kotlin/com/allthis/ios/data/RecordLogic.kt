@@ -352,7 +352,7 @@ internal object RecordReminders {
         // Itinerario (si se pide), citas médicas con su hora y citas de las mascotas.
         out += ListReminders.plan(d, now, body)
         // Ciclo: solo lo que se activa; el texto dice de qué es solo si se pide (como en Android). 11-dic: más avisos y la pastilla.
-        out += CycleReminders.plan(d, now, body)
+        out += CycleReminders.plan(d, now, body, dry)
         return out
     }
 }

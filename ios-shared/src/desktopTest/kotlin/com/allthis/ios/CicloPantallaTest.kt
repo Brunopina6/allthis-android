@@ -3,6 +3,10 @@ package com.allthis.ios
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -313,5 +317,72 @@ class CicloPantallaTest {
         assertTrue(GoTo.search("ciclo", IosAvailability.ready.keys, emptyList()).any { it.node == "health.cycle" || it.key == "health.cycle" })
         // Los registros antiguos siguen abriéndose como antes.
         assertEquals("health.cycle", screenNode(Screen.Records("health.cycle", 1)))
+    }
+
+    // ---------------- Revisión del 11-dic ----------------
+
+    @Test fun asistenteSinDiaElegidoYFlechaDeArriba() {
+        val store = Store()
+        rule.setContent { AllThisIosApp(store, Screen.Cycle) }
+        // Sin elegir día, «Siguiente» no deja seguir (no se apunta una regla que no se ha dado).
+        rule.onNodeWithTag("ciclo-asistente-siguiente").assertIsNotEnabled()
+        click("ciclo-asistente-7")
+        click("ciclo-asistente-siguiente")
+        rule.onNodeWithTag("ciclo-asistente-siguiente-2").assertExists()
+        // La flecha de arriba retrocede un paso, igual que el gesto (sin salir ni perder lo elegido).
+        rule.onNodeWithContentDescription("Volver").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("ciclo-asistente-siguiente").assertIsEnabled()
+        click("ciclo-asistente-siguiente")
+        click("ciclo-asistente-siguiente-2")
+        click("ciclo-asistente-empezar")
+        // Hace una semana con regla de 5 días: ya terminó, así que se guarda con su duración y no sale «en curso».
+        val r = Store().data.value.records.single()
+        assertEquals(ago(7) to 5.0, r.date to r.number)
+        rule.onNodeWithTag("ciclo-empezo").assertExists()
+    }
+
+    @Test fun diaFuturoPuedeVolverAtras() {
+        val store = Store()
+        rule.setContent { AllThisIosApp(store, Screen.CycleDay(today.plus(1, DateTimeUnit.DAY).toString())) }
+        rule.onNodeWithTag("ciclo-registro-futuro").assertExists()
+        click("ciclo-dia-anterior")
+        rule.onNodeWithTag("ciclo-registro-futuro").assertDoesNotExist()
+        rule.onNodeWithTag("ciclo-guardar").assertExists()
+        assertTrue(Store().data.value.records.isEmpty())
+    }
+
+    @Test fun calendarioEnEmbarazoYVolverAHoy() {
+        val store = Store()
+        conDatos(store)
+        store.update { it.copy(cyclePregnancyLmp = ago(28)) }
+        rule.setContent { AllThisIosApp(store, Screen.Cycle) }
+        click("ciclo-pestana-calendario")
+        rule.onNodeWithText("Predicción en pausa", substring = true).assertExists()
+        rule.onAllNodes(hasContentDescription("regla prevista", substring = true)).assertCountEquals(0)
+        rule.onNodeWithTag("ciclo-cal-hoy").assertDoesNotExist()
+        click("ciclo-cal-siguiente")
+        rule.onNodeWithTag("ciclo-cal-hoy").assertExists()
+        click("ciclo-cal-hoy")
+        rule.onNodeWithTag("ciclo-cal-hoy").assertDoesNotExist()
+        rule.onNodeWithTag("ciclo-cal-dia-$today").assertExists()
+    }
+
+    @Test fun haEmpezadoDiceSiYaHabiaUnInicioHoy() {
+        val store = Store()
+        conDatos(store)
+        store.saveRec(Rec("", "period", "", date = today.toString(), number = 1.0))
+        rule.setContent { AllThisIosApp(store, Screen.Cycle) }
+        click("ciclo-pestana-hoy")
+        click("ciclo-empezo")
+        rule.onNodeWithText("Ya había un inicio de regla hoy.").assertExists()
+        assertEquals(3, Store().data.value.records.size)
+    }
+
+    @Test fun exportarSinDatosNoComparte() {
+        val store = Store()
+        rule.setContent { AllThisIosApp(store, Screen.CycleExport) }
+        rule.onNodeWithTag("ciclo-exportar-pdf").assertIsNotEnabled()
+        rule.onNodeWithTag("ciclo-exportar-texto").assertDoesNotExist()
     }
 }

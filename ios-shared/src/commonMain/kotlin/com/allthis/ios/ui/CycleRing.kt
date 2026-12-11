@@ -34,6 +34,7 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -140,13 +141,14 @@ internal fun CycleRingCanvas(insight: CycleInsight, arcs: List<RingArc>, palette
             drawCircle(accent, 12.dp.toPx() - 2.dp.toPx(), today, style = Stroke(4.dp.toPx()))
         }
         val (pillBg, pillFg) = phaseColors(insight.phase, palette)
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        // Dentro del hueco del anillo (revisión del 11-dic): la píldora con la etiqueta corta y el estado en 2 líneas como mucho.
+        Column(Modifier.widthIn(max = ringSize * 0.62f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text("Día", style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft)
             Text(insight.forecast.cycleDay.toString(), style = MaterialTheme.typography.displayMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
             Text("de $len", style = MaterialTheme.typography.labelMedium, color = AllThisColors.InkSoft)
-            Pill(insight.phase.label, container = pillBg, content = pillFg)
+            Pill(insight.phase.short, container = pillBg, content = pillFg)
             Text(CycleInsights.status(insight), style = MaterialTheme.typography.bodySmall, color = AllThisColors.Ink, textAlign = TextAlign.Center,
-                modifier = Modifier.widthIn(max = ringSize * 0.58f))
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
