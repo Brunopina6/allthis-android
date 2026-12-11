@@ -101,8 +101,8 @@ del Inicio el doble de gordas y «Ver todos» con todo lo que lleva tiempo.
   estimación».
 - **Sin saldo escrito:** lo que entrará este mes (lo cobrado más la nómina y los ingresos previstos) menos lo que se gastará al
   ritmo actual. Sin ingresos ni un mes de movimientos no dice nada (no se inventa).
-- **Saldo de partida desde el extracto:** el lector de CSV lee la columna «Saldo» y la Previsión propone el saldo final del
-  último extracto importado. Solo se usa si pulsas «Usar este saldo»; «No, gracias» no lo vuelve a proponer.
+- **Saldo de partida desde el extracto:** el lector de CSV y Excel lee la columna «Saldo» y la Previsión propone el saldo final del
+  último extracto importado. En Norma 43 se toma el saldo final del registro 33 si el archivo trae una sola cuenta. Solo se usa si pulsas «Usar este saldo»; «No, gracias» no lo vuelve a proponer.
 - **La nómina que cae en sábado, domingo o festivo nacional se adelanta** al laborable anterior, y se dice por qué. Los festivos
   de cada comunidad no se tienen en cuenta: el proyecto no tiene calendario autonómico.
 - Al importar el extracto, AllThis dice si la Previsión te propondrá su saldo o por qué no (ya hay uno más reciente, lo
@@ -254,6 +254,10 @@ Tras la revisión: una sola parte abierta cada vez (con «Siguiente») y las cap
   guía del atajo) se han juntado en la rama `integracion-014`. 1577 pruebas en Windows (`:ios-shared:desktopTest`, 116 clases,
   0 fallos en la última pasada completa; en las anteriores `DeviceToolsTest.flujoDePantalla` y
   `AtajoGuiaTest.capturaEnGrandeYCopiar` fallaron una vez cada una por tiempo con el equipo cargado y pasan solas) y compila para iPhone y simulador. **Sin probar en el iPhone real.**
+- **Saldo final también desde Norma 43** (revisión de la integración, 11-dic): el saldo del registro 33 se pone en el último
+  movimiento del día más reciente, así que la Previsión lo propone y el mensaje de «Importar extracto» dice «saldo final» igual
+  que con CSV y Excel. Si el archivo trae varias cuentas no se elige ninguno. 1578 pruebas en Windows (116 clases, 0 fallos;
+  1 nueva en `FinanzasAvanzadasTest`) y compila para iPhone y simulador.
 
 ## App de iPhone 0.13 (sin publicar, rama ios)
 

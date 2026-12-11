@@ -809,6 +809,14 @@ object Norma43 {
         }
         if (!ended) notes += "Ojo: falta el registro de fin de archivo. Puede que esté cortado."
         else declaredRecords?.let { n -> if (n != recs.size - 1 && n != recs.size) notes += "Ojo: el archivo dice tener $n registros y tiene ${recs.size - 1}." }
+        // Saldo final del registro 33 en el último movimiento del día más reciente, para que la Previsión lo proponga como con un CSV.
+        // Solo con una cuenta: si el archivo trae varias, sus saldos no se suman ni se elige uno.
+        val closing = accounts.singleOrNull()?.closing
+        if (closing != null && out.isNotEmpty()) {
+            val lastDate = out.maxOf { it.date }
+            val i = out.indexOfLast { it.date == lastDate }
+            out[i] = out[i].copy(balance = closing)
+        }
         return CsvResult(out, skipped, if (out.isEmpty()) "No hay movimientos en el archivo Norma 43." else null, format = "Norma 43", notes = notes)
     }
 }

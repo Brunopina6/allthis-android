@@ -125,6 +125,17 @@ class FinanzasAvanzadasTest {
         assertEquals("Nómina", p[2].category)
     }
 
+    @Test fun norma43DaElSaldoFinalParaLaPrevision() {
+        val r = BankFiles.readText(norma43())
+        // El saldo del registro 33 va en el último movimiento del día más reciente; los demás siguen sin saldo.
+        assertEquals("2026-11-29" to 245_425L, BankCsv.finalBalance(r.rows))
+        assertEquals(listOf(null, null, null, 245_425L), r.rows.map { it.balance })
+        // Con dos cuentas en el archivo no se elige ningún saldo.
+        val una = norma43().lines().filter { it.isNotEmpty() && !it.startsWith("88") }
+        val dos = una + una
+        assertNull(BankCsv.finalBalance(BankFiles.readText((dos + fin(dos.size)).joinToString("\r\n")).rows))
+    }
+
     @Test fun norma43IncompletaAvisaYSinSaltosDeLineaTambienVale() {
         val r = BankFiles.readText(norma43(debits = 3))
         assertTrue(r.notes.any { it.startsWith("Ojo") && it.contains("3 cargos") }, r.notes.toString())
@@ -313,6 +324,7 @@ class FinanzasAvanzadasTest {
         rule.waitForIdle()
         val msg = rule.onNodeWithTag("csv-mensaje").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.Text].joinToString { it.text }
         assertTrue(msg.contains("4 movimientos leídos (Norma 43)"), msg)
+        assertTrue(msg.contains("saldo final: ${Format.money(245_425)} el ${Format.date("2026-11-29")}"), msg)
         rule.onNodeWithTag("csv-nota-0").assertExists()
         rule.onNodeWithTag("csv-importar").performClick()
         rule.waitForIdle()
