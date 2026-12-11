@@ -116,7 +116,7 @@ struct ApuntarMovimientoIntent: AppIntent {
 
 struct ConsultarSaldoIntent: AppIntent {
     static let title: LocalizedStringResource = "Consultar saldo y gastos en AllThis"
-    static let description = IntentDescription("Dice los gastos e ingresos del mes en AllThis y el saldo estimado de la cuenta. No dice nada si Finanzas está protegida con Face ID.")
+    static let description = IntentDescription("Dice los gastos e ingresos del mes en AllThis, el saldo estimado de la cuenta y con cuánto acabarás previsiblemente el mes (es una estimación). No dice nada si Finanzas está protegida con Face ID.")
     static let openAppWhenRun: Bool = false
     @available(iOS 26.0, *)
     static var supportedModes: IntentModes { .background }

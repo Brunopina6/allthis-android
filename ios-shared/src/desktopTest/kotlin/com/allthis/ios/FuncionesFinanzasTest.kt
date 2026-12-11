@@ -216,7 +216,10 @@ class FuncionesFinanzasTest {
         assertFalse(p.over)
         assertEquals(LocalDate(2026, 12, 28), r.payday)
         assertEquals(10_077, r.perDay) // (1.500 − 180 − 10) / 13 días
-        assertEquals(listOf("Si sigues así acabarás el mes gastando 320 € (tu media: 305 €).", "Te quedan unos 101 € al día hasta la nómina del 28."), Forecast.sentences(r))
+        // 0.16: primero, con cuánto acaba el mes (sin saldo: la nómina y la paga extra previstas menos lo que se gastará).
+        assertEquals(listOf("Sin saldo escrito: este mes entrarán unos 3.000 € y saldrán unos 320 €, así que previsiblemente acabarás el mes con unos " +
+            "2.680 € más de lo que tenías al empezarlo. Es una estimación.",
+            "Si sigues así acabarás el mes gastando 320 € (tu media: 305 €).", "Te quedan unos 101 € al día hasta la nómina del 28."), Forecast.sentences(r))
         // Línea de tiempo: suscripción, nómina, paga extra (estimada) y cuotas del préstamo.
         assertTrue(r.items.any { it.kind == FlowKind.SUBSCRIPTION && it.date == LocalDate(2026, 12, 20) && it.cents == -1_000L })
         assertTrue(r.items.any { it.kind == FlowKind.INCOME && it.date == LocalDate(2026, 12, 28) && it.cents == 150_000L })

@@ -65,7 +65,9 @@ import com.allthis.ios.data.PdfRender
 import com.allthis.ios.data.SpendAnomaly
 import com.allthis.ios.data.SpendFlag
 import com.allthis.ios.data.Store
+import com.allthis.ios.data.acceptCsvBalance
 import com.allthis.ios.data.applySpendFlagPrice
+import com.allthis.ios.data.dismissCsvBalance
 import com.allthis.ios.data.clockByLink
 import com.allthis.ios.data.dismissSpendFlag
 import com.allthis.ios.data.saveMonthReportPdf
@@ -106,7 +108,13 @@ fun ForecastScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     Title("¿Llego a fin de mes?")
                     val lines = Forecast.sentences(r)
                     if (lines.isEmpty()) Soft("Aún no hay bastante: hace falta al menos un mes de gastos apuntados (o importados del banco) para ver a qué ritmo gastas.")
-                    lines.forEach { Text(it, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp)) }
+                    // La cifra de fin de mes, con su horquilla, va la primera y destacada (0.16).
+                    val end = Forecast.monthEndSentence(r)
+                    lines.forEach { line ->
+                        if (line == end) Text(line, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold), color = AllThisColors.Ink,
+                            modifier = Modifier.padding(top = 4.dp).testTag("prevision-fin-de-mes"))
+                        else Text(line, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp))
+                    }
                     r.pace?.let { p ->
                         Soft("Llevas ${Format.money(p.spentSoFar)} este mes. Del día a día gastas unos ${Format.moneyShort(p.variableDaily)} al día" +
                             (if (p.fixedPending > 0) " y faltan ${Format.moneyShort(p.fixedPending)} de pagos fijos previstos." else "."), Modifier.padding(top = 4.dp))
@@ -121,6 +129,21 @@ fun ForecastScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 AllThisCard(Modifier.fillMaxWidth().testTag("prevision-saldo-tarjeta")) {
                     Title("Saldo de tu cuenta")
                     Soft("Opcional. Escribe lo que tienes hoy en la cuenta y verás qué día vas más justa. Solo se guarda en este iPhone; AllThis no se conecta a tu banco.")
+                    // Saldo final del último extracto importado: se propone, nunca se usa sin que la persona lo confirme.
+                    Forecast.csvProposal(data, today)?.let { c ->
+                        Column(Modifier.padding(top = 6.dp).testTag("prevision-propuesta-extracto")) {
+                            Text("Tu último extracto importado termina el ${Format.date(c.date)} con un saldo de ${Format.money(c.cents)}. ¿Quieres usarlo como saldo de partida?",
+                                color = AllThisColors.Ink)
+                            Soft("Lo apuntado después de ese día se sumará o se restará. Si no coincide con lo que ves en tu banco, escribe tú el saldo.")
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                PrimaryButton("Usar este saldo", {
+                                    store.acceptCsvBalance()
+                                    balance = Format.money(kotlin.math.abs(c.cents)).removeSuffix(" €"); negative = c.cents < 0
+                                }, Modifier.testTag("prevision-usar-extracto"))
+                                SubtleButton("No, gracias", { store.dismissCsvBalance() }, Modifier.testTag("prevision-rechazar-extracto"))
+                            }
+                        }
+                    }
                     AllThisTextField(balance, { balance = it }, "Saldo de hoy (€)", Modifier.fillMaxWidth().padding(top = 6.dp).testTag("prevision-saldo"), number = true,
                         isError = balance.isNotBlank() && parsed == null)
                     SubtleButton(if (negative) "En números rojos (−): sí" else "En números rojos (−): no", { negative = !negative },
@@ -131,8 +154,7 @@ fun ForecastScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     }
                     r.balanceToday?.let { b ->
                         Text("Saldo estimado hoy: ${Format.money(b)}", color = AllThisColors.Ink, modifier = Modifier.padding(top = 6.dp).testTag("prevision-saldo-hoy"))
-                        if (data.forecastBalanceDate.isNotBlank() && b != data.forecastBalanceCents)
-                            Soft("El que escribiste el ${Format.date(data.forecastBalanceDate)} más lo apuntado desde entonces.")
+                        Forecast.balanceAge(data, today)?.let { Soft(it, Modifier.testTag("prevision-antiguedad")) }
                     }
                     r.lowest?.let { (day, cents) ->
                         Text("El día que vas más justa: ${Format.longDate(day)}, con unos ${Format.moneyShort(cents)}.",

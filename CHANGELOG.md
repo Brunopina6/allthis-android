@@ -1,5 +1,20 @@
 # Changelog
 
+## App de iPhone: Previsión de fin de mes (hoja de ruta 0.16, puntos 3 y 4; sin publicar, rama ios)
+
+- **«Previsiblemente acabarás el mes con unos X €»**, con horquilla (entre lo pesimista y lo optimista, según cuánto varía tu
+  gasto del día a día de una semana a otra) y de cuándo es tu saldo («de hoy», «de hace 5 días»). Con un saldo de más de 14 días
+  pide escribir el de hoy. Sale la primera en Finanzas › Previsión y en la tarjeta de finanzas del Inicio. Siempre dice «Es una
+  estimación».
+- **Sin saldo escrito:** lo que entrará este mes (lo cobrado más la nómina y los ingresos previstos) menos lo que se gastará al
+  ritmo actual. Sin ingresos ni un mes de movimientos no dice nada (no se inventa).
+- **Saldo de partida desde el extracto:** el lector de CSV lee la columna «Saldo» y la Previsión propone el saldo final del
+  último extracto importado. Solo se usa si pulsas «Usar este saldo»; «No, gracias» no lo vuelve a proponer.
+- **La nómina que cae en sábado, domingo o festivo nacional se adelanta** al laborable anterior, y se dice por qué. Los festivos
+  de cada comunidad no se tienen en cuenta: el proyecto no tiene calendario autonómico.
+- La acción «Consultar saldo y gastos» (Siri y Atajos) también dice cómo acabarás el mes (nada si Finanzas está protegida).
+- Detalle y límites: docs/IOS_FINANCE_REVIEW.md («0.16: Previsión de fin de mes»). **Sin probar en el iPhone real.**
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

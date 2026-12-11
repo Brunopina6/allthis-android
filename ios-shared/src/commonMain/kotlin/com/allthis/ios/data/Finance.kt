@@ -277,9 +277,17 @@ object Split {
 
 // ---------------------------------------------------------------- Extractos del banco (CSV)
 
-data class CsvTx(val date: String, val concept: String, val cents: Long, val line: Int) {
+/** Fila del extracto. [balance]: el saldo que da el banco después de ese movimiento (columna «Saldo»), si el archivo lo trae. */
+data class CsvTx(val date: String, val concept: String, val cents: Long, val line: Int, val balance: Long? = null) {
     val income: Boolean get() = cents > 0
 }
+
+/**
+ * Saldo final de un extracto importado (céntimos, el que da el banco al acabar el día [date]). La Previsión lo PROPONE como saldo
+ * de partida y solo lo usa si la persona lo confirma; [dismissed]: dijo «No, gracias» a esta propuesta. [at]: cuándo se importó (ms).
+ */
+@Serializable
+data class CsvBalance(val date: String, val cents: Long, val at: Long = 0, val dismissed: Boolean = false)
 
 data class CsvResult(val rows: List<CsvTx>, val skipped: Int, val error: String? = null)
 
@@ -294,6 +302,7 @@ object BankCsv {
     private val amountWords = listOf("importe", "cantidad", "amount", "valor")
     private val debitWords = listOf("cargo", "debe", "gasto", "salida", "debito", "cargos", "debit", "withdrawal")
     private val creditWords = listOf("abono", "haber", "ingreso", "entrada", "credito", "abonos", "credit", "deposit")
+    private val balanceWords = listOf("saldo", "balance", "disponible")
 
     /** Divide una línea respetando las comillas («"a;b"» es un solo campo, «""» es una comilla). */
     fun split(line: String, sep: Char): List<String> {
@@ -375,14 +384,16 @@ object BankCsv {
             val h = row.map(Norm::text)
             find(h, dateWords) != null && (find(h, amountWords) != null || find(h, debitWords) != null || find(h, creditWords) != null)
         }
-        var dateCol: Int?; var conceptCol: Int?; var amountCol: Int?; var debitCol: Int? = null; var creditCol: Int? = null
+        var dateCol: Int?; var conceptCol: Int?; var amountCol: Int?; var debitCol: Int? = null; var creditCol: Int? = null; var balanceCol: Int? = null
         val dataRows: List<IndexedValue<List<String>>>
         if (headerIdx >= 0) {
             val h = table[headerIdx].map(Norm::text)
             dateCol = find(h, dateWords)
             amountCol = find(h, amountWords, setOfNotNull(dateCol))
             if (amountCol == null) { debitCol = find(h, debitWords); creditCol = find(h, creditWords) }
-            conceptCol = find(h, conceptWords, setOfNotNull(dateCol, amountCol, debitCol, creditCol))
+            // Columna «Saldo» (solo con cabecera: sin ella no se distingue bien del importe).
+            balanceCol = find(h, balanceWords, setOfNotNull(dateCol, amountCol, debitCol, creditCol))
+            conceptCol = find(h, conceptWords, setOfNotNull(dateCol, amountCol, debitCol, creditCol, balanceCol))
             dataRows = table.withIndex().drop(headerIdx + 1)
         } else {
             // Sin cabecera: se deduce por el contenido.
@@ -410,9 +421,35 @@ object BankCsv {
             }
             if (d == null || cents == null || cents == 0L) { skipped++; continue }
             val concept = conceptCol?.let { row.getOrNull(it) }.orEmpty().replace(Regex("\\s+"), " ").trim()
-            out += CsvTx(d, concept, cents, i + 1)
+            val balance = balanceCol?.let { row.getOrNull(it) }?.let(::amount)
+            out += CsvTx(d, concept, cents, i + 1, balance)
         }
         return CsvResult(out, skipped, if (out.isEmpty()) "No hay movimientos que se puedan leer en el archivo." else null)
+    }
+
+    /**
+     * Saldo con el que acaba el extracto: el de la fila del último día (fecha y céntimos). Si ese día hay varias filas con saldos
+     * distintos, el orden del archivo (unos bancos lo dan del más antiguo al más nuevo y otros al revés) se deduce de los propios
+     * saldos (saldo anterior + importe = saldo siguiente) o, si no, de las fechas. Si no se puede saber cuál es el último, null:
+     * mejor no proponer nada que proponer un saldo equivocado.
+     */
+    fun finalBalance(rows: List<CsvTx>): Pair<String, Long>? {
+        val l = rows.filter { it.balance != null }
+        if (l.isEmpty()) return null
+        val lastDate = l.maxOf { it.date }
+        val onLast = l.filter { it.date == lastDate }
+        if (onLast.map { it.balance }.distinct().size == 1) return lastDate to onLast.first().balance!!
+        val pairs = l.zipWithNext()
+        val asc = pairs.count { (a, b) -> b.balance == a.balance!! + b.cents }
+        val desc = pairs.count { (a, b) -> a.balance == b.balance!! + a.cents }
+        val ascending = when {
+            asc > desc -> true
+            desc > asc -> false
+            l.first().date < l.last().date -> true
+            l.first().date > l.last().date -> false
+            else -> return null
+        }
+        return lastDate to (if (ascending) onLast.last() else onLast.first()).balance!!
     }
 
     /** Huella estable de cada fila: misma fila en otra importación = misma huella (las repetidas el mismo día se numeran). */

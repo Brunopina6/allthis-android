@@ -344,3 +344,39 @@ Cada punto real tiene una prueba en `PlanGastosRevisionTest` que fallaba antes d
 - Kotlin/Native desde Swift (`object` → `.shared`, `Map` → `Dictionary`, `String`, `null` → `nil`): https://kotlinlang.org/docs/native-objc-interop.html
 - Parámetros de App Intents (Date admitido; opcional = no se pide; Date no vale en las frases de un App Shortcut): https://developer.apple.com/documentation/appintents/adding-parameters-to-an-app-intent y https://developer.apple.com/forums/thread/770037
 - Lector de Android de referencia (listas de palabras, «Por revisar» cuenta): `core-finance/src/main/kotlin/com/allthis/core/finance/BankNotifications.kt` y `Money.kt`
+
+## 🆕 0.16: Previsión de fin de mes (hoja de ruta, puntos 3 y 4)
+
+### Qué hace
+- **Cifra de fin de mes** (`Forecast.monthEnd`, `Forecast.monthEndSentence`): «Previsiblemente acabarás el mes con unos X € en la
+  cuenta (entre A y B, según lo que gastes en el día a día), a partir de tu saldo de hoy / de ayer / de hace N días. Es una
+  estimación.» Va la primera en Finanzas › Previsión (destacada) y en la tarjeta de finanzas del Inicio (sale de
+  `Forecast.sentences`, sin tocar `Home.kt`).
+- **Horquilla:** cuánto varía el gasto del día a día de una semana a otra (desviación típica de las semanas completas de la
+  ventana de 30-90 días, `MonthPace.weeklySpread`), escalada a los días que quedan (× √(días/7)). Por arriba, como mucho «no
+  gastar nada más en el día a día»; nunca se supone un gasto negativo.
+- **Antigüedad del saldo** (`Forecast.balanceAge`): «Tu saldo es de hace 5 días (del 6 dic 2026), más lo apuntado desde
+  entonces». Con más de 14 días pide escribir el de hoy.
+- **Sin saldo escrito:** ingresos del mes (apuntados + nómina, ingresos habituales y pagas extra previstos) menos lo que se
+  acabará gastando: «este mes entrarán unos X € y saldrán unos Y €, así que previsiblemente acabarás el mes con unos Z € más/menos
+  de lo que tenías al empezarlo». Sin ingresos apuntados ni previstos, o con menos de un mes de movimientos, no se dice nada.
+- **Saldo de partida del extracto:** el lector CSV lee la columna «Saldo» / «Saldo disponible» / «Balance» (solo con cabecera)
+  y `BankCsv.finalBalance` saca el saldo del último día, deduciendo el orden del archivo de los propios saldos o de las fechas;
+  si no se puede saber, no propone nada. Al importar se guarda en `AppData.csvBalance` (el de fecha más reciente) y la Previsión
+  lo **propone** («¿Quieres usarlo como saldo de partida?») con «Usar este saldo» o «No, gracias». Nunca cambia el saldo sin
+  confirmar. Un extracto ya importado entero tiene «Proponer su saldo final en la Previsión». Al confirmarlo se guarda como
+  saldo al acabar ese día (`forecastBalanceAt = 0`): lo de ese mismo día no se vuelve a contar aunque se importe o se apunte
+  después; lo de los días siguientes, sí.
+- **Nómina adelantada:** la nómina que cae en sábado, domingo o festivo nacional (`Fines.nationalHolidays`, con el Viernes
+  Santo) pasa al laborable anterior del mismo mes (`ExpectedCharge.dateIn`, `ExpectedCharges.workdayBefore`). En la línea de
+  tiempo se ve «Nómina (se adelanta: el 30 cae en sábado)» y el estado del mes lo explica. Los recibos no se mueven.
+- **Acción «saldo» (Siri y Atajos):** añade la frase de fin de mes cuando hay un mes de movimientos (descripciones de la acción
+  y del App Intent actualizadas). Sigue sin decir cifras si Finanzas está protegida o la app está bloqueada.
+
+### Límites (con honestidad)
+- **Festivos autonómicos y locales:** no hay calendario de festivos de cada comunidad en el proyecto (solo los nacionales de
+  `Fines`), así que no se tienen en cuenta. El Jueves Santo y el lunes de Pascua tampoco.
+- Si la nómina cae en un día no laborable y no queda ningún laborable antes en ese mes (p. ej. el 1 de enero), se deja ese día.
+- La horquilla es estadística sencilla (semanas independientes); con pocos datos puede quedarse corta. Por eso se dice siempre
+  «es una estimación».
+- **Sin probar en el iPhone real.** Pruebas: `PrevisionFinDeMesTest` (escritorio).
