@@ -44,6 +44,8 @@ import com.allthis.ios.data.Docs
 import com.allthis.ios.data.FileIo
 import com.allthis.ios.data.Format
 import com.allthis.ios.data.ParsedReceipt
+import kotlinx.coroutines.flow.first
+import com.allthis.ios.data.PdfPasswords
 import com.allthis.ios.data.PriceHistory
 import com.allthis.ios.data.QtyUnit
 import com.allthis.ios.data.ReceiptDraft
@@ -69,11 +71,30 @@ internal fun importAndRead(
             is Docs.Imported.Failed -> { onDone(null, "", r.reason); return@launch }
         }
         if (source != DocSource.FILE && source != DocSource.APP) runCatching { Device.delete(path) }
-        val current = store.data.value.docs.firstOrNull { it.id == doc.id } ?: doc
-        if (current.ocr.isNotBlank()) { onDone(doc.id, current.ocr, null); return@launch }
-        Docs.runOcr(store, doc.id) { err ->
-            val text = store.data.value.docs.firstOrNull { it.id == doc.id }?.ocr.orEmpty()
-            onDone(doc.id, text, err?.takeIf { text.isBlank() })
+        // Un archivo repetido puede estar leyéndose todavía (recién importado en Documentos): se espera a que termine.
+        Docs.reading.first { doc.id !in it }
+        readDocText(store, doc.id, onDone)
+    }
+}
+
+/**
+ * Texto de un documento ya guardado (el leído antes o una lectura nueva). Si es un PDF con contraseña, prueba la recordada en el
+ * Llavero (si la hay) y, si no vale, responde con [PdfPasswords.isLockedProblem] para que la pantalla pida la contraseña. Si se está
+ * leyendo ahora mismo, responde [Docs.stillReading] (quien pueda, que espere antes a que acabe con `Docs.reading`).
+ */
+internal fun readDocText(store: Store, docId: String, onDone: (docId: String?, text: String, problem: String?) -> Unit) {
+    val current = store.data.value.docs.firstOrNull { it.id == docId } ?: return onDone(null, "", "Ese documento ya no está.")
+    if (current.ocr.isNotBlank()) return onDone(docId, current.ocr, null)
+    if (docId in Docs.reading.value) return onDone(docId, "", Docs.stillReading)
+    fun text() = store.data.value.docs.firstOrNull { it.id == docId }?.ocr.orEmpty()
+    // Solo lo que dice la lectura: en el iPhone ya responde «protegido con contraseña» si PDFKit lo ve bloqueado (sin abrir otra vez el
+    // PDF en el hilo principal).
+    Docs.runOcr(store, docId) { err ->
+        if (!(text().isBlank() && PdfPasswords.isLockedProblem(err))) return@runOcr onDone(docId, text(), err?.takeIf { text().isBlank() })
+        PdfPasswords.openWithRemembered(store, docId) { ok, notice ->
+            // Abierto con la contraseña guardada pero sin texto (un escaneo vacío): se dice eso, no que la contraseña no sirve.
+            if (ok) onDone(docId, text(), if (text().isBlank()) "El PDF se abrió, pero no tiene texto que se pueda leer." else null)
+            else onDone(docId, "", notice)
         }
     }
 }

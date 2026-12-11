@@ -197,6 +197,8 @@ sealed interface Screen {
     // Captura: tiques, nóminas, Atajos y enlaces allthis://
     data object Receipt : Screen
     data object Payslip : Screen
+    /** Trabajo › «Certificado 10-T» (11-dic): lectura, revisión y cuadre con las nóminas del año. */
+    data object Cert10T : Screen
     data object Shortcuts : Screen
     /** Capturas inteligentes: capturas de Fotos → tarea, nota, enlace, gasto o documento. */
     data object Screenshots : Screen
@@ -348,7 +350,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
     Screen.GarageTrips -> "garage.trips"
     Screen.CarAuto -> "garage.parking"
     Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport, Screen.BankCapture, Screen.SpendCuts, Screen.SinkingFunds, Screen.SharedSpend -> "finance.main"
-    Screen.Payslip -> "work.main"
+    Screen.Payslip, Screen.Cert10T -> "work.main"
     // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
     is Screen.Incoming -> when (s.item) {
         is com.allthis.ios.data.Incoming.Clock -> "work.clock"
@@ -729,6 +731,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.DeviceTools -> com.allthis.ios.ui.DeviceToolsScreen(store, back)
                         Screen.Receipt -> com.allthis.ios.ui.ReceiptScreen(data, store, back)
                         Screen.Payslip -> com.allthis.ios.ui.PayslipScreen(data, store, back)
+                        Screen.Cert10T -> com.allthis.ios.ui.Cert10TScreen(data, store, back)
                         Screen.Shortcuts -> com.allthis.ios.ui.ShortcutsScreen(back, store)
                         is Screen.Incoming -> com.allthis.ios.ui.IncomingScreen(s.item, data, store, go, back)
                         is Screen.Documents -> com.allthis.ios.ui.DocumentsScreen(data, store, go, back, s.openId)
@@ -754,6 +757,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                     if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
                                     if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
                                     if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))
+                                    if (k == "payslip" || k == com.allthis.ios.data.Cert10TLogic.KIND) com.allthis.core.designsystem.component.SubtleButton("Certificado 10-T y cuadre con las nóminas ›", { go(Screen.Cert10T) }, Modifier.testTag("ir-10t"))
                                     if (k == "inbox") com.allthis.ios.ui.InboxCaptureCard(store, go)
                                     if (k == "subscription") com.allthis.ios.ui.SubSuggestionsCard(data, store)
                                     if (k == "vehicle" || k == "refuel" || k == com.allthis.ios.data.Fines.KIND) com.allthis.core.designsystem.component.SubtleButton("Mi garaje: fichas, mantenimiento y consumo ›", { go(Screen.Garage) })
@@ -767,6 +771,9 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         is Screen.FamilyEventEdit -> com.allthis.ios.ui.FamilyEventEditScreen(data.events.firstOrNull { it.id == s.id }, s.memberId, data, store, go, back)
                         // Una persona de Familia (desde el buscador o la lista) se edita en su ficha, que pone al día su cumpleaños.
                         is Screen.RecordEdit -> if (s.kind == com.allthis.ios.data.Family.KIND) com.allthis.ios.ui.MemberEditScreen(data.records.firstOrNull { it.id == s.id }, data, store, go, back)
+                        // Un 10-T (desde su lista, el buscador o «Recientes») se abre en su pantalla: «Añadir» lleva al lector y uno guardado a su
+                        // cuadre. En el editor genérico se creaba sin año ni importes y la nota se perdía al guardar desde el 10-T.
+                        else if (s.kind == com.allthis.ios.data.Cert10TLogic.KIND) com.allthis.ios.ui.Cert10TScreen(data, store, back, openId = s.id)
                         else com.allthis.ios.data.RecordSpecs.kind(s.kind)?.let { base ->
                             // Presupuestos y suscripciones ofrecen también las categorías propias (como Android).
                             val spec = com.allthis.ios.data.FinanceSpecs.adapt(base, data, data.records.firstOrNull { it.id == s.id })

@@ -266,6 +266,13 @@ object RecordSpecs {
             if (WorkMore.payslipMismatch(r) != null) "bruto − deducciones no cuadra con el neto" else "") },
         sortKey = { r, _ -> invert(r.date ?: "") },
     )
+    /** Certificados 10-T (11-dic): uno por año y empresa. Se listan aquí (y se protegen con Trabajo), pero «Añadir» y abrir uno llevan a la pantalla «Certificado 10-T» (App.kt), no al editor genérico. */
+    val certs10t = KindSpec(
+        Cert10TLogic.KIND, "Certificados 10-T", "Añadir certificado 10-T",
+        listOf(t("Año y empresa"), f(Field.NOTE, "Nota", multiline = true)),
+        subtitle = { r -> Cert10TLogic.subtitle(r) },
+        sortKey = { r, _ -> invert(r.extra["year"] ?: "") },
+    )
 
     // ---------------- Mi garaje ----------------
     val vehicles = KindSpec(
@@ -644,7 +651,7 @@ object RecordSpecs {
         NodeSpec("files.documents", "Documentos", listOf(documents, insurance), "Tus documentos con categoría, referencia y aviso antes de caducar, y tus seguros."),
         NodeSpec("finance.lent", "Dinero prestado", listOf(debts), "Quién te debe y a quién debes, con saldo por persona."),
         NodeSpec("finance.subscriptions", "Suscripciones y presupuestos", listOf(subscriptions, budgets, loans), "Lo que pagas cada mes, tus límites por categoría y tus préstamos con su cuadro de amortización."),
-        NodeSpec("work.main", "Turnos, horas y nóminas", listOf(shifts, payslips), "Calendario laboral, horas extra, ausencias y nóminas."),
+        NodeSpec("work.main", "Turnos, horas y nóminas", listOf(shifts, payslips, certs10t), "Calendario laboral, horas extra, ausencias, nóminas y certificados 10-T."),
         NodeSpec("garage.vehicles", "Vehículos", listOf(vehicles, fuel, fines), "Fichas con ITV, seguro y mantenimiento, repostajes con consumo y multas con su plazo."),
         NodeSpec("garage.parking", "Aparcamiento", listOf(parking), "Apunta dónde aparcaste, la planta y la plaza."),
         NodeSpec("garage.trips", "Trayectos", listOf(drives), "Trayectos con kilómetros, laborales o personales, y resumen del mes."),

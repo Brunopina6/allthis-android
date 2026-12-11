@@ -32,15 +32,20 @@ import com.allthis.ios.data.Format
 import com.allthis.ios.data.ParsedPayslip
 import com.allthis.ios.data.PayslipDraft
 import com.allthis.ios.data.PayslipParser
+import com.allthis.ios.data.PdfPasswords
 import com.allthis.ios.data.Store
 import com.allthis.ios.data.savePayslip
+import kotlinx.coroutines.flow.first
 
 private fun moneyText(c: Long?) = c?.let { Format.money(it).removeSuffix(" €") }.orEmpty()
 
+/** Importe con signo: la retención de IRPF de un mes con regularización puede ser negativa (una devolución). */
+private fun signedMoney(text: String): Long? = text.trim().let { t -> if (t.startsWith("-") || t.startsWith("\u2212")) Format.parseMoney(t.drop(1))?.let { -it } else Format.parseMoney(t) }
+
 @Composable
-private fun MoneyField(label: String, v: String, tag: String, read: Boolean, set: (String) -> Unit) =
+private fun MoneyField(label: String, v: String, tag: String, read: Boolean, signed: Boolean = false, set: (String) -> Unit) =
     AllThisTextField(v, set, label, Modifier.fillMaxWidth().padding(top = 6.dp).testTag(tag), number = true,
-        isError = v.isNotBlank() && Format.parseMoney(v) == null, supporting = if (read && v.isBlank()) "No encontrado" else null)
+        isError = v.isNotBlank() && (if (signed) signedMoney(v) else Format.parseMoney(v)) == null, supporting = if (read && v.isBlank()) "No encontrado" else null)
 
 /** Nómina en PDF o foto → registro de nómina con el archivo enlazado. Lo que no se lee queda vacío (nunca se inventa). */
 @Composable
@@ -77,24 +82,42 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
         review = true
     }
 
-    fun picked(path: String, name: String, source: String) {
-        busy = true; msg = null
-        importAndRead(store, scope, path, name, source) { id, text, problem ->
-            busy = false
-            val already = id?.let { d -> store.data.value.records.firstOrNull { it.kind == "payslip" && it.extra["doc"] == d } }
-            when {
-                id == null -> msg = problem ?: "No se pudo guardar el archivo."
-                already != null -> msg = "Esta nómina ya está guardada como «${already.title}»."
-                else -> {
-                    val p = PayslipParser.parse(text)
-                    start(p, id)
-                    msg = when {
-                        text.isBlank() -> "No se ha podido leer texto${problem?.let { " ($it)" }.orEmpty()}. El archivo está guardado: escribe los datos a mano."
-                        !p.foundAnything -> "No se reconoce la nómina: los campos están vacíos para que los escribas."
-                        else -> "Revisa los datos: los que no se encontraron están vacíos."
-                    }
-                }
+    // PDF con contraseña (11-dic): el documento ya guardado espera a que se escriba la contraseña.
+    var locked by remember { mutableStateOf<String?>(null) }
+    var lockedTriedSaved by remember { mutableStateOf(false) }
+
+    fun handle(id: String?, text: String, problem: String?, notice: String? = null) {
+        busy = false
+        val already = id?.let { d -> store.data.value.records.firstOrNull { it.kind == "payslip" && it.extra["doc"] == d } }
+        when {
+            id == null -> msg = problem ?: "No se pudo guardar el archivo."
+            already != null -> msg = "Esta nómina ya está guardada como «${already.title}»."
+            PdfPasswords.isLockedProblem(problem) -> { locked = id; lockedTriedSaved = PdfPasswords.triedSaved(problem); msg = "El PDF tiene contraseña: escríbela para leer la nómina. El archivo ya está guardado en Documentos." }
+            problem == com.allthis.ios.data.Docs.stillReading -> msg = "Ese documento todavía se está leyendo. Espera a que termine y vuelve a pulsar «Leer como… Nómina» en su ficha."
+            else -> {
+                val p = PayslipParser.parse(text)
+                start(p, id)
+                msg = listOfNotNull(notice, when {
+                    text.isBlank() -> "No se ha podido leer texto${problem?.let { " ($it)" }.orEmpty()}. El archivo está guardado: escribe los datos a mano."
+                    !p.foundAnything -> "No se reconoce la nómina: los campos están vacíos para que los escribas."
+                    else -> "Revisa los datos: los que no se encontraron están vacíos. No se guarda nada hasta que pulses «Guardar nómina»."
+                }).joinToString(" ")
             }
+        }
+    }
+
+    fun picked(path: String, name: String, source: String) {
+        busy = true; msg = null; locked = null
+        importAndRead(store, scope, path, name, source) { id, text, problem -> handle(id, text, problem) }
+    }
+
+    // «Leer como nómina» desde Recibido o desde la ficha de un documento: el archivo ya está en Documentos.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        com.allthis.ios.data.SharedHandoff.takePayslipDoc()?.let { docId ->
+            busy = true; msg = null
+            // Recién importado en Documentos, puede estar leyéndose todavía: se espera a que termine (antes se abría la revisión vacía).
+            com.allthis.ios.data.Docs.reading.first { docId !in it }
+            readDocText(store, docId) { id, text, problem -> handle(id, text, problem) }
         }
     }
 
@@ -110,6 +133,13 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     if (busy) Text("Leyendo la nómina…", color = AllThisColors.InkSoft)
                 }
                 msg?.let { AllThisCard(Modifier.fillMaxWidth().testTag("nomina-mensaje")) { Text(it, color = AllThisColors.Ink) } }
+                locked?.let { docId ->
+                    PdfPasswordCard(docId, store, "nomina", onOpened = { notice ->
+                        locked = null
+                        handle(docId, store.data.value.docs.firstOrNull { it.id == docId }?.ocr.orEmpty(), null, notice)
+                    }, onCancel = { locked = null; msg = "El PDF sigue guardado en Documentos. Puedes leerlo más tarde desde su ficha («Leer como nómina»)." },
+                        triedSaved = lockedTriedSaved)
+                }
                 val n = data.records.count { it.kind == "payslip" }
                 if (n > 0) Hint("Tienes $n nómina${if (n == 1) "" else "s"} guardada${if (n == 1) "" else "s"} en Trabajo › Nóminas.")
             } else {
@@ -130,7 +160,7 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     MoneyField("Horas extra", overtime, "nomina-horas-extra", read) { overtime = it }
                     MoneyField("Bruto (total devengado)", gross, "nomina-bruto", read) { gross = it }
                     MoneyField("Neto (líquido a percibir)", net, "nomina-neto", read) { net = it }
-                    MoneyField("Retención de IRPF", irpf, "nomina-irpf", read) { irpf = it }
+                    MoneyField("Retención de IRPF", irpf, "nomina-irpf", read, signed = true) { irpf = it }
                     MoneyField("Seguridad Social", ss, "nomina-ss", read) { ss = it }
                     MoneyField("Total deducciones", deductions, "nomina-deducciones", read) { deductions = it }
                     // Aviso mientras se revisa (como Android), no solo después de guardar.
@@ -138,9 +168,9 @@ fun PayslipScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     if (g != null && n != null && de != null && g - de != n) Text("Bruto − deducciones (${Format.money(g - de)}) no coincide con el neto. Revisa los importes.",
                         style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger, modifier = Modifier.padding(top = 6.dp).testTag("nomina-no-cuadra"))
                 }
-                val bad = listOf(gross, net, irpf, ss, deductions, base, complements, overtime).any { it.isNotBlank() && Format.parseMoney(it) == null }
+                val bad = listOf(gross, net, ss, deductions, base, complements, overtime).any { it.isNotBlank() && Format.parseMoney(it) == null } || irpf.isNotBlank() && signedMoney(irpf) == null
                 PrimaryButton("Guardar nómina", {
-                    store.savePayslip(PayslipDraft(title, date, company, nif, Format.parseMoney(gross), Format.parseMoney(net), Format.parseMoney(irpf),
+                    store.savePayslip(PayslipDraft(title, date, company, nif, Format.parseMoney(gross), Format.parseMoney(net), signedMoney(irpf),
                         Format.parseMoney(ss), Format.parseMoney(deductions), extraPay, docId, baseCents = Format.parseMoney(base), overtimeCents = Format.parseMoney(overtime),
                         complementsCents = Format.parseMoney(complements)))
                     review = false

@@ -167,6 +167,64 @@ del Inicio el doble de gordas y «Ver todos» con todo lo que lleva tiempo.
   siguiente.
 - Pruebas: `ResumenDiarioMejorasTest` (13).
 
+**Nóminas desde el correo (sin contraseñas) y certificado 10-T (11-dic).**
+Primera parte de docs/IOS_NOMINAS_CORREO_10T.md: la que no necesita contraseñas de correo. 1434 pruebas en Windows
+(`:ios-shared:desktopTest`, 106 clases; 15 nuevas en `NominasDiezTTest`, todas pasan): 1433 pasan y falla
+`PlanHerramientasTest.modeloDeIaEnSegundoPlanoSeCompruebaYSeGuarda` (descarga de la IA en segundo plano, ajena a este cambio;
+espera DOWNLOADING y ve VERIFYING por tiempos). Compila para iPhone y simulador. **Nada probado todavía en el iPhone real** (PDFKit con PDF cifrados
+de verdad, Vision y el Llavero solo se pueden comprobar allí).
+- **«Leer como nómina»** en Recibido (PDF o foto compartidos) y en la ficha de un PDF o foto de Documentos: pasa el archivo al
+  lector de nóminas y abre la revisión. La nómina no se guarda hasta pulsar «Guardar nómina». También «Leer como certificado 10-T».
+- **PDF con contraseña**: antes la lectura fallaba sin más. Ahora se pide la contraseña, se abre con PDFKit
+  (`PDFDocument.unlockWithPassword`) en el propio iPhone y se sigue leyendo; se prueba también en mayúsculas y minúsculas (la letra
+  del DNI). «Recordar en el Llavero» viene apagado; si se activa, la contraseña se guarda solo en el Llavero de este iPhone y la
+  próxima nómina se abre sola. «Olvidar la contraseña guardada» la quita. Mensaje claro si es incorrecta. También en la ficha del
+  documento («Leer texto»). La contraseña nunca va a los registros técnicos.
+- **Lector de nóminas**: «Base IRPF», «Base sujeta a retención» y «Base de cotización» ya no se confunden con la retención ni con
+  la Seguridad Social; un porcentaje suelto («IRPF 12,00 %») no se lee como importe; la Seguridad Social suma también la
+  cotización de horas extra (fuerza mayor y resto) y el MEI cuando vienen desglosados, y no suma el cuadro de la empresa.
+- **Certificado 10-T** (Trabajo, junto a Nóminas; también desde el buscador «10-T»): cámara, foto o archivo; lector por etiquetas
+  (no por posición) para el modelo de la Agencia Tributaria y los 10-T forales de Álava, Gipuzkoa y Bizkaia, con tablas (importes
+  debajo de los rótulos) o en línea; íntegro y retenciones dinerarias, especie (valoración e ingresos a cuenta), baja, gastos
+  deducibles, reducciones o importe no integrable, atrasos, EPSV o planes, dietas y rentas exentas, año, empresa y NIF del
+  pagador. Revisión editable antes de guardar, aviso si ya hay uno del mismo año y empresa (no se borra ninguno) y el PDF va a
+  Documentos › Nóminas. Es un tipo nuevo de Trabajo («Certificados 10-T»): si se protege la sección, también queda protegido.
+- **Cuadre** con las nóminas de ese año y empresa (por NIF o, si falta, por nombre): bruto frente a íntegro (+ baja), IRPF frente a
+  retenciones (+ las de la baja) y Seguridad Social frente a gastos deducibles, con la diferencia en euros. Solo dice «Cuadra» si
+  las tres coinciden con 1 € de diferencia como mucho y todas las nóminas traen el dato. Posibles causas, con «lo más probable»
+  cuando un importe coincide con la diferencia: falta una nómina (dice cuáles), diciembre cobrada en enero (busca la de diciembre
+  anterior y la de enero siguiente), atrasos, especie, dietas exentas, baja, EPSV, pagas extra y nóminas sin empresa (se pueden
+  incluir a mano).
+- **Revisión del 11-dic** (tres revisiones: lector, seguridad e interfaz). 1447 pruebas en Windows (106 clases; 13 nuevas en
+  `NominasDiezTTest`), todas pasan (esta vez también `PlanHerramientasTest`, que falla a veces por tiempos). Compila para iPhone y
+  simulador. Sigue sin probarse en el iPhone real.
+  - Importes: el número entero y con su signo. «24.000» sin céntimos ya no es 24,00 €, «-150,00», «150,00-» y «(150,00)» son
+    negativos (en el 10-T nunca se guardan; en la nómina una regularización de IRPF negativa se resta), los miles con espacio duro
+    valen y un espacio normal ya no une números («PLUS TRANSPORTE 22 100,00» son 100 €).
+  - 10-T: «Retenciones e ingresos a cuenta» son retenciones (no especie); etiquetas del mismo dato juntas y las aclaraciones entre
+    paréntesis no cuentan como otra columna; etiquetas en un bloque y los importes en otro se emparejan solo si hay tantos como
+    etiquetas; la fila de debajo solo vale si son solo importes; «Tipo de retención 14,00» no es un importe; el apartado de la baja
+    o de atrasos se cierra al empezar los rendimientos del trabajo o la especie, y «(incluidos atrasos)» ya no los abre; rótulos
+    partidos en dos líneas; «ejercicio de 2026»; empresa con dos columnas («Nombre: … Razón social: …») y NIF del pagador antes que
+    el de una Administración de la cabecera; una provincia foral solo con su Hacienda foral.
+  - Nómina: bloques de conceptos con los importes debajo; abreviaturas (CONT.COMUNES, FORM.PROFESIONAL, I.R.P.F.); «base» solo
+    descarta si va delante del concepto; sin contingencias comunes no hay una suma parcial de Seguridad Social; horas extra con
+    recargo («75 %») son devengo; el cuadro de la empresa se corta también con «Aportaciones de la empresa» o «Cotización
+    empresarial»; IRPF: primero «IRPF» o «Impuesto sobre la renta» (modelo oficial), nunca una retención judicial o un embargo ni
+    un tipo sin «%». La revisión de la nómina acepta un IRPF negativo.
+  - Cuadre: un certificado sin empresa ni NIF ya no suma las nóminas de todas las empresas (quedan «sin asignar»); los nombres se
+    comparan por palabras («NORTE SL» no es «TRANSPORTES NORTE SUR SL»).
+  - Contraseñas: una contraseña vacía (PDF que al final no estaba bloqueado) nunca pisa la guardada; abrir con contraseña no borra
+    el texto que ya había; no se abre otra vez el PDF en el hilo principal; la ficha del documento prueba primero la contraseña
+    guardada y la tarjeta solo dice que «no ha servido» si se probó; un PDF bloqueado importado en Documentos pide la contraseña
+    directamente; un PDF que se abre sin texto ya no vuelve a pedir la contraseña; para saber si hay una guardada no se saca del
+    Llavero (`SecretStore.exists`).
+  - Pantallas: la nota del certificado ya no se pierde al guardar (y se escribe en la revisión); «Añadir certificado 10-T» y abrir
+    uno desde la lista, el buscador o Recientes llevan a su pantalla (el editor genérico creaba certificados sin año ni importes);
+    «Llevar a la papelera» en el cuadre; «Leer como…» mientras el documento aún se lee espera a que termine; «Ver el archivo» si
+    es una foto y aviso si el archivo ya no está; el año no sale en rojo antes de escribirlo; volver desde la revisión avisa de que
+    lo leído no se guardó; botones de «Leer como…» que no se cortan con texto grande.
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

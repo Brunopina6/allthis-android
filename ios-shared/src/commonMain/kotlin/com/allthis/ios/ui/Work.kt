@@ -124,6 +124,7 @@ fun WorkScreen(data: AppData, store: Store, onBack: () -> Unit, go: (Screen) -> 
                             val n = store.importClock(job.id, year, month); msg = "Pasados $n fichajes a ${job.name}."
                         }, Modifier.testTag("pasar-fichajes"))
                         SubtleButton("Nóminas oficiales ›", { go(Screen.Records("work.main", 1)) })
+                        SubtleButton("Certificado 10-T y cuadre ›", { go(Screen.Cert10T) }, Modifier.testTag("trabajo-10t"))
                         SubtleButton("Fichar entrada y salida ›", { go(Screen.Clock) })
                         val old = data.records.count { it.kind == "shift" }
                         if (old > 0) SubtleButton("Días apuntados antes ($old) ›", { go(Screen.Records("work.main", 0)) })

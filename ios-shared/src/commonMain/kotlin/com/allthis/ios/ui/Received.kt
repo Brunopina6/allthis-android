@@ -158,6 +158,28 @@ internal fun ReceivedFileCard(f: ReceivedFile, data: AppData, store: Store, go: 
                         if (plan.changed) finish(VoiceImport.message(plan)) else msg = VoiceImport.message(plan)
                     }
                 }, Modifier.testTag("recibido-voz"), icon = AllThisIcons.Mic)
+                SharedKind.PDF, SharedKind.IMAGE -> {
+                    // «Leer como nómina» / «Leer como certificado 10-T» (11-dic): se guarda en Documentos y se abre la revisión del
+                    // lector. Ninguna nómina ni certificado se guarda hasta que la persona revisa los datos y pulsa «Guardar».
+                    fun readAs(cert: Boolean) {
+                        if (f.size > Docs.MAX_BYTES) { msg = "Pasa de 200 MB: Documentos no lo admite."; return }
+                        busy = true
+                        scope.launch {
+                            val bytes = withContext(Dispatchers.Default) { AppDisk.read(f.path, 0, f.size.toInt()) }
+                            val doc = when (val r = Docs.import(store, bytes, f.name, "compartido")) {
+                                is Docs.Imported.Added -> r.doc
+                                is Docs.Imported.Duplicate -> r.existing
+                                is Docs.Imported.Failed -> { busy = false; msg = r.reason; return@launch }
+                            }
+                            busy = false
+                            finish(if (cert) "Guardado en Documentos y abierto en el lector del certificado 10-T. No se guarda nada más hasta que lo revises."
+                                else "Guardado en Documentos y abierto en el lector de nóminas. La nómina no se guarda hasta que la revises.")
+                            if (cert) { SharedHandoff.putCertDoc(doc.id); go(Screen.Cert10T) } else { SharedHandoff.putPayslipDoc(doc.id); go(Screen.Payslip) }
+                        }
+                    }
+                    SubtleButton("Leer como nómina", { readAs(false) }, Modifier.testTag("recibido-nomina"), icon = AllThisIcons.Payslip)
+                    SubtleButton("Leer como certificado 10-T", { readAs(true) }, Modifier.testTag("recibido-10t"), icon = AllThisIcons.Payslip)
+                }
                 else -> Unit
             }
             if (kind == SharedKind.TEXT) SubtleButton("Apuntar en la bandeja", {

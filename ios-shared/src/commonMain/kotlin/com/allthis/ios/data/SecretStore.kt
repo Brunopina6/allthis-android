@@ -17,6 +17,8 @@ expect object SecretStore {
     /** Guarda [value]. Si ya hay uno con ese servicio y cuenta, lo cambia solo si [overwrite]. */
     fun save(service: String, account: String, value: ByteArray, access: SecretAccess, overwrite: Boolean): String?
     fun load(service: String, account: String): ByteArray?
+    /** ¿Hay uno guardado? Sin sacarlo del Llavero (para mostrar u ocultar «Olvidar la contraseña guardada»). */
+    fun exists(service: String, account: String): Boolean
     /** Lo quita del Llavero (solo cuando la persona lo pide: «Olvidar la contraseña», «Desconectar»). */
     fun delete(service: String, account: String): String?
 }
