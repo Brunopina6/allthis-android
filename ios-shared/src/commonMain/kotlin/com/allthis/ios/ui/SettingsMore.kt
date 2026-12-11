@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -159,6 +160,8 @@ fun ModulesScreen(data: AppData, store: Store, onBack: () -> Unit) {
 fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
     val now = remember { Format.nowLocal() }
     val planned = remember(data) { runCatching { ReminderPlan.plan(data, now) }.getOrDefault(emptyList()) }
+    val unlockedNodes by com.allthis.ios.data.NodeLock.unlocked.collectAsState()
+    val cycleHidden = "health.cycle" in data.lockedNodes && "health.cycle" !in unlockedNodes
     val mono = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
     // Como «Notificaciones: sí/NO» del diagnóstico de Android: lo que permite iOS ahora (null = aún no se ha preguntado).
     var permission by remember { mutableStateOf<Boolean?>(null) }
@@ -185,7 +188,9 @@ fun DiagnosticsScreen(data: AppData, onBack: () -> Unit, store: Store? = null) {
                     if (planned.isEmpty()) Text("Ninguno", style = mono, color = AllThisColors.InkSoft)
                     planned.take(20).forEach { r ->
                         val kind = r.id.removePrefix(ReminderPlan.PREFIX).substringBefore('.')
-                        Text("${r.at.date} ${com.allthis.ios.data.HourMin.text(r.at.time)}  ${kindLabel(kind)}${if (r.place != null) " (lugar)" else ""}", style = mono, color = AllThisColors.Ink)
+                        // Con el ciclo protegido (y sin abrir), ni siquiera «ciclo»: las fechas dirían la regla prevista y la ventana fértil.
+                        val label = if (kind == "cycle" && cycleHidden) "sección protegida" else kindLabel(kind)
+                        Text("${r.at.date} ${com.allthis.ios.data.HourMin.text(r.at.time)}  $label${if (r.place != null) " (lugar)" else ""}", style = mono, color = AllThisColors.Ink)
                     }
                     Text("iOS guarda como mucho 64 avisos por app; AllThis deja los más próximos y los vuelve a programar al abrirse.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
                     // «Reprogramar todas las alarmas» de Android: borra los avisos pendientes de AllThis y vuelve a programar el plan.

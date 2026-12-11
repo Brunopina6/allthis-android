@@ -227,6 +227,14 @@ sealed interface Screen {
     data object Widget : Screen
     /** Centro de automatizaciones (10-dic): catálogo de atajos, recetas y atajos propios de AllThis ([com.allthis.ios.data.OwnNodes.SHORTCUTS]). */
     data object Automations : Screen
+    /** Ciclo menstrual (11-dic): anillo del ciclo, registro de hoy, calendario e historial. Los registros siguen en [Records] («Registros antiguos»). */
+    data object Cycle : Screen
+    /** Anotar un día del ciclo (AAAA-MM-DD). */
+    data class CycleDay(val date: String) : Screen
+    /** Ciclo › Avisos y ajustes. */
+    data object CycleSettings : Screen
+    /** Ciclo › Resumen para la consulta (PDF o texto). */
+    data object CycleExport : Screen
 }
 
 /**
@@ -288,6 +296,8 @@ object IosAvailability {
         mapOf("mind.journal" to Screen.Journal, "files.documents" to Screen.Documents(), "work.main" to Screen.Work, "garage.vehicles" to Screen.Garage,
             // Familia (10-dic): la vista con personas y próximos cumpleaños; la lista anterior sigue a un toque desde ella.
             "family.people" to Screen.Family,
+            // Ciclo menstrual (11-dic): la pantalla nueva; sus registros de siempre siguen a un toque desde ella.
+            "health.cycle" to Screen.Cycle,
             // Centro de automatizaciones (10-dic): nodo solo del iPhone ([com.allthis.ios.data.OwnNodes]).
             com.allthis.ios.data.OwnNodes.SHORTCUTS to Screen.Automations,
             // «Gastos desde avisos del banco» (0.14): en el iPhone es la captura automática con Apple Pay y Atajos (antes decía «No en iOS»).
@@ -345,6 +355,8 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.Records -> s.nodeId
     is Screen.RecordEdit -> com.allthis.ios.data.NodeLock.nodeOfKind(s.kind)
     is Screen.MemberEdit, is Screen.FamilyEventEdit -> "family.people"
+    // Ciclo (11-dic): con la sección protegida, Face ID también al anotar un día, en sus ajustes y al exportar.
+    is Screen.CycleDay, Screen.CycleSettings, Screen.CycleExport -> "health.cycle"
     is Screen.Documents, Screen.Insurance, Screen.LostPhone -> "files.documents"
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
@@ -751,9 +763,12 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 onOpen = { k, id -> go(Screen.RecordEdit(k, id)) },
                                 onAction = store::recAction, onBack = back, onQuickSave = { store.saveRec(it) },
                                 cardExtra = { r -> if (r.kind == com.allthis.ios.data.HabitWeek.KIND) com.allthis.ios.ui.HabitWeekStrip(r, com.allthis.ios.data.Format.today()) { day -> store.toggleHabitDay(r.id, day) } },
+                                // 11-dic: el resumen del ciclo con la duración típica (el mismo que la pantalla nueva).
+                                summaryOf = { spec, l, t -> if (spec.kind == "period") com.allthis.ios.data.Cycle.summary(l, t, data.cycleTypical, data.cyclePeriodTypical) else spec.summary(l, t) },
                                 header = { k ->
                                     com.allthis.ios.ui.RecHeader(k, data, store)
-                                    if (k == "cycleday") com.allthis.ios.ui.CycleCalendarCard(data.records) { day, id -> go(Screen.RecordEdit("cycleday", id, day)) }
+                                    if (k == "cycleday") com.allthis.ios.ui.CycleCalendarCard(data.records, data.cycleTypical, data.cyclePeriodTypical,
+                                        !com.allthis.ios.data.CyclePregnancy.active(data.cyclePregnancyLmp, com.allthis.ios.data.Format.today())) { day, id -> go(Screen.RecordEdit("cycleday", id, day)) }
                                     if (k == "debt") com.allthis.core.designsystem.component.SubtleButton("Gastos compartidos (quién paga a quién) ›", { go(Screen.Split) })
                                     if (k == "shift" || k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Calendario laboral e informe ›", { go(Screen.Work) })
                                     if (k == "payslip") com.allthis.core.designsystem.component.SubtleButton("Leer una nómina (PDF o foto) ›", { go(Screen.Payslip) }, Modifier.testTag("leer-nomina"))
@@ -794,6 +809,10 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.Permissions -> com.allthis.ios.ui.PermissionsScreen(data, store, back)
                         Screen.Widget -> com.allthis.ios.ui.WidgetScreen(data, store, back)
                         Screen.Automations -> com.allthis.ios.ui.AutomationsScreen(data, store, back, go)
+                        Screen.Cycle -> com.allthis.ios.ui.CycleScreen(data, store, go, back)
+                        is Screen.CycleDay -> com.allthis.ios.ui.CycleDayScreen(s.date, data, store, go, back)
+                        Screen.CycleSettings -> com.allthis.ios.ui.CycleSettingsScreen(data, store, go, back)
+                        Screen.CycleExport -> com.allthis.ios.ui.CycleExportScreen(data, back)
                     }
                 }
             }

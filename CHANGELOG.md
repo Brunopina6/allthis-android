@@ -258,6 +258,57 @@ Tras la revisión: una sola parte abierta cada vez (con «Siguiente») y las cap
   movimiento del día más reciente, así que la Previsión lo propone y el mensaje de «Importar extracto» dice «saldo final» igual
   que con CSV y Excel. Si el archivo trae varias cuentas no se elige ninguno. 1578 pruebas en Windows (116 clases, 0 fallos;
   1 nueva en `FinanzasAvanzadasTest`) y compila para iPhone y simulador.
+- **Ciclo menstrual nuevo en la integración** (11-dic): la rama del ciclo (abajo, «Ciclo menstrual nuevo» y su revisión) se ha
+  juntado con `integracion-014`. Sus 10 ajustes nuevos van al final de los datos, después de los de la Previsión y las finanzas
+  avanzadas, todos con valor por defecto (los datos guardados se leen igual). 1626 pruebas en Windows (118 clases; 48 nuevas en
+  `CicloNuevoTest` y `CicloPantallaTest`) y compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+### Ciclo menstrual nuevo (11-dic)
+
+Diseño propio (sin nombre, iconos, ilustraciones ni textos de otras apps). «Ciclo menstrual» abre ahora una pantalla nueva; la
+lista de siempre sigue en «Registros antiguos ›». Lee y guarda los mismos registros («period» y «cycleday»): no se migra ni se
+borra nada, y lo importado de Android se ve igual. Todo es local (sin red ni HealthKit) y se dice siempre que es una estimación,
+no un método anticonceptivo ni consejo médico.
+- **Hoy:** anillo del ciclo dibujado con Canvas (regla, ventana fértil, ovulación, retraso punteado y hoy; crece al abrir si las
+  animaciones están activas; VoiceOver lo lee entero), próximas fechas con su margen, botón grande «Ha empezado / Ha terminado
+  el periodo» con «Deshacer» (a la papelera), «Empezó otro día…», flujo de hoy con gotas, casilla de la pastilla, predicción
+  con su confianza (baja, media, alta) y aviso de ciclos irregulares (varían más de 7 días).
+- **Asistente de primer uso** (última regla, duración típica del ciclo y de la regla; «Ahora no»). La duración típica solo se
+  usa hasta tener 2 ciclos propios.
+- **Calendario** con regla, prevista (contorno punteado), fértil, ovulación y hoy, con forma además de color; toca un día para
+  anotarlo.
+- **Anotar un día:** flujo, síntomas (5 nuevos), ánimo (2 nuevos), nota, temperatura basal y flujo cervical (plegados; solo se
+  guardan y se muestran), lo íntimo plegado y la pastilla. Flechas para pasar de día; pregunta antes de perder cambios.
+- **Historial:** medias (las mismas que la predicción), más corto, más largo, variación, gráfico de barras, lista de ciclos
+  (los que no cuentan, atenuados) y síntomas más frecuentes.
+- **Avisos y ajustes:** 2 días antes, el día antes (el de siempre), el día previsto, inicio de la ventana fértil y pastilla
+  diaria; sin «Decir de qué es» solo dicen «Recordatorio de AllThis». Duración típica, protección con Face ID o código
+  (quitarla lo pide), modo embarazo (semana, trimestre y fecha probable; pausa la predicción y sus avisos).
+- **Resumen para la consulta** en PDF o texto, compartido con la hoja de iOS; relaciones y notas apagadas por defecto.
+- Colores de datos propios del ciclo (como `EventPalettes`, sin temas nuevos), con contraste comprobado en los 7 temas.
+- Pruebas: CicloNuevoTest (18) y CicloPantallaTest (17). En total 1454 pruebas en Windows (107 clases, 0 fallos, 11-dic);
+  compila para iPhone y simulador. **Sin probar en el iPhone real.**
+
+### Ciclo menstrual: revisión (11-dic)
+
+Tres revisiones del ciclo nuevo (cálculos, privacidad e interfaz); arreglado lo confirmado:
+- Un inicio sin duración ya no sigue «en curso» 10 días: solo lo que suele durar la regla (la media, lo que se dijo o 5 días)
+  o mientras haya sangrado anotado hasta ayer (tope de 10). El asistente guarda la duración si la regla ya habría terminado.
+  Un inicio sin duración une los días con sangrado que se anotan después (ya no se parte una regla en dos).
+- Con la sección protegida, todos los avisos del ciclo (también la pastilla) dicen solo «Recordatorio de AllThis», y
+  Diagnóstico pone «sección protegida» en vez de «ciclo» o «pastilla».
+- La pastilla: repetido diario si ya pasó su hora aunque esté tomada; si van sueltos, el aviso de seguridad llega tras el último.
+- Modo embarazo con el mismo criterio en todo (fecha válida): sin reglas previstas, fértil ni ovulación en el calendario, sin
+  «Retraso» al anotar un día ni próxima regla en el resumen para la consulta.
+- Una temperatura basal que no se entiende (p. ej. «36,5º» de la lista de siempre) ya no se borra al tocar «Hoy».
+- La lista de siempre y su calendario usan la duración típica, como la pantalla nueva. El resumen para la consulta calcula
+  el más corto, el más largo y las medias solo con el periodo elegido.
+- Interfaz: el anillo usa etiquetas cortas y el texto no se sale; las etiquetas de las fechas no se cortan y el margen dice el
+  mes si cambia; el botón grande crece con el texto; el asistente empieza sin día elegido y la flecha de arriba retrocede un
+  paso; «Volver a hoy» en el calendario; la flecha «Día anterior» funciona en un día futuro; «Ha empezado» avisa si ya había
+  un inicio hoy; sin datos no se puede exportar; una fecha mal escrita de un día importado ya no cierra la app.
+- Pruebas: 8 nuevas en CicloNuevoTest (26) y 5 en CicloPantallaTest (22); 1467 pruebas en Windows (107 clases, 0 fallos, 11-dic)
+  y compila para iPhone y simulador. **Sin probar en el iPhone real.**
 
 ## App de iPhone 0.13 (sin publicar, rama ios)
 

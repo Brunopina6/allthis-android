@@ -85,6 +85,8 @@ fun RecordsScreen(
     cardExtra: @Composable (Rec) -> Unit = {},
     /** Tarjetas propias de un tipo encima de la lista (qué puedo cocinar, previsión de suministros…). */
     header: @Composable (kind: String) -> Unit = {},
+    /** Resumen de arriba; por defecto el del tipo. 11-dic: el del ciclo con la duración típica, como la pantalla nueva. */
+    summaryOf: (spec: com.allthis.ios.data.KindSpec, list: List<Rec>, today: kotlinx.datetime.LocalDate) -> String? = { s, l, t -> s.summary(l, t) },
 ) {
     val spec = node.kinds[tabIndex.coerceIn(0, node.kinds.lastIndex)]
     var query by remember(spec.kind) { mutableStateOf("") }
@@ -104,7 +106,7 @@ fun RecordsScreen(
                 ChoiceChips(node.kinds.indices.toList(), tabIndex, { node.kinds[it].tab }, onTab)
             }
             val forSummary = if (spec.summaryKinds.isEmpty()) mine else records.filter { it.kind == spec.kind || it.kind in spec.summaryKinds }
-            val summary = if (forSummary.isEmpty()) null else spec.summary(forSummary, today)
+            val summary = if (forSummary.isEmpty()) null else summaryOf(spec, forSummary, today)
             if (summary != null) item {
                 AllThisCard(Modifier.fillMaxWidth().testTag("resumen")) { Text(summary, style = MaterialTheme.typography.bodyLarge, color = AllThisColors.Ink) }
             }

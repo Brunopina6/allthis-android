@@ -430,6 +430,27 @@ data class AppData(
     val sharedExpenses: List<SharedExpense> = emptyList(),
     /** Parejas «gasto|Bizum» que la persona dijo que no eran (no se vuelven a proponer). Como mucho 500. */
     val bizumRejected: List<String> = emptyList(),
+    // ── Ciclo: pantalla nueva (11-dic). Los registros siguen siendo «period» y «cycleday»; aquí solo los ajustes ──
+    /** Duración típica del ciclo que dijo la persona en el asistente (15–60); 0 = sin indicar. Solo cuenta hasta tener 2 ciclos propios. */
+    val cycleTypical: Int = 0,
+    /** Duración típica de la regla (1–10); 0 = sin indicar. Solo cuenta hasta tener una regla terminada. */
+    val cyclePeriodTypical: Int = 0,
+    /** «Ahora no» en el asistente de primer uso del ciclo. */
+    val cycleSetupSkipped: Boolean = false,
+    /** Aviso 2 días antes de la próxima regla estimada ([cycleReminder] sigue siendo el del día antes). */
+    val cycleRemind2: Boolean = false,
+    /** Aviso el día previsto de la regla. */
+    val cycleRemindDay: Boolean = false,
+    /** Aviso al empezar la ventana fértil estimada. */
+    val cycleRemindFertile: Boolean = false,
+    /** Pastilla diaria: aviso a [cyclePillTime] y casilla «Pastilla de hoy» (se guarda en el día, clave `pill`). */
+    val cyclePill: Boolean = false,
+    /** Hora de la pastilla (HH:MM). */
+    val cyclePillTime: String = "21:00",
+    /** Modo embarazo: fecha de la última regla (AAAA-MM-DD); vacía = apagado. Con él no hay avisos de la regla. */
+    val cyclePregnancyLmp: String = "",
+    /** Tarjeta «Protege esta sección» del ciclo descartada («Ahora no»). */
+    val cycleLockTipHidden: Boolean = false,
 )
 
 @kotlinx.serialization.Serializable
