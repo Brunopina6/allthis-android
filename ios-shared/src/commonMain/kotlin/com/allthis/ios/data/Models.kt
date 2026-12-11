@@ -421,6 +421,15 @@ data class AppData(
     // ── Previsión (0.16) ──
     /** Saldo final del último extracto CSV importado (el de fecha más reciente): la Previsión lo propone, nunca lo usa sin confirmar. */
     val csvBalance: CsvBalance? = null,
+    // ── Finanzas avanzadas (hoja de ruta 0.18): huchas de recibos anuales y gastos a medias con Bizum ([Provisions], [SharedSpend]) ──
+    /** Huchas: lo que la persona dice que aparta para pagos grandes (IBI, seguros…). Solo apuntes: AllThis no mueve dinero. */
+    val sinkingFunds: List<SinkingFund> = emptyList(),
+    /** Propuestas de hucha descartadas («No me interesa»): claves de [Provision.key]. */
+    val sinkingDismissed: List<String> = emptyList(),
+    /** Gastos «a medias con…» y si ya se marcaron como devueltos (siempre lo confirma la persona). */
+    val sharedExpenses: List<SharedExpense> = emptyList(),
+    /** Parejas «gasto|Bizum» que la persona dijo que no eran (no se vuelven a proponer). Como mucho 500. */
+    val bizumRejected: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable

@@ -289,10 +289,14 @@ data class CsvTx(val date: String, val concept: String, val cents: Long, val lin
 @Serializable
 data class CsvBalance(val date: String, val cents: Long, val at: Long = 0, val dismissed: Boolean = false)
 
-data class CsvResult(val rows: List<CsvTx>, val skipped: Int, val error: String? = null)
+/**
+ * Lo leído de un extracto. [format]: «CSV», «Excel» o «Norma 43» (vacío si no se sabe); [notes]: avisos para la persona (la cuenta y
+ * el periodo de una Norma 43, o que el archivo parece incompleto).
+ */
+data class CsvResult(val rows: List<CsvTx>, val skipped: Int, val error: String? = null, val format: String = "", val notes: List<String> = emptyList())
 
-/** Fila de la vista previa: categoría propuesta y si ya existe. */
-data class CsvPreview(val tx: CsvTx, val source: String, val category: String, val status: Status) {
+/** Fila de la vista previa: categoría propuesta y si ya existe. [why]: por qué podría estar ya apuntado (vacío = a mano). */
+data class CsvPreview(val tx: CsvTx, val source: String, val category: String, val status: Status, val why: String = "") {
     enum class Status { NEW, MAYBE_DUPLICATE, ALREADY }
 }
 
@@ -378,7 +382,20 @@ object BankCsv {
         val lines = text.removePrefix("﻿").lines().map { it.trimEnd('\r') }.filter { it.isNotBlank() }
         if (lines.isEmpty()) return CsvResult(emptyList(), 0, "El archivo está vacío.")
         val sep = detectSep(lines)
-        val table = lines.map { split(it, sep) }
+        return parseTable(lines.map { split(it, sep) })
+    }
+
+    /**
+     * Tabla ya separada en celdas (de un CSV, de un Excel o de una tabla HTML) → movimientos. [excelDates]: las fechas pueden venir como
+     * número de serie de Excel (45992 = 1 dic 2025) si la celda no tenía formato de fecha.
+     */
+    fun parseTable(rawTable: List<List<String>>, excelDates: Boolean = false): CsvResult {
+        val table = rawTable.filter { r -> r.any { it.isNotBlank() } }
+        if (table.isEmpty()) return CsvResult(emptyList(), 0, "El archivo está vacío.")
+        val lines = table
+        val dateOf: (String) -> String? = if (!excelDates) { s -> date(s) } else { s ->
+            date(s) ?: s.trim().toDoubleOrNull()?.takeIf { it in 20_000.0..80_000.0 }?.let { BankFiles.serialDate(it) }
+        }
         // Cabecera: la primera fila (de las 20 primeras) que nombra una fecha y un importe.
         val headerIdx = table.take(20).indexOfFirst { row ->
             val h = row.map(Norm::text)
@@ -400,17 +417,17 @@ object BankCsv {
             val sample = table.take(40)
             val width = sample.maxOf { it.size }
             fun share(col: Int, ok: (String) -> Boolean) = sample.count { r -> r.getOrNull(col)?.let(ok) == true }
-            dateCol = (0 until width).maxByOrNull { share(it) { s -> date(s) != null } }?.takeIf { c -> share(c) { date(it) != null } * 2 >= sample.size }
+            dateCol = (0 until width).maxByOrNull { share(it) { s -> dateOf(s) != null } }?.takeIf { c -> share(c) { dateOf(it) != null } * 2 >= sample.size }
             amountCol = (0 until width).firstOrNull { it != dateCol && share(it) { s -> amount(s) != null && date(s) == null } * 2 >= sample.size }
             conceptCol = (0 until width).filter { it != dateCol && it != amountCol }.maxByOrNull { c -> sample.sumOf { r -> r.getOrNull(c)?.count(Char::isLetter) ?: 0 } }
             dataRows = table.withIndex().toList()
         }
         if (dateCol == null || (amountCol == null && debitCol == null && creditCol == null))
-            return CsvResult(emptyList(), lines.size, "No se encuentran las columnas de fecha e importe. Exporta el extracto en CSV desde la web de tu banco.")
+            return CsvResult(emptyList(), lines.size, "No se encuentran las columnas de fecha e importe. Exporta el extracto en CSV, Excel o Norma 43 desde la web de tu banco.")
         val out = mutableListOf<CsvTx>()
         var skipped = 0
         for ((i, row) in dataRows) {
-            val d = row.getOrNull(dateCol)?.let(::date)
+            val d = row.getOrNull(dateCol)?.let(dateOf)
             val cents = when {
                 amountCol != null -> row.getOrNull(amountCol)?.let(::amount)
                 else -> {
@@ -473,13 +490,20 @@ object BankCsv {
             val day = Days.parse(r.date) ?: return false
             return captured.any { m -> m.cents == abs(r.cents) && (m.income == r.income) && Days.parse(m.date)?.let { abs(daysBetween(it, day)) <= 2 } == true }
         }
-        return rows.zip(sources(rows)).map { (r, src) ->
-            val status = when {
-                src in have -> CsvPreview.Status.ALREADY
-                Triple(r.date, abs(r.cents), r.income) in manual || capturedNear(r) -> CsvPreview.Status.MAYBE_DUPLICATE
-                else -> CsvPreview.Status.NEW
+        // Otro formato (0.18): el mismo movimiento importado antes en CSV y ahora en Excel o Norma 43 trae otro concepto (otra huella).
+        // Mismo día, importe y sentido que uno importado de otro archivo = posible duplicado (se revisa, no se descarta solo).
+        val srcs = sources(rows)
+        val fileSources = srcs.toSet()
+        val otherFile = d.movements.filter { it.source.startsWith("csv:") && it.source !in fileSources }.map { Triple(it.date, it.cents, it.income) }.toSet()
+        return rows.zip(srcs).map { (r, src) ->
+            val key = Triple(r.date, abs(r.cents), r.income)
+            val (status, why) = when {
+                src in have -> CsvPreview.Status.ALREADY to ""
+                key in manual || capturedNear(r) -> CsvPreview.Status.MAYBE_DUPLICATE to "¿Ya apuntado a mano?"
+                key in otherFile -> CsvPreview.Status.MAYBE_DUPLICATE to "¿Ya importado de otro archivo?"
+                else -> CsvPreview.Status.NEW to ""
             }
-            CsvPreview(r, src, Classify.category(r.concept, r.income, d.merchantRules), status)
+            CsvPreview(r, src, Classify.category(r.concept, r.income, d.merchantRules), status, why)
         }
     }
 

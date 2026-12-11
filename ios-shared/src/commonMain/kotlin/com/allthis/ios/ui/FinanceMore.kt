@@ -347,17 +347,21 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var msg by remember { mutableStateOf<String?>(null) }
     // Saldo con el que acaba el extracto (columna «Saldo»), para proponerlo en la Previsión al importar.
     var endBalance by remember { mutableStateOf<Pair<String, Long>?>(null) }
-    fun load(t: String) {
-        val res = BankCsv.parse(t)
+    var notes by remember { mutableStateOf<List<String>>(emptyList()) }
+    fun show(res: com.allthis.ios.data.CsvResult) {
         endBalance = BankCsv.finalBalance(res.rows)
         rows = BankCsv.preview(res.rows, store.data.value)
         chosen = rows.associate { it.source to (it.status == CsvPreview.Status.NEW) }
         cats = rows.associate { it.source to it.category }
         keep = emptySet(); open = null
-        msg = res.error ?: ("${res.rows.size} movimientos leídos" + (if (res.skipped > 0) " · ${res.skipped} líneas sin fecha o importe" else "") +
+        notes = res.notes
+        msg = res.error ?: ("${res.rows.size} movimientos leídos" + (if (res.format.isNotBlank()) " (${res.format})" else "") +
+            (if (res.skipped > 0) " · ${res.skipped} líneas sin fecha o importe" else "") +
             rows.count { it.status == CsvPreview.Status.ALREADY }.let { if (it > 0) " · $it ya estaban" else "" } +
             (endBalance?.let { (day, cents) -> " · saldo final: ${Format.money(cents)} el ${Format.date(day)}" } ?: ""))
     }
+    // CSV, Norma 43 o una tabla pegada (0.18): se reconoce por el contenido.
+    fun load(t: String) = show(com.allthis.ios.data.BankFiles.readText(t))
     // Un CSV compartido desde otra app (10-dic, plan 3.4): se lee al abrir; se ve todo antes de añadir nada.
     androidx.compose.runtime.LaunchedEffect(Unit) { com.allthis.ios.data.SharedHandoff.takeCsv()?.let { text = it; load(it) } }
     val toAdd = rows.filter { chosen[it.source] == true && it.status != CsvPreview.Status.ALREADY }
@@ -366,12 +370,19 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             item {
                 AllThisCard(Modifier.fillMaxWidth()) {
-                    Text("Descarga los movimientos en CSV desde la web o la app de tu banco y elígelo aquí. Se admiten separadores «;» y «,», decimales con coma y fechas dd/mm/aaaa. " +
+                    Text("Descarga los movimientos desde la web o la app de tu banco y elige el archivo aquí. Vale en CSV, en Excel (.xlsx o .xls) y en Norma 43 " +
+                        "(también llamado «cuaderno 43» o «formato AEB»). El archivo se lee en el iPhone: AllThis no se conecta a tu banco. " +
                         "Verás todo antes de añadir nada y lo que ya importaste no se repite.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
-                    PrimaryButton("Elegir archivo CSV", { BackupFiles.pickText { t -> if (t != null) { text = t; load(t) } } }, Modifier.fillMaxWidth().padding(top = 8.dp), icon = AllThisIcons.Upload)
+                    PrimaryButton("Elegir archivo del banco", {
+                        BackupFiles.pickBytes { b -> if (b != null) { text = ""; show(com.allthis.ios.data.BankFiles.read(b)) } }
+                    }, Modifier.fillMaxWidth().padding(top = 8.dp).testTag("csv-elegir"), icon = AllThisIcons.Upload)
                     AllThisTextField(text, { text = it }, "…o pega aquí el contenido", Modifier.fillMaxWidth().padding(top = 8.dp).testTag("csv-texto"), singleLine = false, minLines = 3)
                     SubtleButton("Leer", { load(text) }, Modifier.testTag("csv-leer"))
                     msg?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("csv-mensaje")) }
+                    notes.forEachIndexed { i, n ->
+                        Text(n, style = MaterialTheme.typography.bodySmall, color = if (n.startsWith("Ojo")) AllThisColors.Danger else AllThisColors.InkSoft,
+                            modifier = Modifier.testTag("csv-nota-$i"))
+                    }
                 }
             }
             if (rows.isNotEmpty()) item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -405,7 +416,7 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
                             Text("${Format.date(p.tx.date)} · $cat", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)
                             when (p.status) {
                                 CsvPreview.Status.ALREADY -> BadgePill(com.allthis.ios.data.Badge("Ya importado", com.allthis.ios.data.Tone.INFO))
-                                CsvPreview.Status.MAYBE_DUPLICATE -> BadgePill(com.allthis.ios.data.Badge("¿Ya apuntado a mano?", com.allthis.ios.data.Tone.WARN))
+                                CsvPreview.Status.MAYBE_DUPLICATE -> BadgePill(com.allthis.ios.data.Badge(p.why.ifBlank { "¿Ya apuntado a mano?" }, com.allthis.ios.data.Tone.WARN))
                                 else -> {}
                             }
                             // Gasto fuera de lo normal frente a lo que ya tienes apuntado de ese comercio (9-dic).
