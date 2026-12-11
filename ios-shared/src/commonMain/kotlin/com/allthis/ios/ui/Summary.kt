@@ -61,7 +61,9 @@ import kotlinx.datetime.plus
 fun DailyScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var warn by remember { mutableStateOf<String?>(null) }
     val today = Format.today()
-    // [data] ya viene sin lo protegido y cerrado ([NodeLock.mask]): con Finanzas cerrada no hay recibos que enseñar.
+    // [data] ya viene sin lo protegido y cerrado ([NodeLock.mask]), pero la previsión también usa el saldo escrito y las fichas de
+    // Suscripciones y préstamos, que la máscara no quita. Con Finanzas cerrada, los recibos y el saldo salen como en el aviso: sin
+    // importes ni comercios (solo cuántos y qué día), contados con los datos completos igual que el aviso.
     val unlocked by NodeLock.unlocked.collectAsState()
     fun closed(node: String) = node in data.lockedNodes && node !in unlocked && runCatching { Biometrics.kind() != null }.getOrDefault(false)
     val financeClosed = closed("finance.main")
@@ -73,9 +75,9 @@ fun DailyScreen(data: AppData, store: Store, onBack: () -> Unit) {
         apple.value = if (calendarClosed) emptyList()
         else SummaryApple.read(data, today.plus(-SummaryApple.lookBack, DateTimeUnit.DAY), today.plus(2, DateTimeUnit.DAY))
     }
-    val money = remember(data, today) { SummaryMoney.of(data, today) }
+    val money = remember(data, today, financeClosed) { SummaryMoney.of(if (financeClosed) store.data.value else data, today) }
     val health = remember(data) { SummaryHealth.read() }
-    val extras = SummaryExtras(appleNow, money, financeHidden = false, health = health)
+    val extras = SummaryExtras(appleNow, money, financeHidden = financeClosed, health = health)
     // Activar pide permiso de avisos; si iOS no lo da, se queda apagado y se explica.
     fun turnOn(set: (Boolean) -> Unit) = Notifier.requestPermission { ok ->
         if (ok) { set(true); warn = null } else warn = "El iPhone no deja avisar. Actívalo en Ajustes › Notificaciones."
@@ -102,8 +104,10 @@ fun DailyScreen(data: AppData, store: Store, onBack: () -> Unit) {
             SummaryKind.entries.forEach { kind ->
                 item(key = kind.name) { PreviewCard(kind, DailySummary.build(data, kind, today, extras)) }
             }
-            if (financeClosed) item(key = "finanzas-protegida") {
-                Hint("Finanzas está protegida: sus recibos y los avisos de saldo salen aquí cuando la desbloqueas. En el aviso, que se ve con el iPhone bloqueado, salen sin importes ni comercios.",
+            if ("finance.main" in data.lockedNodes) item(key = "finanzas-protegida") {
+                Hint((if (financeClosed) "Finanzas está protegida: hasta que la desbloquees, aquí los recibos y los avisos de saldo salen sin importes ni comercios. "
+                    else "Finanzas está protegida, pero ahora está abierta: aquí ves los detalles. ") +
+                    "En el aviso, que se ve con el iPhone bloqueado, salen siempre sin importes ni comercios.",
                     Modifier.testTag("resumen-finanzas-protegida"))
             }
             if (SummarySection.IPhoneCalendar.name !in data.summaryOff && !data.appleCalendarOn) item(key = "calendario-iphone") {

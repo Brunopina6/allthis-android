@@ -145,7 +145,9 @@ object SummaryApple {
         val starts = apple.filter { it.date == iso }.distinctBy { it.id + "|" + it.time }
             .sortedWith(compareBy({ !(it.allDay || it.time == null) }, { it.time ?: "" }, { it.title }))
             .map { e -> (if (e.allDay || e.time == null) "Todo el día" else e.time) + " · " + e.title }
-        val going = apple.filter { e -> e.date < iso && (e.endDate ?: "") >= iso }.distinctBy { it.id }
+        // Uno con hora que acaba justo a las 00:00 de [day] (una cena hasta medianoche) ya terminó: no «sigue».
+        val going = apple.filter { e -> e.date < iso && (e.endDate ?: "") >= iso && !(e.endDate == iso && !e.allDay && e.endTime == "00:00") }
+            .distinctBy { it.id }
             .map { e -> "Sigue: ${e.title} (hasta el ${Format.date(e.endDate!!)})" }
         val all = starts + going
         val shown = all.take(maxLines) + if (all.size > maxLines) listOf("Y ${all.size - maxLines} más en el calendario") else emptyList()

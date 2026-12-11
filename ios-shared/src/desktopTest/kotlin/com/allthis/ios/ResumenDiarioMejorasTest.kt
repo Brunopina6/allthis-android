@@ -1,7 +1,10 @@
 package com.allthis.ios
 
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performScrollToNode
@@ -274,6 +277,10 @@ class ResumenDiarioMejorasTest {
         // Por la noche, los de mañana.
         assertEquals(listOf("21:00 · Cena", "Sigue: Vacaciones (hasta el 14 dic 2026)"),
             block(DailySummary.build(AppData(), SummaryKind.EVENING, day, SummaryExtras(apple)), SummarySection.IPhoneCalendar)?.lines)
+        // Una cena hasta medianoche ya terminó al día siguiente: no «sigue».
+        val cena = AppleEvent("f", "Cena larga", "2026-12-10", "21:00", endDate = "2026-12-11", endTime = "00:00", calendar = "Casa", calendarId = "casa")
+        assertEquals(emptyList(), SummaryApple.lines(listOf(cena), day).first)
+        assertEquals(listOf("Sigue: Cena larga (hasta el 11 dic 2026)"), SummaryApple.lines(listOf(cena.copy(endTime = "01:30")), day).first)
     }
 
     @Test fun elCalendarioSoloSeLeeConPermisoYActivado() {
@@ -347,5 +354,24 @@ class ResumenDiarioMejorasTest {
         }
         rule.onNode(hasScrollAction()).performScrollToNode(hasTestTag("resumen-finanzas-protegida"))
         rule.onNodeWithTag("resumen-finanzas-protegida").assertExists()
+    }
+
+    /**
+     * Con Finanzas cerrada, la máscara quita los movimientos pero no el saldo escrito ni las suscripciones: la vista previa no debe
+     * enseñar el saldo previsto ni importes de recibos (como el aviso), solo cuántos y qué día.
+     */
+    @Test fun pantallaConFinanzasCerradaNoEnsenaSaldoNiImportes() {
+        Biometrics.available = "Face ID"
+        val today = com.allthis.ios.data.Format.today()
+        val manana = com.allthis.ios.data.Days.plus(today.toString(), 1)!!
+        val full = AppData(lockedNodes = listOf("finance.main"), forecastBalanceCents = 1_000, forecastBalanceDate = today.toString(),
+            records = listOf(Rec("s", "subscription", "Netflix", amountCents = 5_000, status = "Mes", date = manana)))
+        val store = Store()
+        store.update { full }
+        rule.setContent { DailyScreen(NodeLock.mask(full, setOf("finance.main")), store) {} }
+        rule.onAllNodes(hasText("€", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasText("Netflix", substring = true)).assertCountEquals(0)
+        rule.onAllNodes(hasText("Mañana hay 1 recibo previsto", substring = true)).onFirst().assertExists()
+        rule.onAllNodes(hasText("Puede que no haya saldo suficiente para un recibo previsto", substring = true)).onFirst().assertExists()
     }
 }

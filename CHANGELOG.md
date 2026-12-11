@@ -19,10 +19,15 @@ Todo se calcula con reglas en el iPhone, sin IA ni red, y nada paga ni mueve din
   ITV o seguro en una semana), luego lo de hoy y mañana, y al final compra, «Ya toca» y precio de la luz. El aviso empieza
   por lo más urgente.
 - **Finanzas protegida.** Si Finanzas está protegida con Face ID, el aviso (se ve con el iPhone bloqueado) dice cuántos
-  recibos hay y su fecha, pero sin importes ni comercios. En la pantalla, como siempre, no sale nada de Finanzas hasta
-  desbloquearla, y se explica.
+  recibos hay y su fecha, pero sin importes ni comercios. En la pantalla del resumen, mientras Finanzas está cerrada, pasa lo
+  mismo (solo cuántos y qué día), y se explica.
 - Los cuatro apartados nuevos se apagan como los demás en la pantalla del resumen (se guardan en `summaryOff` con su nombre).
-- Pruebas: `ResumenDiarioMejorasTest` (12).
+- Revisión (11-dic): con Finanzas cerrada, la vista previa enseñaba el saldo previsto («la previsión deja la cuenta en…») y
+  los importes de suscripciones y préstamos, porque la protección quita los movimientos pero no el saldo escrito ni esas
+  fichas; ahora sale sin importes ni comercios, como el aviso. Si preparar los extras del aviso falla, ya no se dice «no hay
+  ninguna copia» sin saberlo. Un evento del Calendario del iPhone que acaba justo a las 00:00 ya no sale como «Sigue» al día
+  siguiente.
+- Pruebas: `ResumenDiarioMejorasTest` (13).
 
 ## App de iPhone 0.13 (sin publicar, rama ios)
 

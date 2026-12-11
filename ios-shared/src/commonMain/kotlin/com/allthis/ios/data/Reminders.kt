@@ -93,8 +93,10 @@ object ReminderPlan {
         // Resumen de la mañana y de la noche: el texto corto de sus apartados, solo los días en que hay algo.
         if (d.dailyOn || d.eveningOn) {
             // Recibos, Calendario del iPhone y «Posibles problemas» (0.16): se leen una vez para los 7 días. Con Finanzas protegida, el
-            // aviso (se ve en la pantalla bloqueada) va sin importes ni comercios.
-            val extras = runCatching { SummaryExtras.forReminders(d, summaryData, hidden, now.date) }.getOrDefault(SummaryExtras(financeHidden = true))
+            // aviso (se ve en la pantalla bloqueada) va sin importes ni comercios. Si algo falla, sin importes y sin decir nada de la
+            // copia (estado desconocido: no se inventa un «no hay ninguna copia»).
+            val extras = runCatching { SummaryExtras.forReminders(d, summaryData, hidden, now.date) }
+                .getOrDefault(SummaryExtras(financeHidden = true, health = SummaryHealth(autoBackup = null)))
             for (i in 0..6) {
                 val day = now.date.plus(i, DateTimeUnit.DAY)
                 if (d.dailyOn) {
