@@ -234,7 +234,7 @@ object OwnAutomations {
             listOf("registrar gastos", "registrar ingresos", "apuntar gasto", "ingreso", "gasto en efectivo", "finanzas", "movimiento"), inbox = ExpenseCapture.LIST_NAME, inboxNote = EXPENSE_INBOX_NOTE,
             extraSteps = listOf("Para los pagos con Apple Pay sigue usando «Registrar gasto en AllThis» o el buzón «${ExpenseCapture.LIST_NAME}»: leen el aviso de Wallet o del banco. Ese buzón solo apunta gastos: un ingreso que llegue ahí se descarta.")),
         act(OwnActions.BALANCE, "Consultar saldo y gastos", "Consultar saldo y gastos en AllThis", AutoCategory.FINANCE,
-            "Dice los gastos e ingresos del mes, en qué gastas más y el saldo estimado de la cuenta (si lo escribiste en Finanzas › Previsión).", "Saber cómo vas este mes sin abrir AllThis.",
+            "Dice los gastos e ingresos del mes, en qué gastas más, el saldo estimado de la cuenta (si lo escribiste en Finanzas › Previsión) y con cuánto acabarás previsiblemente el mes (es una estimación).", "Saber cómo vas este mes sin abrir AllThis.",
             emptyMap(), "Consultar mi saldo en AllThis", listOf("saldo", "consultar saldo", "cuanto he gastado", "gastos del mes", "balance", "finanzas"),
             extraSteps = listOf("Si Finanzas está protegida con Face ID o AllThis tiene el bloqueo puesto, la acción no dice cifras fuera de la app.")),
         act(OwnActions.REMINDER, "Añadir recordatorio", "Añadir recordatorio en AllThis", AutoCategory.PRODUCTIVITY,

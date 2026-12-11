@@ -86,6 +86,7 @@ import com.allthis.ios.data.deleteMerchantRule
 import com.allthis.ios.data.deleteSplitExpense
 import com.allthis.ios.data.deleteSplitGroup
 import com.allthis.ios.data.importCsv
+import com.allthis.ios.data.saveCsvBalance
 import com.allthis.ios.data.movementFor
 import com.allthis.ios.data.recToFinance
 import com.allthis.ios.data.orderToFinance
@@ -344,14 +345,18 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
     var keep by remember { mutableStateOf<Set<String>>(emptySet()) }
     var open by remember { mutableStateOf<String?>(null) }
     var msg by remember { mutableStateOf<String?>(null) }
+    // Saldo con el que acaba el extracto (columna «Saldo»), para proponerlo en la Previsión al importar.
+    var endBalance by remember { mutableStateOf<Pair<String, Long>?>(null) }
     fun load(t: String) {
         val res = BankCsv.parse(t)
+        endBalance = BankCsv.finalBalance(res.rows)
         rows = BankCsv.preview(res.rows, store.data.value)
         chosen = rows.associate { it.source to (it.status == CsvPreview.Status.NEW) }
         cats = rows.associate { it.source to it.category }
         keep = emptySet(); open = null
         msg = res.error ?: ("${res.rows.size} movimientos leídos" + (if (res.skipped > 0) " · ${res.skipped} líneas sin fecha o importe" else "") +
-            rows.count { it.status == CsvPreview.Status.ALREADY }.let { if (it > 0) " · $it ya estaban" else "" })
+            rows.count { it.status == CsvPreview.Status.ALREADY }.let { if (it > 0) " · $it ya estaban" else "" } +
+            (endBalance?.let { (day, cents) -> " · saldo final: ${Format.money(cents)} el ${Format.date(day)}" } ?: ""))
     }
     // Un CSV compartido desde otra app (10-dic, plan 3.4): se lee al abrir; se ve todo antes de añadir nada.
     androidx.compose.runtime.LaunchedEffect(Unit) { com.allthis.ios.data.SharedHandoff.takeCsv()?.let { text = it; load(it) } }
@@ -369,15 +374,27 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     msg?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.testTag("csv-mensaje")) }
                 }
             }
-            if (rows.isNotEmpty()) item {
+            if (rows.isNotEmpty()) item { Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 PrimaryButton("Añadir ${toAdd.size} movimiento${if (toAdd.size == 1) "" else "s"}", {
                     val n = store.importCsv(toAdd.map { it to (cats[it.source] ?: it.category) })
                     toAdd.filter { it.source in keep }.forEach { store.addMerchantRule(it.tx.concept, cats[it.source] ?: it.category) }
-                    msg = "Añadidos $n movimientos a Finanzas."
+                    // El saldo final del extracto no se usa solo: la Previsión lo propone y pide confirmación.
+                    val note = endBalance?.let { (day, cents) ->
+                        store.saveCsvBalance(day, cents)
+                        com.allthis.ios.data.Forecast.csvNote(store.data.value, Format.today(), day, cents)
+                    }
+                    msg = "Añadidos $n movimientos a Finanzas." + (note?.let { " $it" } ?: "")
                     rows = BankCsv.preview(rows.map { it.tx }, store.data.value)
                     chosen = rows.associate { it.source to (it.status == CsvPreview.Status.NEW) }
                 }, Modifier.fillMaxWidth().testTag("csv-importar"), enabled = toAdd.isNotEmpty(), icon = AllThisIcons.Add)
-            }
+                // Un extracto que ya estaba importado entero (por ejemplo, de antes de leer la columna «Saldo»): su saldo también se
+                // puede llevar a la Previsión, que lo propone con confirmación.
+                val eb = endBalance
+                if (toAdd.isEmpty() && eb != null) SubtleButton("Proponer su saldo final en la Previsión", {
+                    store.saveCsvBalance(eb.first, eb.second, again = true)
+                    msg = com.allthis.ios.data.Forecast.csvNote(store.data.value, Format.today(), eb.first, eb.second)
+                }, Modifier.testTag("csv-proponer-saldo"))
+            } }
             items(rows, key = { it.source }) { p ->
                 val cat = cats[p.source] ?: p.category
                 AllThisCard(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp), onClick = { open = if (open == p.source) null else p.source }) {

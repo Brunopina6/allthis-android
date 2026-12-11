@@ -27,8 +27,21 @@ data class ExpectedCharge(
 ) {
     val isPayroll: Boolean get() = key == ExpectedCharges.PAYROLL
 
-    /** Día esperado en un mes (el 31 en un mes de 30 días pasa al 30). */
-    fun dateIn(year: Int, month: Int): LocalDate = LocalDate(year, month, minOf(day, ExpectedCharges.lastDay(year, month)))
+    /**
+     * Día esperado en un mes (el 31 en un mes de 30 días pasa al 30). La nómina que cae en sábado, domingo o festivo nacional se
+     * adelanta al día laborable anterior ([ExpectedCharges.workdayBefore]).
+     */
+    fun dateIn(year: Int, month: Int): LocalDate {
+        val raw = LocalDate(year, month, minOf(day, ExpectedCharges.lastDay(year, month)))
+        return if (isPayroll) ExpectedCharges.workdayBefore(raw) else raw
+    }
+
+    /** Por qué la nómina de ese mes llega antes de su día: «el 28 cae en sábado»; null si no se adelanta. */
+    fun movedReason(year: Int, month: Int): String? {
+        if (!isPayroll) return null
+        val raw = LocalDate(year, month, minOf(day, ExpectedCharges.lastDay(year, month)))
+        return if (dateIn(year, month) == raw) null else "el ${raw.day} cae en ${ExpectedCharges.nonWorkday(raw)}"
+    }
 
     /** «la nómina», «el recibo de Iberdrola», «el ingreso de Alquiler piso». */
     val what: String get() = when {
@@ -64,6 +77,27 @@ object ExpectedCharges {
     internal const val TOLERANCE_PCT = 40
 
     fun lastDay(year: Int, month: Int): Int = LocalDate(year, month, 1).plus(1, DateTimeUnit.MONTH).plus(-1, DateTimeUnit.DAY).day
+
+    /**
+     * El mismo día si es laborable; si cae en sábado, domingo o festivo nacional ([Fines.nationalHolidays]), el laborable anterior
+     * del mismo mes (así suelen adelantar la nómina las empresas y los bancos). Si no queda ninguno antes en ese mes, el mismo día:
+     * no se supone nada. Los festivos de cada comunidad y de cada municipio no se tienen en cuenta: AllThis no los conoce.
+     */
+    fun workdayBefore(raw: LocalDate): LocalDate {
+        var d = raw
+        while (!Fines.isWorkday(d)) {
+            if (d.day == 1) return raw
+            d = d.plus(-1, DateTimeUnit.DAY)
+        }
+        return d
+    }
+
+    /** «sábado», «domingo» o «festivo» (para explicar por qué se adelanta la nómina). */
+    internal fun nonWorkday(d: LocalDate): String = when (d.dayOfWeek) {
+        kotlinx.datetime.DayOfWeek.SATURDAY -> "sábado"
+        kotlinx.datetime.DayOfWeek.SUNDAY -> "domingo"
+        else -> "festivo"
+    }
 
     private fun eligible(m: Movement) = MoveKind.counts(m) && !m.isDemo && m.kind != MoveKind.REFUND && m.kind != MoveKind.TRANSFER
 
@@ -176,8 +210,9 @@ object ExpectedCharges {
             return ChargeStatus(c, expected, ChargeState.ARRIVED, "Ya ${if (c.income) "ha llegado" else "se ha cargado"} ${c.what} de $month: ${Format.money(m.cents)} el ${Format.date(m.date)}.", m.id)
         }
         if (today <= expected.plus(GRACE_DAYS, DateTimeUnit.DAY)) {
+            val moved = c.movedReason(today.year, today.month.ordinal + 1)?.let { "; este mes se adelanta al ${expected.day} ($it)" }.orEmpty()
             return ChargeStatus(c, expected, ChargeState.UPCOMING,
-                "${c.what.replaceFirstChar { it.uppercase() }} suele $verb el ${c.day} · unos ${Format.moneyShort(c.typicalCents)}.")
+                "${c.what.replaceFirstChar { it.uppercase() }} suele $verb el ${c.day}$moved · unos ${Format.moneyShort(c.typicalCents)}.")
         }
         val evidence = d.movements.any { isBankImported(it) && it.date > expected.toString() }
         return if (evidence) ChargeStatus(c, expected, ChargeState.MISSING, "Aún no aparece ${c.what} de $month; suele $verb el ${c.day}.")

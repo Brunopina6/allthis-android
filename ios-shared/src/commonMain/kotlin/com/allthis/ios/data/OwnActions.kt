@@ -318,7 +318,7 @@ object OwnActions {
         is OwnRequest.AddMovement -> "${if (r.income) "Ingreso" else "Gasto"} de ${Format.money(r.cents)}" +
             (if (nodeOf(r.code) in hidden) "" else " en «${r.category}»") + ", ${day(LocalDate.parse(r.date), today)}" +
             (r.note.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "") + "." + (r.categoryNote?.takeIf { nodeOf(r.code) !in hidden }?.let { " $it" } ?: "")
-        OwnRequest.Balance -> "Consultar los gastos e ingresos de este mes y el saldo estimado."
+        OwnRequest.Balance -> "Consultar los gastos e ingresos de este mes, el saldo estimado y cómo acabará el mes."
         is OwnRequest.AddReminder -> "Recordatorio «${r.title}»" + (r.due?.let { " para ${day(LocalDate.parse(it), today)}" } ?: " sin fecha") + (r.time?.let { " a las $it" } ?: "") + "."
         is OwnRequest.AddCountdown -> "Cuenta atrás «${r.title}» para ${day(LocalDate.parse(r.date), today)}" + (r.time?.let { " a las $it" } ?: "") + "."
         is OwnRequest.AddOvertime -> "${WorkCalc.hours(r.minutes)} de horas extra en «${r.jobName}», ${day(LocalDate.parse(r.date), today)}" + (if (r.timeOff) ", compensadas con descanso" else "") + "."
@@ -464,8 +464,10 @@ object OwnActions {
         val parts = buildList {
             add("${Format.month(today.year, month)}: gastos ${Format.money(out)}, ingresos ${Format.money(inc)}; ${if (net >= 0) "te quedan" else "llevas de más"} ${Format.money(if (net >= 0) net else -net)}.")
             top?.let { add("Donde más: ${it.first} (${Format.money(it.second)}).") }
-            if (est != null) add("Saldo estimado de la cuenta: ${Format.money(est)} (a partir del que escribiste el ${Format.date(d.forecastBalanceDate)}).")
+            if (est != null) add("Saldo estimado de la cuenta: ${Format.money(est)} (a partir de tu saldo del ${Format.date(d.forecastBalanceDate)}).")
             else add("Para saber el saldo de la cuenta, escríbelo una vez en Finanzas › Previsión.")
+            // Previsión de fin de mes (0.16), con su horquilla: solo si hay ritmo de gasto (un mes de movimientos).
+            runCatching { Forecast.monthEndSentence(Forecast.build(d.copy(movements = real), today)) }.getOrNull()?.let { add(it) }
         }
         return OwnActionReply(true, parts.joinToString(" "), Format.money(est ?: net))
     }

@@ -418,6 +418,9 @@ data class AppData(
     // ── Centro de automatizaciones (10-dic) ──
     /** Favoritos, instalaciones iniciadas, «ya lo tengo», versiones conocidas, cachés de RoutineHub y del foro e historial ([AutomationState]). */
     val automations: AutomationState = AutomationState(),
+    // ── Previsión (0.16) ──
+    /** Saldo final del último extracto CSV importado (el de fecha más reciente): la Previsión lo propone, nunca lo usa sin confirmar. */
+    val csvBalance: CsvBalance? = null,
 )
 
 @kotlinx.serialization.Serializable
