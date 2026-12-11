@@ -180,6 +180,10 @@ sealed interface Screen {
     data object BankCapture : Screen
     /** Finanzas › «Dónde puedes recortar». */
     data object SpendCuts : Screen
+    /** Finanzas › «Huchas y recibos anuales» (0.18). */
+    data object SinkingFunds : Screen
+    /** Finanzas › «A medias y Bizum» (0.18). */
+    data object SharedSpend : Screen
     data object Work : Screen
     data object Garage : Screen
     /** [tab]: pestaña con la que se abre (0 ficha … 4 multas). */
@@ -329,7 +333,7 @@ internal fun screenNode(s: Screen): String? = when (s) {
     is Screen.Vehicle -> "garage.vehicles"
     Screen.GarageTrips -> "garage.trips"
     Screen.CarAuto -> "garage.parking"
-    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport, Screen.BankCapture, Screen.SpendCuts -> "finance.main"
+    Screen.FinanceStats, Screen.CsvImport, Screen.Split, Screen.Receipt, Screen.Forecast, Screen.FinanceReport, Screen.BankCapture, Screen.SpendCuts, Screen.SinkingFunds, Screen.SharedSpend -> "finance.main"
     Screen.Payslip -> "work.main"
     // allthis://fichar cambia los fichajes y enseña las horas: con Fichaje protegido, pide Face ID antes (nada se ficha hasta entonces).
     is Screen.Incoming -> when (s.item) {
@@ -648,7 +652,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 "Estadísticas" to { go(Screen.FinanceStats) }, "Previsión" to { go(Screen.Forecast) }, "Informe y exportar" to { go(Screen.FinanceReport) }, "Préstamos e hipotecas" to { go(Screen.Records("finance.subscriptions", 2)) },
                                 "Gastos compartidos" to { go(Screen.Split) }, "Importar extracto" to { go(Screen.CsvImport) },
                                 "Tique a gasto (foto o PDF)" to { go(Screen.Receipt) }, "Gasto al pagar (Atajos)" to { go(Screen.Shortcuts) },
-                                "Captura automática de gastos" to { go(Screen.BankCapture) }, "Dónde puedes recortar" to { go(Screen.SpendCuts) }),
+                                "Captura automática de gastos" to { go(Screen.BankCapture) }, "Dónde puedes recortar" to { go(Screen.SpendCuts) },
+                                "Huchas y recibos anuales" to { go(Screen.SinkingFunds) }, "A medias y Bizum" to { go(Screen.SharedSpend) }),
                             onUpdate = store::updateMovement,
                             expenseCats = data.expenseCategories(), incomeCats = data.incomeCategories(),
                             onAddRefund = { c, cat, n, d -> store.addRefund(c, cat, n, d) },
@@ -660,6 +665,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                             monthCards = { y, m ->
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     com.allthis.ios.ui.FinanceFlagsCard(data, store, y, m) { go(Screen.Forecast) }
+                                    com.allthis.ios.ui.BizumProposalsCard(data, store)
                                     com.allthis.ios.ui.BudgetCards(data, y, m) { go(Screen.Records("finance.subscriptions", 1)) }
                                     com.allthis.ios.ui.BankInfoCard { go(Screen.CsvImport) }
                                 }
@@ -671,6 +677,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                         Screen.FinanceReport -> com.allthis.ios.ui.FinanceReportScreen(data, store, back)
                         Screen.BankCapture -> com.allthis.ios.ui.BankCaptureScreen(store, back) { go(Screen.SpendCuts) }
                         Screen.SpendCuts -> com.allthis.ios.ui.SpendCutsScreen(visible, back)
+                        Screen.SinkingFunds -> com.allthis.ios.ui.SinkingFundsScreen(data, store, back)
+                        Screen.SharedSpend -> com.allthis.ios.ui.SharedSpendScreen(data, store, back)
                         Screen.Work -> com.allthis.ios.ui.WorkScreen(data, store, back, go)
                         Screen.Garage -> com.allthis.ios.ui.GarageScreen(data, store, back, go)
                         is Screen.Vehicle -> com.allthis.ios.ui.VehicleScreen(s.id, data, store, back, s.tab)

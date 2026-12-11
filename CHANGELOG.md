@@ -1,5 +1,31 @@
 # Changelog
 
+## Sin publicar (rama ios) – Finanzas avanzadas (hoja de ruta 0.18, puntos 5, 6 y 7; 11-dic)
+
+- **Extractos en Excel y Norma 43.** «Importar extracto» admite, además del CSV, Excel (.xlsx; .xls de Excel 97–2003; y los
+  «.xls» que en realidad son una tabla HTML o una hoja XML de 2003) y la Norma 43 (cuaderno 43 de la AEB: registros 11, 22, 23,
+  24, 33 y 88). Todo se lee en el iPhone, sin red ni librerías de terceros: lector de XML propio que rechaza las DTD (sin
+  entidades externas), tope de tamaño por parte descomprimida, lector del archivo compuesto OLE y de BIFF8 (textos compartidos
+  con CONTINUE, RK, MULRK, fórmulas), fechas de serie de Excel y textos en Windows-1252 o UTF-16. Archivos con contraseña: se
+  dice claro. Va a la misma revisión antes de añadir y con la misma huella que el CSV; si un movimiento ya entró desde otro
+  archivo (otro formato, otro concepto), sale como «¿Ya importado de otro archivo?». En la Norma 43 se ven la cuenta (4 últimas
+  cifras), el periodo y el saldo final, y un aviso si los totales del registro 33 no cuadran o falta el final.
+- **Huchas y recibos anuales** (Finanzas › «Huchas y recibos anuales»). Detecta en los movimientos los pagos de cada año, cada
+  seis meses o cada dos años (IBI, impuesto de circulación, ITV, basuras, vado, seguros…) y usa los seguros guardados (también el
+  del coche de Garaje) sin contarlos dos veces. Propone «aparta X €/mes» (al euro hacia arriba) con en qué se basa. Una hucha solo
+  lleva apuntes de lo apartado: no mueve dinero ni crea movimientos. Dice cuánto falta y cuánto apartar al mes para llegar; cuando
+  aparece el pago, propone empezar el periodo siguiente (los apuntes anteriores se conservan). Huchas a mano (Reyes, vuelta al cole…).
+- **A medias y Bizum** (Finanzas › «A medias y Bizum»). Se marca un gasto «a medias con…» (la mitad, entre 3, entre 4 u otra
+  cantidad). Si llega un Bizum de esa persona por un importe parecido (hasta 1 € o un 5 %, desde el día antes del gasto hasta 120
+  días después), Finanzas pregunta «¿Te ha devuelto…?». Solo al confirmar queda devuelto y el Bizum pasa a restar del gasto en vez
+  de contar como ingreso; se puede deshacer. Un Bizum sin nombre solo se propone si hay un único gasto que encaje; lo de ejemplo no
+  se mezcla con lo real.
+- Campos nuevos al final de `AppData`, con valor por defecto: `sinkingFunds`, `sinkingDismissed`, `sharedExpenses`, `bizumRejected`
+  (se juntan al restaurar una copia). 20 pruebas nuevas en `FinanzasAvanzadasTest`; 1439 en Windows y compila para iPhone y simulador.
+- Pendiente: los Bizum solo llegan por extracto o apuntados a mano (la captura por avisos sigue descartando los ingresos); compartir
+  un .xlsx o un .n43 desde otra app («Abrir con…») aún no lleva a «Importar extracto»; sin probar con extractos reales de bancos ni
+  en el iPhone.
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

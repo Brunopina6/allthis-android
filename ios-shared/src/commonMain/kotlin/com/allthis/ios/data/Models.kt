@@ -415,6 +415,15 @@ data class AppData(
     // ── Centro de automatizaciones (10-dic) ──
     /** Favoritos, instalaciones iniciadas, «ya lo tengo», versiones conocidas, cachés de RoutineHub y del foro e historial ([AutomationState]). */
     val automations: AutomationState = AutomationState(),
+    // ── Finanzas avanzadas (hoja de ruta 0.18): huchas de recibos anuales y gastos a medias con Bizum ([Provisions], [SharedSpend]) ──
+    /** Huchas: lo que la persona dice que aparta para pagos grandes (IBI, seguros…). Solo apuntes: AllThis no mueve dinero. */
+    val sinkingFunds: List<SinkingFund> = emptyList(),
+    /** Propuestas de hucha descartadas («No me interesa»): claves de [Provision.key]. */
+    val sinkingDismissed: List<String> = emptyList(),
+    /** Gastos «a medias con…» y si ya se marcaron como devueltos (siempre lo confirma la persona). */
+    val sharedExpenses: List<SharedExpense> = emptyList(),
+    /** Parejas «gasto|Bizum» que la persona dijo que no eran (no se vuelven a proponer). Como mucho 500. */
+    val bizumRejected: List<String> = emptyList(),
 )
 
 @kotlinx.serialization.Serializable
