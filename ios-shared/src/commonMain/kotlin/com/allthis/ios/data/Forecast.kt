@@ -235,6 +235,30 @@ object Forecast {
         return c
     }
 
+    /** Días desde el saldo del extracto hasta hoy (null si la fecha no se entiende). */
+    fun csvAgeDays(c: CsvBalance, today: LocalDate): Int? = Days.parse(c.date)?.daysUntil(today)?.coerceAtLeast(0)
+
+    /**
+     * Qué pasará con el saldo final ([date], [cents]) de un extracto después de guardarlo con [saveCsvBalance]: si la Previsión lo
+     * propondrá o, si no, por qué (así la pantalla de importar no promete una propuesta que no va a salir).
+     */
+    fun csvNote(d: AppData, today: LocalDate, date: String, cents: Long): String {
+        val saldo = "${Format.money(cents)} (saldo del ${Format.date(date)})"
+        val day = Days.parse(date)
+        val c = d.csvBalance
+        val mine = Days.parse(d.forecastBalanceDate)
+        return when {
+            csvProposal(d, today)?.let { it.date == date && it.cents == cents } == true ->
+                "En Finanzas › Previsión podrás usar $saldo como saldo de partida."
+            d.forecastBalanceCents == cents && d.forecastBalanceDate == date -> "La Previsión ya usa $saldo."
+            day == null || day > today -> "Su saldo final no se propone: la fecha del extracto es posterior a hoy."
+            c != null && c.date > date -> "Su saldo final no se propone: ya hay uno de un extracto más reciente (del ${Format.date(c.date)})."
+            d.forecastBalanceCents != null && mine != null && mine > day -> "Su saldo final no se propone: el saldo que escribiste en la Previsión es más reciente."
+            c != null && c.date == date && c.cents == cents && c.dismissed -> "Su saldo final no se propone porque dijiste «No, gracias»."
+            else -> "Su saldo final no se propone."
+        }
+    }
+
     /**
      * Saldo escrito por la persona: también 0 € y en números rojos («-120», «−120,50»). Null si no es un importe.
      * ([Format.parseMoney] solo admite importes positivos.)
@@ -422,14 +446,17 @@ fun Store.setMonthReportNotice(on: Boolean) = update { it.copy(monthReportNotice
 
 /**
  * Guarda el saldo final de un extracto importado para que la Previsión lo proponga. Se queda el de fecha más reciente (importar
- * después un extracto antiguo no lo pisa). No cambia el saldo de la Previsión: eso solo lo hace [acceptCsvBalance].
+ * después un extracto antiguo no lo pisa). No cambia el saldo de la Previsión: eso solo lo hace [acceptCsvBalance]. [again]: la
+ * persona lo pide expresamente («Proponer su saldo final en la Previsión»), así que vuelve a proponerse aunque antes dijera «No,
+ * gracias».
  */
-fun Store.saveCsvBalance(date: String, cents: Long, now: Long = Store.now()) = update { d ->
+fun Store.saveCsvBalance(date: String, cents: Long, now: Long = Store.now(), again: Boolean = false) = update { d ->
     val old = d.csvBalance
     when {
         Days.parse(date) == null -> d
         old != null && old.date > date -> d
-        old != null && old.date == date && old.cents == cents -> d // el mismo: se respeta si ya se dijo «No, gracias»
+        old != null && old.date == date && old.cents == cents ->
+            if (again && old.dismissed) d.copy(csvBalance = old.copy(dismissed = false)) else d // si no, se respeta el «No, gracias»
         else -> d.copy(csvBalance = CsvBalance(date, cents, now))
     }
 }

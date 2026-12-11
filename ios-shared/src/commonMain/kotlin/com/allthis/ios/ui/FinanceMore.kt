@@ -374,8 +374,11 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
                     val n = store.importCsv(toAdd.map { it to (cats[it.source] ?: it.category) })
                     toAdd.filter { it.source in keep }.forEach { store.addMerchantRule(it.tx.concept, cats[it.source] ?: it.category) }
                     // El saldo final del extracto no se usa solo: la Previsión lo propone y pide confirmación.
-                    endBalance?.let { (day, cents) -> store.saveCsvBalance(day, cents) }
-                    msg = "Añadidos $n movimientos a Finanzas." + (if (endBalance != null) " En Finanzas › Previsión podrás usar su saldo final como saldo de partida." else "")
+                    val note = endBalance?.let { (day, cents) ->
+                        store.saveCsvBalance(day, cents)
+                        com.allthis.ios.data.Forecast.csvNote(store.data.value, Format.today(), day, cents)
+                    }
+                    msg = "Añadidos $n movimientos a Finanzas." + (note?.let { " $it" } ?: "")
                     rows = BankCsv.preview(rows.map { it.tx }, store.data.value)
                     chosen = rows.associate { it.source to (it.status == CsvPreview.Status.NEW) }
                 }, Modifier.fillMaxWidth().testTag("csv-importar"), enabled = toAdd.isNotEmpty(), icon = AllThisIcons.Add)
@@ -383,8 +386,8 @@ fun CsvImportScreen(data: AppData, store: Store, onBack: () -> Unit) {
                 // puede llevar a la Previsión, que lo propone con confirmación.
                 val eb = endBalance
                 if (toAdd.isEmpty() && eb != null) SubtleButton("Proponer su saldo final en la Previsión", {
-                    store.saveCsvBalance(eb.first, eb.second)
-                    msg = "Listo: en Finanzas › Previsión podrás usar ${Format.money(eb.second)} (saldo del ${Format.date(eb.first)}) como saldo de partida."
+                    store.saveCsvBalance(eb.first, eb.second, again = true)
+                    msg = com.allthis.ios.data.Forecast.csvNote(store.data.value, Format.today(), eb.first, eb.second)
                 }, Modifier.testTag("csv-proponer-saldo"))
             } }
             items(rows, key = { it.source }) { p ->

@@ -367,6 +367,11 @@ Cada punto real tiene una prueba en `PlanGastosRevisionTest` que fallaba antes d
   confirmar. Un extracto ya importado entero tiene «Proponer su saldo final en la Previsión». Al confirmarlo se guarda como
   saldo al acabar ese día (`forecastBalanceAt = 0`): lo de ese mismo día no se vuelve a contar aunque se importe o se apunte
   después; lo de los días siguientes, sí.
+- **Tras la revisión:** al importar, el mensaje dice si la Previsión propondrá el saldo o por qué no (`Forecast.csvNote`: hay
+  uno de un extracto más reciente, el escrito a mano es más reciente, se rechazó con «No, gracias» o ya se usa). «Proponer su
+  saldo final en la Previsión» vuelve a proponer uno rechazado, porque la persona lo pide. Al pulsar «Usar este saldo» el campo
+  «Saldo de hoy» se queda vacío: así «Guardar saldo» no puede volver a fechar hoy, por error, un saldo de otro día. La propuesta
+  avisa si el extracto tiene más de 14 días.
 - **Nómina adelantada:** la nómina que cae en sábado, domingo o festivo nacional (`Fines.nationalHolidays`, con el Viernes
   Santo) pasa al laborable anterior del mismo mes (`ExpectedCharge.dateIn`, `ExpectedCharges.workdayBefore`). En la línea de
   tiempo se ve «Nómina (se adelanta: el 30 cae en sábado)» y el estado del mes lo explica. Los recibos no se mueven.
@@ -379,4 +384,6 @@ Cada punto real tiene una prueba en `PlanGastosRevisionTest` que fallaba antes d
 - Si la nómina cae en un día no laborable y no queda ningún laborable antes en ese mes (p. ej. el 1 de enero), se deja ese día.
 - La horquilla es estadística sencilla (semanas independientes); con pocos datos puede quedarse corta. Por eso se dice siempre
   «es una estimación».
+- El saldo del extracto se toma como saldo al acabar su último día: si el banco lo exportó a media mañana, lo que se apunte en
+  AllThis ese mismo día después no se cuenta.
 - **Sin probar en el iPhone real.** Pruebas: `PrevisionFinDeMesTest` (escritorio).

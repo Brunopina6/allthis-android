@@ -134,11 +134,14 @@ fun ForecastScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Column(Modifier.padding(top = 6.dp).testTag("prevision-propuesta-extracto")) {
                             Text("Tu último extracto importado termina el ${Format.date(c.date)} con un saldo de ${Format.money(c.cents)}. ¿Quieres usarlo como saldo de partida?",
                                 color = AllThisColors.Ink)
-                            Soft("Lo apuntado después de ese día se sumará o se restará. Si no coincide con lo que ves en tu banco, escribe tú el saldo.")
+                            Soft("Lo apuntado después de ese día se sumará o se restará. Si no coincide con lo que ves en tu banco, escribe tú el saldo." +
+                                (Forecast.csvAgeDays(c, today)?.takeIf { it > Forecast.STALE_DAYS }?.let { " Es de hace $it días: cuanto más antiguo, menos fiable." } ?: ""))
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 PrimaryButton("Usar este saldo", {
                                     store.acceptCsvBalance()
-                                    balance = Format.money(kotlin.math.abs(c.cents)).removeSuffix(" €"); negative = c.cents < 0
+                                    // El campo es para el saldo «de hoy»: no se rellena con el del extracto (es de otro día) para que
+                                    // «Guardar saldo» no lo vuelva a fechar hoy por error. El saldo estimado de hoy sale debajo.
+                                    balance = ""; negative = false
                                 }, Modifier.testTag("prevision-usar-extracto"))
                                 SubtleButton("No, gracias", { store.dismissCsvBalance() }, Modifier.testTag("prevision-rechazar-extracto"))
                             }

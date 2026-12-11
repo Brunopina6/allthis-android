@@ -12,6 +12,9 @@
   último extracto importado. Solo se usa si pulsas «Usar este saldo»; «No, gracias» no lo vuelve a proponer.
 - **La nómina que cae en sábado, domingo o festivo nacional se adelanta** al laborable anterior, y se dice por qué. Los festivos
   de cada comunidad no se tienen en cuenta: el proyecto no tiene calendario autonómico.
+- Al importar el extracto, AllThis dice si la Previsión te propondrá su saldo o por qué no (ya hay uno más reciente, lo
+  rechazaste…). Al usar el saldo del extracto, el campo «Saldo de hoy» se queda vacío para que no lo guardes con la fecha de hoy
+  por error.
 - La acción «Consultar saldo y gastos» (Siri y Atajos) también dice cómo acabarás el mes (nada si Finanzas está protegida).
 - Detalle y límites: docs/IOS_FINANCE_REVIEW.md («0.16: Previsión de fin de mes»). **Sin probar en el iPhone real.**
 

@@ -2,6 +2,7 @@ package com.allthis.ios
 
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -256,6 +257,32 @@ class PrevisionFinDeMesTest {
         assertNull(Forecast.csvProposal(AppData(csvBalance = CsvBalance("2026-12-20", 1_000)), dic15))
     }
 
+    @Test fun alImportarSeDiceSiElSaldoSePropondraOPorQueNo() {
+        val store = Store().apply { update { AppData(movements = semanasDesiguales()) } }
+        store.saveCsvBalance("2026-12-14", 75_000)
+        assertEquals("En Finanzas › Previsión podrás usar 750,00 € (saldo del ${Format.date("2026-12-14")}) como saldo de partida.",
+            Forecast.csvNote(store.data.value, dic15, "2026-12-14", 75_000))
+        // Un extracto más antiguo no pisa al guardado: no se promete una propuesta que no va a salir.
+        store.saveCsvBalance("2026-12-01", 10_000)
+        assertTrue("más reciente" in Forecast.csvNote(store.data.value, dic15, "2026-12-01", 10_000))
+        // Rechazado: al volver a importarlo se dice por qué no sale…
+        store.dismissCsvBalance()
+        store.saveCsvBalance("2026-12-14", 75_000)
+        assertTrue("No, gracias" in Forecast.csvNote(store.data.value, dic15, "2026-12-14", 75_000))
+        // …pero «Proponer su saldo final en la Previsión» lo vuelve a proponer porque la persona lo pide.
+        store.saveCsvBalance("2026-12-14", 75_000, again = true)
+        assertNotNull(Forecast.csvProposal(store.data.value, dic15))
+        assertTrue(Forecast.csvNote(store.data.value, dic15, "2026-12-14", 75_000).startsWith("En Finanzas › Previsión podrás usar"))
+        // Ya confirmado.
+        store.acceptCsvBalance()
+        assertTrue(Forecast.csvNote(store.data.value, dic15, "2026-12-14", 75_000).startsWith("La Previsión ya usa"))
+        // Con un saldo escrito a mano más reciente, tampoco se promete nada.
+        store.setForecastBalance(80_000, dic15)
+        assertTrue("escribiste" in Forecast.csvNote(store.data.value, dic15, "2026-12-14", 75_000))
+        // Antigüedad del saldo del extracto (la propuesta avisa a partir de 15 días).
+        assertEquals(20, Forecast.csvAgeDays(CsvBalance("2026-11-25", 1), dic15))
+    }
+
     // ── Pantalla ──
 
     private fun text(tag: String): String =
@@ -280,6 +307,8 @@ class PrevisionFinDeMesTest {
         rule.waitForIdle()
         assertEquals(61_000, store.data.value.forecastBalanceCents)
         rule.onNodeWithTag("prevision-propuesta-extracto").assertDoesNotExist()
+        // El campo «Saldo de hoy» queda vacío: «Guardar saldo» no puede volver a fechar hoy el saldo del extracto por error.
+        rule.onNodeWithTag("prevision-guardar-saldo").assertIsNotEnabled()
         // Uno más reciente se puede rechazar.
         store.setForecastBalance(50_000, ayer)
         store.saveCsvBalance(today.toString(), 62_000)
