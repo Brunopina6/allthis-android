@@ -163,9 +163,12 @@ object Provisions {
             out += Provision("ins:${r.id}", r.title.ifBlank { "Seguro" }, premium * every / 12, every, rollForward(exp, every, today), Insurance.financeCategory(r, d),
                 "Seguro guardado en AllThis: ${Format.money(premium)} al año" + if (every != 12) ", pago ${r.x(Insurance.PAY).lowercase()}." else ".", ProvisionFrom.Insurance)
         }
-        // 2) Seguro del coche de la ficha del vehículo (Garaje).
+        // 2) Seguro del coche de la ficha del vehículo (Garaje), salvo que ya esté guardado también como seguro de coche o moto (misma
+        //    póliza o, si falta el número en alguno, misma aseguradora): así no sale dos veces.
+        val vehiclePolicies = insurances.filter { it.status == "Coche" || it.status == "Moto" }
         for (c in Insurance.cars(d)) {
             val cents = c.cents?.takeIf { it > 0 } ?: continue
+            if (vehiclePolicies.any { r -> sameCarPolicy(r, c) }) continue
             val exp = Days.parse(c.expires) ?: continue
             out += Provision("car:${c.vehicleId}", "Seguro de ${c.vehicle}", cents, 12, rollForward(exp, 12, today), "Transporte",
                 "Seguro del coche guardado en Garaje: ${Format.money(cents)} al año.", ProvisionFrom.Vehicle)
@@ -176,7 +179,7 @@ object Provisions {
         val groups = d.movements.asSequence().filter { eligible(it) && it.date >= from && it.date <= today.toString() }
             .map { keyOf(it) to it }.filter { it.first.isNotEmpty() }.groupBy({ it.first }, { it.second })
         for ((key, l) in groups) {
-            if (l.any { m -> insurances.any { m.source.startsWith("rec:${it.id}") } }) continue
+            if (l.any { m -> insurances.any { fromRec(m, it.id) } }) continue
             if (key.startsWith("g:") && names.any { n -> ExpectedCharges.sameMerchant(n, key.substring(2)) }) continue
             val pts = l.mapNotNull { m -> Days.parse(m.date)?.let { it to m } }
                 .groupBy { it.first.year * 12 + it.first.month.ordinal }.values.map { ms -> ms.maxByOrNull { it.second.cents }!! }.sortedBy { it.first }
@@ -209,6 +212,16 @@ object Provisions {
         return out.sortedBy { it.nextDate }
     }
 
+    /** ¿El movimiento salió de la ficha [recId]? («rec:<id>» o «rec:<id>:<fecha>»; «rec:ab» no es de «rec:a»). */
+    internal fun fromRec(m: Movement, recId: String): Boolean = m.source == "rec:$recId" || m.source.startsWith("rec:$recId:")
+
+    /** ¿El seguro guardado [r] es la misma póliza que la del vehículo [c]? Mismo número de póliza o, si falta en alguno, misma aseguradora. */
+    internal fun sameCarPolicy(r: Rec, c: Insurance.CarPolicy): Boolean {
+        val p1 = Norm.text(Insurance.policy(r)).replace(" ", ""); val p2 = Norm.text(c.policy).replace(" ", "")
+        if (p1.isNotEmpty() && p2.isNotEmpty()) return p1 == p2
+        return ExpectedCharges.sameMerchant(Merchant.key(Insurance.company(r)), Merchant.key(c.company))
+    }
+
     /** Lo apartado en el periodo actual (apuntes desde [SinkingFund.sinceAt]). */
     fun saved(f: SinkingFund): Long = f.entries.filter { it.at >= f.sinceAt }.sumOf { it.cents }
 
@@ -238,7 +251,7 @@ object Provisions {
         return d.movements.filter { m ->
             eligible(m) && m.date >= from && m.date <= today.toString() && abs(m.cents - f.targetCents) * 100 <= 50 * f.targetCents && when {
                 f.key.startsWith("k:") || f.key.startsWith("g:") -> keyOf(m) == f.key
-                ins != null -> m.source.startsWith("rec:${ins.id}") || keyOf(m).removePrefix("g:").let { k -> insName.any { ExpectedCharges.sameMerchant(it, k) } }
+                ins != null -> fromRec(m, ins.id) || keyOf(m).removePrefix("g:").let { k -> insName.any { ExpectedCharges.sameMerchant(it, k) } }
                 carName.isNotEmpty() -> keyOf(m).removePrefix("g:").let { k -> carName.any { ExpectedCharges.sameMerchant(it, k) } }
                 else -> false
             }
@@ -298,17 +311,19 @@ object SharedSpend {
         val bizums = d.movements.filter { isBizum(it) && it.id !in used }
         val pend = pending(d)
         val cands = mutableListOf<Pair<BizumMatch, Int>>()
-        for ((s, e) in pend) {
-            val start = Days.parse(e.date) ?: continue
+        // ¿Podría [b] ser la devolución de [s] (gasto [e])? Fechas, ejemplo/real, importe y parejas descartadas; el nombre se mira aparte.
+        fun fits(s: SharedExpense, e: Movement, b: Movement): Boolean {
+            val start = Days.parse(e.date) ?: return false
             val from = start.plus(-1, DateTimeUnit.DAY).toString(); val to = start.plus(windowDays, DateTimeUnit.DAY).toString()
+            return b.date >= from && b.date <= to && b.isDemo == s.isDemo && close(s.owedCents, b.cents) && "${s.id}|${b.id}" !in d.bizumRejected
+        }
+        for ((s, e) in pend) {
             for (b in bizums) {
-                if (b.date < from || b.date > to || b.isDemo != s.isDemo || !close(s.owedCents, b.cents) || "${s.id}|${b.id}" in d.bizumRejected) continue
+                if (!fits(s, e, b)) continue
                 val score = nameScore(s.person, b)
                 if (score > 0) cands += BizumMatch(s, e, b) to score * 1000 - abs(s.owedCents - b.cents).toInt().coerceAtMost(999)
-                else if (anonymous(b)) {
-                    val fitting = pend.count { (s2, e2) -> close(s2.owedCents, b.cents) && e2.date <= b.date && s2.isDemo == b.isDemo }
-                    if (fitting == 1) cands += BizumMatch(s, e, b, noName = true) to 0
-                }
+                // Sin nombre: solo si es el único gasto pendiente al que podría corresponder (con las mismas condiciones).
+                else if (anonymous(b) && pend.count { (s2, e2) -> fits(s2, e2, b) } == 1) cands += BizumMatch(s, e, b, noName = true) to 0
             }
         }
         val out = mutableListOf<BizumMatch>()
@@ -397,6 +412,8 @@ fun Store.restoreProvisions() = update { d -> d.copy(sinkingDismissed = emptyLis
 fun Store.markShared(movementId: String, person: String, owedCents: Long): String? {
     val m = data.value.movements.firstOrNull { it.id == movementId } ?: return null
     if (person.isBlank() || owedCents <= 0 || m.income) return null
+    // Entre todas las personas no te pueden deber más que el gasto entero.
+    if (data.value.sharedExpenses.filter { it.movementId == movementId }.sumOf { it.owedCents } + owedCents > m.cents) return null
     val id = newKey()
     update { d -> d.copy(sharedExpenses = d.sharedExpenses + SharedExpense(id, movementId, person.trim(), owedCents, Store.now(), isDemo = m.isDemo)) }
     return id

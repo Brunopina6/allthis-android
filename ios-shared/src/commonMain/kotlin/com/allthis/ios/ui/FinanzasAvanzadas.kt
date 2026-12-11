@@ -300,9 +300,13 @@ private fun ShareEditor(m: Movement, data: AppData, store: Store, expanded: Bool
             AllThisTextField(person, { person = it }, "A medias con… (nombre)", Modifier.fillMaxWidth().padding(top = 6.dp).testTag("medias-persona-${m.id}"))
             ChoiceChips(listOf(1, 2, 3, 0), parts, { when (it) { 1 -> "La mitad"; 2 -> "Entre 3"; 3 -> "Entre 4"; else -> "Otra cantidad" } }, { parts = it }, Modifier.padding(top = 6.dp))
             if (parts == 0) AllThisTextField(custom, { custom = it }, "Te debe (€)", Modifier.fillMaxWidth().testTag("medias-cantidad-${m.id}"), number = true)
-            owed?.let { Soft("Te debe ${Format.money(it)}.") }
-            PrimaryButton("Guardar", { if (owed != null) { store.markShared(m.id, person, owed); person = "" } },
-                Modifier.fillMaxWidth().padding(top = 6.dp).testTag("medias-guardar-${m.id}"), enabled = person.isNotBlank() && owed != null && owed > 0, icon = AllThisIcons.Handshake)
+            // Entre todos no te pueden deber más que el gasto entero (lo comprueba también [markShared]).
+            val left = m.cents - shares.sumOf { it.owedCents }
+            val tooMuch = owed != null && owed > left
+            owed?.let { Soft(if (tooMuch) "Es más de lo que queda por repartir de este gasto (${Format.money(left.coerceAtLeast(0))})." else "Te debe ${Format.money(it)}.",
+                Modifier.testTag("medias-debe-${m.id}")) }
+            PrimaryButton("Guardar", { if (owed != null && !tooMuch) { store.markShared(m.id, person, owed); person = "" } },
+                Modifier.fillMaxWidth().padding(top = 6.dp).testTag("medias-guardar-${m.id}"), enabled = person.isNotBlank() && owed != null && owed > 0 && !tooMuch, icon = AllThisIcons.Handshake)
         }
     }
 }

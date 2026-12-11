@@ -22,6 +22,10 @@
   se mezcla con lo real.
 - Campos nuevos al final de `AppData`, con valor por defecto: `sinkingFunds`, `sinkingDismissed`, `sharedExpenses`, `bizumRejected`
   (se juntan al restaurar una copia). 20 pruebas nuevas en `FinanzasAvanzadasTest`; 1439 en Windows y compila para iPhone y simulador.
+- Revisión (11-dic): el seguro del coche guardado a la vez en Garaje y en Seguros (misma póliza o, sin número, misma aseguradora)
+  ya no sale como dos huchas; los pagos de la ficha «rec:ab» ya no se confunden con los de «rec:a»; un Bizum sin nombre que podría
+  ser de dos gastos (uno de ellos del día siguiente) ya no se propone; entre todas las personas no te pueden deber más que el gasto
+  entero (la pantalla lo avisa). 3 pruebas más (23 en `FinanzasAvanzadasTest`).
 - Pendiente: los Bizum solo llegan por extracto o apuntados a mano (la captura por avisos sigue descartando los ingresos); compartir
   un .xlsx o un .n43 desde otra app («Abrir con…») aún no lleva a «Importar extracto»; sin probar con extractos reales de bancos ni
   en el iPhone.

@@ -559,4 +559,44 @@ class FinanzasAvanzadasTest {
         assertEquals("-0.05", BankFiles.numberText(-0.05))
         assertEquals("2026-12-01", BankFiles.serialDate(serial(LocalDate(2026, 12, 1)).toDouble()))
     }
+
+    // ───────────── Revisión (11-dic): casos límite ─────────────
+
+    @Test fun elSeguroDelCocheNoSaleDosVecesYLasFichasNoSeConfunden() {
+        val coche = Rec("v1", "vehicle", "Coche Ejemplo", endDate = "2027-03-01",
+            extra = mapOf("insurer" to "Aseguradora Ejemplo", "policy" to "P-123", "insuranceCents" to "40000"))
+        val seguro = Rec("ins1", "insurance", "Seguro coche", status = "Coche", endDate = "2027-03-01",
+            extra = mapOf("aseguradora" to "Aseguradora Ejemplo", "poliza" to "P 123"), entries = listOf(RecEntry("2026-03-01", 40_000)))
+        val dos = Provisions.detect(AppData(records = listOf(coche, seguro)), dic11)
+        assertEquals(listOf("ins:ins1"), dos.map { it.key }, "la misma póliza en Garaje y en Seguros es una sola hucha")
+        // Otra póliza (otro coche) sí sale.
+        val otro = coche.copy(id = "v2", extra = coche.extra + ("policy" to "Q-999"))
+        assertEquals(setOf("ins:ins1", "car:v2"), Provisions.detect(AppData(records = listOf(otro, seguro)), dic11).map { it.key }.toSet())
+        // «rec:ins10:…» es de otra ficha, no de «ins1».
+        assertFalse(Provisions.fromRec(mv(100, "2026-01-01", source = "rec:ins10:2026-01-01"), "ins1"))
+        assertTrue(Provisions.fromRec(mv(100, "2026-01-01", source = "rec:ins1:2026-01-01"), "ins1"))
+        assertTrue(Provisions.fromRec(mv(100, "2026-01-01", source = "rec:ins1"), "ins1"))
+    }
+
+    @Test fun bizumSinNombreConDosGastosPosiblesNoSePropone() {
+        val store = Store()
+        // El Bizum llega el día antes del segundo gasto (cabe en su margen) y después del primero: podría ser de cualquiera.
+        val e1 = mv(4_000, "2026-11-25", "CINE EJEMPLO", category = "Ocio")
+        val e2 = mv(4_000, "2026-11-30", "BOLERA EJEMPLO", category = "Ocio")
+        val anon = bizum(2_000, "2026-11-29", "BIZUM RECIBIDO")
+        store.update { it.copy(movements = listOf(e1, e2, anon)) }
+        store.markShared(e1.id, "Pablo", 2_000)
+        store.markShared(e2.id, "Iker", 2_000)
+        assertTrue(SharedSpend.proposals(store.data.value).isEmpty())
+    }
+
+    @Test fun aMediasNoSePuedeDeberMasQueElGasto() {
+        val store = Store()
+        val e = cena()
+        store.update { it.copy(movements = listOf(e)) }
+        assertNotNull(store.markShared(e.id, "Ana", 3_000))
+        assertNotNull(store.markShared(e.id, "Luis", 3_000))
+        assertNull(store.markShared(e.id, "Iker", 100), "ya está repartido todo el gasto")
+        assertEquals(2, store.data.value.sharedExpenses.size)
+    }
 }
