@@ -334,6 +334,8 @@ expect object Biometrics {
     fun onBackground(f: () -> Unit): () -> Unit
     /** Avisa cuando la app vuelve del segundo plano (para «Volver a bloquear tras…»); devuelve cómo dejar de escuchar. */
     fun onForeground(f: () -> Unit): () -> Unit
+    /** Si la app está delante (activa o abriéndose); false si iOS la ha arrancado o la tiene en segundo plano ([AppLockGate]). */
+    fun inForeground(): Boolean
 }
 
 /** «Ocultar en el selector de apps»: tapa la app cuando deja de estar activa ([AppData.hideInSwitcher]). */

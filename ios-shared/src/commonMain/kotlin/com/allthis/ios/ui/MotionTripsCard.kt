@@ -37,7 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 
 /** Texto que explica por qué en el iPhone los trayectos no empiezan ni acaban solos. */
 internal const val motionExplain =
-    "iOS no deja a ninguna app saber cuándo se conecta el Bluetooth del coche ni apuntar trayectos en segundo plano, así que en el iPhone no empiezan ni acaban solos como en Android. " +
+    "iOS no deja a ninguna app saber cuándo se conecta el Bluetooth del coche ni apuntar trayectos en segundo plano, así que en el iPhone no empiezan ni acaban solos. " +
         "Lo que sí hace el iPhone es anotar en «Movimiento y forma física» cuándo vas en coche y guardarlo unos 7 días, aunque AllThis esté cerrada. " +
         "Al abrir esta pantalla, AllThis mira esos 7 días y te propone los tramos en coche para que los guardes. Nada sale del iPhone."
 

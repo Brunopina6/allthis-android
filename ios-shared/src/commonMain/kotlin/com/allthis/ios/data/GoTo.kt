@@ -63,13 +63,15 @@ object GoTo {
         "tools.cleandroid" to listOf("limpiar", "limpieza", "espacio", "duplicados"),
         OwnNodes.SHORTCUTS to listOf("atajos", "atajos de apple", "automatizaciones", "automatizar", "shortcuts", "routinehub", "recetas"),
         "family.people" to listOf("familia", "cumpleanos", "hijos", "pareja", "aniversario", "santo"),
+        // 0.14: la captura automática de gastos (Apple Pay y Atajos) es el apartado «Gastos desde avisos del banco».
+        "finance.bank" to listOf("captura de gastos", "captura automatica", "apple pay", "wallet", "gasto automatico", "kutxabank"),
     )
 
     /** Secciones de AllThis que ya están en el iPhone ([ready]), sin las de módulos apagados. */
     fun catalog(ready: Set<String>, disabledModules: List<String>): List<Dest> {
         val nodes = OwnNodes.everything.filter { n ->
             n.id in ready && n.kind == NodeKind.SUBNODE && (n.moduleId == null || n.moduleId !in disabledModules)
-        }.map { n -> Dest("nodo:${n.id}", n.name, n.functions.take(3).joinToString(" · "), synonyms[n.id].orEmpty() + n.functions, n.id) }
+        }.map { n -> OwnNodes.functionsOf(n).let { f -> Dest("nodo:${n.id}", n.name, f.take(3).joinToString(" · "), synonyms[n.id].orEmpty() + f, n.id) } }
         return nodes + settings
     }
 

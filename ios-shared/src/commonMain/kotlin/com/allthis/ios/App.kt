@@ -283,7 +283,9 @@ object IosAvailability {
             // Familia (10-dic): la vista con personas y próximos cumpleaños; la lista anterior sigue a un toque desde ella.
             "family.people" to Screen.Family,
             // Centro de automatizaciones (10-dic): nodo solo del iPhone ([com.allthis.ios.data.OwnNodes]).
-            com.allthis.ios.data.OwnNodes.SHORTCUTS to Screen.Automations)
+            com.allthis.ios.data.OwnNodes.SHORTCUTS to Screen.Automations,
+            // «Gastos desde avisos del banco» (0.14): en el iPhone es la captura automática con Apple Pay y Atajos (antes decía «No en iOS»).
+            "finance.bank" to Screen.BankCapture)
 
     /**
      * Pantalla para un enlace `allthis://`: los accesos rápidos ([com.allthis.ios.data.Incoming.Open]) van directos a su sección
@@ -308,9 +310,21 @@ object IosAvailability {
 
     val shortNames = mapOf("mind.notes" to "Notas", "agenda.reminders" to "Tareas", "finance.main" to "Finanzas", "system.settings" to "Ajustes")
 
-    val impossible: Map<String, String> = mapOf(
-        "finance.bank" to "iOS no deja a las apps leer las notificaciones de otras apps (los avisos del banco).",
-    )
+    /**
+     * Apartados que iOS no permite, con el motivo. Vacío desde la 0.14: «Gastos desde avisos del banco» ya lleva a la captura
+     * automática ([Screen.BankCapture]). Se deja para lo que de verdad no se pueda hacer en un iPhone.
+     */
+    val impossible: Map<String, String> = emptyMap()
+
+    /**
+     * Texto del estado de un apartado: «En iPhone», «No en iOS» o «Previsto». Nunca «En Android»: AllThis para iPhone se vende a
+     * quien no tiene Android, y algunos apartados ni siquiera existían allí (historial de notificaciones, reglas, espacio familiar, NFC).
+     */
+    fun statusLabel(id: String): String = when {
+        id in ready -> "En iPhone"
+        id in impossible -> "No en iOS"
+        else -> "Previsto"
+    }
 
     fun areaHasReady(areaId: String) = com.allthis.ios.data.OwnNodes.children(areaId).any { it.id in ready }
 }
@@ -380,6 +394,12 @@ internal fun OverrideBack(enabled: Boolean = true, onBack: () -> Unit) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
+    // Bloqueo con Face ID (0.14): antes de leer nada, se vuelve a intentar leer los datos (si iOS arrancó la app en segundo plano
+    // con el iPhone bloqueado no se pudieron leer) y la puerta empieza cerrada ([com.allthis.ios.data.AppLockGate]).
+    val lockGate = remember {
+        store.retryIfUnreadable()
+        com.allthis.ios.data.AppLockGate(Biometrics.inForeground()).also { it.settle(store.data.value, store.readable) }
+    }
     val data by store.data.collectAsState()
     val problem by store.problem.collectAsState()
     ThemeState.current = com.allthis.core.designsystem.theme.ThemeTints.apply(AppThemes.byKey(data.themeKey), data.themeTints)
@@ -401,26 +421,28 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
         val t = Store.now()
         if (t - lastBack > 400) { lastBack = t; focus.clearFocus(); overrides.handlers.lastOrNull()?.invoke() ?: back() }
     }
-    // Bloqueo con Face ID: al abrir y cada vez que la app vuelve del segundo plano.
-    var locked by remember { mutableStateOf(store.data.value.lockOn && Biometrics.kind() != null) }
+    // Bloqueo con Face ID: con el bloqueo activado, solo se enseña algo si en esta sesión de primer plano hubo Face ID, también
+    // cuando iOS arrancó la app en segundo plano (modo B) y luego pasa delante (0.14). Sin datos legibles se trata como activado.
     // «Volver a bloquear tras» (Ajustes): con 0 se bloquea al salir; si no, al volver tras ese tiempo fuera.
     // La bóveda y las secciones protegidas se cierran siempre al salir.
+    val lockOpen by lockGate.open.collectAsState()
+    val lockAsks by lockGate.foregroundEntries.collectAsState()
+    val locked = lockGate.locked(data, store.readable, Biometrics.kind() != null, lockOpen)
+    LaunchedEffect(data.lockOn) { lockGate.settle(store.data.value, store.readable) }
     androidx.compose.runtime.DisposableEffect(Unit) {
-        var leftAt = 0L
         val stopBg = Biometrics.onBackground {
-            leftAt = Store.now()
             com.allthis.ios.data.Vault.lock(); com.allthis.ios.data.NodeLock.lockAll()
-            if (com.allthis.ios.data.Prefs.lockOnLeave(store.data.value) && Biometrics.kind() != null) locked = true
+            lockGate.background(store.data.value, store.readable, Store.now())
         }
         val stopFg = Biometrics.onForeground {
             // Si iOS arrancó la app en segundo plano con el iPhone bloqueado, ahora se pueden leer los datos (10-dic).
             store.retryIfUnreadable()
+            // Después de leerlos: la puerta decide con el bloqueo de verdad (nunca con los datos vacíos del arranque en segundo plano).
+            lockGate.foreground(store.data.value, store.readable, Store.now())
             // Al volver (p. ej. de Ajustes del iPhone tras dar o quitar el permiso de avisos) se pregunta otra vez a iOS.
             store.checkNotifyPermission()
             // Y se pone al día el calendario «AllThis» (lo cambiado mientras tanto, p. ej. desde un aviso).
             if (store.data.value.ownCalOn) runCatching { com.allthis.ios.data.OwnCalendarSync.run(store) }
-            if (leftAt > 0 && com.allthis.ios.data.Prefs.relockOnReturn(store.data.value, Store.now() - leftAt) && Biometrics.kind() != null) locked = true
-            leftAt = 0L
             if (com.allthis.ios.data.Electricity.active(store.data.value)) com.allthis.ios.data.Electricity.refresh(Format.nowLocal())
         }
         onDispose { stopBg(); stopFg() }
@@ -589,7 +611,8 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                 }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top)),
         ) {
-            if (locked) LockScreen(Biometrics.kind() ?: "el código", onFail = { store.countFailedUnlock() }) { locked = false } else
+            if (locked) LockScreen(Biometrics.kind() ?: "el código", askKey = lockAsks, canAsk = { lockGate.inForeground },
+                onFail = { store.countFailedUnlock() }) { lockGate.authenticated() } else
             AnimatedContent(
                 targetState = stack.toList(),
                 transitionSpec = {
@@ -661,7 +684,7 @@ fun AllThisIosApp(store: Store, start: Screen = Screen.Home) {
                                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                     com.allthis.ios.ui.FinanceFlagsCard(data, store, y, m) { go(Screen.Forecast) }
                                     com.allthis.ios.ui.BudgetCards(data, y, m) { go(Screen.Records("finance.subscriptions", 1)) }
-                                    com.allthis.ios.ui.BankInfoCard { go(Screen.CsvImport) }
+                                    com.allthis.ios.ui.BankInfoCard(onCsv = { go(Screen.CsvImport) }, onCapture = { go(Screen.BankCapture) })
                                 }
                             })
                         Screen.FinanceStats -> com.allthis.ios.ui.FinanceStatsScreen(data, back)
@@ -826,19 +849,26 @@ private fun NodeRow(node: NodeEntry, pinned: Boolean? = null, onPin: () -> Unit 
             com.allthis.core.designsystem.component.IconBadge(st.icon, st.container, st.accent, size = 40.dp)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text(node.name, style = MaterialTheme.typography.titleMedium, color = AllThisColors.Ink)
-                if (node.functions.isNotEmpty()) Text(node.functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
+                val functions = com.allthis.ios.data.OwnNodes.functionsOf(node)
+                if (functions.isNotEmpty()) Text(functions.take(3).joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft, maxLines = 2)
             }
             if (pinned != null) androidx.compose.material3.IconButton(onPin, Modifier.testTag("fijar-${node.id}")) {
                 androidx.compose.material3.Icon(AllThisIcons.Pin, if (pinned) "Quitar del Inicio: ${node.name}" else "Fijar en Inicio: ${node.name}",
                     tint = if (pinned) AllThisColors.Sage else AllThisColors.InkMuted)
             }
             Pill(
-                when { ready -> "En iPhone"; node.id in IosAvailability.impossible -> "No en iOS"; else -> "En Android" },
+                IosAvailability.statusLabel(node.id),
                 container = if (ready) AllThisColors.SageContainer else AllThisColors.SurfaceSubtle,
                 content = if (ready) AllThisColors.SageDeep else AllThisColors.InkSoft,
             )
         }
     }
+}
+
+/** Textos de la ficha de un apartado que aún no está en el iPhone (0.14: sin «En Android» ni «llegará al iPhone»). */
+internal object NodeInfoTexts {
+    const val planned = "Este apartado todavía no está en AllThis para iPhone. Está previsto, pero aún no tiene fecha."
+    const val functionsTitle = "Qué incluirá"
 }
 
 @Composable
@@ -849,12 +879,20 @@ private fun NodeInfoScreen(id: String, back: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             AllThisCard(Modifier.fillMaxWidth()) {
                 val reason = IosAvailability.impossible[id]
-                Text(if (reason != null) "No disponible en iPhone" else "Todavía solo en Android", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink)
-                Text(reason ?: "Esta parte de AllThis aún no se ha llevado al iPhone. Llegará en próximas versiones.", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                // 0.14: sin «solo en Android» ni «llegará»: quien compra AllThis para iPhone no tiene Android, y no se promete fecha.
+                Text(if (reason != null) "No disponible en iPhone" else "Previsto", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = AllThisColors.Ink,
+                    modifier = Modifier.testTag("nodo-estado"))
+                Text(reason ?: NodeInfoTexts.planned, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp))
+                // Lo que iOS no deja hacer en este apartado (revisión de la 0.14): no se promete.
+                if (reason == null) com.allthis.ios.data.OwnNodes.iosLimits[id]?.let {
+                    Text(it, style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 6.dp).testTag("nodo-limite"))
+                }
             }
-            if (node != null && node.functions.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth()) {
-                Text("Qué hace en Android", style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
-                node.functions.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }
+            // Lo que hace el apartado o, si aún no existía en ninguna parte, lo que se tiene previsto (en el iPhone, si es distinto).
+            val functions = node?.let { n -> com.allthis.ios.data.OwnNodes.functionsOf(n).ifEmpty { com.allthis.ios.data.OwnNodes.plannedOf(n) } }.orEmpty()
+            if (functions.isNotEmpty()) AllThisCard(Modifier.fillMaxWidth()) {
+                Text(NodeInfoTexts.functionsTitle, style = MaterialTheme.typography.titleSmall, color = AllThisColors.Ink)
+                functions.forEach { Text("• $it", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.InkSoft, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
     }

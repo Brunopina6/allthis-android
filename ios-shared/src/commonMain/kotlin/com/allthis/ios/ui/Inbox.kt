@@ -394,7 +394,7 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-gasto")) {
                 Text("Gasto rápido al pagar con Apple Pay", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                 Steps(listOf(
-                    "En Atajos, pestaña «Automatización» › «+» › «Transacción» (iOS 17 o posterior). Elige tus tarjetas de Wallet y «Ejecutar inmediatamente».",
+                    "En Atajos, crea un atajo › Automatización › «Transacción» (en iOS 26 o anterior: pestaña «Automatización» › «+»). Elige tus tarjetas de Wallet y «Ejecutar inmediatamente».",
                     "Añade «Codificar URL» con el «Importe» y otra con el «Comercio» de la transacción.",
                     "Añade «URL» con: allthis://gasto?importe=[importe codificado]&comercio=[comercio codificado].",
                     "Añade «Abrir URLs». Al pagar, AllThis enseña el gasto y solo lo guarda si pulsas «Guardar gasto».",
@@ -408,7 +408,7 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-aparcar")) {
                 Text("Guardar dónde aparcas al bajar del coche", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
                 Steps(listOf(
-                    "En Atajos, pestaña «Automatización» › «+» › «CarPlay» y elige «Se desconecta». Si tu coche no tiene CarPlay, elige «Bluetooth», escoge el del coche y «Se desconecta».",
+                    "En Atajos, crea un atajo › Automatización › «CarPlay» y elige «Se desconecta» (en iOS 26 o anterior: pestaña «Automatización» › «+»). Si tu coche no tiene CarPlay, elige «Bluetooth», escoge el del coche y «Se desconecta».",
                     "Marca «Ejecutar inmediatamente» (si no, iOS pregunta cada vez).",
                     "Añade la acción «Abrir URLs» con: allthis://aparcar",
                     "Al desconectar el coche se abre AllThis, lee la ubicación y guarda el aparcamiento. Siempre enseña lo que ha hecho, con «Deshacer». Si no hay ubicación, no guarda nada y lo dice.",
@@ -418,7 +418,7 @@ fun ShortcutsScreen(onBack: () -> Unit, store: com.allthis.ios.data.Store? = nul
             }
             AllThisCard(Modifier.fillMaxWidth().testTag("atajo-accesos")) {
                 Text("Accesos rápidos en la pantalla de inicio", fontWeight = FontWeight.SemiBold, color = AllThisColors.Ink)
-                Hint("Los mismos que en el icono de Android. Si AllThis está instalada como app, mantén pulsado su icono. Si no (por ejemplo, en LiveContainer), crea un atajo con «Abrir URLs» y uno de estos enlaces, y añádelo a la pantalla de inicio desde «Compartir» › «Añadir a la pantalla de inicio».")
+                Hint("Si AllThis está instalada como app, mantén pulsado su icono. Si no (por ejemplo, en LiveContainer), crea un atajo con «Abrir URLs» y uno de estos enlaces, y añádelo a la pantalla de inicio desde «Compartir» › «Añadir a la pantalla de inicio».")
                 listOf("allthis://nuevo" to "Añadir («¿Qué quieres añadir?»)", "allthis://hoy" to "Inicio (Hoy)", "allthis://buscar" to "Buscar en AllThis", "allthis://qr" to "Leer un código QR",
                     "allthis://traducir" to "Traductor", "allthis://abrir?seccion=garage.fuel" to "Cualquier sección por su id (aquí, Gasolineras)").forEach { (url, what) ->
                     Text(what, style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkSoft)

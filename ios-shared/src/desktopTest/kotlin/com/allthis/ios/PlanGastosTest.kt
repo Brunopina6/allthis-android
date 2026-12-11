@@ -533,7 +533,10 @@ class PlanGastosTest {
         rule.onNodeWithTag("captura-atajo-enlace").performScrollTo().performTextReplacement("https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef")
         rule.onNodeWithTag("captura-atajo-guardar").performScrollTo().performClick()
         rule.waitForIdle()
+        // 0.14: se abre directamente el enlace de iCloud; shortcuts://import-shortcut queda como alternativa.
         rule.onNodeWithTag("captura-atajo-anadir").performScrollTo().performClick()
+        assertEquals("https://www.icloud.com/shortcuts/0123456789abcdef0123456789abcdef", Links.opened)
+        rule.onNodeWithTag("captura-atajo-alternativa").performScrollTo().performClick()
         assertTrue(Links.opened!!.startsWith("shortcuts://import-shortcut?url="))
     }
 

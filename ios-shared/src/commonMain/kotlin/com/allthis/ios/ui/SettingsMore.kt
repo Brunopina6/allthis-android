@@ -68,7 +68,7 @@ fun CustomizeHomeScreen(data: AppData, store: Store, onBack: () -> Unit) {
                         Text("Apartados en el Inicio", style = MaterialTheme.typography.labelLarge, color = AllThisColors.InkMuted, modifier = Modifier.padding(top = 6.dp))
                         HomeTiles.simpleChoices(data.disabledModules.toSet()).forEach { n ->
                             SwitchRow(n.name, n.id in data.simpleNodes, { on -> store.setSimpleNode(n.id, on) }, Modifier.testTag("sencillo-${n.id}"),
-                                subtitle = if (n.id in com.allthis.ios.IosAvailability.ready) null else "Todavía solo en Android")
+                                subtitle = if (n.id in com.allthis.ios.IosAvailability.ready) null else com.allthis.ios.IosAvailability.statusLabel(n.id))
                         }
                     }
                 }

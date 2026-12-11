@@ -181,7 +181,7 @@ internal fun CountdownEditScreen(event: CountdownEvent?, data: AppData, store: S
                     if (withTime) TimeField("Hora del aviso (vacío: la del acontecimiento)", fixed[c], { v -> fixed = if (v == null) fixed - c else fixed + (c to v) },
                         Modifier.testTag("hora-aviso-$c"))
                     SwitchRow("Urgente", c in urgent, { on -> urgent = if (on) urgent + c else urgent - c }, Modifier.testTag("urgente-$c"),
-                        subtitle = "Como la alarma de Android, hasta donde iOS deja: ver abajo")
+                        subtitle = "Suena como una alarma, hasta donde iOS deja: ver abajo")
                 }
                 if (!data.remindersOn) Text("Los avisos están apagados: actívalos en Ajustes › Avisos.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.Danger)
                 Hint(iosNotice)

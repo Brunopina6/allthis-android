@@ -31,4 +31,37 @@ object OwnNodes {
 
     /** Todos los nodos (árbol de Android + los del iPhone). */
     val everything: List<NodeEntry> get() = NodeTree.all + all
+
+    /**
+     * Lo que hace un apartado en el iPhone cuando no es lo del árbol de Android (0.14): «Gastos desde avisos del banco» no lee
+     * notificaciones como en Android, sino que recibe los pagos de Apple Pay por una automatización de Atajos.
+     */
+    private val iosFunctions: Map<String, List<String>> = mapOf(
+        "finance.bank" to listOf("Pagos con Apple Pay mediante Atajos", "Avisos del banco con Atajos (experimental)", "Sin duplicados"),
+        // Revisión de la 0.14: sin el escáner de Google ni lo que solo existe en Android («Acceso de uso», APK).
+        "files.scanner" to listOf("Escáner de documentos de iOS", "Recorta y endereza solo", "Varias páginas en un PDF"),
+        "tools.cleandroid" to listOf(
+            "Espacio libre del iPhone y lo que ocupa AllThis", "Archivos grandes y duplicados de AllThis", "Temporales y caché",
+            "Papelera propia con restaurar", "Limpiar Fotos: duplicados, ráfagas y capturas (con permiso)",
+        ),
+    )
+
+    /** Funciones que se enseñan de un apartado: las del iPhone si son distintas; si no, las del árbol. */
+    fun functionsOf(n: NodeEntry): List<String> = iosFunctions[n.id] ?: n.functions
+
+    /**
+     * Lo previsto en el iPhone cuando lo del árbol no se puede hacer en iOS (revisión de la 0.14): el «Historial de notificaciones»
+     * no puede guardar los avisos de otras apps, porque iOS no deja leerlos; solo los que envía la propia AllThis.
+     */
+    private val iosPlanned: Map<String, List<String>> = mapOf(
+        "auto.notifications" to listOf("Historial de los avisos que envía AllThis (tareas, recordatorios, gastos anotados)", "Buscar y convertir en tarea"),
+    )
+
+    /** Lo previsto de un apartado: lo del iPhone si es distinto; si no, lo del árbol. */
+    fun plannedOf(n: NodeEntry): List<String> = iosPlanned[n.id] ?: n.planned
+
+    /** Lo que iOS no deja hacer en un apartado previsto, para no prometerlo en su ficha. */
+    val iosLimits: Map<String, String> = mapOf(
+        "auto.notifications" to "iOS no deja a las apps leer las notificaciones de otras apps: en el iPhone solo podrá guardar los avisos de la propia AllThis.",
+    )
 }

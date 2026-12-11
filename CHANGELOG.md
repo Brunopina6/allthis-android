@@ -1,5 +1,52 @@
 # Changelog
 
+## App de iPhone 0.14 (sin publicar, rama ios)
+
+**Arreglos de la 0.14 (11-dic): seguridad y textos veraces** (docs/IOS_HOJA_DE_RUTA.md, docs/IOS_ATAJO_GASTOS_LISTO.md).
+- **Face ID tras arrancar en segundo plano.** Si iOS abría AllThis en segundo plano (acción de Atajos, automatización de Wallet,
+  tarea en segundo plano o botón de un aviso) con el iPhone bloqueado, al pasar luego a primer plano podía enseñar los datos sin
+  pedir Face ID. Ahora, con el bloqueo activado, solo se enseña algo si en esa sesión de primer plano hubo Face ID: la puerta
+  empieza cerrada, nada la abre en segundo plano y, si no se pueden leer los datos, se trata el bloqueo como activado
+  (`data/AppLock.kt`, `AppLockGate`). En segundo plano no se pide Face ID; se pide al volver.
+- **«Gastos desde avisos del banco»** ya no dice «No en iOS»: lleva a «Captura automática de gastos» (también desde «Ir a», el
+  buscador y `allthis://abrir?seccion=finance.bank`). La tarjeta de Finanzas que decía que en iPhone no era posible lleva ahora
+  a la captura.
+- **Nada de «En Android».** Los apartados que aún no están en el iPhone dicen «Previsto» (también el historial de
+  notificaciones, las reglas CUANDO · SI · ENTONCES, el espacio familiar compartido y las etiquetas NFC, que no existían en
+  Android). Su ficha ya no dice «Todavía solo en Android» ni «Llegará».
+- **Atajo de gastos para iOS 27.** «Añadir el atajo» abre directamente el enlace de iCloud (el que pegues o, cuando exista, el
+  del dueño, «AllThis · Gasto con Apple Pay»; hoy vacío, sin inventar ninguno), con `shortcuts://import-shortcut` como
+  alternativa; prepara antes el buzón «AllThis · Gastos» si hace falta y enseña los pasos que pide Apple (activar el
+  interruptor, «Ejecutar inmediatamente», «Permitir ejecución con el dispositivo bloqueado», «Permitir siempre»). La receta a
+  mano queda plegada en «Hacerlo a mano (iOS 26 o anterior, o si se perdieron las tarjetas)»; con «Transacción» usa el título
+  `AT|gasto|<Importe>|<Comercio>|<Tarjeta>`. Fuera la frase falsa «si la automatización llama a otro atajo, no recibe los
+  datos». El enlace se valida igual que en el Centro de automatizaciones.
+- **Idioma:** `CFBundleDevelopmentRegion` y `CFBundleLocalizations` en español, para que los textos del propio iOS (Copiar,
+  Pegar, Cancelar, el aviso de Face ID) salgan en español. Versión 0.14.0 (14).
+- 1436 pruebas en Windows (`:ios-shared:desktopTest`, 106 clases, 0 fallos; 17 nuevas en `Arreglos014Test`) y compila para
+  iPhone y simulador. **Sin probar en el iPhone real.**
+
+**Correcciones de la revisión de la 0.14 (11-dic).**
+- **Avisos de Wallet y Kutxabank en un atajo aparte.** La receta a mano mandaba meter la automatización «Notificación» dentro
+  del atajo compartido «AllThis · Gasto con Apple Pay». En iOS 27 las acciones son del atajo, así que cada pago habría creado
+  recordatorios rotos o repetidos. Ahora se pide crear otro atajo («AllThis · Aviso de Wallet» o «AllThis · Aviso de
+  Kutxabank»). Con «Transacción», si ya se añadió el compartido, se dice que solo se corrija su automatización, sin añadir acciones.
+- **Atajo de respaldo con su nombre real.** Si la app trae un `.shortcut` firmado, se anuncia como «Registrar gasto en AllThis»,
+  que es el archivo que se busca (`ExpenseCapture.bundledShortcutName`, el mismo en `ExpenseDropIos`). Ya no promete los pasos de
+  iOS 27: avisa de que quizá no traiga la automatización y deja abierta la receta a mano.
+- **Historial de notificaciones:** sigue «Previsto», pero ya no promete guardar los avisos de otras apps (iOS no lo deja). Su
+  ficha dice qué no se podrá hacer y lo previsto en el iPhone: los avisos de la propia AllThis.
+- **Sin comparaciones con Android** en Accesos rápidos, mantenimientos, trámites, trayectos y avisos urgentes. Escanear a PDF y
+  CleanThis enseñan lo que hacen en el iPhone, sin «Escáner de documentos de Google» ni «APK antiguas».
+- **Finanzas:** la tarjeta dice que los pagos con Apple Pay llegan solos *si* se configura la captura, y solo en tienda. Los pagos
+  online y los avisos del banco son menos fiables.
+- **Recetas de iOS 27** también en el coche (Bluetooth, CarPlay, Conducción; inicio y fin en dos atajos) y en las pegatinas NFC.
+  La ruta de iOS 26 o anterior va entre paréntesis.
+- En «Añadir el atajo», «Otra forma de abrirlo» y «Copiar el enlace» van uno debajo del otro para que quepan en pantallas
+  estrechas.
+- 1442 pruebas en Windows (`:ios-shared:desktopTest`, 107 clases, 0 fallos; 6 nuevas en `Revision014Test`) y compila para iPhone y
+  simulador. **Sin probar en el iPhone real.**
+
 ## App de iPhone 0.13 (sin publicar, rama ios)
 
 La 0.13 junta cuatro tandas: la ronda de mejoras por zonas (9-dic), las funciones nuevas del 9-dic, el plan de paridad total

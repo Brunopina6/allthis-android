@@ -154,13 +154,16 @@ private fun PlaceEdit(start: Place, onSave: (Place) -> Unit, onBack: () -> Unit)
     }
 }
 
-/** Pantalla de bloqueo: pide Face ID (o el código) al abrir. */
+/**
+ * Pantalla de bloqueo: pide Face ID (o el código) al abrir y cada vez que cambia [askKey] (cada vuelta a primer plano).
+ * Con la app en segundo plano ([canAsk] false) no lo pide: iOS no lo enseñaría y contaría como intento fallido.
+ */
 @Composable
-fun LockScreen(method: String, onFail: () -> Unit = {}, onUnlock: () -> Unit) {
+fun LockScreen(method: String, askKey: Int = 0, canAsk: () -> Boolean = { true }, onFail: () -> Unit = {}, onUnlock: () -> Unit) {
     var failed by remember { mutableStateOf(false) }
     // onFail: el chequeo de seguridad cuenta los intentos fallidos dentro de AllThis (los del iPhone no se pueden ver).
     fun ask() = com.allthis.ios.data.Biometrics.authenticate("Desbloquear AllThis") { ok -> if (ok) onUnlock() else { failed = true; onFail() } }
-    androidx.compose.runtime.LaunchedEffect(Unit) { ask() }
+    androidx.compose.runtime.LaunchedEffect(askKey) { if (canAsk()) ask() }
     Column(Modifier.fillMaxSize().testTag("bloqueo"), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         Text("AllThis está bloqueada", style = MaterialTheme.typography.headlineSmall, color = AllThisColors.Ink)
         Spacer(Modifier.height(12.dp))

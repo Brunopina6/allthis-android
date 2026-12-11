@@ -170,8 +170,8 @@ internal fun NfcStickerCard(onCopied: (String) -> Unit) {
         Hint("Para regar, tomar una pastilla, una rutina o el mantenimiento de la caldera. Primero copia el enlace en la ficha del registro (botón «Crear atajo para esto»).")
         listOf(
             "Botón en la pantalla de inicio: en Atajos pulsa «+», añade «Abrir URLs» y pega el enlace. Después, «Compartir» › «Añadir a pantalla de inicio».",
-            "Pegatina NFC (cualquier etiqueta NTAG; no hace falta grabarla): en Atajos, «Automatización» › «+» › «NFC» › «Escanear» y acerca la pegatina. Ponle nombre (por ejemplo, «Maceta del salón»).",
-            "Elige «Ejecutar inmediatamente», crea una automatización en blanco y añade «Abrir URLs» con el enlace copiado.",
+            "Pegatina NFC (cualquier etiqueta NTAG; no hace falta grabarla): en Atajos, crea un atajo › Automatización › «NFC» (en iOS 26 o anterior: pestaña «Automatización» › «+» › «NFC») › «Escanear» y acerca la pegatina. Ponle nombre (por ejemplo, «Maceta del salón»).",
+            "Elige «Ejecutar inmediatamente» y añade al atajo «Abrir URLs» con el enlace copiado (en iOS 26 o anterior, antes pulsa «Nueva automatización en blanco»). Una pegatina por atajo: cada una abre su enlace.",
             "Al acercar el iPhone a la pegatina se abre AllThis y te pregunta: «¿Apuntar «Regada hoy» en «Monstera»?». Si ya estaba hecho hoy, no lo repite; y tienes «Deshacer».",
         ).forEachIndexed { i, s -> Text("${i + 1}. $s", style = MaterialTheme.typography.bodyMedium, color = AllThisColors.Ink, modifier = Modifier.padding(top = 4.dp)) }
         Hint("Las automatizaciones NFC necesitan un iPhone XS o posterior. Con AllThis dentro de LiveContainer, usa el enlace «para LiveContainer» y ten AllThis abierta en LiveContainer. Si la sección está protegida, pedirá Face ID antes.")

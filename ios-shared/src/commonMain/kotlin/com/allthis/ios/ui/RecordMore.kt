@@ -242,7 +242,7 @@ internal fun InventoryMaintCard(r: Rec, store: Store) {
             }, Modifier.weight(1f).testTag("mantenimiento-guardar"), enabled = valid, icon = if (editing == null) AllThisIcons.Add else AllThisIcons.Check)
             if (editing != null) SubtleButton("Cancelar", { clear() })
         }
-        Text("Las plantillas son orientativas, como en Android: manda el fabricante o el instalador.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
+        Text("Las plantillas son orientativas: manda el fabricante o el instalador.", style = MaterialTheme.typography.bodySmall, color = AllThisColors.InkMuted)
     }
 }
 
